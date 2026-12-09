@@ -9842,7 +9842,7 @@
       }
     },
     "套用 op 的节点选择失败：控制接口未就绪" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -10982,7 +10982,7 @@
       }
     },
     "已套用 op 的节点选择：%@ 组，跳过 %@ 组" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -19142,7 +19142,7 @@
       }
     },
     "缺少 GEO 数据库 %@：需要从 op 完整同步一次（带 GEO 库）" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -20222,7 +20222,7 @@
       }
     },
     "解析 %@ 得到代理 Fake-IP %@；bootstrap DNS 也未返回可用公网 IP: %@" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -22382,7 +22382,7 @@
       }
     },
     "还没有从 op 同步配置：默认配置全部直连，不能作为出口" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -25145,6 +25145,1026 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ không khả dụng (%@); cổng tin cậy “%@”%@"
+          }
+        }
+      }
+    },
+    "%@格式不对：应为 44 个字符的 base64" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid %@ format: expected 44-character base64"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@格式錯誤：應為 44 個字元的 base64"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の形式が不正：44 文字の base64 が必要"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 형식 오류: 44자의 base64여야 함"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неверный формат %@: нужен base64 из 44 символов"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قالب %@ نادرست است: باید base64 با 44 نویسه باشد"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تنسيق %@ غير صالح: يجب أن يكون base64 من 44 حرفًا"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ biçimi geçersiz: 44 karakterlik base64 olmalı"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sai định dạng %@: phải là base64 gồm 44 ký tự"
+          }
+        }
+      }
+    },
+    "DNS 返回 %@" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS returned %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS 傳回 %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS が %@ を返しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS 응답: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS вернул %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS مقدار %@ را برگرداند"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أعاد DNS ‏%@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS yanıtı: %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS trả về %@"
+          }
+        }
+      }
+    },
+    "仍是 Fake-IP" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still Fake-IP"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍是 Fake-IP"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ Fake-IP"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여전히 Fake-IP"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё ещё Fake-IP"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هنوز Fake-IP است"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يزال Fake-IP"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hâlâ Fake-IP"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vẫn là Fake-IP"
+          }
+        }
+      }
+    },
+    "套用路由器的节点选择失败：控制接口未就绪" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to apply router node selections: control API not ready"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套用路由器的節點選擇失敗：控制介面尚未就緒"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルーターのノード選択を適用できません：制御 API が未準備"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "라우터 노드 선택 적용 실패: 제어 API 준비 안 됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось применить выбор узлов роутера: API управления не готов"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اعمال انتخاب گره‌های روتر ناموفق بود: API کنترل آماده نیست"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر تطبيق اختيار عُقد الموجّه: واجهة التحكم غير جاهزة"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yönlendirici düğüm seçimleri uygulanamadı: kontrol API’si hazır değil"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể áp dụng lựa chọn nút của bộ định tuyến: API điều khiển chưa sẵn sàng"
+          }
+        }
+      }
+    },
+    "已套用路由器的节点选择：%@ 组，跳过 %@ 组" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applied router node selections: %@ groups, skipped %@ groups"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已套用路由器的節點選擇：%@ 組，略過 %@ 組"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルーターのノード選択を適用：%@ グループ、%@ グループをスキップ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "라우터 노드 선택 적용: %@개 그룹, %@개 그룹 건너뜀"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбор узлов роутера применён: групп — %@, пропущено — %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتخاب گره‌های روتر اعمال شد: %@ گروه، %@ گروه رد شد"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم تطبيق اختيار عُقد الموجّه: %@ مجموعة، تم تخطي %@ مجموعة"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yönlendirici düğüm seçimleri uygulandı: %@ grup, %@ grup atlandı"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã áp dụng lựa chọn nút của bộ định tuyến: %@ nhóm, bỏ qua %@ nhóm"
+          }
+        }
+      }
+    },
+    "当前网络的 DNS 被代理接管（Fake-IP），%@ 只解析到 %@，不是真实地址；绕开代理的加密 DNS 也没拿到结果（%@）。" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The proxy controls this network’s DNS (Fake-IP). %@ resolves only to %@, not a real address; encrypted DNS bypassing the proxy also returned no result (%@)."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前網路的 DNS 由代理接管（Fake-IP），%@ 只解析到 %@，並非真實位址；繞過代理的加密 DNS 也未取得結果（%@）。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在のネットワークの DNS はプロキシが制御中（Fake-IP）。%@ は実アドレスではない %@ にのみ解決され、プロキシを迂回する暗号化 DNS でも結果を取得できませんでした（%@）。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 네트워크의 DNS를 프록시가 제어 중입니다(Fake-IP). %@의 해석 결과는 실제 주소가 아닌 %@뿐이며, 프록시를 우회한 암호화 DNS도 결과를 얻지 못했습니다(%@)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS текущей сети перехвачен прокси (Fake-IP): %@ разрешается только в %@, это не реальный адрес; зашифрованный DNS в обход прокси тоже не дал результата (%@)."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS شبکهٔ فعلی در کنترل پروکسی است (Fake-IP)؛ %@ فقط به %@ تبدیل می‌شود که نشانی واقعی نیست؛ DNS رمزگذاری‌شده با دور زدن پروکسی هم نتیجه‌ای نداد (%@)."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يتحكم الوكيل في DNS للشبكة الحالية (Fake-IP)، ولا يُحلّ %@ إلا إلى %@، وهو ليس عنوانًا حقيقيًا؛ ولم يُرجع DNS المشفّر المتجاوز للوكيل أي نتيجة أيضًا (%@)."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geçerli ağın DNS’i proxy denetiminde (Fake-IP). %@ yalnızca gerçek adres olmayan %@ olarak çözümleniyor; proxy’yi atlayan şifreli DNS de sonuç vermedi (%@)."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS của mạng hiện tại bị proxy tiếp quản (Fake-IP), %@ chỉ phân giải thành %@, không phải địa chỉ thật; DNS mã hóa bỏ qua proxy cũng không có kết quả (%@)."
+          }
+        }
+      }
+    },
+    "没有地址" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No address"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有位址"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アドレスなし"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주소 없음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет адреса"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بدون نشانی"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يوجد عنوان"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adres yok"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có địa chỉ"
+          }
+        }
+      }
+    },
+    "私钥 PrivateKey" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private key PrivateKey"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "私密金鑰 PrivateKey"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秘密鍵 PrivateKey"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개인 키 PrivateKey"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрытый ключ PrivateKey"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "کلید خصوصی PrivateKey"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المفتاح الخاص PrivateKey"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Özel anahtar PrivateKey"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khóa riêng PrivateKey"
+          }
+        }
+      }
+    },
+    "第 %@ 个 Peer 的公钥 PublicKey" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Public key PublicKey for Peer %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %@ 個 Peer 的公開金鑰 PublicKey"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 番目の Peer の公開鍵 PublicKey"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@번째 Peer의 공개 키 PublicKey"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открытый ключ PublicKey для Peer %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "کلید عمومی PublicKey برای Peer شمارهٔ %@"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المفتاح العام PublicKey لـ Peer رقم %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Peer için açık anahtar PublicKey"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khóa công khai PublicKey của Peer thứ %@"
+          }
+        }
+      }
+    },
+    "缺少 GEO 数据库 %@：需要从路由器完整同步一次（带 GEO 库）" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missing GEO database %@: run a full sync from the router (including GEO databases)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺少 GEO 資料庫 %@：需要從路由器完整同步一次（含 GEO 資料庫）"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GEO データベース %@ がありません：ルーターから完全同期が必要です（GEO データベースを含む）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GEO 데이터베이스 %@ 누락: 라우터에서 전체 동기화 필요(GEO 데이터베이스 포함)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет базы GEO %@: нужна полная синхронизация с роутера (с базами GEO)"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "پایگاه دادهٔ GEO ‏%@ موجود نیست: یک همگام‌سازی کامل از روتر لازم است (با پایگاه‌های GEO)"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قاعدة بيانات GEO ‏%@ مفقودة: يلزم إجراء مزامنة كاملة من الموجّه (تشمل قواعد GEO)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GEO veritabanı %@ eksik: yönlendiriciden tam eşitleme gerekli (GEO veritabanları dahil)"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thiếu cơ sở dữ liệu GEO %@: cần đồng bộ đầy đủ từ bộ định tuyến một lần (gồm dữ liệu GEO)"
+          }
+        }
+      }
+    },
+    "缺少%@" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missing %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺少%@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@がありません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 누락"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсутствует %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ موجود نیست"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ مفقود"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ eksik"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thiếu %@"
+          }
+        }
+      }
+    },
+    "缺少地址 Address" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missing address Address"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺少位址 Address"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アドレス Address がありません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주소 Address 누락"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсутствует адрес Address"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نشانی Address موجود نیست"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "العنوان Address مفقود"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adres Address eksik"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thiếu địa chỉ Address"
+          }
+        }
+      }
+    },
+    "至少要有一个 [Peer]" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least one [Peer] required"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "至少需要一個 [Peer]"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "[Peer] が少なくとも 1 つ必要"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "[Peer]가 하나 이상 필요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужен хотя бы один [Peer]"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حداقل یک [Peer] لازم است"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يلزم وجود [Peer] واحد على الأقل"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En az bir [Peer] gerekli"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cần ít nhất một [Peer]"
+          }
+        }
+      }
+    },
+    "请在路由器代理的 Fake-IP 过滤名单里加入这个域名，或把配置里的 Endpoint 改成 IP" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add this domain to the router proxy’s Fake-IP filter list, or change Endpoint in the configuration to an IP"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請將此網域加入路由器代理的 Fake-IP 過濾清單，或將設定中的 Endpoint 改為 IP"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このドメインをルーターのプロキシの Fake-IP フィルターリストに追加するか、設定の Endpoint を IP に変更してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 도메인을 라우터 프록시의 Fake-IP 필터 목록에 추가하거나 설정의 Endpoint를 IP로 변경하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте домен в список фильтрации Fake-IP прокси роутера или замените Endpoint в конфигурации на IP"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "این دامنه را به فهرست فیلتر Fake-IP پروکسی روتر اضافه کنید، یا Endpoint را در پیکربندی به IP تغییر دهید"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أضف هذا النطاق إلى قائمة تصفية Fake-IP لوكيل الموجّه، أو غيّر Endpoint في الإعدادات إلى IP"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu alan adını yönlendirici proxy’sinin Fake-IP filtre listesine ekleyin veya yapılandırmadaki Endpoint’i IP olarak değiştirin"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thêm tên miền này vào danh sách lọc Fake-IP của proxy trên bộ định tuyến, hoặc đổi Endpoint trong cấu hình thành IP"
+          }
+        }
+      }
+    },
+    "还没有从路由器同步配置：默认配置全部直连，不能作为出口" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuration not yet synced from router: defaults use direct connections only and cannot serve as an exit"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未從路由器同步設定：預設設定全部直連，無法作為出口"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルーターから設定が未同期：既定設定はすべて直接接続のため、出口として使えません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "라우터에서 설정을 아직 동기화하지 않음: 기본 설정은 모두 직접 연결이므로 출구로 사용 불가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфигурация ещё не синхронизирована с роутера: по умолчанию все подключения прямые, использовать как выход нельзя"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "پیکربندی هنوز از روتر همگام نشده: تنظیمات پیش‌فرض همه مستقیم متصل می‌شوند و نمی‌توانند خروجی باشند"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم تتم مزامنة الإعدادات من الموجّه بعد: الإعدادات الافتراضية تتصل مباشرة فقط ولا تصلح كنقطة خروج"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yapılandırma henüz yönlendiriciden eşitlenmedi: varsayılan bağlantıların tümü doğrudan, çıkış olarak kullanılamaz"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa đồng bộ cấu hình từ bộ định tuyến: cấu hình mặc định đều kết nối trực tiếp, không thể dùng làm điểm ra"
+          }
+        }
+      }
+    },
+    "配置不完整，未保存：%@" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuration incomplete, not saved: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定不完整，未儲存：%@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定が不完全のため未保存：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정이 불완전하여 저장 안 됨: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфигурация неполная, не сохранена: %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "پیکربندی ناقص است، ذخیره نشد: %@"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإعدادات غير مكتملة، لم تُحفظ: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yapılandırma eksik, kaydedilmedi: %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cấu hình chưa đầy đủ, chưa lưu: %@"
+          }
+        }
+      }
+    },
+    "配置为空" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuration is empty"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定為空"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定が空です"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정이 비어 있음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфигурация пуста"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "پیکربندی خالی است"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإعدادات فارغة"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yapılandırma boş"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cấu hình trống"
           }
         }
       }

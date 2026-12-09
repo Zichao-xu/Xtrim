@@ -1,4 +1,5 @@
 import Foundation
+import notify
 
 // 多后端：与原版一致，可保存多个 Clash/Mihomo 控制器并切换。
 // 连接信息存 UserDefaults；密钥存 Application Support 下仅本人可读（0600）的文件。
@@ -18,6 +19,8 @@ struct MihomoBackend: Codable, Identifiable, Equatable, Hashable {
     var sshHost: String = ""
     var sshPort: Int = 22
     var sshUser: String = "root"
+    /// SSH 私钥文件；空 = 用 ssh 默认的钥匙与 ~/.ssh/config。
+    var sshKeyPath: String = ""
     /// auto / openclash / nikki
     var rulePlugin: String = "auto"
 
@@ -27,7 +30,7 @@ struct MihomoBackend: Codable, Identifiable, Equatable, Hashable {
     var isLocal: Bool { id == MihomoBackendStore.localID }
 
     enum CodingKeys: String, CodingKey {
-        case id, label, scheme, host, port, secondaryPath, sshHost, sshPort, sshUser, rulePlugin
+        case id, label, scheme, host, port, secondaryPath, sshHost, sshPort, sshUser, sshKeyPath, rulePlugin
     }
 
     init(id: UUID = UUID(), label: String = "", scheme: String = "http", host: String, port: Int, secondaryPath: String = "") {
@@ -51,6 +54,7 @@ struct MihomoBackend: Codable, Identifiable, Equatable, Hashable {
         sshHost = (try? c.decode(String.self, forKey: .sshHost)) ?? ""
         sshPort = (try? c.decode(Int.self, forKey: .sshPort)) ?? 22
         sshUser = (try? c.decode(String.self, forKey: .sshUser)) ?? "root"
+        sshKeyPath = (try? c.decode(String.self, forKey: .sshKeyPath)) ?? ""
         rulePlugin = (try? c.decode(String.self, forKey: .rulePlugin)) ?? "auto"
     }
 
@@ -98,7 +102,7 @@ final class MihomoBackendStore: ObservableObject {
     }
 
     /// 本机内核后端上编辑规则时的说明。
-    static let localReadOnlyNote = String(localized: "本机内核的配置从 op 同步而来，在这里改会被下次同步覆盖：请在 op 上改，再到 VPN 板块的 mihomo 页点「从 op 同步」", bundle: .wgLocalized)
+    static let localReadOnlyNote = String(localized: "本机内核的配置从路由器同步而来，在这里改会被下次同步覆盖：请在路由器上改，再到 VPN 板块的 mihomo 页点「从路由器同步」", bundle: .wgLocalized)
 
     /// 本机内核后端的固定 ID。
     static let localID = UUID(uuidString: "00000000-0000-4000-8000-00000000e415")!
@@ -135,6 +139,66 @@ final class MihomoBackendStore: ObservableObject {
     private init() {
         load()
         if backends.isEmpty { importLegacyProxySettings() }
+        observeExternalChanges()
+    }
+
+    /// 命令行工具 xtrim 改了路由器设置后会发这个 Darwin 通知，App 立即重读，不用重启。
+    static let changedNotification = "com.wgsense.router-changed"
+    private var notifyToken: Int32 = 0
+
+    private func observeExternalChanges() {
+        notify_register_dispatch(Self.changedNotification, &notifyToken, .main) { _ in
+            MainActor.assumeIsolated { MihomoBackendStore.shared.reload() }
+        }
+    }
+
+    func reload() {
+        UserDefaults.standard.synchronize()
+        load()
+    }
+
+    /// 写入（或更新）路由器后端：「面板」保存控制器、连接路由器向导、命令行都走这里。
+    /// 控制器地址是本机（127.0.0.1 / localhost）时不算路由器，忽略。
+    @discardableResult
+    func upsertRouter(controller: String, secret: String?, label: String? = nil,
+                      sshHost: String? = nil, sshPort: Int? = nil, sshUser: String? = nil,
+                      sshKeyPath: String? = nil, plugin: String? = nil) -> MihomoBackend? {
+        var text = controller.trimmingCharacters(in: .whitespaces)
+        if !text.contains("://") { text = "http://" + text }
+        guard let comps = URLComponents(string: text), let host = comps.host, !host.isEmpty,
+              !Self.isLoopback(host) else { return nil }
+        let scheme = comps.scheme ?? "http"
+        let port = comps.port ?? (scheme == "https" ? 443 : 9090)
+        var backend = remote ?? MihomoBackend(label: label ?? String(localized: "路由器", bundle: .wgLocalized),
+                                              scheme: scheme, host: host, port: port)
+        backend.scheme = scheme
+        backend.host = host
+        backend.port = port
+        backend.secondaryPath = comps.path == "/" ? "" : comps.path
+        if let label, !label.isEmpty { backend.label = label }
+        if let sshHost { backend.sshHost = sshHost == host ? "" : sshHost }
+        if let sshPort { backend.sshPort = sshPort }
+        if let sshUser, !sshUser.isEmpty { backend.sshUser = sshUser }
+        if let sshKeyPath { backend.sshKeyPath = sshKeyPath }
+        if let plugin, !plugin.isEmpty { backend.rulePlugin = plugin }
+        save(backend, secret: secret)
+        UserDefaults.standard.set(backend.id.uuidString, forKey: Self.remoteKey)
+        return backend
+    }
+
+    /// 只改 SSH 部分（「面板 → 设置 → 路由器」）。
+    func updateRouterSSH(host: String, port: Int, user: String, keyPath: String, plugin: String) {
+        guard var backend = remote else { return }
+        backend.sshHost = host == backend.host ? "" : host
+        backend.sshPort = port
+        backend.sshUser = user.isEmpty ? "root" : user
+        backend.sshKeyPath = keyPath
+        backend.rulePlugin = plugin
+        save(backend, secret: nil)
+    }
+
+    static func isLoopback(_ host: String) -> Bool {
+        host == "localhost" || host == "::1" || host.hasPrefix("127.")
     }
 
     // MARK: 增删改

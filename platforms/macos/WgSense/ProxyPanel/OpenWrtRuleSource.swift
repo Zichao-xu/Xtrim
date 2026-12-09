@@ -164,30 +164,69 @@ struct OpenWrtSSH {
     var host: String
     var port: Int
     var user: String
+    var keyPath: String = ""
 
     init(backend: MihomoBackend) {
         host = backend.effectiveSSHHost
         port = backend.sshPort
         user = backend.sshUser
+        keyPath = backend.sshKeyPath
+    }
+
+    init(host: String, port: Int, user: String, keyPath: String = "") {
+        self.host = host
+        self.port = port
+        self.user = user
+        self.keyPath = keyPath
     }
 
     struct Failure: LocalizedError {
         var message: String
+        var kind: Kind = .other
+        var exitCode: Int32 = 0
         var errorDescription: String? { message }
+
+        enum Kind { case auth, unreachable, other }
     }
 
-    /// 在路由器上执行一段 sh 脚本（经 stdin 传入，避免多层引号）。
-    func run(_ script: String, timeout: TimeInterval = 120) async throws -> Data {
+    /// 免密登录失败时的说明：BatchMode 下 ssh 不会问密码，只会报 Permission denied。
+    static func explain(_ stderr: String, host: String, port: Int, user: String) -> Failure {
+        let text = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = text.lowercased()
+        if lower.contains("permission denied") || lower.contains("too many authentication failures") {
+            return Failure(message: String(localized: "SSH 免密登录未配置：路由器 \(user)@\(host) 不接受本机的钥匙。到「面板 → 设置 → 路由器」点「设置免密登录」，输入一次路由器密码即可。", bundle: .wgLocalized), kind: .auth)
+        }
+        if lower.contains("connection refused") || lower.contains("timed out") || lower.contains("no route to host")
+            || lower.contains("could not resolve") || lower.contains("network is unreachable") {
+            return Failure(message: String(localized: "连不上路由器 \(host):\(port)：\(text)", bundle: .wgLocalized), kind: .unreachable)
+        }
+        return Failure(message: text)
+    }
+
+    func sshArguments(batch: Bool = true) -> [String] {
+        var args = ["-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=accept-new"]
+        if batch { args += ["-o", "BatchMode=yes"] }
+        if !keyPath.isEmpty {
+            args += ["-i", (keyPath as NSString).expandingTildeInPath, "-o", "IdentitiesOnly=yes"]
+        }
+        return args + ["-p", "\(port)", "\(user)@\(host)"]
+    }
+
+    /// 在路由器上执行一段 sh 脚本（经 stdin 传入，避免多层引号）；arguments 成为脚本的 $1 $2 …
+    func run(_ script: String, arguments: [String] = [], timeout: TimeInterval = 120,
+             environment: [String: String]? = nil, batch: Bool = true,
+             extraOptions: [String] = []) async throws -> Data {
         let host = host, port = port, user = user
+        let remote = (["sh", "-s", "--"] + arguments.map(Self.quote)).joined(separator: " ")
+        let args = extraOptions + sshArguments(batch: batch) + [remote]
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
-                process.arguments = [
-                    "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
-                    "-o", "StrictHostKeyChecking=accept-new",
-                    "-p", "\(port)", "\(user)@\(host)", "sh -s",
-                ]
+                process.arguments = args
+                if let environment {
+                    process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+                }
                 let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
                 process.standardInput = stdin
                 process.standardOutput = stdout
@@ -217,7 +256,11 @@ struct OpenWrtSSH {
                 let err = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
                 if process.terminationStatus != 0 {
                     let reason = err.trimmingCharacters(in: .whitespacesAndNewlines)
-                    continuation.resume(throwing: Failure(message: reason.isEmpty ? String(localized: "SSH 退出码 \(process.terminationStatus)", bundle: .wgLocalized) : reason))
+                    var failure = reason.isEmpty
+                        ? Failure(message: String(localized: "SSH 退出码 \(process.terminationStatus)", bundle: .wgLocalized))
+                        : Self.explain(reason, host: host, port: port, user: user)
+                    failure.exitCode = process.terminationStatus
+                    continuation.resume(throwing: failure)
                 } else {
                     continuation.resume(returning: output)
                 }

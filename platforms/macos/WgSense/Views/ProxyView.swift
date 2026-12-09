@@ -26,6 +26,10 @@ struct ProxyView: View {
         }
         .onAppear {
             client.stopPolling()
+            if client.proxySettingsRequest { section = .settings; client.proxySettingsRequest = false }
+        }
+        .onChange(of: client.proxySettingsRequest) { _, requested in
+            if requested { section = .settings; client.proxySettingsRequest = false }
         }
         .onDisappear {
             client.startPolling()
@@ -2644,6 +2648,7 @@ private struct ProxySettingsPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: WgSpace.xl) {
 				ProxyAppearanceSettings()
+                RouterSettingsSection()
                 ProxyControllerSettingsEditor()
                 ProxyRuntimeSettingsEditor()
                 ProxyMaintenanceSettings()
@@ -3104,7 +3109,7 @@ private struct ProxyDNSQuerySettings: View {
     }
 }
 
-private struct ProxySectionBlock<Content: View>: View {
+struct ProxySectionBlock<Content: View>: View {
     let title: LocalizedStringKey
     let icon: String
     let content: Content
@@ -3128,7 +3133,7 @@ private struct ProxySectionBlock<Content: View>: View {
     }
 }
 
-private struct ProxySettingRow<Content: View>: View {
+struct ProxySettingRow<Content: View>: View {
     let label: LocalizedStringKey
     let content: Content
 

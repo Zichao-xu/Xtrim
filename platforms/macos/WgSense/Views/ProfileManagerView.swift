@@ -39,6 +39,10 @@ struct ProfileName: Identifiable {
                 }
             }
         }
+        .onAppear { if client.profileImportRequest { showImport = true; client.profileImportRequest = false } }
+        .onChange(of: client.profileImportRequest) { _, requested in
+            if requested { showImport = true; client.profileImportRequest = false }
+        }
         .sheet(isPresented: $showImport) {
             ImportConfView { name, content in
                 Task {
@@ -112,15 +116,18 @@ struct ProfileName: Identifiable {
     }
 
     private func profileRow(_ name: String) -> some View {
-        let isActive = client.status?.service == name
+        let active = client.displayedActiveProfile
+        let isActive = active == name
+        // 切换到别的配置后，default 只是网络服务读的那份副本
+        let isCopy = name == "default" && active != nil && active != "default"
         return WgRow(
             symbol: "lock.shield.fill",
             tint: isActive ? .green : .gray,
             title: LocalizedStringKey(name),
-            subtitle: isActive ? Text("使用中") : nil
+            subtitle: isActive ? Text("使用中") : (isCopy ? Text("当前副本（内容同「\(active ?? "")」）") : nil)
         ) {
             HStack(spacing: WgSpace.zero) {
-                if !isActive {
+                if !isActive && !isCopy {
                     Button("切换") { Task { await client.switchProfile(name) } }
                         .buttonStyle(WgPillButtonStyle())
                         .wgPadding(.trailing, .s)

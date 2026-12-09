@@ -197,7 +197,7 @@ func (m *Manager) Ready() error {
 		return errors.New("这份网络服务没有内置代理内核")
 	}
 	if !m.TUNEnabled() {
-		return errors.New("还没有从 op 同步配置：默认配置全部直连，不能作为出口")
+		return errors.New("还没有从路由器同步配置：默认配置全部直连，不能作为出口")
 	}
 	return nil
 }
@@ -403,7 +403,7 @@ func (m *Manager) applySelections() {
 		}
 	}
 	if !ready {
-		m.logf("套用 op 的节点选择失败：控制接口未就绪")
+		m.logf("套用路由器的节点选择失败：控制接口未就绪")
 		return
 	}
 	applied, skipped := 0, 0
@@ -419,7 +419,7 @@ func (m *Manager) applySelections() {
 	m.st.Selections = nil
 	_ = m.saveLocked()
 	m.mu.Unlock()
-	m.logf("已套用 op 的节点选择：%d 组，跳过 %d 组", applied, skipped)
+	m.logf("已套用路由器的节点选择：%d 组，跳过 %d 组", applied, skipped)
 }
 
 func (m *Manager) notifyChange() {

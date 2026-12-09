@@ -21,13 +21,23 @@ import (
 // 从 op（路由器）同步来的配置包：App 用 SSH 打包 /etc/mihomo 下的这些文件交给 daemon，
 // daemon 只取白名单里的文件，把路由器专用的部分改写成 Mac 版，校验通过才替换。
 //
-// 白名单：配置、机场节点文件、规则源缓存、GEO 数据库。其余（ssh 密钥、cache.db、面板等）一律不收。
+// 白名单：配置、机场节点文件、规则源与节点订阅缓存、GEO 数据库。其余（ssh 密钥、cache.db、面板等）一律不收。
 var importAllow = []string{
 	"config.yaml", "airport.yaml",
 	"GeoIP.dat", "GeoSite.dat", "Country.mmdb", "ASN.mmdb",
 }
 
-const importRuleDir = "rule_provider/"
+// 可以整目录收下的数据目录：规则源缓存（rule_provider / ruleset / rules 是各插件的叫法）、节点订阅缓存（proxy_provider）。
+var importDirs = []string{"rule_provider", "ruleset", "rules", "proxy_provider"}
+
+func inImportDir(rel string) bool {
+	for _, d := range importDirs {
+		if rel == d || strings.HasPrefix(rel, d+"/") {
+			return true
+		}
+	}
+	return false
+}
 
 // 单个文件上限，防止异常包把磁盘写满。
 const importMaxFile = 64 << 20
@@ -92,7 +102,7 @@ func (m *Manager) Import(bundle, origin string, selections map[string]string) er
 		return fmt.Errorf("准备校验目录失败: %w", err)
 	}
 	if missing := missingGeo(stageData); len(missing) > 0 {
-		return fmt.Errorf("缺少 GEO 数据库 %s：需要从 op 完整同步一次（带 GEO 库）", strings.Join(missing, "、"))
+		return fmt.Errorf("缺少 GEO 数据库 %s：需要从路由器完整同步一次（带 GEO 库）", strings.Join(missing, "、"))
 	}
 	if err := m.testConfig(stageData, stageConfig); err != nil {
 		return err
@@ -194,9 +204,37 @@ dns-hijack: ["any:53", "tcp://any:53"]
 	if dns := getNode(root, "dns"); dns != nil && dns.Kind == yaml.MappingNode {
 		setScalar(dns, "listen", "127.0.0.1:1053", "")
 	}
+	rewriteProviderPaths(root)
 	dropped := dropRouterOnlyProxies(root)
 	out, err := yaml.Marshal(&doc)
 	return out, dropped, err
+}
+
+// rewriteProviderPaths 把规则源 / 节点订阅里指向路由器绝对路径的 path（如 OpenClash 的
+// /etc/openclash/rule_provider/x.yaml）改成相对数据目录的路径，内核在 Mac 上才找得到同步来的缓存。
+func rewriteProviderPaths(root *yaml.Node) {
+	for _, section := range []string{"rule-providers", "proxy-providers"} {
+		m := deref(getNode(root, section))
+		if m == nil || m.Kind != yaml.MappingNode {
+			continue
+		}
+		for i := 1; i < len(m.Content); i += 2 {
+			p := deref(m.Content[i])
+			if p.Kind != yaml.MappingNode {
+				continue
+			}
+			pathNode := getNode(p, "path")
+			if pathNode == nil || !strings.HasPrefix(pathNode.Value, "/") {
+				continue
+			}
+			for _, d := range importDirs {
+				if j := strings.Index(pathNode.Value, "/"+d+"/"); j >= 0 {
+					pathNode.Value = "./" + pathNode.Value[j+1:]
+					break
+				}
+			}
+		}
+	}
 }
 
 // 指向路由器本机文件的字段：这些节点在 Mac 上读不到文件。
@@ -392,7 +430,7 @@ func seedMissing(src, dst string) error {
 			return nil
 		}
 		if info.IsDir() {
-			if rel != "rule_provider" && !strings.HasPrefix(rel, "rule_provider"+string(filepath.Separator)) {
+			if !inImportDir(filepath.ToSlash(rel)) {
 				return filepath.SkipDir
 			}
 			return os.MkdirAll(filepath.Join(dst, rel), 0755)
@@ -438,8 +476,12 @@ func allowedEntry(name string) bool {
 		}
 	}
 	// 规则源路径本身带斜杠（如 "rule_provider/Google / IP"），子目录照收
-	rest := strings.TrimPrefix(name, importRuleDir)
-	return rest != name && rest != ""
+	for _, d := range importDirs {
+		if rest := strings.TrimPrefix(name, d+"/"); rest != name && rest != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // mergeInto 把 src 下的文件覆盖进 dst（保留 dst 里其他文件，如 cache.db）。

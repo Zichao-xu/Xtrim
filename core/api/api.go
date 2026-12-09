@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/wgsense/core/internal/service"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -273,6 +274,10 @@ func (s *Server) handleProfileImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("name 和 content 不能为空"))
 		return
 	}
+	if err := config.ValidateContent(req.Content); err != nil {
+		writeError(w, fmt.Errorf("配置不完整，未保存：%w", err))
+		return
+	}
 	if err := s.eng.ImportProfile(req.Name, req.Content); err != nil {
 		writeError(w, err)
 		return
@@ -283,7 +288,7 @@ func (s *Server) handleProfileImport(w http.ResponseWriter, r *http.Request) {
 // handleProfileExport 返回指定 profile 的 .conf 文本。
 // GET /api/profile/export?name=myvpn
 func (s *Server) handleProfileExport(w http.ResponseWriter, r *http.Request) {
-	name := r.URL.Query().Get("name")
+	name := requestName(w, r)
 	if name == "" {
 		writeError(w, fmt.Errorf("缺少 name 参数"))
 		return
@@ -297,15 +302,45 @@ func (s *Server) handleProfileExport(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleProfileSave 接收手动填写的字段，构造 .conf 并保存。
-// POST /api/profile/save  body: Profile JSON
+// POST /api/profile/save  body: Profile JSON（{"Name":..,"Interface":{..},"Peers":[..]}）
+// 也接受与 import 相同的 {"name","content"}。缺私钥、地址或 Peer 公钥时拒绝，不覆盖已有配置。
 func (s *Server) handleProfileSave(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var text struct {
+		Name    string `json:"name"`
+		Content string `json:"content"`
+	}
+	if json.Unmarshal(raw, &text) == nil && text.Content != "" {
+		if text.Name == "" {
+			writeError(w, fmt.Errorf("name 不能为空"))
+			return
+		}
+		if err := config.ValidateContent(text.Content); err != nil {
+			writeError(w, fmt.Errorf("配置不完整，未保存：%w", err))
+			return
+		}
+		if err := s.eng.ImportProfile(text.Name, text.Content); err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+		return
+	}
 	var p config.Profile
-	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+	if err := json.Unmarshal(raw, &p); err != nil {
 		writeError(w, err)
 		return
 	}
 	if p.Name == "" {
 		writeError(w, fmt.Errorf("name 不能为空"))
+		return
+	}
+	if err := config.Validate(&p); err != nil {
+		writeError(w, fmt.Errorf("配置不完整，未保存：%w", err))
 		return
 	}
 	content := config.Serialize(&p)
@@ -317,9 +352,9 @@ func (s *Server) handleProfileSave(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleProfileDelete 删除指定 profile。
-// POST /api/profile/delete?name=myvpn
+// POST /api/profile/delete?name=myvpn，或 body {"name":"myvpn"}
 func (s *Server) handleProfileDelete(w http.ResponseWriter, r *http.Request) {
-	name := r.URL.Query().Get("name")
+	name := requestName(w, r)
 	if name == "" {
 		writeError(w, fmt.Errorf("缺少 name 参数"))
 		return
@@ -329,6 +364,21 @@ func (s *Server) handleProfileDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// requestName 取 name：URL 参数优先，其次 JSON body。各 profile 接口统一用它。
+func requestName(w http.ResponseWriter, r *http.Request) string {
+	if name := r.URL.Query().Get("name"); name != "" {
+		return name
+	}
+	if r.Body == nil {
+		return ""
+	}
+	var body struct {
+		Name string `json:"name"`
+	}
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body)
+	return body.Name
 }
 
 type firewallResponse struct {

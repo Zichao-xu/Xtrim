@@ -73,6 +73,9 @@ def scan():
     keys = set()
     for root, dirs, files in os.walk(CORE):
         dirs[:] = [d for d in dirs if d not in ('testdata', 'vendor')]
+        # 命令行工具 xtrim 的输出只在终端里看，不经 App 显示，不进翻译表
+        if os.path.relpath(root, CORE).replace(os.sep, '/').startswith('cmd/xtrim'):
+            continue
         for f in files:
             if not f.endswith('.go') or f.endswith('_test.go'):
                 continue
