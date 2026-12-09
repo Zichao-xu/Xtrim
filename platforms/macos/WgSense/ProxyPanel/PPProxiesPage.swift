@@ -68,7 +68,7 @@ private struct PPToolbar: View {
             if store.tab == .provider {
                 Button { Task { await store.updateAllProviders() } } label: {
                     Image(systemName: "arrow.clockwise")
-                        .symbolEffect(.rotate, isActive: store.isTesting("updateAll"))
+                        .wgRotateEffect(isActive: store.isTesting("updateAll"))
                 }
                 .buttonStyle(WgToolbarIconButtonStyle())
                 .help("全部更新")
@@ -631,7 +631,7 @@ private struct PPProviderCard: View {
                 if provider.vehicleType != "Inline" {
                     Button { Task { await store.updateProvider(provider.name) } } label: {
                         Image(systemName: "arrow.clockwise")
-                            .symbolEffect(.rotate, isActive: store.isTesting("update:\(provider.name)"))
+                            .wgRotateEffect(isActive: store.isTesting("update:\(provider.name)"))
                     }
                     .buttonStyle(WgToolbarIconButtonStyle())
                     .help("更新")
@@ -846,5 +846,17 @@ struct PPSegmented<Value: Hashable>: View {
         .wgInset(1)
         .overlay(Rectangle().strokeBorder(Color.primary.opacity(0.16), lineWidth: 1))
         .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+private extension View {
+    /// `.rotate` 符号动效从 macOS 15 起才有；更早的系统不转。
+    @ViewBuilder
+    func wgRotateEffect(isActive: Bool) -> some View {
+        if #available(macOS 15.0, *) {
+            symbolEffect(.rotate, isActive: isActive)
+        } else {
+            self
+        }
     }
 }
