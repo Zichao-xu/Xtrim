@@ -90,7 +90,7 @@ jobs:
           test -x "$app/Contents/Resources/packaging/wgsense-uninstall-services.sh"
           test -f "$app/Contents/Resources/AppIcon.icns"
           plutil -lint "$app/Contents/Info.plist"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" = "26.0"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" = "14.0"
           tag="${REQUESTED_TAG:-$GITHUB_REF_NAME}"
           test -f "docs/releases/$tag.md"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "${tag#v}"
