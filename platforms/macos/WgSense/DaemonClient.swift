@@ -2,6 +2,7 @@ import SwiftUI
 import UserNotifications
 import CryptoKit
 import Darwin
+import notify
 
 @MainActor
 class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
@@ -26,7 +27,53 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     @Published var status: DaemonStatus?
     @Published var profiles: [String] = []
     @Published var errorMsg: String?
-    @Published var alertMsg: String?
+    @Published var alertMsg: String? {
+        didSet { if alertMsg == nil { alertAction = nil } }
+    }
+    /// 报错弹窗上的「下一步」按钮：告诉用户去哪里解决，而不是只有「确定」。
+    @Published var alertAction: AlertAction?
+
+    enum AlertAction: Equatable {
+        /// 打开「连接路由器」向导
+        case connectRouter
+        /// 跳到「面板 → 设置」的路由器部分
+        case routerSettings
+        /// 跳到某个页面
+        case page(SidebarTab)
+
+        var title: String {
+            switch self {
+            case .connectRouter: return String(localized: "连接路由器", bundle: .wgLocalized)
+            case .routerSettings: return String(localized: "打开路由器设置", bundle: .wgLocalized)
+            case .page: return String(localized: "前往", bundle: .wgLocalized)
+            }
+        }
+    }
+
+    /// 报错并附上下一步。
+    func fail(_ message: String, action: AlertAction?) {
+        alertMsg = message
+        alertAction = action
+    }
+
+    func perform(_ action: AlertAction) {
+        alertMsg = nil
+        switch action {
+        case .connectRouter: showRouterSetup = true
+        case .routerSettings:
+            proxySettingsRequest = true
+            pageRequest = .proxy
+        case .page(let tab): pageRequest = tab
+        }
+    }
+
+    /// 「连接路由器」向导与首次使用引导。
+    @Published var showRouterSetup = false
+    @Published var showOnboarding = false
+    /// 面板页收到后切到自己的「设置」子页。
+    @Published var proxySettingsRequest = false
+    /// 配置页收到后打开导入窗口（首次使用引导用）。
+    @Published var profileImportRequest = false
     @Published var actionToast: ActionToast?
     /// 受信任网关的完整列表（网关管理面板打开时才拉）。
     @Published var gatewayState: GatewayState?
@@ -70,6 +117,7 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         UNUserNotificationCenter.current().delegate = self
         requestNotificationAuthorization()
         migrateTrustedNetworkPolicyIfNeeded()
+        observeCLIProfileChanges()
         startPolling()
         Task { [weak self] in
             self?.isAuthorizingDaemon = true
@@ -89,6 +137,20 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         completionHandler([.banner, .sound])
+    }
+
+    private var profileNotifyToken: Int32 = 0
+
+    /// 命令行 `xtrim profile use` 切换配置后发 Darwin 通知：重读使用中的配置名并刷新列表。
+    private func observeCLIProfileChanges() {
+        notify_register_dispatch("com.wgsense.profile-changed", &profileNotifyToken, .main) { _ in
+            MainActor.assumeIsolated {
+                let client = WgSenseApp.sharedClient
+                UserDefaults.standard.synchronize()
+                client.activeProfileName = UserDefaults.standard.string(forKey: DaemonClient.activeProfileKey)
+                Task { await client.fetchProfiles(); await client.fetchStatus() }
+            }
+        }
     }
 
     private func requestNotificationAuthorization() {
@@ -773,7 +835,23 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         await exportProfile(name: name)
     }
 
-    /// 切换当前使用的 profile（复制为 default.conf → 重连）
+    /// 最后切换到的配置名。网络服务只读 default.conf，切换 = 把目标配置复制成 default；
+    /// 记下名字，配置页才能把「使用中」标在用户选的那份上，而不是永远标 default。
+    private static let activeProfileKey = "profiles.activeName"
+    @Published private(set) var activeProfileName: String? = UserDefaults.standard.string(forKey: DaemonClient.activeProfileKey)
+
+    private func setActiveProfileName(_ name: String?) {
+        activeProfileName = (name == "default") ? nil : name
+        UserDefaults.standard.set(activeProfileName, forKey: Self.activeProfileKey)
+    }
+
+    /// 配置页标「使用中」的那份：切换过就是切换到的配置，否则是网络服务报的当前配置。
+    var displayedActiveProfile: String? {
+        if let name = activeProfileName, profiles.contains(name) { return name }
+        return status?.service
+    }
+
+    /// 切换当前使用的 profile（复制为 default.conf；隧道连着时重连生效）
     func switchProfile(_ name: String) async {
         // 1. 读取目标 profile 内容
         let content = await exportProfile(name: name)
@@ -789,8 +867,19 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             alertMsg = String(localized: "切换配置失败：\(error.localizedDescription)", bundle: .wgLocalized)
             return
         }
+        setActiveProfileName(name)
 
-        // 3. 断开再连接（让 daemon 用新配置）
+        // 3. 只有 WireGuard 正连着才重连；其余情况配置已经换好，等下次连接时生效
+        guard currentExit == .wireguard else {
+            showInAppToast(title: String(localized: "已切换到「\(name)」", bundle: .wgLocalized),
+                           detail: String(localized: "切到 WireGuard 出口后生效", bundle: .wgLocalized), symbol: "checkmark.circle")
+            return
+        }
+        guard isTunnelUp else {
+            showInAppToast(title: String(localized: "已切换到「\(name)」", bundle: .wgLocalized),
+                           detail: String(localized: "下次连接 WireGuard 时使用", bundle: .wgLocalized), symbol: "checkmark.circle")
+            return
+        }
         await postAndWait("disconnect")
         try? await Task.sleep(for: .milliseconds(300))
         await postAndWait("connect")
@@ -801,6 +890,12 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         // 1. 先直接写 .conf 文件
         do {
             try await storeProfile(profile.name, content: profile.wireGuardConfig)
+            // 改的正是使用中的那份：default 副本一起更新；直接改 default 则它不再是某份配置的副本
+            if profile.name == activeProfileName {
+                try await storeProfile("default", content: profile.wireGuardConfig)
+            } else if profile.name == "default" {
+                setActiveProfileName(nil)
+            }
             try await adoptIfNoActiveProfile(profile.wireGuardConfig)
         } catch {
             alertMsg = String(localized: "保存配置失败：\(error.localizedDescription)", bundle: .wgLocalized)
@@ -1025,9 +1120,9 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
     @Published var syncingMihomo = false
 
-    /// 从 op 同步配置（代理页按钮与切换前调用）。返回是否成功；失败时 alert 由 showError 决定。
+    /// 从路由器同步配置（代理页按钮与切换前调用）。返回是否成功；失败时 alert 由 showError 决定。
     @discardableResult
-    func syncMihomoFromOp(showError: Bool = true) async -> Bool {
+    func syncMihomoFromRouter(showError: Bool = true) async -> Bool {
         guard !syncingMihomo else { return false }
         syncingMihomo = true
         defer { syncingMihomo = false }
@@ -1035,7 +1130,10 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             _ = try await MihomoSync.run(client: self, includeGeo: mihomo?.geo_ready != true)
             return true
         } catch {
-            if showError { alertMsg = error.localizedDescription }
+            if showError {
+                let action: AlertAction = MihomoBackendStore.shared.remote == nil ? .connectRouter : .routerSettings
+                fail(error.localizedDescription, action: action)
+            }
             return false
         }
     }
@@ -1067,12 +1165,14 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         guard exit != currentExit, switchingExit == nil else { return }
         switchingExit = exit
         defer { switchingExit = nil; exitProgress = nil }
+        // 切换失败时只恢复切换前真的连着的隧道；原来没连（比如还没有可用配置）就保持原样，不去重连
+        let tunnelWasUp = isTunnelUp
         if exit == .mihomo {
             // 先判断要不要升级服务：升级后内核目录可能换了、GEO 库可能不在，这时一律带上 GEO 库
             let outdated = await serviceLacksMihomoImport()
-            // ① 趁 WireGuard 还连着（在外也能到路由器）先把 op 的配置拉到本机
+            // ① 趁 WireGuard 还连着（在外也能到路由器）先把路由器的配置拉到本机
             exitProgress = outdated || mihomo?.geo_ready != true
-                ? String(localized: "正在从 op 拉取配置（含 GEO 库，约 13 MB）", bundle: .wgLocalized) : String(localized: "正在从 op 拉取配置", bundle: .wgLocalized)
+                ? String(localized: "正在从路由器拉取配置（含 GEO 库，约 13 MB）", bundle: .wgLocalized) : String(localized: "正在从路由器拉取配置", bundle: .wgLocalized)
             var fetched: (bundle: URL, origin: String, selections: [String: String])?
             var fetchError: String?
             do {
@@ -1087,7 +1187,7 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             }
             // ③ 导入刚拉到的配置；拉不到但已有上次同步的配置就沿用
             if let fetched {
-                exitProgress = String(localized: "正在导入 op 的配置", bundle: .wgLocalized)
+                exitProgress = String(localized: "正在导入路由器的配置", bundle: .wgLocalized)
                 do {
                     _ = try await importMihomo(bundle: fetched.bundle.path, origin: fetched.origin,
                                                selections: fetched.selections)
@@ -1097,8 +1197,9 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             }
             await fetchMihomo()
             if mihomo?.source == nil {
-                alertMsg = String(localized: "切换到 mihomo 需要 op 的配置：\(fetchError ?? String(localized: "还没有同步过", bundle: .wgLocalized))", bundle: .wgLocalized)
-                await restoreWireGuardIfNeeded()
+                let action: AlertAction = MihomoBackendStore.shared.remote == nil ? .connectRouter : .routerSettings
+                fail(String(localized: "切换到 mihomo 需要路由器上的配置：\(fetchError ?? String(localized: "还没有同步过", bundle: .wgLocalized))", bundle: .wgLocalized), action: action)
+                await restoreWireGuardIfNeeded(wasUp: tunnelWasUp)
                 return
             }
         }
@@ -1124,9 +1225,9 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     }
 
     /// 切换中途失败、WireGuard 已被断开时把它连回去。
-    private func restoreWireGuardIfNeeded() async {
+    private func restoreWireGuardIfNeeded(wasUp: Bool) async {
         await fetchStatus()
-        if currentExit == .wireguard && !isTunnelUp {
+        if wasUp && currentExit == .wireguard && !isTunnelUp {
             _ = try? await api.request("api/connect", method: "POST", timeout: 60)
             await fetchStatus()
         }
@@ -1388,6 +1489,10 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             proxyServiceRunning = result.status.running
             proxyRunning = result.status.connected
             proxyError = result.status.connected ? nil : result.status.lastError
+            // 旧版只把控制器存在网络服务里（root 所有的 proxy.json，App 读不到）：还没有路由器后端时从接口补上
+            if MihomoBackendStore.shared.remote == nil {
+                MihomoBackendStore.shared.upsertRouter(controller: result.settings.address, secret: nil)
+            }
         } catch {
             proxyFailure(error, prefix: String(localized: "读取控制器设置失败", bundle: .wgLocalized))
         }
@@ -1417,6 +1522,8 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             proxyRunning = result.status.connected
             proxyError = result.status.connected ? nil : result.status.lastError
             proxyNotice = result.status.connected ? String(localized: "控制器连接成功", bundle: .wgLocalized) : String(localized: "设置已保存，连接测试失败", bundle: .wgLocalized)
+            // 控制器在路由器上：同时记为路由器后端，同步与切换 mihomo 出口都从它来（主机默认即 SSH 主机）
+            MihomoBackendStore.shared.upsertRouter(controller: address, secret: secret)
             return result.status.connected
         } catch {
             proxyFailure(error, prefix: String(localized: "保存控制器设置失败", bundle: .wgLocalized))

@@ -59,35 +59,31 @@ private struct TailscaleDots: View {
     }
 }
 
-/// 出口切换：三段平行排列，当前出口白色弱玻璃；点另一段即切换。
-/// 紧凑形态（磁贴）用两字母代号，常规形态（页面）用全名。
+/// 出口标签：三段平行排列。点一段只是查看那个出口的页面，不会切换出口——
+/// 真正切换要点页面里的「切换到 …」按钮（误点标签不会断开当前连接）。
+/// 正在使用的出口带一个实心点，正在查看的那段是白色弱玻璃。
 struct WgExitSwitch: View {
     @EnvironmentObject var client: DaemonClient
+    @Binding var viewing: WgExit
     var compact = false
     var isEnabled = true
 
     var body: some View {
-        // 点击即高亮目标段，不等网络服务做完切换
-        let current = client.displayedExit
         HStack(spacing: WgSpace.xs) {
             ForEach(WgExit.allCases) { exit in
-                segment(exit, current: current)
+                segment(exit)
             }
         }
     }
 
-    private func segment(_ exit: WgExit, current: WgExit) -> some View {
-        let selected = exit == current
+    private func segment(_ exit: WgExit) -> some View {
+        let selected = exit == viewing
+        let inUse = exit == client.currentExit
         let switching = client.switchingExit == exit
         let available = client.exitAvailable(exit)
         let shape = ChamferShape(tr: WgInk.cutControl)
         return Button {
-            if exit == .tailscale {
-                // Tailscale 还在开发：正常可点，只给一条提示，不灰显
-                client.showInAppToast(title: String(localized: "Tailscale 开发中", bundle: .wgLocalized), detail: String(localized: "暂不能切换到 Tailscale 出口", bundle: .wgLocalized), symbol: "hammer")
-                return
-            }
-            Task { await client.setExit(exit) }
+            withAnimation(.easeInOut(duration: 0.15)) { viewing = exit }
         } label: {
             // 紧凑形态只放标识；常规形态标识 + 全名
             HStack(spacing: WgSpace.s) {
@@ -95,6 +91,10 @@ struct WgExitSwitch: View {
                 if !compact {
                     Text(verbatim: exit.title)
                         .font(.system(size: WgType.title, weight: selected ? .semibold : .medium))
+                }
+                if inUse {
+                    Circle().fill(WgInk.signal).frame(width: 6, height: 6)
+                        .accessibilityLabel(Text("使用中"))
                 }
             }
             // 当前出口墨色，其余淡一档：一眼看出哪个在用
@@ -117,19 +117,56 @@ struct WgExitSwitch: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!isEnabled || selected || !available || (client.switchingExit != nil && exit != .tailscale))
-        .help(help(exit, selected: selected, available: available))
+        .disabled(!isEnabled || selected)
+        .help(inUse ? String(localized: "\(exit.title)：正在使用", bundle: .wgLocalized) : String(localized: "查看 \(exit.title)（不会切换出口）", bundle: .wgLocalized))
+    }
+}
+
+/// 查看的出口不是正在用的出口时，页面顶部的切换条：说明后果，给一个明确的切换按钮。
+struct WgExitApplyBar: View {
+    @EnvironmentObject var client: DaemonClient
+    var exit: WgExit
+
+    var body: some View {
+        let available = client.exitAvailable(exit)
+        HStack(spacing: WgSpace.m) {
+            WgExitLogo(exit: exit, size: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: String(localized: "正在使用 \(client.currentExit.title)", bundle: .wgLocalized))
+                    .font(.system(size: WgType.body, weight: .medium))
+                Text(verbatim: note(available: available))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button {
+                if exit == .tailscale {
+                    // Tailscale 还在开发：只给一条提示
+                    client.showInAppToast(title: String(localized: "Tailscale 开发中", bundle: .wgLocalized), detail: String(localized: "暂不能切换到 Tailscale 出口", bundle: .wgLocalized), symbol: "hammer")
+                    return
+                }
+                Task { await client.setExit(exit) }
+            } label: {
+                Text(verbatim: String(localized: "切换到 \(exit.title)", bundle: .wgLocalized))
+            }
+            .buttonStyle(WgCapsuleButtonStyle(tint: WgInk.signal))
+            .disabled(!available || client.switchingExit != nil)
+        }
+        .wgPadding(.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .wgInteractiveSurface(cornerRadius: WgDesign.cardRadius)
     }
 
-    private func help(_ exit: WgExit, selected: Bool, available: Bool) -> String {
-        if selected { return String(localized: "当前出口：\(exit.title)", bundle: .wgLocalized) }
+    private func note(available: Bool) -> String {
         switch exit {
         case .tailscale: return String(localized: "Tailscale 开发中", bundle: .wgLocalized)
         case .mihomo where !available:
             return String(localized: "这份网络服务没有内置 mihomo 内核", bundle: .wgLocalized)
         case .mihomo where client.status?.exit == nil:
             return String(localized: "切换到 mihomo：先断开 WireGuard、更新网络服务，再启用 mihomo", bundle: .wgLocalized)
-        default: return String(localized: "切换到 \(exit.title)：先断开当前出口，再启用它", bundle: .wgLocalized)
+        default:
+            return String(localized: "切换会先断开 \(client.currentExit.title)，再启用 \(exit.title)", bundle: .wgLocalized)
         }
     }
 }

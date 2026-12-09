@@ -2468,6 +2468,9 @@ struct AboutView: View {
                 }
             }
 
+            WgUpdateSection()
+            WgCLISection()
+
             WgSection(title: "项目") {
                 WgRow(symbol: "square.stack.3d.up.fill", tint: .indigo, title: "平台") {
                     WgValue("macOS · Windows · Linux · iOS · Android")

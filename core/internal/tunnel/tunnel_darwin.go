@@ -758,7 +758,7 @@ func resolveEndpoint(endpoint string) (string, error) {
 		}
 	}
 
-	bootstrapIPs, bootstrapErr := lookupEndpointWithBootstrapDNS(host)
+	bootstrapIPs, bootstrapErr := lookupEndpointWithBootstrapDNS(context.Background(), host)
 	if bootstrapErr == nil {
 		if ip := firstNonFakeIP(bootstrapIPs); ip != "" {
 			return ip, nil
@@ -766,7 +766,9 @@ func resolveEndpoint(endpoint string) (string, error) {
 	}
 
 	if len(ips) > 0 {
-		return "", fmt.Errorf("解析 %s 得到代理 Fake-IP %v；bootstrap DNS 也未返回可用公网 IP: %v", host, ips, bootstrapErr)
+		// 系统 DNS 只给了 Fake-IP：局域网路由器的透明代理接管了 DNS，常见于 OpenClash 的 fake-ip 模式
+		return "", fmt.Errorf("当前网络的 DNS 被代理接管（Fake-IP），%s 只解析到 %s，不是真实地址；绕开代理的加密 DNS 也没拿到结果（%v）。"+
+			"请在路由器代理的 Fake-IP 过滤名单里加入这个域名，或把配置里的 Endpoint 改成 IP", host, strings.Join(ips, ", "), bootstrapErr)
 	}
 	return "", fmt.Errorf("解析 %s: %w", host, err)
 }
@@ -783,28 +785,6 @@ func firstNonFakeIP(ips []string) string {
 		return candidate
 	}
 	return ""
-}
-
-func lookupEndpointWithBootstrapDNS(host string) ([]string, error) {
-	servers := []string{"223.5.5.5:53", "119.29.29.29:53", "1.1.1.1:53", "8.8.8.8:53"}
-	var lastErr error
-	for _, server := range servers {
-		resolver := &net.Resolver{
-			PreferGo: true,
-			Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
-				d := net.Dialer{Timeout: 3 * time.Second}
-				return d.DialContext(ctx, "udp", server)
-			},
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-		ips, err := resolver.LookupHost(ctx, host)
-		cancel()
-		if err == nil && len(ips) > 0 {
-			return ips, nil
-		}
-		lastErr = err
-	}
-	return nil, lastErr
 }
 
 func isFakeIP(ip net.IP) bool {

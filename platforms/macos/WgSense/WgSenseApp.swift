@@ -70,9 +70,35 @@ struct WgSenseApp: App {
                     get: { client.alertMsg != nil },
                     set: { if !$0 { client.alertMsg = nil } }
                 )) {
-                    Button("确定", role: .cancel) { client.alertMsg = nil }
+                    // 有下一步就给按钮直达，不只是「确定」
+                    if let action = client.alertAction {
+                        Button(action.title) { client.perform(action) }
+                        Button("关闭", role: .cancel) { client.alertMsg = nil }
+                    } else {
+                        Button("确定", role: .cancel) { client.alertMsg = nil }
+                    }
                 } message: {
                     Text(client.alertMsg ?? "")
+                }
+                .sheet(isPresented: $client.showRouterSetup) {
+                    RouterSetupSheet().environmentObject(client)
+                }
+                .sheet(isPresented: $client.showOnboarding) {
+                    OnboardingSheet().environmentObject(client)
+                }
+                .task { await WgUpdateChecker.shared.startPeriodicCheck() }
+                .task {
+                    // 首次使用：什么都没配置过就给一个起步引导
+                    try? await Task.sleep(for: .seconds(1.5))
+                    await client.fetchProfiles()
+                    guard OnboardingSheet.shouldShow(client) else { return }
+                    // 只有一份 default 时看它有没有内容：老用户的配置就在 default 里，不算新用户
+                    if client.profiles == ["default"],
+                       await client.exportProfile(name: "default").contains("PrivateKey") {
+                        UserDefaults.standard.set(true, forKey: OnboardingSheet.doneKey)
+                        return
+                    }
+                    client.showOnboarding = true
                 }
         }
         .windowStyle(.hiddenTitleBar)

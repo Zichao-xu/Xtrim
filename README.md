@@ -135,6 +135,35 @@ Xtrim 的菜单栏图标依次显示盾牌状态、实时网速（上传在上�
 </details>
 
 <details>
+<summary><strong>怎么连接路由器上的 mihomo（OpenClash / Nikki）？</strong></summary>
+
+在「面板 → 设置 → 路由器」点「连接路由器」，只需填路由器地址。Xtrim 会通过 SSH 登录路由器，找到正在运行的 mihomo（OpenClash、Nikki 或原生 mihomo 都能识别），从它的配置里读出控制器端口与密钥，把配置、规则和节点订阅同步到本机，最后可以直接切到 mihomo 出口。
+
+路由器还不接受本机的 SSH 钥匙时，向导会请你输入一次路由器密码，用来装上钥匙（本机没有钥匙就生成一把 Xtrim 专用的），之后都免密登录；密码不会被保存。钥匙文件名不是默认名字时，可以在同一处选择钥匙文件。
+
+</details>
+
+<details>
+<summary><strong>有命令行工具吗？</strong></summary>
+
+有。在「关于 → 命令行」点「安装」，会把 App 自带的 `xtrim` 链接到 `/usr/local/bin`。常用命令：
+
+```
+xtrim status                      # 当前出口、隧道、网络
+xtrim exit wireguard|mihomo       # 切换出口
+xtrim connect / disconnect
+xtrim profile import ./wg0.conf   # 导入 WireGuard 配置
+xtrim profile use home            # 切换使用的配置
+xtrim router set --host 192.168.1.1   # 设置路由器，自动读取控制器与密钥
+xtrim router setup-key            # 用一次路由器密码装上 SSH 钥匙
+xtrim mihomo sync                 # 从路由器同步 mihomo 配置
+```
+
+`xtrim help` 查看全部命令。命令行与 App 共用同一份设置，在命令行里改的路由器设置会立即反映到 App。控制器密钥用 `--secret-stdin` 或环境变量 `XTRIM_SECRET` 传入，不要写在命令参数里。
+
+</details>
+
+<details>
 <summary><strong>代理面板为空，或者发现不了传输设备？</strong></summary>
 
 出口为 mihomo 时，面板自动连接内置内核（`127.0.0.1:9095`），无需填写。连接其他 Mihomo 控制器时，需要能访问的地址与正确的密钥。内置内核的配置要先从路由器同步一次，未同步时无法切到 mihomo 出口。
@@ -146,7 +175,7 @@ Xtrim 的菜单栏图标依次显示盾牌状态、实时网速（上传在上�
 <details>
 <summary><strong>如何更新或彻底卸载？</strong></summary>
 
-**更新：** 下载新 DMG，先在 App 中点击「停止」，退出 App，再替换「应用程序」中的旧版。启动后按提示完成后台版本检查；后台升级可能重启服务，请在方便中断连接时进行。
+**更新：** Xtrim 会定期检查 GitHub 上的新版本并提示（可在「关于 → 更新」关闭自动检查）。下载新 DMG，先在 App 中点击「停止」，退出 App，再替换「应用程序」中的旧版。启动后按提示完成后台版本检查；后台升级可能重启服务，请在方便中断连接时进行。
 
 **卸载：** 先停止连接，在「设置 → 后台服务」中使用「卸载」，完成后退出并移除 App。只把 App 拖入废纸篓不会卸载常驻服务。卸载服务保留用户配置与接收文件；删除前如有需要，请先在配置页导出备份。
 
@@ -169,7 +198,7 @@ Xtrim 的菜单栏图标依次显示盾牌状态、实时网速（上传在上�
 - 后台控制接口只监听本机 `127.0.0.1:8765`，**目前没有调用者认证**。本机其他进程或用户可能调用它；回环地址不构成权限隔离，不建议把当前版本用于不可信的多人共用环境。
 - Apple Developer ID 签名与公证、真实冷重启和网络切换的完整验收仍待完成。连接恢复机制已加入测试，但不能据此保证每种网络都能自动恢复。
 
-当前版本的变化与验证范围见 [v47 发布说明](docs/releases/v47.md)。
+当前版本的变化与验证范围见 [v48 发布说明](docs/releases/v48.md)。
 
 ## 开发与贡献
 

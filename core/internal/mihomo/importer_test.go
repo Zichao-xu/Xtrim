@@ -204,3 +204,51 @@ func TestMissingGeoReported(t *testing.T) {
 		t.Fatalf("want all three missing, got %v", got)
 	}
 }
+
+func TestImportAcceptsProviderDirs(t *testing.T) {
+	for name, want := range map[string]bool{
+		"proxy_provider/airport.yaml": true,
+		"rule_provider/Google / IP":   true,
+		"ruleset/cn.mrs":              true,
+		"proxy_provider":              false,
+		"ssh/id_ed25519":              false,
+		"../etc/passwd":               false,
+	} {
+		if got := allowedEntry(name); got != want {
+			t.Errorf("allowedEntry(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestTransformRewritesRouterProviderPaths(t *testing.T) {
+	in := []byte(`
+rule-providers:
+  cn:
+    type: http
+    behavior: domain
+    path: /etc/openclash/rule_provider/cn.yaml
+    url: https://example.com/cn.yaml
+  keep:
+    type: file
+    behavior: domain
+    path: ./rule_provider/keep.yaml
+proxy-providers:
+  air:
+    type: http
+    path: /etc/openclash/proxy_provider/air.yaml
+    url: https://example.com/sub
+`)
+	out, _, err := TransformForMac(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{"./rule_provider/cn.yaml", "./rule_provider/keep.yaml", "./proxy_provider/air.yaml"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %s in\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "/etc/openclash") {
+		t.Errorf("router path left in\n%s", s)
+	}
+}

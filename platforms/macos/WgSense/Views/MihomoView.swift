@@ -78,9 +78,9 @@ struct MihomoView: View {
                          detail: Text(verbatim: m.status?.source ?? String(localized: "默认配置：只监听本机、全部直连，不能作为出口", bundle: .wgLocalized))) {
                     if m.status?.bundled == true {
                         Button {
-                            Task { await client.syncMihomoFromOp() }
+                            Task { await client.syncMihomoFromRouter() }
                         } label: {
-                            if client.syncingMihomo { ProgressView().controlSize(.small) } else { Text("从 op 同步") }
+                            if client.syncingMihomo { ProgressView().controlSize(.small) } else { Text("从路由器同步") }
                         }
                         .controlSize(.small)
                         .disabled(client.syncingMihomo)
@@ -183,7 +183,7 @@ struct MihomoView: View {
         guard let st = m.status else { return "—" }
         guard st.source != nil else { return String(localized: "默认配置", bundle: .wgLocalized) }
         let at = WgCoverageFormat.clock(st.synced_at).map { " · \($0)" } ?? ""
-        return String(localized: "op 同步\(at)", bundle: .wgLocalized)
+        return String(localized: "路由器同步\(at)", bundle: .wgLocalized)
     }
 
     private func takingOver(_ m: MihomoPresentation) -> Bool {
@@ -195,7 +195,7 @@ struct MihomoView: View {
             let dns = m.status?.dns_service.map { String(localized: "DNS 已接管「\($0)」", bundle: .wgLocalized) } ?? String(localized: "DNS 未接管", bundle: .wgLocalized)
             return String(localized: "TUN 接管整机流量 · \(dns) · 纯良休眠，内核一停立即接管", bundle: .wgLocalized)
         }
-        if m.status?.source == nil { return String(localized: "先从 op 同步配置，才能作为出口", bundle: .wgLocalized) }
+        if m.status?.source == nil { return String(localized: "先从路由器同步配置，才能作为出口", bundle: .wgLocalized) }
         return String(localized: "在 VPN 板块切到 mihomo 后接管整机流量与 DNS", bundle: .wgLocalized)
     }
 
@@ -220,7 +220,7 @@ struct MihomoView: View {
         switch m.phase {
         case .unsupported: return "自建 throughput 版，随网络服务分发"
         case .notBundled: return "这份构建未内置"
-        default: return "自建 throughput 版，与 op 同一提交"
+        default: return "自建 throughput 版，随网络服务分发"
         }
     }
 
@@ -233,7 +233,7 @@ struct MihomoView: View {
                 .foregroundStyle(.secondary)
                 .wgPadding(.leading, .xs)
             VStack(spacing: 0) {
-                sceneRow("house", "在家", "不启用", "境外流量由 op 上的 mihomo 处理")
+                sceneRow("house", "在家", "不启用", "境外流量由路由器上的 mihomo 处理")
                 rule
                 sceneRow("lock.shield", "离家 · 隧道可用", "不启用", "隧道是出口，DNS 经隧道")
                 rule
