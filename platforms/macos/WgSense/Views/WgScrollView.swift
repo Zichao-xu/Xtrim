@@ -326,7 +326,21 @@ extension View {
 }
 
 /// SwiftUI ScrollView 接入刻度条：隐藏系统滚动条，上报滚动位置，接收跳转。
+///
+/// 刻度条依赖 macOS 15 的 `ScrollPosition` 与 `onScrollGeometryChange`；
+/// 更早的系统保留系统滚动条，不显示刻度条。
 struct WgTimelineScrollerModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.modifier(WgTimelineRailScrollerModifier())
+        } else {
+            content
+        }
+    }
+}
+
+@available(macOS 15.0, *)
+private struct WgTimelineRailScrollerModifier: ViewModifier {
     @StateObject private var rail = WgScrollRailModel()
     @State private var position = ScrollPosition(edge: .top)
 

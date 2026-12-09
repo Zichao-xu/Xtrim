@@ -32,8 +32,27 @@ enum WgBackdropMode: String, CaseIterable, Identifiable {
         }
     }
 
+    @available(macOS 26.0, *)
     var nsGlassStyle: NSGlassEffectView.Style {
         self == .liquidClear ? .clear : .regular
+    }
+
+    /// Liquid Glass 只在 macOS 26 起存在；更早的系统只有毛玻璃。
+    static var isLiquidGlassAvailable: Bool {
+        if #available(macOS 26.0, *) { return true }
+        return false
+    }
+
+    /// 当前系统可选的模式。
+    static var availableCases: [WgBackdropMode] {
+        isLiquidGlassAvailable ? allCases : [.vibrancy]
+    }
+
+    /// 读取存储的模式。macOS 26 以下把玻璃档位退回毛玻璃，
+    /// 这样设置值不用迁移，升级到 26 后原来的选择照样生效。
+    static func resolved(_ rawValue: String) -> WgBackdropMode {
+        let mode = WgBackdropMode(rawValue: rawValue) ?? .liquidRegular
+        return isLiquidGlassAvailable ? mode : .vibrancy
     }
 }
 
@@ -51,7 +70,11 @@ struct WgBackdrop: View {
         case .vibrancy:
             WgVibrancyBackdrop(tintStrength: tintStrength)
         case .liquidRegular, .liquidClear:
-            WgLiquidGlassBackdrop(style: mode.nsGlassStyle, tintStrength: tintStrength)
+            if #available(macOS 26.0, *) {
+                WgLiquidGlassBackdrop(style: mode.nsGlassStyle, tintStrength: tintStrength)
+            } else {
+                WgVibrancyBackdrop(tintStrength: tintStrength)
+            }
         }
     }
 }
@@ -60,6 +83,7 @@ struct WgBackdrop: View {
 ///
 /// 配合透明窗口，它折射的就是窗口背后的桌面——这点是实测验证过的，不是推断。
 /// SwiftUI 侧的同一套东西（`.glassEffect()`）留给浮动小元素：工具栏按钮、胶囊、toast。
+@available(macOS 26.0, *)
 private struct WgLiquidGlassBackdrop: NSViewRepresentable {
     var style: NSGlassEffectView.Style
     var tintStrength: Double
