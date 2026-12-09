@@ -153,7 +153,7 @@ private struct WgFloatingControlSurfaceModifier: ViewModifier {
     }
 
     private var mode: WgBackdropMode {
-        WgBackdropMode(rawValue: backdropModeRaw) ?? .liquidRegular
+        WgBackdropMode.resolved(backdropModeRaw)
     }
 
     // 浮动小控件（菜单栏、侧栏顶部的圆形按钮）是 Liquid Glass 真正该去的地方：
@@ -162,7 +162,14 @@ private struct WgFloatingControlSurfaceModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        if mode == .vibrancy {
+        if #available(macOS 26.0, *), mode != .vibrancy {
+            content
+                .glassEffect(
+                    .regular.tint(tint?.opacity(WgSurface.tint(tuning, selected: true))),
+                    in: shape
+                )
+                .contentShape(shape)
+        } else {
             content
                 .background {
                     shape
@@ -172,13 +179,6 @@ private struct WgFloatingControlSurfaceModifier: ViewModifier {
                         .allowsHitTesting(false)
                 }
                 .clipShape(shape)
-                .contentShape(shape)
-        } else {
-            content
-                .glassEffect(
-                    .regular.tint(tint?.opacity(WgSurface.tint(tuning, selected: true))),
-                    in: shape
-                )
                 .contentShape(shape)
         }
     }
@@ -392,7 +392,7 @@ struct MainView: View {
         .background {
             ZStack {
                 WgBackdrop(
-                    mode: WgBackdropMode(rawValue: backdropModeRaw) ?? .liquidRegular,
+                    mode: WgBackdropMode.resolved(backdropModeRaw),
                     tintStrength: glassTintStrength
                 )
                     .ignoresSafeArea()

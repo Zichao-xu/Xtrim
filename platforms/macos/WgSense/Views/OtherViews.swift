@@ -253,12 +253,12 @@ struct SettingsView: View {
         WgSection(title: "窗口材质", footer: "背景浓度决定壁纸透出多少。") {
             WgRow(symbol: "square.stack.3d.up.fill", tint: .teal, title: "背景模式") {
                 Picker("背景模式", selection: Binding(
-                    get: { WgBackdropMode(rawValue: backdropModeRaw) ?? .liquidRegular },
+                    get: { WgBackdropMode.resolved(backdropModeRaw) },
                     set: { newValue in
                         withAnimation(.easeInOut(duration: 0.25)) { backdropModeRaw = newValue.rawValue }
                     }
                 )) {
-                    ForEach(WgBackdropMode.allCases) { mode in
+                    ForEach(WgBackdropMode.availableCases) { mode in
                         Text(mode.title).tag(mode)
                     }
                 }

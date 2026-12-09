@@ -24,7 +24,7 @@
   <a href="https://github.com/Zichao-xu/Xtrim/issues">反馈问题</a>
 </p>
 
-<p align="center">Apple Silicon · macOS 26 或更新 · SwiftUI 原生界面 · Apache 2.0</p>
+<p align="center">Apple Silicon · macOS 14 或更新 · SwiftUI 原生界面 · Apache 2.0</p>
 
 ![Xtrim 深色链路舞台，显示接收与发送速度、握手刻度和流量轨迹](docs/images/hud-dark.png)
 
@@ -84,7 +84,7 @@
 
 从 WgSense 升级：装好 Xtrim.app 后删除「应用程序」里的旧 WgSense.app。配置、设置和后台服务都会沿用，不需要重新导入。
 
-当前官方包支持 **Apple Silicon（M 系列）Mac，macOS 26 或更新**。Intel Mac、Windows、Linux、iOS 和 Android 暂无本项目的官方安装包。
+当前官方包支持 **Apple Silicon（M 系列）Mac，macOS 14 或更新**。Liquid Glass 窗口材质需要 macOS 26；更早的系统自动使用毛玻璃，macOS 14 上滚动刻度条换成系统滚动条。Intel Mac、Windows、Linux、iOS 和 Android 暂无本项目的官方安装包。
 
 首次打开可能遇到 macOS 的开发者验证提醒。确认文件来自本仓库后，可按 [Apple 的打开说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」中处理。发布页同时提供 `SHA256SUMS.txt`，用于检查下载文件是否完整。
 
