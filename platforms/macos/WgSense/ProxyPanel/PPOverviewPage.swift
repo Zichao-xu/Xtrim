@@ -86,7 +86,7 @@ struct PPCard<Accessory: View, Content: View>: View {
             }
             .wgPadding(.horizontal, .m)
             // 章节名一半压在面板上沿（下半截落在面板内），内容从它下方再空一档 l 开始，不与章节名重叠。
-            .padding(.top, WgSectionMark<EmptyView>.height / 2 + WgSpace.l)
+            .wgInset(.top, WgSectionMark<EmptyView>.height / 2 + WgSpace.l)
             .wgPadding(.bottom, .m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .wgGlassPanel(shape)

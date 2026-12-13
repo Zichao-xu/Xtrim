@@ -92,7 +92,7 @@ struct RouterSetupSheet: View {
                 ForEach(steps) { step in
                     HStack(alignment: .firstTextBaseline, spacing: WgSpace.s) {
                         stepIcon(step.state).frame(width: 16)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: WgSpace.xs) {
                             Text(verbatim: step.title)
                                 .foregroundStyle(step.state == .pending ? .secondary : .primary)
                             if !step.detail.isEmpty {
@@ -489,7 +489,7 @@ struct OnboardingSheet: View {
         Button(action: action) {
             HStack(alignment: .top, spacing: WgSpace.m) {
                 Image(systemName: symbol)
-                    .font(.system(size: 22))
+                    .font(.system(size: WgType.large))
                     .frame(width: 32)
                     .foregroundStyle(WgInk.ink)
                 VStack(alignment: .leading, spacing: WgSpace.xs) {
