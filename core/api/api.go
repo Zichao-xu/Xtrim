@@ -85,6 +85,7 @@ func (s *Server) Serve(listener net.Listener) error {
 	mux.HandleFunc("/api/tunnel/ipv6", s.handleTunnelIPv6)
 	mux.HandleFunc("/api/mihomo", s.handleMihomo)
 	mux.HandleFunc("/api/exit", s.handleExit)
+	mux.HandleFunc("/api/axis", s.handleAXIS)
 	mux.HandleFunc("/api/gateway", s.handleGateway)
 	mux.HandleFunc("/api/mihomo/import", s.handleMihomoImport)
 	mux.HandleFunc("/api/mihomo/controller", s.handleMihomoController)
@@ -274,7 +275,7 @@ func (s *Server) handleProfileImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("name 和 content 不能为空"))
 		return
 	}
-	if err := config.ValidateContent(req.Content); err != nil {
+	if err := validateProfileContent(req.Name, req.Content); err != nil {
 		writeError(w, fmt.Errorf("配置不完整，未保存：%w", err))
 		return
 	}
@@ -319,7 +320,7 @@ func (s *Server) handleProfileSave(w http.ResponseWriter, r *http.Request) {
 			writeError(w, fmt.Errorf("name 不能为空"))
 			return
 		}
-		if err := config.ValidateContent(text.Content); err != nil {
+		if err := validateProfileContent(text.Name, text.Content); err != nil {
 			writeError(w, fmt.Errorf("配置不完整，未保存：%w", err))
 			return
 		}
@@ -367,6 +368,14 @@ func (s *Server) handleProfileDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // requestName 取 name：URL 参数优先，其次 JSON body。各 profile 接口统一用它。
+// validateProfileContent 按配置种类校验：axis/ 下的是 AXIS 配置，密钥还可以是 64 位十六进制。
+func validateProfileContent(name, content string) error {
+	if tunnel.IsAXISService(name) {
+		return config.ValidateAXISContent(content)
+	}
+	return config.ValidateContent(content)
+}
+
 func requestName(w http.ResponseWriter, r *http.Request) string {
 	if name := r.URL.Query().Get("name"); name != "" {
 		return name
@@ -505,7 +514,7 @@ func (s *Server) handleMihomoController(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, map[string]string{"address": addr, "secret": secret})
 }
 
-// handleExit GET 返回当前出口；POST {"exit":"wireguard"|"mihomo"} 手动切换（三者互斥）。
+// handleExit GET 返回当前出口；POST {"exit":"wireguard"|"axis"|"mihomo"} 手动切换（三者互斥）。
 func (s *Server) handleExit(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -526,10 +535,28 @@ func (s *Server) handleExit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	available := []string{policy.ExitWireGuard}
+	if info, ok := s.eng.AXISInfo(); ok && info.Bundled {
+		available = append(available, policy.ExitAXIS)
+	}
 	if s.mihomo != nil && s.mihomo.Bundled() {
 		available = append(available, policy.ExitMihomo)
 	}
 	writeJSON(w, map[string]interface{}{"exit": s.eng.Exit(), "available": available})
+}
+
+// handleAXIS GET 返回 AXIS 出口的状态：是否内置 axis-tun、有哪些 AXIS 配置、选用的是哪份。
+// AXIS 配置的导入、选用、删除走 /api/profile/*，名字带 axis/ 前缀。
+func (s *Server) handleAXIS(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	info, ok := s.eng.AXISInfo()
+	if !ok {
+		http.Error(w, "这份网络服务不支持 AXIS 出口", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, info)
 }
 
 // handleGateway GET 返回当前网关、判定、受信任列表、见过的网关与判定记录；

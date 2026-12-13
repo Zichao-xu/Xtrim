@@ -196,7 +196,8 @@ func main() {
 	eng.SetIPv6SettingsPath(ipv6Path)
 	if !*passive && os.Geteuid() == 0 {
 		fw := firewall.New(filepath.Join(rtDir, "firewall.json"), firewall.System{}, eng.Logf)
-		fw.TunnelEndpoints = liveEndpoints(tun, endpointResolver(tun, "default"))
+		wgEndpoints, axisEndpoints := endpointResolver(tun, "default"), endpointResolver(tun, tunnel.AXISService)
+		fw.TunnelEndpoints = liveEndpoints(tun, func() []string { return append(wgEndpoints(), axisEndpoints()...) })
 		// 先于隧道和其他服务装上规则：开机/重启后不留无拦截的空窗（心跳确认出口在线前纯良处于接管状态）。
 		_ = fw.Sync()
 		eng.SetFirewall(fw)
@@ -250,6 +251,17 @@ func main() {
 		mihomoDir = mihomo.DefaultRootDir
 	}
 	mihomoMgr := mihomo.New(mihomoDir, eng.Logf)
+	// AXIS 出口：axis-tun 的输出与崩溃进日志；正式服务把它释放到 root 专属目录（同 mihomo 的理由）。
+	if l, ok := tun.(interface{ SetLogf(func(string, ...any)) }); ok {
+		l.SetLogf(eng.Logf)
+	}
+	if d, ok := tun.(interface{ SetAXISDir(string) }); ok {
+		axisDir := filepath.Join(rtDir, "axis")
+		if os.Geteuid() == 0 && *managed {
+			axisDir = tunnel.AXISRootDir
+		}
+		d.SetAXISDir(axisDir)
+	}
 	eng.SetExitStore(filepath.Join(rtDir, "exit.json"))
 	if mihomoMgr.Bundled() {
 		eng.SetMihomoExit(mihomoMgr)
@@ -402,13 +414,9 @@ func endpointResolver(tun tunnel.Manager, profile string) func() []string {
 		if err != nil {
 			return cached
 		}
-		parsed, err := config.Parse(strings.NewReader(content), profile)
-		if err != nil {
-			return cached
-		}
 		var ips []string
-		for _, peer := range parsed.Peers {
-			host, _, err := net.SplitHostPort(peer.Endpoint)
+		for _, endpoint := range tunnel.ProfileEndpoints(content) {
+			host, _, err := net.SplitHostPort(endpoint)
 			if err != nil {
 				continue
 			}

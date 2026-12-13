@@ -7,8 +7,10 @@ import SwiftUI
 //   模块     系统设置式分组列表
 struct OverviewView: View {
     @EnvironmentObject var client: DaemonClient
-    /// 嵌进 VPN 板块（WireGuard 子页）时不显示自己的页头。
+    /// 嵌进 VPN 板块（WireGuard / AXIS 子页）时不显示自己的页头。
     var showsHeader = true
+    /// 子页所属的隧道出口：决定主视觉标识与「隧道」卡显示的配置名。
+    var exit: WgExit = .wireguard
 
     var body: some View {
         VStack(alignment: .leading, spacing: WgSpace.m) {
@@ -54,7 +56,7 @@ struct OverviewView: View {
         let vpn = client.vpnPresentation
         return HStack(spacing: WgSpace.m) {
             StatusOrb(symbol: vpn.symbol, tint: vpn.tint, isActive: vpn.phase == .connected || vpn.phase == .home, isBusy: vpn.isBusy,
-                      logo: .wireguard)
+                      logo: exit)
 
             VStack(alignment: .leading, spacing: WgSpace.xs) {
                 Text(vpn.title)
@@ -135,7 +137,9 @@ struct OverviewView: View {
     private var tunnelCard: some View {
         let s = client.status
         let up = client.isTunnelUp
-        let service = (s?.service.isEmpty == false) ? s!.service : "—"
+        let service = exit == .axis
+            ? (client.axis?.active ?? (client.axis?.configured == true ? "default" : "—"))
+            : ((s?.service.isEmpty == false) ? s!.service : "—")
         let detail: Text
         if up, let s {
             let iface = s.tunnel_interface ?? "utun"

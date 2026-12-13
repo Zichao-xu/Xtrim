@@ -2,13 +2,13 @@ import SwiftUI
 
 /// VPN 的三个出口：同一时刻只有一个接管流量，只能切换。
 enum WgExit: String, CaseIterable, Identifiable {
-    case wireguard, tailscale, mihomo
+    case wireguard, axis, mihomo
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .wireguard: return "WireGuard"
-        case .tailscale: return "Tailscale"
+        case .axis: return "AXIS"
         case .mihomo: return "mihomo"
         }
     }
@@ -16,14 +16,18 @@ enum WgExit: String, CaseIterable, Identifiable {
     var code: String {
         switch self {
         case .wireguard: return "WG"
-        case .tailscale: return "TS"
+        case .axis: return "AX"
         case .mihomo: return "MH"
         }
     }
+
+    /// 由隧道承载的出口（WireGuard / AXIS）：守护、暂停、连接 / 断开对它们生效。
+    var isTunnel: Bool { self != .mihomo }
 }
 
 /// 出口标识：单色、跟随前景色（图纸语言只有黑白灰）。
-/// WireGuard 的龙与 mihomo 的猫取自各自官方标识，抽成单色剪影；Tailscale 的九点格直接绘制。
+/// WireGuard 的龙与 mihomo 的猫取自各自官方标识，抽成单色剪影；
+/// AXIS 是 Xtrim 自己的协议，用 Xtrim 品牌标识的剪影（几何取自 branding/GenerateAppIcon.swift）。
 struct WgExitLogo: View {
     var exit: WgExit
     var size: CGFloat = 14
@@ -32,8 +36,8 @@ struct WgExitLogo: View {
         Group {
             switch exit {
             case .wireguard: Image("ExitWireGuard").renderingMode(.template).resizable().interpolation(.high).scaledToFit()
+            case .axis: XtrimMark().fill(.foreground)
             case .mihomo: Image("ExitMihomo").renderingMode(.template).resizable().interpolation(.high).scaledToFit()
-            case .tailscale: TailscaleDots()
             }
         }
         .frame(width: size, height: size)
@@ -41,21 +45,26 @@ struct WgExitLogo: View {
     }
 }
 
-/// Tailscale 标识：3×3 圆点，中行与下中实心（T 字），其余淡出。
-private struct TailscaleDots: View {
-    var body: some View {
-        Canvas { ctx, sz in
-            let cell = min(sz.width, sz.height) / 3
-            let d = cell * 0.72
-            let solid: Set<Int> = [3, 4, 5, 7]
-            for i in 0..<9 {
-                let x = CGFloat(i % 3) * cell + (cell - d) / 2
-                let y = CGFloat(i / 3) * cell + (cell - d) / 2
-                var dot = ctx
-                dot.opacity = solid.contains(i) ? 1 : 0.35
-                dot.fill(Path(ellipseIn: CGRect(x: x, y: y, width: d, height: d)), with: .foreground)
-            }
+/// Xtrim 品牌标识「双侧贯穿」的单色剪影：两块交错斜面 + 右上短线，去掉圆角底板。
+/// 坐标与 branding/wgsense-icon.svg（由 GenerateAppIcon.swift 生成）相同，裁在底板范围内。
+struct XtrimMark: Shape {
+    private static let tile = CGRect(x: 102, y: 104, width: 1050, height: 1044)
+    private static let polygons: [[CGPoint]] = [
+        [(474, 599), (574, 359), (740, 277), (619, 598), (1152, 461), (1152, 588), (574, 738), (600, 649), (533, 665), (560, 579)],
+        [(102, 700), (474, 599), (433, 714), (588, 677), (509, 886), (318, 966), (403, 764), (102, 840)],
+        [(742, 479), (1027, 403), (1027, 461), (742, 534)],
+    ].map { $0.map { CGPoint(x: $0.0, y: $0.1) } }
+
+    func path(in rect: CGRect) -> Path {
+        let t = Self.tile
+        let scale = min(rect.width / t.width, rect.height / t.height)
+        let dx = rect.midX - t.midX * scale, dy = rect.midY - t.midY * scale
+        var path = Path()
+        for poly in Self.polygons {
+            path.addLines(poly.map { CGPoint(x: $0.x * scale + dx, y: $0.y * scale + dy) })
+            path.closeSubpath()
         }
+        return path
     }
 }
 
@@ -131,7 +140,7 @@ struct WgExitApplyBar: View {
         let available = client.exitAvailable(exit)
         HStack(spacing: WgSpace.m) {
             WgExitLogo(exit: exit, size: 18)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: WgSpace.xs) {
                 Text(verbatim: String(localized: "正在使用 \(client.currentExit.title)", bundle: .wgLocalized))
                     .font(.system(size: WgType.body, weight: .medium))
                 Text(verbatim: note(available: available))
@@ -141,11 +150,6 @@ struct WgExitApplyBar: View {
             }
             Spacer(minLength: 0)
             Button {
-                if exit == .tailscale {
-                    // Tailscale 还在开发：只给一条提示
-                    client.showInAppToast(title: String(localized: "Tailscale 开发中", bundle: .wgLocalized), detail: String(localized: "暂不能切换到 Tailscale 出口", bundle: .wgLocalized), symbol: "hammer")
-                    return
-                }
                 Task { await client.setExit(exit) }
             } label: {
                 Text(verbatim: String(localized: "切换到 \(exit.title)", bundle: .wgLocalized))
@@ -160,7 +164,12 @@ struct WgExitApplyBar: View {
 
     private func note(available: Bool) -> String {
         switch exit {
-        case .tailscale: return String(localized: "Tailscale 开发中", bundle: .wgLocalized)
+        case .axis where !available:
+            return String(localized: "这份网络服务没有内置 axis-tun", bundle: .wgLocalized)
+        case .axis where client.axis?.configured != true:
+            return String(localized: "切换到 AXIS（实验性）：先在 AXIS 页导入并选用一份 AXIS 配置", bundle: .wgLocalized)
+        case .axis:
+            return String(localized: "切换到 AXIS（实验性）：先断开当前出口，再连接 AXIS 隧道", bundle: .wgLocalized)
         case .mihomo where !available:
             return String(localized: "这份网络服务没有内置 mihomo 内核", bundle: .wgLocalized)
         case .mihomo where client.status?.exit == nil:

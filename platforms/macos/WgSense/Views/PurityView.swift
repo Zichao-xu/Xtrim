@@ -64,7 +64,7 @@ struct PurityPresentation: Equatable {
         switch exit {
         case "mihomo": return "mihomo"
         case "gateway": return String(localized: "网关代理", bundle: .wgLocalized)
-        case "tailscale": return "Tailscale"
+        case "axis": return "AXIS"
         default: return "WireGuard"
         }
     }

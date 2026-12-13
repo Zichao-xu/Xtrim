@@ -1247,7 +1247,7 @@ struct SidebarView: View {
         let switching = client.switchingExit != nil
         let mh = MihomoPresentation(status: client.mihomo, error: client.mihomoError)
         let compact = tile.size == .small
-        // 出口不是 WireGuard 时，徽标与状态跟随当前出口；守护 / 暂停只属于 WireGuard
+        // 出口是 mihomo 时，徽标与状态跟随内核；守护 / 暂停只属于隧道出口（WireGuard / AXIS）
         let isOn = exit == .mihomo ? mh.phase == .running : vpn.isConnected
         let statusText: Text = switching ? Text("切换中") : (exit == .mihomo ? Text(mh.title) : Text(vpn.title))
         let statusTint: Color = exit == .mihomo ? (mh.phase == .crashed ? WgInk.warn : (isOn ? vpn.tint : .secondary)) : (vpn.isConnected ? vpn.tint : .secondary)
@@ -1259,7 +1259,7 @@ struct SidebarView: View {
                         tint: exit == .mihomo ? .green : vpn.tint,
                         isOn: isOn,
                         size: compact ? 36 : 46,
-                        isBusy: switching || (exit == .wireguard && vpn.isBusy),
+                        isBusy: switching || (exit.isTunnel && vpn.isBusy),
                         logo: exit
                     )
                 }
@@ -1282,7 +1282,7 @@ struct SidebarView: View {
 
                 if tile.size == .medium {
                     wgGuardPauseIcons
-                        .disabled(isEditMode || exit != .wireguard)
+                        .disabled(isEditMode || !exit.isTunnel)
                 }
             }
 
@@ -1297,8 +1297,8 @@ struct SidebarView: View {
                     .wgPadding(.top, .m)
                 Spacer(minLength: 8)
                 vpnActions
-                    .disabled(exit != .wireguard)
-                    .opacity(exit == .wireguard ? 1 : 0.4)
+                    .disabled(!exit.isTunnel)
+                    .opacity(exit.isTunnel ? 1 : 0.4)
             }
         }
         .wgPadding(compact ? .m : .l)

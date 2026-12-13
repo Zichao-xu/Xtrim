@@ -12,6 +12,7 @@
 		0A2EC6E290092752B87FCA08 /* MihomoModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3354F508C0653A08D63DBEEC /* MihomoModels.swift */; };
 		126B53B2D18531AA83E35ADD /* WgHUDDisplayClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33584D349600AEC079B8873A /* WgHUDDisplayClock.swift */; };
 		13C9278BEA844CB3892F9D64 /* RouterSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6430130FF8A564116B5B131 /* RouterSetup.swift */; };
+		18DBC2F9F0B23D345B84239A /* AXISView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FE2911E4887222343DC9FFE /* AXISView.swift */; };
 		1D959CB4980AECC76DC532EA /* PPGroupTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B9DCCE34E27D91EFD69FC1D /* PPGroupTable.swift */; };
 		205BFAA4DA400C825AF59FDE /* ProfileFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C8CD7D8ADC89A97CD38C8D1 /* ProfileFileStore.swift */; };
 		2504C9FD6CD599AAC9D884C5 /* PurityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A894A60353CBFB063C2AB0C /* PurityView.swift */; };
@@ -136,6 +137,7 @@
 		0BDD74784080587B3ABF4C9D /* Daemon.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Daemon.xcstrings; sourceTree = "<group>"; };
 		0C8CD7D8ADC89A97CD38C8D1 /* ProfileFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileFileStore.swift; sourceTree = "<group>"; };
 		0DA2AA96BEDDA7AEF6C95F1B /* TraceRegions.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = TraceRegions.bin; sourceTree = "<group>"; };
+		0FE2911E4887222343DC9FFE /* AXISView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AXISView.swift; sourceTree = "<group>"; };
 		13C4756EC6DAF2B9C8E8EC93 /* DaemonMaintenanceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaemonMaintenanceService.swift; sourceTree = "<group>"; };
 		1B1C9D2B646A6CA9B40C0EBC /* WgScrollView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WgScrollView.swift; sourceTree = "<group>"; };
 		22BC696A3B3A005E9F558FD5 /* WgTunePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WgTunePanel.swift; sourceTree = "<group>"; };
@@ -306,6 +308,7 @@
 		7B4DD8305A92693258E523D8 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				0FE2911E4887222343DC9FFE /* AXISView.swift */,
 				FC9D8CA878E2D28E60A12CD0 /* GatewayManagerView.swift */,
 				EA034BB1EC7512467D785C99 /* MainView.swift */,
 				FB8BEADBFB4F30FEA8CAE2D2 /* MenuBarView.swift */,
@@ -535,7 +538,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -euo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH\"\ncore_dir=\"$SRCROOT/../../core\"\npackaging_dir=\"$SRCROOT/../../packaging\"\nout_dir=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/libexec\"\npackaging_out=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/packaging\"\nmkdir -p \"$out_dir\" \"$packaging_out\"\n# 内置代理内核（自建 mihomo）：编好就以 mihomo_embed 标签嵌进 daemon，拿不到则不带\nmihomo_tags=\"$(\"$SRCROOT/vendor/build-mihomo.sh\" \"$core_dir\" | tail -n 1)\"\n(cd \"$core_dir\" && /usr/bin/env go build -trimpath ${mihomo_tags:+-tags \"$mihomo_tags\"} -o \"$out_dir/wgsense-daemon\" ./cmd/wgsense-daemon)\nchmod 0755 \"$out_dir/wgsense-daemon\"\n# 命令行工具 xtrim：和 App 共用后台接口与路由器脚本（见 core/cmd/xtrim）\nbin_dir=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin\"\nmkdir -p \"$bin_dir\"\n(cd \"$core_dir\" && /usr/bin/env go build -trimpath -o \"$bin_dir/xtrim\" ./cmd/xtrim)\nchmod 0755 \"$bin_dir/xtrim\"\ninstall -m 0644 \"$packaging_dir/router-sync.sh\" \"$packaging_out/router-sync.sh\"\ninstall -m 0755 \"$packaging_dir/wgsense-install-services.sh\" \"$packaging_out/wgsense-install-services.sh\"\ninstall -m 0755 \"$packaging_dir/wgsense-uninstall-services.sh\" \"$packaging_out/wgsense-uninstall-services.sh\"\ninstall -m 0755 \"$packaging_dir/wgsense-receive-mover.sh\" \"$packaging_out/wgsense-receive-mover.sh\"\ninstall -m 0644 \"$packaging_dir/com.wgsense.daemon.plist.template\" \"$packaging_out/com.wgsense.daemon.plist.template\"\ninstall -m 0644 \"$packaging_dir/com.wgsense.receive-mover.plist.template\" \"$packaging_out/com.wgsense.receive-mover.plist.template\"\n# 测速台：给缺 iperf3 的对端临时部署用的静态 iperf3（拉不到不影响构建）\n\"$SRCROOT/vendor/fetch-iperf3.sh\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/iperf3\"\n";
+			shellScript = "set -euo pipefail\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH\"\ncore_dir=\"$SRCROOT/../../core\"\npackaging_dir=\"$SRCROOT/../../packaging\"\nout_dir=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/libexec\"\npackaging_out=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/packaging\"\nmkdir -p \"$out_dir\" \"$packaging_out\"\n# 内置代理内核（自建 mihomo）：编好就以 mihomo_embed 标签嵌进 daemon，拿不到则不带\nmihomo_tags=\"$(\"$SRCROOT/vendor/build-mihomo.sh\" \"$core_dir\" | tail -n 1)\"\n# AXIS 出口（实验性）：按固定版本 + sha256 拉取 axis-tun，以 axis_embed 标签嵌进 daemon，拿不到则不带\naxis_tags=\"$(\"$SRCROOT/vendor/fetch-axis.sh\" \"$core_dir\" | tail -n 1)\"\ngo_tags=\"$(echo $mihomo_tags $axis_tags | tr ' ' ',')\"\n(cd \"$core_dir\" && /usr/bin/env go build -trimpath ${go_tags:+-tags \"$go_tags\"} -o \"$out_dir/wgsense-daemon\" ./cmd/wgsense-daemon)\nchmod 0755 \"$out_dir/wgsense-daemon\"\n# 命令行工具 xtrim：和 App 共用后台接口与路由器脚本（见 core/cmd/xtrim）\nbin_dir=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin\"\nmkdir -p \"$bin_dir\"\n(cd \"$core_dir\" && /usr/bin/env go build -trimpath -o \"$bin_dir/xtrim\" ./cmd/xtrim)\nchmod 0755 \"$bin_dir/xtrim\"\ninstall -m 0644 \"$packaging_dir/router-sync.sh\" \"$packaging_out/router-sync.sh\"\ninstall -m 0755 \"$packaging_dir/wgsense-install-services.sh\" \"$packaging_out/wgsense-install-services.sh\"\ninstall -m 0755 \"$packaging_dir/wgsense-uninstall-services.sh\" \"$packaging_out/wgsense-uninstall-services.sh\"\ninstall -m 0755 \"$packaging_dir/wgsense-receive-mover.sh\" \"$packaging_out/wgsense-receive-mover.sh\"\ninstall -m 0644 \"$packaging_dir/com.wgsense.daemon.plist.template\" \"$packaging_out/com.wgsense.daemon.plist.template\"\ninstall -m 0644 \"$packaging_dir/com.wgsense.receive-mover.plist.template\" \"$packaging_out/com.wgsense.receive-mover.plist.template\"\n# 测速台：给缺 iperf3 的对端临时部署用的静态 iperf3（拉不到不影响构建）\n\"$SRCROOT/vendor/fetch-iperf3.sh\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/iperf3\"\n";
 		};
 		C18611E9FDACAAFF70B087A2 /* Localization */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -571,6 +574,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				18DBC2F9F0B23D345B84239A /* AXISView.swift in Sources */,
 				C1A6BB7E478069C20ABF1DE8 /* CustomRuleEditor.swift in Sources */,
 				5788738D511517DE2321E8E8 /* DaemonAPIClient.swift in Sources */,
 				338D7410BCA0C8F503856E3E /* DaemonClient.swift in Sources */,
@@ -677,7 +681,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WgSenseWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -686,7 +690,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 48;
+				MARKETING_VERSION = 49;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wgsense.macos.widget;
 				PRODUCT_NAME = WgSenseWidget;
 				SDKROOT = macosx;
@@ -761,7 +765,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Xtrim;
@@ -772,7 +776,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 48;
+				MARKETING_VERSION = 49;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wgsense.macos;
 				PRODUCT_MODULE_NAME = WgSense;
 				PRODUCT_NAME = Xtrim;
@@ -788,7 +792,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WgSenseWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -797,7 +801,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 48;
+				MARKETING_VERSION = 49;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wgsense.macos.widget;
 				PRODUCT_NAME = WgSenseWidget;
 				SDKROOT = macosx;
@@ -879,7 +883,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Xtrim;
@@ -890,7 +894,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 48;
+				MARKETING_VERSION = 49;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wgsense.macos;
 				PRODUCT_MODULE_NAME = WgSense;
 				PRODUCT_NAME = Xtrim;

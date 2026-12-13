@@ -24,11 +24,15 @@ struct DaemonStatus: Codable, Equatable {
     var peer_rx_bytes: UInt64?
     /// 发包地址失效后自愈重绑（BindUpdate）的累计次数。
     var bind_rebinds: Int?
+    /// 在跑的数据面：wireguard / axis。AXIS 另报协议版本与每条路径。
+    var tunnel_backend: String?
+    var axis_protocol_version: Int?
+    var axis_paths: [AXISPath]?
     var network_interfaces: [NetworkInterface]?
     var firewall: FirewallStatus?
     /// 隧道接管了什么、哪些不走隧道以及原因。
     var coverage: TunnelCoverage?
-    /// 当前出口：wireguard / mihomo（tailscale 预留）。旧版网络服务没有这个字段 = 只有 WireGuard。
+    /// 当前出口：wireguard / axis / mihomo。旧版网络服务没有这个字段 = 只有 WireGuard。
     var exit: String?
     /// 当前网关与信任判定（受信任 = 网关 MAC 在受信任列表里）。旧版网络服务没有这个字段。
     var gateway: GatewayVerdict?
@@ -276,4 +280,20 @@ enum WgGatewayTime {
         guard let text, !text.isEmpty else { return nil }
         return fractional.date(from: text) ?? plain.date(from: text)
     }
+}
+
+/// AXIS 的一条路径（AXIS 一个对端可以有多条路径，自己在路径间切换）。
+struct AXISPath: Codable, Equatable, Hashable {
+    var endpoint: String
+    var state: String
+    var rtt_usec: UInt64?
+}
+
+/// AXIS 出口状态（/api/axis）：是否内置 axis-tun、有哪些 AXIS 配置、选用的是哪份。
+struct AXISStatus: Codable, Equatable {
+    var bundled: Bool
+    var version: String?
+    var profiles: [String]
+    var active: String?
+    var configured: Bool
 }

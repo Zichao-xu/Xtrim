@@ -1098,6 +1098,72 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         }
     }
 
+    // MARK: - AXIS 出口（实验性）
+
+    /// AXIS 出口状态；nil 且 axisError 有值 = 运行中的网络服务还不支持 AXIS。
+    @Published var axis: AXISStatus?
+    @Published var axisError: String?
+
+    /// AXIS 配置存在配置目录的 axis/ 子目录，与 WireGuard 配置互不影响；选用的那份复制成 axis/default。
+    static let axisProfilePrefix = "axis/"
+
+    func fetchAXIS() async {
+        do {
+            let next = try await controlAPI.axis()
+            if axis != next { axis = next }
+            if axisError != nil { axisError = nil }
+        } catch {
+            if axis != nil { axis = nil }
+            let message = daemonConnectionMessage(error)
+            if axisError != message { axisError = message }
+        }
+    }
+
+    /// 导入一份 AXIS 配置（wg-quick 格式，可写多个 Endpoint 作为多条路径）。还没有选用的 AXIS 配置时直接选用它。
+    func importAXISProfile(name: String, content: String) async {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, name != "default", !name.contains("/"), !name.hasPrefix(".") else {
+            alertMsg = String(localized: "配置名无效", bundle: .wgLocalized)
+            return
+        }
+        do {
+            try await storeProfile(Self.axisProfilePrefix + name, content: content)
+            if await exportProfile(name: Self.axisProfilePrefix + "default").isEmpty {
+                try await storeProfile(Self.axisProfilePrefix + "default", content: content)
+            }
+        } catch {
+            alertMsg = String(localized: "导入 AXIS 配置失败：\(error.localizedDescription)", bundle: .wgLocalized)
+        }
+        await fetchAXIS()
+    }
+
+    /// 选用一份 AXIS 配置。AXIS 不支持运行中改配置：正在用 AXIS 出口时重连隧道（重启 axis-tun）。
+    func selectAXISProfile(_ name: String) async {
+        let content = await exportProfile(name: Self.axisProfilePrefix + name)
+        guard !content.isEmpty else {
+            alertMsg = String(localized: "无法读取配置「\(name)」", bundle: .wgLocalized)
+            return
+        }
+        do {
+            try await storeProfile(Self.axisProfilePrefix + "default", content: content)
+        } catch {
+            alertMsg = String(localized: "选用 AXIS 配置失败：\(error.localizedDescription)", bundle: .wgLocalized)
+            return
+        }
+        if currentExit == .axis && isTunnelUp {
+            await postAndWait("disconnect")
+            try? await Task.sleep(for: .milliseconds(300))
+            await postAndWait("connect")
+        }
+        await fetchAXIS()
+        await fetchStatus()
+    }
+
+    func deleteAXISProfile(_ name: String) async {
+        await deleteProfile(name: Self.axisProfilePrefix + name)
+        await fetchAXIS()
+    }
+
     /// 启停内置代理内核（只影响本机端口，不动路由与 DNS）。
     func setMihomo(running: Bool) async -> Bool {
         do {
@@ -1145,8 +1211,8 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     func exitAvailable(_ exit: WgExit) -> Bool {
         switch exit {
         case .wireguard: return true
-        // Tailscale 开发中：按钮可点，点了只提示，不灰显
-        case .tailscale: return true
+        // 旧服务不认识出口时也可以点：切换流程会先升级服务；新服务带了 axis-tun 才能选
+        case .axis: return status?.exit == nil || axis?.bundled == true
         // 运行中的服务还不认识出口时也可以点：点了就是要切，切换流程会先把服务升级到 App 自带的版本
         case .mihomo: return status?.exit == nil || mihomo?.bundled == true
         }
@@ -1167,6 +1233,18 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         defer { switchingExit = nil; exitProgress = nil }
         // 切换失败时只恢复切换前真的连着的隧道；原来没连（比如还没有可用配置）就保持原样，不去重连
         let tunnelWasUp = isTunnelUp
+        if exit == .axis {
+            // 运行中的网络服务和 App 自带的不是同一份：先升级，旧服务不认识 AXIS 出口
+            if await serviceLacksMihomoImport() {
+                guard await upgradeServiceForExit() else { return }
+            }
+            await fetchAXIS()
+            if axis?.configured != true {
+                alertMsg = String(localized: "切换到 AXIS 需要一份 AXIS 配置：请在 AXIS 页导入并选用", bundle: .wgLocalized)
+                await restoreWireGuardIfNeeded(wasUp: tunnelWasUp)
+                return
+            }
+        }
         if exit == .mihomo {
             // 先判断要不要升级服务：升级后内核目录可能换了、GEO 库可能不在，这时一律带上 GEO 库
             let outdated = await serviceLacksMihomoImport()
@@ -1211,6 +1289,7 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         }
         await fetchStatus()
         await fetchMihomo()
+        await fetchAXIS()
     }
 
     /// 运行中的网络服务和 App 自带的不是同一份（哈希不同）：切到 mihomo 前要先升级，
@@ -1224,10 +1303,10 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         return running.binary_sha256.lowercased() != bundled
     }
 
-    /// 切换中途失败、WireGuard 已被断开时把它连回去。
+    /// 切换中途失败、隧道（WireGuard / AXIS）已被断开时把它连回去。
     private func restoreWireGuardIfNeeded(wasUp: Bool) async {
         await fetchStatus()
-        if wasUp && currentExit == .wireguard && !isTunnelUp {
+        if wasUp && currentExit.isTunnel && !isTunnelUp {
             _ = try? await api.request("api/connect", method: "POST", timeout: 60)
             await fetchStatus()
         }

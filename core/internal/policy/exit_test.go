@@ -106,13 +106,145 @@ func TestExitPersistsAcrossRestart(t *testing.T) {
 	}
 }
 
-func TestTailscaleAndUnknownRejected(t *testing.T) {
+func TestUnknownExitRejected(t *testing.T) {
 	e, _, _, _ := newExitEngine(t, false)
-	if e.SetExit(ExitTailscale) == nil || e.SetExit("x") == nil {
-		t.Fatal("tailscale (placeholder) and unknown exits must be rejected")
+	if e.SetExit("tailscale") == nil || e.SetExit("x") == nil {
+		t.Fatal("unknown exits (Tailscale was removed) must be rejected")
 	}
 	if e.Exit() != ExitWireGuard {
 		t.Fatal("rejected switch must not change the exit")
+	}
+}
+
+// twoTunnels 模拟 darwinManager：同一时刻只有一条隧道，问另一种算断开。
+type twoTunnels struct {
+	mockTunnel
+	up        string // 在跑的服务名，空 = 没有
+	axisErr   error
+	connected []string
+}
+
+func (m *twoTunnels) Connect(s string) error {
+	if m.connectErr != nil {
+		return m.connectErr
+	}
+	m.up = s
+	m.connected = append(m.connected, s)
+	return nil
+}
+func (m *twoTunnels) Disconnect(string) error { m.up = ""; return nil }
+func (m *twoTunnels) Status(s string) (tunnel.State, error) {
+	if m.up != "" && m.up == s {
+		return tunnel.StateConnected, nil
+	}
+	return tunnel.StateDisconnected, nil
+}
+func (m *twoTunnels) AXISInfo() tunnel.AXISInfo { return tunnel.AXISInfo{Bundled: true} }
+func (m *twoTunnels) AXISReady() error          { return m.axisErr }
+
+func newAXISEngine(t *testing.T) (*Engine, *twoTunnels, *fakeExit, string) {
+	t.Helper()
+	cfg := config.Default()
+	cfg.DesiredGuardEnabled = true
+	tun := &twoTunnels{up: "default"}
+	e := New(cfg, mockLocation{trusted: false}, tun, mockHealth{connected: true}, &mockPause{})
+	e.SetService("default")
+	path := filepath.Join(t.TempDir(), "exit.json")
+	e.SetExitStore(path)
+	ex := &fakeExit{}
+	e.SetMihomoExit(ex)
+	return e, tun, ex, path
+}
+
+func TestSwitchToAXISReplacesWireGuardTunnel(t *testing.T) {
+	e, tun, _, path := newAXISEngine(t)
+	if err := e.SetExit(ExitAXIS); err != nil {
+		t.Fatal(err)
+	}
+	if tun.up != tunnel.AXISService {
+		t.Fatalf("want AXIS tunnel up, got %q", tun.up)
+	}
+	if e.Status().Exit != ExitAXIS || e.Status().State != string(tunnel.StateConnected) {
+		t.Fatalf("status = %+v", e.Status())
+	}
+	again := New(config.Default(), mockLocation{}, &mockTunnel{}, mockHealth{}, &mockPause{})
+	again.SetExitStore(path)
+	if again.Exit() != ExitAXIS {
+		t.Fatal("AXIS exit not persisted")
+	}
+}
+
+func TestAXISNotReadyKeepsWireGuard(t *testing.T) {
+	e, tun, _, _ := newAXISEngine(t)
+	tun.axisErr = errors.New("还没有选用 AXIS 配置")
+	if e.SetExit(ExitAXIS) == nil {
+		t.Fatal("must refuse when AXIS is not ready")
+	}
+	if e.Exit() != ExitWireGuard || tun.up != "default" {
+		t.Fatal("WireGuard must stay up when the switch is refused")
+	}
+}
+
+func TestAXISExitRequiresProvider(t *testing.T) {
+	e, _, _, _ := newExitEngine(t, false) // mockTunnel 不支持 AXIS
+	if e.SetExit(ExitAXIS) == nil || e.Exit() != ExitWireGuard {
+		t.Fatal("a platform without AXIS must refuse the AXIS exit")
+	}
+}
+
+func TestGuardDrivesAXISLikeWireGuard(t *testing.T) {
+	e, tun, _, _ := newAXISEngine(t)
+	_ = e.SetExit(ExitAXIS)
+	tun.up = "default"         // 有人绕过引擎把 WireGuard 拉起来
+	e.lastAutoUp = time.Time{} // 过了刚拉起的宽限期
+	if err := e.RunOnce(); err != nil {
+		t.Fatal(err)
+	}
+	if tun.up != tunnel.AXISService {
+		t.Fatalf("policy must bring the AXIS tunnel back, got %q", tun.up)
+	}
+	tun.up = "" // axis-tun 崩溃：Status 报断开，守护重连
+	e.lastAutoUp = time.Time{}
+	if err := e.RunOnce(); err != nil {
+		t.Fatal(err)
+	}
+	if tun.up != tunnel.AXISService {
+		t.Fatal("guard must reconnect AXIS after a crash")
+	}
+	if err := e.Connect(); err != nil {
+		t.Fatalf("manual connect must work on the AXIS exit, got %v", err)
+	}
+}
+
+func TestSwitchFromAXISToMihomoAndBack(t *testing.T) {
+	e, tun, ex, _ := newAXISEngine(t)
+	_ = e.SetExit(ExitAXIS)
+	if err := e.SetExit(ExitMihomo); err != nil {
+		t.Fatal(err)
+	}
+	if tun.up != "" || !ex.running {
+		t.Fatalf("want AXIS down + mihomo up, got up=%q mihomo=%v", tun.up, ex.running)
+	}
+	tun.up = tunnel.AXISService // 残留的 AXIS 也要被拆
+	_ = e.RunOnce()
+	if tun.up != "" {
+		t.Fatal("policy must tear a leftover AXIS tunnel down while mihomo is the exit")
+	}
+	if err := e.SetExit(ExitWireGuard); err != nil {
+		t.Fatal(err)
+	}
+	if tun.up != "default" || ex.running {
+		t.Fatalf("want WG up + mihomo down, got up=%q mihomo=%v", tun.up, ex.running)
+	}
+}
+
+func TestAXISExitHealthNamesAXIS(t *testing.T) {
+	e, tun, _, _ := newAXISEngine(t)
+	_ = e.SetExit(ExitAXIS)
+	tun.up = ""
+	exit, online, detail := e.ExitHealth()
+	if exit != ExitAXIS || online || detail != "AXIS 未连接" {
+		t.Fatalf("got %s %v %q", exit, online, detail)
 	}
 }
 

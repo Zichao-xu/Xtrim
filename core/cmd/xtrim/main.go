@@ -22,7 +22,7 @@ const usage = `用法: xtrim <命令> [参数]
 
 状态与出口
   status [--json]                 当前出口、隧道、网络
-  exit [wireguard|mihomo]         查看或切换出口
+  exit [wireguard|axis|mihomo]    查看或切换出口（AXIS 为实验性）
   connect | disconnect            连接 / 断开 WireGuard
 
 WireGuard 配置
@@ -168,6 +168,8 @@ func cmdExit(args []string) error {
 	switch target {
 	case "wg":
 		target = "wireguard"
+	case "ax":
+		target = "axis"
 	case "mh", "clash":
 		target = "mihomo"
 	}

@@ -54,7 +54,7 @@ type Status struct {
 	Interfaces []string `json:"interfaces,omitempty"` // 正在使用的网卡，仅供展示
 	// Dormant 出口在线，纯良休眠（不下发规则）。
 	Dormant bool `json:"dormant"`
-	// Exit 当前出口（wireguard / mihomo），ExitOnline 它是否健康，ExitDetail 判断依据。
+	// Exit 当前出口（wireguard / axis / mihomo），ExitOnline 它是否健康，ExitDetail 判断依据。
 	Exit       string `json:"exit,omitempty"`
 	ExitOnline bool   `json:"exit_online"`
 	ExitDetail string `json:"exit_detail,omitempty"`
@@ -302,8 +302,8 @@ func exitTitle(exit string) string {
 		return "mihomo"
 	case "gateway":
 		return "网关代理"
-	case "tailscale":
-		return "Tailscale"
+	case "axis":
+		return "AXIS"
 	default:
 		return "WireGuard"
 	}

@@ -161,11 +161,14 @@ struct ImportConfView: View {
     @State private var profileName: String = ""
     @State private var isDropTargeted = false
     @State private var error: String?
+    /// AXIS 配置复用同一个导入框，只换标题。
+    var heading: LocalizedStringKey = "导入 WireGuard 配置"
+    var panelTitle: String = String(localized: "选择 WireGuard 配置文件", bundle: .wgLocalized)
     let onComplete: (String, String) -> Void
 
     var body: some View {
         VStack(spacing: WgSpace.m) {
-            Text("导入 WireGuard 配置").font(.title2).fontWeight(.semibold)
+            Text(heading).font(.title2).fontWeight(.semibold)
 
             // 拖拽区域
             VStack(spacing: WgSpace.s) {
@@ -265,7 +268,7 @@ struct ImportConfView: View {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        panel.title = String(localized: "选择 WireGuard 配置文件", bundle: .wgLocalized)
+        panel.title = panelTitle
         panel.message = String(localized: "选择 .conf 文件", bundle: .wgLocalized)
         // 不限制文件类型，.conf 没有标准 UTType，用 allowedFileTypes 过滤扩展名
         panel.allowedFileTypes = ["conf", "txt"]

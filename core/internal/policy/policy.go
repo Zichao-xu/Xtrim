@@ -236,14 +236,14 @@ func (e *Engine) runOnNetworkChangeLocked() error {
 	e.lastHealthCheck = time.Time{}
 
 	trusted := e.loc.Trusted()
-	state, _ := e.tun.Status(e.service)
-	if e.exitLocked() == ExitWireGuard && !trusted && state == tunnel.StateConnected && e.shouldKeepVPNUp(trusted) {
+	state, _ := e.tun.Status(e.tunnelService())
+	if isTunnelExit(e.exitLocked()) && !trusted && state == tunnel.StateConnected && e.shouldKeepVPNUp(trusted) {
 		e.Logf("网络变化后验证隧道健康")
 		e.lastHealthCheck = time.Now()
 		if e.tunnelStale() {
-			e.Logf("网络变化后隧道不可达，立即重启 WireGuard")
-			_ = e.tun.Disconnect(e.service)
-			if err := e.tun.Connect(e.service); err != nil {
+			e.Logf("网络变化后隧道不可达，立即重启 %s", e.tunnelTitle())
+			_ = e.tun.Disconnect(e.tunnelService())
+			if err := e.tun.Connect(e.tunnelService()); err != nil {
 				e.recordAutoFailure()
 				return err
 			}
@@ -272,37 +272,37 @@ func (e *Engine) runOnceLocked() error {
 }
 
 func (e *Engine) applyPolicyLocked() error {
-	// 出口不是 WireGuard：保证隧道断开，WireGuard 的自动策略整体不跑。
+	// 出口不是隧道（WireGuard / AXIS）：保证隧道断开，隧道的自动策略整体不跑。
 	if handled, err := e.enforceExitLocked(); handled {
 		return err
 	}
 	// 没有任何保持连接的用户意图，或显式暂停时，跳过自动管理。VPN/守护意图仍
 	// 保留，失败只进入等待/重试，不把开关意图改回关闭。
 	if (!e.cfg.DesiredGuardEnabled && !e.cfg.DesiredVPNEnabled && !e.cfg.AutoConnectUntrusted) || e.pause.IsPaused() {
-		state, _ := e.tun.Status(e.service)
+		state, _ := e.tun.Status(e.tunnelService())
 		reason := "未要求保持连接"
 		if e.pause.IsPaused() {
 			reason = "已暂停"
 		}
 		trusted := e.loc.Trusted()
-		key := fmt.Sprintf("%v|%s|%s|%s", trusted, state, e.service, reason)
+		key := fmt.Sprintf("%v|%s|%s|%s", trusted, state, e.tunnelService(), reason)
 		if e.shouldLogTick(key) {
 			e.Logf("巡检 trusted=%v state=%s service=%s（%s，跳过自动策略）",
-				trusted, state, e.service, reason)
+				trusted, state, e.tunnelService(), reason)
 		}
 		return nil
 	}
 
 	trusted := e.loc.Trusted()
-	state, _ := e.tun.Status(e.service)
+	state, _ := e.tun.Status(e.tunnelService())
 	e.logTick(trusted, state)
 
 	// 受信任网络 → 守护策略优先断开隧道；未开启守护时，保留用户手动
 	// 要求 VPN 保持开启的意图。
 	if trusted {
 		if state != tunnel.StateDisconnected && !e.shouldKeepVPNUp(trusted) {
-			e.Logf("当前网关受信任，断开 WireGuard")
-			return e.tun.Disconnect(e.service)
+			e.Logf("当前网关受信任，断开 %s", e.tunnelTitle())
+			return e.tun.Disconnect(e.tunnelService())
 		}
 		return nil
 	}
@@ -323,8 +323,8 @@ func (e *Engine) applyPolicyLocked() error {
 			e.Logf("自动连接退避中，等待下次尝试")
 			return nil
 		}
-		e.Logf("当前网关未受信任，自动连接 WireGuard")
-		if err := e.tun.Connect(e.service); err != nil {
+		e.Logf("当前网关未受信任，自动连接 %s", e.tunnelTitle())
+		if err := e.tun.Connect(e.tunnelService()); err != nil {
 			e.recordAutoFailure()
 			return err
 		}
@@ -351,8 +351,8 @@ func (e *Engine) applyPolicyLocked() error {
 		}
 		if e.healthFailures >= maxHealthFailures {
 			e.Logf("连续 %d 次探测失败，重启隧道", maxHealthFailures)
-			_ = e.tun.Disconnect(e.service)
-			if err := e.tun.Connect(e.service); err != nil {
+			_ = e.tun.Disconnect(e.tunnelService())
+			if err := e.tun.Connect(e.tunnelService()); err != nil {
 				e.recordAutoFailure()
 				return err
 			}
@@ -379,11 +379,11 @@ func (e *Engine) shouldLogTick(key string) bool {
 }
 
 func (e *Engine) logTick(trusted bool, state tunnel.State) {
-	key := fmt.Sprintf("%v|%s|%s", trusted, state, e.service)
+	key := fmt.Sprintf("%v|%s|%s", trusted, state, e.tunnelService())
 	if !e.shouldLogTick(key) {
 		return
 	}
-	e.Logf("巡检 trusted=%v state=%s service=%s", trusted, state, e.service)
+	e.Logf("巡检 trusted=%v state=%s service=%s", trusted, state, e.tunnelService())
 }
 
 func (e *Engine) shouldKeepVPNUp(trusted bool) bool {
@@ -415,14 +415,14 @@ func (e *Engine) recordAutoFailure() {
 // 探测目标不经隧道，结果与隧道无关，所以只看隧道自身的收发和握手。
 func (e *Engine) tunnelStale() bool {
 	coverage, ok := e.tun.(tunnel.CoverageProvider)
-	if !ok || coverage.Coverage(e.service).FullTunnel {
+	if !ok || coverage.Coverage(e.tunnelService()).FullTunnel {
 		return e.hc.IsStaleConnected(true)
 	}
 	provider, ok := e.tun.(tunnel.RuntimeStatsProvider)
 	if !ok {
 		return false
 	}
-	stats, err := provider.RuntimeStats(e.service)
+	stats, err := provider.RuntimeStats(e.tunnelService())
 	if err != nil {
 		return false
 	}
@@ -552,11 +552,15 @@ type StatusSnapshot struct {
 	PeerTxBytes          uint64 `json:"peer_tx_bytes,omitempty"`
 	PeerRxBytes          uint64 `json:"peer_rx_bytes,omitempty"`
 	BindRebinds          int    `json:"bind_rebinds,omitempty"`
+	// TunnelBackend 在跑的数据面：wireguard / axis。AXIS 另报协议版本与每条路径。
+	TunnelBackend       string            `json:"tunnel_backend,omitempty"`
+	AXISProtocolVersion int               `json:"axis_protocol_version,omitempty"`
+	AXISPaths           []tunnel.PathStat `json:"axis_paths,omitempty"`
 	// Coverage 说明隧道接管了什么、哪些不走隧道以及原因。
 	Coverage          *tunnel.Coverage     `json:"coverage,omitempty"`
 	NetworkInterfaces []location.Interface `json:"network_interfaces,omitempty"`
 	Firewall          *firewall.Status     `json:"firewall,omitempty"`
-	// Exit 当前出口：wireguard / mihomo（tailscale 预留）。三者互斥。
+	// Exit 当前出口：wireguard / axis / mihomo。三者互斥。
 	Exit string `json:"exit"`
 	// Gateway 当前网关与信任判定（受信任 = 网关 MAC 在受信任列表里）。
 	Gateway *gateway.Verdict `json:"gateway,omitempty"`
@@ -569,7 +573,7 @@ type GatewayReporter interface {
 
 // Status 返回当前状态快照。
 func (e *Engine) Status() StatusSnapshot {
-	state, _ := e.tun.Status(e.service)
+	state, _ := e.tun.Status(e.tunnelService())
 	var verdict *gateway.Verdict
 	trusted := false
 	if r, ok := e.loc.(GatewayReporter); ok {
@@ -610,15 +614,18 @@ func (e *Engine) Status() StatusSnapshot {
 		snapshot.LastAutoUp = e.lastAutoUp.Format(time.RFC3339)
 	}
 	if provider, ok := e.tun.(tunnel.CoverageProvider); ok {
-		coverage := provider.Coverage(e.service)
+		coverage := provider.Coverage(e.tunnelService())
 		snapshot.Coverage = &coverage
 	}
 	if provider, ok := e.tun.(tunnel.RuntimeStatsProvider); ok {
-		if stats, err := provider.RuntimeStats(e.service); err == nil {
+		if stats, err := provider.RuntimeStats(e.tunnelService()); err == nil {
 			snapshot.TunnelInterface = stats.InterfaceName
 			snapshot.PeerTxBytes = stats.PeerTxBytes
 			snapshot.PeerRxBytes = stats.PeerRxBytes
 			snapshot.BindRebinds = stats.BindRebinds
+			snapshot.TunnelBackend = stats.Backend
+			snapshot.AXISProtocolVersion = stats.ProtocolVersion
+			snapshot.AXISPaths = stats.Paths
 			if stats.LastHandshakeUnix > 0 {
 				handshake := time.Unix(stats.LastHandshakeUnix, 0)
 				snapshot.LastHandshake = handshake.Format(time.RFC3339)
@@ -639,7 +646,7 @@ func (e *Engine) Connect() error {
 	if e.serviceMaintenance {
 		return ErrServiceMaintenance
 	}
-	if e.exitLocked() != ExitWireGuard {
+	if !isTunnelExit(e.exitLocked()) {
 		return ErrExitNotWireGuard
 	}
 	e.cfg.DesiredVPNEnabled = true
@@ -647,7 +654,7 @@ func (e *Engine) Connect() error {
 		return err
 	}
 	if e.passive {
-		return fmt.Errorf("daemon 处于被动模式，WireGuard 连接需要正式网络服务")
+		return fmt.Errorf("daemon 处于被动模式，隧道连接需要正式网络服务")
 	}
 	// Explicitly enabling VPN supersedes a previous automation pause. Without
 	// clearing its marker, a daemon restart kept the VPN intent but skipped every
@@ -655,16 +662,16 @@ func (e *Engine) Connect() error {
 	if err := e.pause.Resume(); err != nil {
 		return err
 	}
-	state, _ := e.tun.Status(e.service)
+	state, _ := e.tun.Status(e.tunnelService())
 	if state == tunnel.StateConnected {
 		e.lastAutoUp = time.Now()
 		e.healthFailures = 0
 		e.autoFailures = 0
 		e.nextAutoAttempt = time.Time{}
-		e.Logf("WireGuard 已连接，跳过重复连接")
+		e.Logf("%s 已连接，跳过重复连接", e.tunnelTitle())
 		return nil
 	}
-	if err := e.tun.Connect(e.service); err != nil {
+	if err := e.tun.Connect(e.tunnelService()); err != nil {
 		return err
 	}
 	e.lastAutoUp = time.Now()
@@ -683,7 +690,7 @@ func (e *Engine) Disconnect() error {
 		return err
 	}
 	e.healthFailures = 0
-	return e.tun.Disconnect(e.service)
+	return e.tun.Disconnect(e.tunnelService())
 }
 
 // BeginServiceMaintenance reserves a disconnected engine for an installer.
@@ -698,7 +705,7 @@ func (e *Engine) BeginServiceMaintenance() error {
 	if e.serviceMaintenance {
 		return ErrServiceMaintenance
 	}
-	state, err := e.tun.Status(e.service)
+	state, err := e.tun.Status(e.tunnelService())
 	if err != nil {
 		return fmt.Errorf("无法确认 VPN 已断开: %w", err)
 	}
@@ -729,7 +736,7 @@ func (e *Engine) ShutdownCleanup() error {
 	}
 	e.shuttingDown = true
 	e.healthFailures = 0
-	e.shutdownErr = e.tun.Disconnect(e.service)
+	e.shutdownErr = e.tun.Disconnect(e.tunnelService())
 	return e.shutdownErr
 }
 
@@ -861,7 +868,7 @@ func (e *Engine) TrafficStats() TrafficSnapshot {
 
 // UpdateTraffic 从 tun 接口读取最新字节数并计算速度。
 func (e *Engine) UpdateTraffic() {
-	tx, rx := e.tun.InterfaceBytes(e.service)
+	tx, rx := e.tun.InterfaceBytes(e.tunnelService())
 	now := time.Now()
 
 	e.trafficMu.Lock()

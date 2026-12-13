@@ -18,7 +18,7 @@ var cn4Data string
 //go:embed data/cn6.txt
 var cn6Data string
 
-// localCIDRs 永远放行：本机、局域网、CGNAT/Tailscale、链路本地、组播、广播。
+// localCIDRs 永远放行：本机、局域网、CGNAT（100.64/10）、链路本地、组播、广播。
 var localCIDRs = []string{
 	"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
 	"169.254.0.0/16", "100.64.0.0/10", "224.0.0.0/4", "255.255.255.255/32",

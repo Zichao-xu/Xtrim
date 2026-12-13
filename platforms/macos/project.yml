@@ -43,7 +43,10 @@ targets:
           mkdir -p "$out_dir" "$packaging_out"
           # 内置代理内核（自建 mihomo）：编好就以 mihomo_embed 标签嵌进 daemon，拿不到则不带
           mihomo_tags="$("$SRCROOT/vendor/build-mihomo.sh" "$core_dir" | tail -n 1)"
-          (cd "$core_dir" && /usr/bin/env go build -trimpath ${mihomo_tags:+-tags "$mihomo_tags"} -o "$out_dir/wgsense-daemon" ./cmd/wgsense-daemon)
+          # AXIS 出口（实验性）：按固定版本 + sha256 拉取 axis-tun，以 axis_embed 标签嵌进 daemon，拿不到则不带
+          axis_tags="$("$SRCROOT/vendor/fetch-axis.sh" "$core_dir" | tail -n 1)"
+          go_tags="$(echo $mihomo_tags $axis_tags | tr ' ' ',')"
+          (cd "$core_dir" && /usr/bin/env go build -trimpath ${go_tags:+-tags "$go_tags"} -o "$out_dir/wgsense-daemon" ./cmd/wgsense-daemon)
           chmod 0755 "$out_dir/wgsense-daemon"
           # 命令行工具 xtrim：和 App 共用后台接口与路由器脚本（见 core/cmd/xtrim）
           bin_dir="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin"

@@ -130,16 +130,22 @@
     },
     " · 已读取密钥" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · تمت قراءة المفتاح"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : " · Key read"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " · 已讀取金鑰"
+            "value" : " · کلید خوانده شد"
           }
         },
         "ja" : {
@@ -160,18 +166,6 @@
             "value" : " · Ключ получен"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " · کلید خوانده شد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " · تمت قراءة المفتاح"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -182,6 +176,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : " · Đã đọc khóa"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · 已讀取金鑰"
           }
         }
       }
@@ -2633,16 +2633,22 @@
     },
     "%@ 可以更新" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يتوفر تحديث لـ %@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ update available"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 有可用更新"
+            "value" : "به‌روزرسانی %@ موجود است"
           }
         },
         "ja" : {
@@ -2663,18 +2669,6 @@
             "value" : "Доступно обновление %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "به‌روزرسانی %@ موجود است"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يتوفر تحديث لـ %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2685,6 +2679,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Có bản cập nhật %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 有可用更新"
           }
         }
       }
@@ -4008,16 +4008,22 @@
     },
     "%@：正在使用" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: قيد الاستخدام"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: In use"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@：使用中"
+            "value" : "%@: در حال استفاده"
           }
         },
         "ja" : {
@@ -4038,18 +4044,6 @@
             "value" : "%@: используется"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@: در حال استفاده"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@: قيد الاستخدام"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4060,6 +4054,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: Đang dùng"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：使用中"
           }
         }
       }
@@ -6689,6 +6689,64 @@
         }
       }
     },
+    "AXIS 配置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS configuration"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 設定"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 設定"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 구성"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфигурация AXIS"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "پیکربندی AXIS"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تهيئة AXIS"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS yapılandırması"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cấu hình AXIS"
+          }
+        }
+      }
+    },
     "Address" : {
       "shouldTranslate" : false
     },
@@ -7072,16 +7130,22 @@
     },
     "App 里缺少 router-sync.sh，请重新安装 Xtrim" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ملف router-sync.sh مفقود من التطبيق. أعد تثبيت Xtrim"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "router-sync.sh is missing from the app. Reinstall Xtrim."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App 缺少 router-sync.sh，請重新安裝 Xtrim"
+            "value" : "فایل router-sync.sh در برنامه نیست. Xtrim را دوباره نصب کنید"
           }
         },
         "ja" : {
@@ -7102,18 +7166,6 @@
             "value" : "В приложении нет router-sync.sh. Переустановите Xtrim"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فایل router-sync.sh در برنامه نیست. Xtrim را دوباره نصب کنید"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ملف router-sync.sh مفقود من التطبيق. أعد تثبيت Xtrim"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7124,6 +7176,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ứng dụng thiếu router-sync.sh. Hãy cài lại Xtrim"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App 缺少 router-sync.sh，請重新安裝 Xtrim"
           }
         }
       }
@@ -8822,16 +8880,22 @@
     },
     "SSH 主机" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مضيف SSH"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SSH host"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SSH 主機"
+            "value" : "میزبان SSH"
           }
         },
         "ja" : {
@@ -8852,18 +8916,6 @@
             "value" : "Хост SSH"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "میزبان SSH"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مضيف SSH"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -8874,6 +8926,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Máy chủ SSH"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 主機"
           }
         }
       }
@@ -8938,10 +8996,10 @@
     },
     "SSH 免密登录未配置：路由器 %@@%@ 不接受本机的钥匙。到「面板 → 设置 → 路由器」点「设置免密登录」，输入一次路由器密码即可。" : {
       "localizations" : {
-        "zh-Hans" : {
+        "ar" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "SSH 免密登录未配置：路由器 %1$@@%2$@ 不接受本机的钥匙。到「面板 → 设置 → 路由器」点「设置免密登录」，输入一次路由器密码即可。"
+            "state" : "translated",
+            "value" : "لم يُعدّ دخول SSH دون كلمة مرور: يرفض الموجّه %@@%@ مفتاح هذا الـ Mac. انتقل إلى «لوحة التحكم → الإعدادات → الموجّه»، واضغط «إعداد الدخول دون كلمة مرور» وأدخل كلمة مرور الموجّه مرة واحدة."
           }
         },
         "en" : {
@@ -8950,10 +9008,10 @@
             "value" : "Passwordless SSH isn’t set up: router %@@%@ rejects this Mac’s key. Go to Dashboard → Settings → Router, click “Set up passwordless login” and enter the router password once."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "尚未設定 SSH 免密碼登入：路由器 %@@%@ 不接受本機的金鑰。到「面板 → 設定 → 路由器」點「設定免密碼登入」，輸入一次路由器密碼即可。"
+            "value" : "ورود SSH بدون رمز تنظیم نشده: روتر %@@%@ کلید این Mac را نمی‌پذیرد. در «داشبورد → تنظیمات → روتر»، روی «تنظیم ورود بدون رمز» بزنید و رمز روتر را یک بار وارد کنید."
           }
         },
         "ja" : {
@@ -8974,18 +9032,6 @@
             "value" : "Вход по SSH без пароля не настроен: роутер %@@%@ не принимает ключ этого Mac. Откройте «Панель → Настройки → Роутер», нажмите «Настроить вход без пароля» и один раз введите пароль роутера."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ورود SSH بدون رمز تنظیم نشده: روتر %@@%@ کلید این Mac را نمی‌پذیرد. در «داشبورد → تنظیمات → روتر»، روی «تنظیم ورود بدون رمز» بزنید و رمز روتر را یک بار وارد کنید."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لم يُعدّ دخول SSH دون كلمة مرور: يرفض الموجّه %@@%@ مفتاح هذا الـ Mac. انتقل إلى «لوحة التحكم → الإعدادات → الموجّه»، واضغط «إعداد الدخول دون كلمة مرور» وأدخل كلمة مرور الموجّه مرة واحدة."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -8997,15 +9043,27 @@
             "state" : "translated",
             "value" : "Chưa thiết lập SSH không mật khẩu: bộ định tuyến %@@%@ không chấp nhận khóa của máy này. Vào “Bảng điều khiển → Cài đặt → Bộ định tuyến”, chọn “Thiết lập đăng nhập không mật khẩu” rồi nhập mật khẩu bộ định tuyến một lần."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "SSH 免密登录未配置：路由器 %1$@@%2$@ 不接受本机的钥匙。到「面板 → 设置 → 路由器」点「设置免密登录」，输入一次路由器密码即可。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未設定 SSH 免密碼登入：路由器 %@@%@ 不接受本機的金鑰。到「面板 → 設定 → 路由器」點「設定免密碼登入」，輸入一次路由器密碼即可。"
+          }
         }
       }
     },
     "SSH 可用 · %@ · %@" : {
       "localizations" : {
-        "zh-Hans" : {
+        "ar" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "SSH 可用 · %1$@ · %2$@"
+            "state" : "translated",
+            "value" : "SSH متاح · %@ · %@"
           }
         },
         "en" : {
@@ -9014,10 +9072,10 @@
             "value" : "SSH available · %@ · %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SSH 可用 · %@ · %@"
+            "value" : "SSH در دسترس · %@ · %@"
           }
         },
         "ja" : {
@@ -9038,18 +9096,6 @@
             "value" : "SSH доступен · %@ · %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SSH در دسترس · %@ · %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SSH متاح · %@ · %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9061,21 +9107,39 @@
             "state" : "translated",
             "value" : "SSH khả dụng · %@ · %@"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "SSH 可用 · %1$@ · %2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 可用 · %@ · %@"
+          }
         }
       }
     },
     "SSH 用户" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مستخدم SSH"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SSH user"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SSH 使用者"
+            "value" : "کاربر SSH"
           }
         },
         "ja" : {
@@ -9096,18 +9160,6 @@
             "value" : "Пользователь SSH"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "کاربر SSH"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مستخدم SSH"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9119,21 +9171,33 @@
             "state" : "translated",
             "value" : "Người dùng SSH"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 使用者"
+          }
         }
       }
     },
     "SSH 登录路由器" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "دخول الموجّه عبر SSH"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Log in to router via SSH"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "透過 SSH 登入路由器"
+            "value" : "ورود به روتر با SSH"
           }
         },
         "ja" : {
@@ -9154,18 +9218,6 @@
             "value" : "Войти на роутер по SSH"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ورود به روتر با SSH"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "دخول الموجّه عبر SSH"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9176,6 +9228,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đăng nhập bộ định tuyến qua SSH"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "透過 SSH 登入路由器"
           }
         }
       }
@@ -9356,16 +9414,22 @@
     },
     "SSH 钥匙" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مفتاح SSH"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SSH key"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SSH 金鑰"
+            "value" : "کلید SSH"
           }
         },
         "ja" : {
@@ -9386,18 +9450,6 @@
             "value" : "Ключ SSH"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "کلید SSH"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مفتاح SSH"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9408,6 +9460,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Khóa SSH"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 金鑰"
           }
         }
       }
@@ -10578,16 +10636,22 @@
     },
     "Xtrim %@ 可以更新了" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يتوفر تحديث Xtrim %@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Xtrim %@ update available"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Xtrim %@ 有可用更新"
+            "value" : "به‌روزرسانی Xtrim %@ موجود است"
           }
         },
         "ja" : {
@@ -10608,18 +10672,6 @@
             "value" : "Доступно обновление Xtrim %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "به‌روزرسانی Xtrim %@ موجود است"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يتوفر تحديث Xtrim %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10630,6 +10682,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Có bản cập nhật Xtrim %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xtrim %@ 有可用更新"
           }
         }
       }
@@ -14293,16 +14351,22 @@
     },
     "三个出口互斥，同一时刻只有一个接管流量。点上面的标签只是查看，切换要点页面里的「切换到」。" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكن لمسار واحد فقط من الثلاثة معالجة حركة البيانات في كل مرة. علامات التبويب أعلاه للعرض فقط. للتبديل، اضغط «التبديل إلى» داخل الصفحة."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only one of the three routes can handle traffic at a time. The tabs above only show details. To switch, click “Switch to” on the page."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "三個出口互斥，同一時間只有一個接管流量。點上方標籤只是檢視，切換請點頁面中的「切換至」。"
+            "value" : "از سه مسیر، فقط یکی می‌تواند ترافیک را هدایت کند. زبانه‌های بالا فقط برای مشاهده‌اند. برای تغییر، روی «تغییر به» در صفحه بزنید."
           }
         },
         "ja" : {
@@ -14323,18 +14387,6 @@
             "value" : "Из трёх маршрутов трафик обрабатывает только один. Вкладки сверху лишь показывают сведения. Для смены нажмите «Переключить на» на странице."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "از سه مسیر، فقط یکی می‌تواند ترافیک را هدایت کند. زبانه‌های بالا فقط برای مشاهده‌اند. برای تغییر، روی «تغییر به» در صفحه بزنید."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يمكن لمسار واحد فقط من الثلاثة معالجة حركة البيانات في كل مرة. علامات التبويب أعلاه للعرض فقط. للتبديل، اضغط «التبديل إلى» داخل الصفحة."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14345,6 +14397,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chỉ một trong ba đường ra có thể xử lý lưu lượng tại một thời điểm. Các thẻ trên chỉ để xem. Để chuyển, nhấn “Chuyển sang” trong trang."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "三個出口互斥，同一時間只有一個接管流量。點上方標籤只是檢視，切換請點頁面中的「切換至」。"
           }
         }
       }
@@ -15071,16 +15129,22 @@
     },
     "下次连接 WireGuard 时使用" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استخدام عند اتصال WireGuard التالي"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use on next WireGuard connection"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下次連線 WireGuard 時使用"
+            "value" : "استفاده در اتصال بعدی WireGuard"
           }
         },
         "ja" : {
@@ -15101,18 +15165,6 @@
             "value" : "При следующем подключении WireGuard"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "استفاده در اتصال بعدی WireGuard"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "استخدام عند اتصال WireGuard التالي"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15123,6 +15175,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dùng khi kết nối WireGuard lần tới"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下次連線 WireGuard 時使用"
           }
         }
       }
@@ -17294,16 +17352,22 @@
     },
     "之后可在 VPN 页切换" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكن التبديل لاحقًا من صفحة VPN"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switch later on the VPN page"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "之後可在 VPN 頁面切換"
+            "value" : "بعداً در صفحه VPN قابل تغییر است"
           }
         },
         "ja" : {
@@ -17324,18 +17388,6 @@
             "value" : "Позже можно сменить на странице VPN"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "بعداً در صفحه VPN قابل تغییر است"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يمكن التبديل لاحقًا من صفحة VPN"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17347,21 +17399,33 @@
             "state" : "translated",
             "value" : "Có thể đổi sau ở trang VPN"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "之後可在 VPN 頁面切換"
+          }
         }
       }
     },
     "之后都用钥匙登录，密码不保存。" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سيُستخدم المفتاح للدخول لاحقًا. لن تُحفظ كلمة المرور."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Future logins use the key. Your password isn’t saved."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "之後皆使用金鑰登入，不儲存密碼。"
+            "value" : "از این پس ورود با کلید است. رمز ذخیره نمی‌شود."
           }
         },
         "ja" : {
@@ -17382,18 +17446,6 @@
             "value" : "Далее вход по ключу. Пароль не сохраняется."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "از این پس ورود با کلید است. رمز ذخیره نمی‌شود."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "سيُستخدم المفتاح للدخول لاحقًا. لن تُحفظ كلمة المرور."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17404,6 +17456,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sau này đăng nhập bằng khóa. Không lưu mật khẩu."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "之後皆使用金鑰登入，不儲存密碼。"
           }
         }
       }
@@ -17938,10 +17996,10 @@
     },
     "从 %@ 拉取配置失败：%@" : {
       "localizations" : {
-        "zh-Hans" : {
+        "ar" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "从 %1$@ 拉取配置失败：%2$@"
+            "state" : "translated",
+            "value" : "تعذّر جلب الإعدادات من %@: %@"
           }
         },
         "en" : {
@@ -17950,10 +18008,10 @@
             "value" : "Failed to fetch config from %@: %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "從 %@ 取得設定失敗：%@"
+            "value" : "دریافت پیکربندی از %@ ناموفق بود: %@"
           }
         },
         "ja" : {
@@ -17974,18 +18032,6 @@
             "value" : "Не удалось получить конфигурацию с %@: %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "دریافت پیکربندی از %@ ناموفق بود: %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تعذّر جلب الإعدادات من %@: %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17996,6 +18042,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không thể lấy cấu hình từ %@: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "从 %1$@ 拉取配置失败：%2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從 %@ 取得設定失敗：%@"
           }
         }
       }
@@ -18119,16 +18177,22 @@
     },
     "从路由器同步" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مزامنة من الموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sync from router"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "從路由器同步"
+            "value" : "همگام‌سازی از روتر"
           }
         },
         "ja" : {
@@ -18149,18 +18213,6 @@
             "value" : "Синхронизировать с роутером"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "همگام‌سازی از روتر"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مزامنة من الموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18171,6 +18223,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đồng bộ từ bộ định tuyến"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從路由器同步"
           }
         }
       }
@@ -19067,16 +19125,22 @@
     },
     "以后再说" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لاحقًا"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not now"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "稍後再說"
+            "value" : "بعداً"
           }
         },
         "ja" : {
@@ -19097,18 +19161,6 @@
             "value" : "Позже"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "بعداً"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لاحقًا"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19119,6 +19171,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Để sau"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍後再說"
           }
         }
       }
@@ -20037,6 +20095,64 @@
         }
       }
     },
+    "使用中的配置不能删除，先选用另一份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t delete the active configuration. Select another first."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法刪除使用中的設定，請先選用另一份"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用中の設定は削除できません。先に別の設定を選択してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용 중인 구성은 삭제할 수 없습니다. 먼저 다른 구성을 선택하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активную конфигурацию нельзя удалить. Сначала выберите другую."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "پیکربندی فعال حذف نمی‌شود. ابتدا پیکربندی دیگری انتخاب کنید."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يمكن حذف التهيئة النشطة. اختر تهيئة أخرى أولاً."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Etkin yapılandırma silinemez. Önce başka birini seçin."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể xoá cấu hình đang dùng. Hãy chọn cấu hình khác trước."
+          }
+        }
+      }
+    },
     "例如：192.168.200.5 或 192.168.200.5:53317" : {
       "localizations" : {
         "ar" : {
@@ -20766,16 +20882,22 @@
     },
     "保存控制器与密钥" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حفظ وحدة التحكم والمفتاح"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save controller & key"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "儲存控制器與金鑰"
+            "value" : "ذخیره کنترل‌گر و کلید"
           }
         },
         "ja" : {
@@ -20796,18 +20918,6 @@
             "value" : "Сохранить контроллер и ключ"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ذخیره کنترل‌گر و کلید"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "حفظ وحدة التحكم والمفتاح"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20818,6 +20928,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lưu bộ điều khiển và khóa"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存控制器與金鑰"
           }
         }
       }
@@ -22016,16 +22132,22 @@
     },
     "先从路由器同步配置，才能作为出口" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "زامن إعدادات الموجّه أولًا لاستخدام هذا المسار"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sync the router config first to use this route"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請先從路由器同步設定，才能作為出口"
+            "value" : "برای استفاده از این مسیر، ابتدا پیکربندی را از روتر همگام کنید"
           }
         },
         "ja" : {
@@ -22046,18 +22168,6 @@
             "value" : "Сначала синхронизируйте конфигурацию роутера для этого маршрута"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "برای استفاده از این مسیر، ابتدا پیکربندی را از روتر همگام کنید"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "زامن إعدادات الموجّه أولًا لاستخدام هذا المسار"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22068,6 +22178,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đồng bộ cấu hình từ bộ định tuyến trước để dùng làm đường ra"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請先從路由器同步設定，才能作為出口"
           }
         }
       }
@@ -22138,16 +22254,22 @@
     },
     "先选你要怎么连回家（或连到服务器）。之后随时可以再加另一种。" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختر طريقة الاتصال بالمنزل (أو بالخادم). يمكنك إضافة طريقة أخرى في أي وقت."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose how to connect home (or to a server). You can add another method anytime."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "先選擇要如何連回家（或連到伺服器）。之後隨時可以再新增另一種。"
+            "value" : "روش اتصال به خانه (یا سرور) را انتخاب کنید. هر زمان می‌توانید روش دیگری اضافه کنید."
           }
         },
         "ja" : {
@@ -22168,18 +22290,6 @@
             "value" : "Выберите способ подключения к дому (или серверу). Другой способ можно добавить в любое время."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "روش اتصال به خانه (یا سرور) را انتخاب کنید. هر زمان می‌توانید روش دیگری اضافه کنید."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اختر طريقة الاتصال بالمنزل (أو بالخادم). يمكنك إضافة طريقة أخرى في أي وقت."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22190,6 +22300,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chọn cách kết nối về nhà (hoặc tới máy chủ). Bạn có thể thêm cách khác bất cứ lúc nào."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先選擇要如何連回家（或連到伺服器）。之後隨時可以再新增另一種。"
           }
         }
       }
@@ -26546,16 +26662,22 @@
     },
     "切到 WireGuard 出口后生效" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسري بعد التبديل إلى مسار WireGuard"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Applies after switching to WireGuard"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切換至 WireGuard 出口後生效"
+            "value" : "پس از تغییر مسیر به WireGuard اعمال می‌شود"
           }
         },
         "ja" : {
@@ -26576,18 +26698,6 @@
             "value" : "Вступит в силу при переходе на WireGuard"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پس از تغییر مسیر به WireGuard اعمال می‌شود"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يسري بعد التبديل إلى مسار WireGuard"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26599,21 +26709,33 @@
             "state" : "translated",
             "value" : "Có hiệu lực sau khi chuyển sang đường ra WireGuard"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至 WireGuard 出口後生效"
+          }
         }
       }
     },
     "切到 mihomo 出口" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التبديل إلى مسار mihomo"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switch to mihomo"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切換至 mihomo 出口"
+            "value" : "تغییر مسیر به mihomo"
           }
         },
         "ja" : {
@@ -26634,18 +26756,6 @@
             "value" : "Переключить на mihomo"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تغییر مسیر به mihomo"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "التبديل إلى مسار mihomo"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26656,6 +26766,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuyển sang đường ra mihomo"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至 mihomo 出口"
           }
         }
       }
@@ -26848,10 +26964,10 @@
     },
     "切换会先断开 %@，再启用 %@" : {
       "localizations" : {
-        "zh-Hans" : {
+        "ar" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "切换会先断开 %1$@，再启用 %2$@"
+            "state" : "translated",
+            "value" : "سيُفصل %@ أولًا، ثم يُفعّل %@"
           }
         },
         "en" : {
@@ -26860,10 +26976,10 @@
             "value" : "Switching disconnects %@, then enables %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切換時會先中斷 %@，再啟用 %@"
+            "value" : "با تغییر، ابتدا %@ قطع و سپس %@ فعال می‌شود"
           }
         },
         "ja" : {
@@ -26884,18 +27000,6 @@
             "value" : "При смене сначала отключится %@, затем включится %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "با تغییر، ابتدا %@ قطع و سپس %@ فعال می‌شود"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "سيُفصل %@ أولًا، ثم يُفعّل %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26907,21 +27011,39 @@
             "state" : "translated",
             "value" : "Khi chuyển sẽ ngắt %@ trước, rồi bật %@"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "切换会先断开 %1$@，再启用 %2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換時會先中斷 %@，再啟用 %@"
+          }
         }
       }
     },
     "切换到 %@" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التبديل إلى %@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switch to %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切換至 %@"
+            "value" : "تغییر به %@"
           }
         },
         "ja" : {
@@ -26942,18 +27064,6 @@
             "value" : "Переключить на %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تغییر به %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "التبديل إلى %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26964,6 +27074,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuyển sang %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至 %@"
           }
         }
       }
@@ -27091,6 +27207,180 @@
         }
       }
     },
+    "切换到 AXIS 需要一份 AXIS 配置：请在 AXIS 页导入并选用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switching to AXIS requires an AXIS configuration. Import and select one on the AXIS page."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至 AXIS 需要一份 AXIS 設定：請在 AXIS 頁面匯入並選用"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS への切り替えには AXIS 設定が必要です。AXIS ページでインポートして選択してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS로 전환하려면 AXIS 구성이 필요합니다. AXIS 페이지에서 가져와 선택하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для перехода на AXIS нужна конфигурация AXIS. Импортируйте и выберите её на странице AXIS."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "برای تغییر به AXIS، در صفحهٔ AXIS یک پیکربندی AXIS وارد و انتخاب کنید."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يتطلب التبديل إلى AXIS تهيئة AXIS. استورد تهيئة واخترها في صفحة AXIS."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS’e geçmek için AXIS yapılandırması gerekir. AXIS sayfasında bir tane içe aktarın ve seçin."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cần cấu hình AXIS để chuyển sang AXIS. Hãy nhập và chọn một cấu hình trên trang AXIS."
+          }
+        }
+      }
+    },
+    "切换到 AXIS（实验性）：先在 AXIS 页导入并选用一份 AXIS 配置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to AXIS (experimental): First import and select an AXIS configuration on the AXIS page."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至 AXIS（實驗性）：請先在 AXIS 頁面匯入並選用一份 AXIS 設定"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS（試験運用）に切り替え：先に AXIS ページで AXIS 設定をインポートして選択してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS(실험적)로 전환: 먼저 AXIS 페이지에서 AXIS 구성을 가져와 선택하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переход на AXIS (экспериментально): сначала импортируйте и выберите конфигурацию AXIS на странице AXIS."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تغییر به AXIS (آزمایشی): ابتدا در صفحهٔ AXIS یک پیکربندی AXIS وارد و انتخاب کنید."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التبديل إلى AXIS (تجريبي): استورد تهيئة AXIS واخترها في صفحة AXIS أولاً."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS’e geç (deneysel): Önce AXIS sayfasında bir AXIS yapılandırması içe aktarın ve seçin."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển sang AXIS (thử nghiệm): Trước tiên, nhập và chọn một cấu hình AXIS trên trang AXIS."
+          }
+        }
+      }
+    },
+    "切换到 AXIS（实验性）：先断开当前出口，再连接 AXIS 隧道" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to AXIS (experimental): Disconnect the current outbound, then connect the AXIS tunnel."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至 AXIS（實驗性）：先中斷目前的出口連線，再連接 AXIS 通道"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS（試験運用）に切り替え：現在の出口を切断してから AXIS トンネルに接続してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS(실험적)로 전환: 현재 아웃바운드 연결을 끊은 후 AXIS 터널에 연결하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переход на AXIS (экспериментально): отключите текущее исходящее соединение и подключите туннель AXIS."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تغییر به AXIS (آزمایشی): ابتدا اتصال خروجی فعلی را قطع کنید، سپس به تونل AXIS وصل شوید."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التبديل إلى AXIS (تجريبي): افصل الاتصال الصادر الحالي، ثم اتصل بنفق AXIS."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS’e geç (deneysel): Önce mevcut çıkış bağlantısını kesin, ardından AXIS tüneline bağlanın."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển sang AXIS (thử nghiệm): Ngắt kết nối đầu ra hiện tại rồi kết nối đường hầm AXIS."
+          }
+        }
+      }
+    },
     "切换到 mihomo 需要 op 的配置：%@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -27152,16 +27442,22 @@
     },
     "切换到 mihomo 需要路由器上的配置：%@" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التبديل إلى mihomo يتطلب إعدادات الموجّه: %@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switching to mihomo needs the router config: %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切換至 mihomo 需要路由器上的設定：%@"
+            "value" : "تغییر به mihomo به پیکربندی روتر نیاز دارد: %@"
           }
         },
         "ja" : {
@@ -27182,18 +27478,6 @@
             "value" : "Для перехода на mihomo нужна конфигурация роутера: %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تغییر به mihomo به پیکربندی روتر نیاز دارد: %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "التبديل إلى mihomo يتطلب إعدادات الموجّه: %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27204,6 +27488,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuyển sang mihomo cần cấu hình trên bộ định tuyến: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至 mihomo 需要路由器上的設定：%@"
           }
         }
       }
@@ -28226,6 +28516,64 @@
         }
       }
     },
+    "删除这份 AXIS 配置？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this AXIS configuration?"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要刪除這份 AXIS 設定嗎？"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この AXIS 設定を削除しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 AXIS 구성을 삭제할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить эту конфигурацию AXIS?"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "این پیکربندی AXIS حذف شود؟"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هل تريد حذف تهيئة AXIS هذه؟"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu AXIS yapılandırması silinsin mi?"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xoá cấu hình AXIS này?"
+          }
+        }
+      }
+    },
     "删除配置失败：%@" : {
       "localizations" : {
         "ar" : {
@@ -29149,16 +29497,22 @@
     },
     "前往" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتقال"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Go"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前往"
+            "value" : "رفتن"
           }
         },
         "ja" : {
@@ -29179,18 +29533,6 @@
             "value" : "Перейти"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "رفتن"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "انتقال"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29201,6 +29543,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đi tới"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往"
           }
         }
       }
@@ -30052,6 +30400,122 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "協議"
+          }
+        }
+      }
+    },
+    "协议仍可能变化；需要 AXIS 服务端，与 WireGuard 不互通" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The protocol may still change. Requires an AXIS server and is incompatible with WireGuard."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通訊協定仍可能變更；須使用 AXIS 伺服器，無法與 WireGuard 互通"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロトコルは今後も変更される可能性があります。AXIS サーバーが必要で、WireGuard とは互換性がありません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로토콜은 변경될 수 있습니다. AXIS 서버가 필요하며 WireGuard와 호환되지 않습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Протокол ещё может измениться. Требуется сервер AXIS, совместимости с WireGuard нет."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "پروتکل هنوز ممکن است تغییر کند. به سرور AXIS نیاز دارد و با WireGuard سازگار نیست."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قد يتغير البروتوكول. يتطلب خادم AXIS ولا يتوافق مع WireGuard."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protokol değişebilir. AXIS sunucusu gerekir ve WireGuard ile uyumlu değildir."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giao thức vẫn có thể thay đổi. Cần máy chủ AXIS và không tương thích với WireGuard."
+          }
+        }
+      }
+    },
+    "协议版本 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protocol version %lld"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通訊協定版本 %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロトコルバージョン %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로토콜 버전 %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версия протокола %lld"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نسخهٔ پروتکل %lld"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إصدار البروتوكول %lld"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protokol sürümü %lld"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phiên bản giao thức %lld"
           }
         }
       }
@@ -34005,16 +34469,22 @@
     },
     "只用这一次，用来装上本机钥匙" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُستخدم مرة واحدة لتثبيت مفتاح هذا الـ Mac"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Used once to install this Mac’s key"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "僅使用這一次，以安裝本機金鑰"
+            "value" : "فقط یک بار برای نصب کلید این Mac استفاده می‌شود"
           }
         },
         "ja" : {
@@ -34035,18 +34505,6 @@
             "value" : "Нужен один раз для установки ключа этого Mac"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فقط یک بار برای نصب کلید این Mac استفاده می‌شود"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يُستخدم مرة واحدة لتثبيت مفتاح هذا الـ Mac"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34057,6 +34515,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chỉ dùng một lần để cài khóa của máy này"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅使用這一次，以安裝本機金鑰"
           }
         }
       }
@@ -34468,6 +34932,64 @@
         }
       }
     },
+    "可用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "利用可能"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용 가능"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "در دسترس"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "متاح"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kullanılabilir"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khả dụng"
+          }
+        }
+      }
+    },
     "可疑路由" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -34844,16 +35366,22 @@
     },
     "同步配置到本机" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مزامنة الإعدادات إلى هذا الـ Mac"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sync config to this Mac"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "同步設定至本機"
+            "value" : "همگام‌سازی پیکربندی با این Mac"
           }
         },
         "ja" : {
@@ -34874,18 +35402,6 @@
             "value" : "Синхронизировать конфигурацию на этот Mac"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "همگام‌سازی پیکربندی با این Mac"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مزامنة الإعدادات إلى هذا الـ Mac"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34896,6 +35412,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đồng bộ cấu hình về máy này"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步設定至本機"
           }
         }
       }
@@ -37058,16 +37580,22 @@
     },
     "命令行" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سطر الأوامر"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Command line"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "命令列"
+            "value" : "خط فرمان"
           }
         },
         "ja" : {
@@ -37088,18 +37616,6 @@
             "value" : "Командная строка"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "خط فرمان"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "سطر الأوامر"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37110,6 +37626,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dòng lệnh"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "命令列"
           }
         }
       }
@@ -37522,16 +38044,22 @@
     },
     "在 /usr/local/bin 建一个指向 App 内 xtrim 的链接（需要管理员密码）" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إنشاء رابط في /usr/local/bin إلى xtrim داخل التطبيق (يتطلب كلمة مرور المسؤول)"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Link /usr/local/bin to xtrim in the app (admin password required)"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 /usr/local/bin 建立指向 App 內 xtrim 的連結（需要管理者密碼）"
+            "value" : "ایجاد پیوند به xtrim داخل برنامه در /usr/local/bin (نیازمند رمز مدیر)"
           }
         },
         "ja" : {
@@ -37552,18 +38080,6 @@
             "value" : "Создать в /usr/local/bin ссылку на xtrim в приложении (нужен пароль администратора)"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ایجاد پیوند به xtrim داخل برنامه در /usr/local/bin (نیازمند رمز مدیر)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "إنشاء رابط في /usr/local/bin إلى xtrim داخل التطبيق (يتطلب كلمة مرور المسؤول)"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37575,21 +38091,33 @@
             "state" : "translated",
             "value" : "Tạo liên kết trong /usr/local/bin tới xtrim trong ứng dụng (cần mật khẩu quản trị)"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 /usr/local/bin 建立指向 App 內 xtrim 的連結（需要管理者密碼）"
+          }
         }
       }
     },
     "在 GitHub 上查看" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عرض على GitHub"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "View on GitHub"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 GitHub 上檢視"
+            "value" : "مشاهده در GitHub"
           }
         },
         "ja" : {
@@ -37610,18 +38138,6 @@
             "value" : "Посмотреть на GitHub"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مشاهده در GitHub"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "عرض على GitHub"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37632,6 +38148,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Xem trên GitHub"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 GitHub 上檢視"
           }
         }
       }
@@ -39412,16 +39934,22 @@
     },
     "填一次路由器地址，Xtrim 会自动登录、找到路由器上的 mihomo（OpenClash / Nikki / 原生 mihomo），读出控制器与密钥，并把配置同步到本机。" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أدخل عنوان الموجّه مرة واحدة. يسجّل Xtrim الدخول تلقائيًا، ويجد mihomo ‏(OpenClash / Nikki / mihomo الأصلي)، ويقرأ وحدة التحكم والمفتاح ويزامن الإعدادات إلى هذا الـ Mac."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter the router address once. Xtrim logs in, finds mihomo (OpenClash / Nikki / native mihomo), reads the controller and key, and syncs the config to this Mac."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "輸入一次路由器位址，Xtrim 會自動登入、找到路由器上的 mihomo（OpenClash / Nikki / 原生 mihomo），讀取控制器與金鑰，並將設定同步至本機。"
+            "value" : "نشانی روتر را یک بار وارد کنید. Xtrim خودکار وارد می‌شود، mihomo (OpenClash / Nikki / mihomo بومی) را پیدا می‌کند، کنترل‌گر و کلید را می‌خواند و پیکربندی را با این Mac همگام می‌کند."
           }
         },
         "ja" : {
@@ -39442,18 +39970,6 @@
             "value" : "Введите адрес роутера один раз. Xtrim автоматически войдёт, найдёт mihomo (OpenClash / Nikki / нативный mihomo), получит контроллер и ключ и синхронизирует конфигурацию на этот Mac."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "نشانی روتر را یک بار وارد کنید. Xtrim خودکار وارد می‌شود، mihomo (OpenClash / Nikki / mihomo بومی) را پیدا می‌کند، کنترل‌گر و کلید را می‌خواند و پیکربندی را با این Mac همگام می‌کند."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أدخل عنوان الموجّه مرة واحدة. يسجّل Xtrim الدخول تلقائيًا، ويجد mihomo ‏(OpenClash / Nikki / mihomo الأصلي)، ويقرأ وحدة التحكم والمفتاح ويزامن الإعدادات إلى هذا الـ Mac."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39464,6 +39980,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nhập địa chỉ bộ định tuyến một lần. Xtrim tự đăng nhập, tìm mihomo (OpenClash / Nikki / mihomo gốc), đọc bộ điều khiển và khóa rồi đồng bộ cấu hình về máy này."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸入一次路由器位址，Xtrim 會自動登入、找到路由器上的 mihomo（OpenClash / Nikki / 原生 mihomo），讀取控制器與金鑰，並將設定同步至本機。"
           }
         }
       }
@@ -39529,16 +40051,22 @@
     },
     "境外流量由路由器上的 mihomo 处理" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعالج mihomo على الموجّه حركة البيانات الدولية"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Overseas traffic uses mihomo on the router"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "境外流量由路由器上的 mihomo 處理"
+            "value" : "ترافیک خارجی با mihomo روی روتر پردازش می‌شود"
           }
         },
         "ja" : {
@@ -39559,18 +40087,6 @@
             "value" : "Зарубежный трафик обрабатывает mihomo на роутере"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ترافیک خارجی با mihomo روی روتر پردازش می‌شود"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يعالج mihomo على الموجّه حركة البيانات الدولية"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39581,6 +40097,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lưu lượng quốc tế do mihomo trên bộ định tuyến xử lý"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "境外流量由路由器上的 mihomo 處理"
           }
         }
       }
@@ -41859,16 +42381,22 @@
     },
     "完成后切到 mihomo 出口" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التبديل إلى مسار mihomo عند الانتهاء"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switch to mihomo when done"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "完成後切換至 mihomo 出口"
+            "value" : "پس از پایان، تغییر مسیر به mihomo"
           }
         },
         "ja" : {
@@ -41889,18 +42417,6 @@
             "value" : "По завершении переключить на mihomo"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پس از پایان، تغییر مسیر به mihomo"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "التبديل إلى مسار mihomo عند الانتهاء"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41911,6 +42427,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuyển sang đường ra mihomo khi xong"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完成後切換至 mihomo 出口"
           }
         }
       }
@@ -42451,6 +42973,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "實測"
+          }
+        }
+      }
+    },
+    "实验性" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimental"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "實驗性"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験運用"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실험적"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспериментально"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "آزمایشی"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تجريبي"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deneysel"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thử nghiệm"
           }
         }
       }
@@ -43072,6 +43652,122 @@
         }
       }
     },
+    "导入 AXIS 配置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import AXIS Configuration"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入 AXIS 設定"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 設定をインポート"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 구성 가져오기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать конфигурацию AXIS"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وارد کردن پیکربندی AXIS"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استيراد تهيئة AXIS"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS yapılandırmasını içe aktar"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhập cấu hình AXIS"
+          }
+        }
+      }
+    },
+    "导入 AXIS 配置失败：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t import AXIS configuration: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法匯入 AXIS 設定：%@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 設定をインポートできませんでした：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 구성 가져오기 실패: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось импортировать конфигурацию AXIS: %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وارد کردن پیکربندی AXIS ناموفق بود: %@"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذر استيراد تهيئة AXIS: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS yapılandırması içe aktarılamadı: %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể nhập cấu hình AXIS: %@"
+          }
+        }
+      }
+    },
     "导入 WireGuard 配置" : {
       "localizations" : {
         "ar" : {
@@ -43138,16 +43834,22 @@
     },
     "导入路由器或服务器给的 .conf 文件。在外自动连上，回到受信任的网络自动断开。" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استورد ملف .conf من الموجّه أو الخادم. يتصل تلقائيًا خارج المنزل ويفصل عند العودة إلى شبكة موثوقة."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Import a .conf file from your router or server. Connects automatically when away and disconnects on trusted networks."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "匯入路由器或伺服器提供的 .conf 檔案。在外自動連線，回到受信任的網路時自動中斷連線。"
+            "value" : "فایل .conf روتر یا سرور را وارد کنید. بیرون خودکار وصل می‌شود و با بازگشت به شبکه مورداعتماد قطع می‌شود."
           }
         },
         "ja" : {
@@ -43168,18 +43870,6 @@
             "value" : "Импортируйте файл .conf с роутера или сервера. Вне дома подключение включается автоматически, в доверенной сети — отключается."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فایل .conf روتر یا سرور را وارد کنید. بیرون خودکار وصل می‌شود و با بازگشت به شبکه مورداعتماد قطع می‌شود."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "استورد ملف .conf من الموجّه أو الخادم. يتصل تلقائيًا خارج المنزل ويفصل عند العودة إلى شبكة موثوقة."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -43190,6 +43880,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nhập tệp .conf từ bộ định tuyến hoặc máy chủ. Tự kết nối khi ra ngoài và ngắt khi về mạng tin cậy."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入路由器或伺服器提供的 .conf 檔案。在外自動連線，回到受信任的網路時自動中斷連線。"
           }
         }
       }
@@ -45138,16 +45834,22 @@
     },
     "已切换到「%@」" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم التبديل إلى «%@»"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switched to “%@”"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已切換至「%@」"
+            "value" : "به «%@» تغییر کرد"
           }
         },
         "ja" : {
@@ -45168,18 +45870,6 @@
             "value" : "Переключено на «%@»"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "به «%@» تغییر کرد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تم التبديل إلى «%@»"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45190,6 +45880,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đã chuyển sang “%@”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已切換至「%@」"
           }
         }
       }
@@ -45686,16 +46382,22 @@
     },
     "已安装：在终端运行 xtrim help" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم التثبيت: شغّل xtrim help في الطرفية"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installed: run xtrim help in Terminal"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已安裝：在終端機執行 xtrim help"
+            "value" : "نصب شد: در ترمینال xtrim help را اجرا کنید"
           }
         },
         "ja" : {
@@ -45716,18 +46418,6 @@
             "value" : "Установлено: выполните xtrim help в Терминале"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "نصب شد: در ترمینال xtrim help را اجرا کنید"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تم التثبيت: شغّل xtrim help في الطرفية"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45738,6 +46428,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đã cài: chạy xtrim help trong Terminal"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安裝：在終端機執行 xtrim help"
           }
         }
       }
@@ -46221,16 +46917,22 @@
     },
     "已是最新" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محدّث"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Up to date"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已是最新版本"
+            "value" : "به‌روز است"
           }
         },
         "ja" : {
@@ -46251,18 +46953,6 @@
             "value" : "Установлена последняя версия"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "به‌روز است"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "محدّث"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46273,6 +46963,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đã là bản mới nhất"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已是最新版本"
           }
         }
       }
@@ -46407,16 +47103,22 @@
     },
     "已经是 mihomo 出口" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مسار mihomo مستخدم بالفعل"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Already using mihomo"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已使用 mihomo 出口"
+            "value" : "مسیر mihomo از قبل فعال است"
           }
         },
         "ja" : {
@@ -46437,18 +47139,6 @@
             "value" : "Уже используется mihomo"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مسیر mihomo از قبل فعال است"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مسار mihomo مستخدم بالفعل"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46460,21 +47150,33 @@
             "state" : "translated",
             "value" : "Đang dùng đường ra mihomo"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已使用 mihomo 出口"
+          }
         }
       }
     },
     "已装上钥匙 %@，以后免密登录" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم تثبيت المفتاح %@؛ الدخول لاحقًا بلا كلمة مرور"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Key %@ installed. Passwordless login enabled."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已安裝金鑰 %@，之後免密碼登入"
+            "value" : "کلید %@ نصب شد؛ ورود بعدی بدون رمز"
           }
         },
         "ja" : {
@@ -46495,18 +47197,6 @@
             "value" : "Ключ %@ установлен. Вход без пароля включён."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "کلید %@ نصب شد؛ ورود بعدی بدون رمز"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تم تثبيت المفتاح %@؛ الدخول لاحقًا بلا كلمة مرور"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46517,6 +47207,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đã cài khóa %@, lần sau đăng nhập không cần mật khẩu"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安裝金鑰 %@，之後免密碼登入"
           }
         }
       }
@@ -48087,16 +48783,22 @@
     },
     "开始使用 Xtrim" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بدء استخدام Xtrim"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Get started with Xtrim"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "開始使用 Xtrim"
+            "value" : "شروع استفاده از Xtrim"
           }
         },
         "ja" : {
@@ -48117,18 +48819,6 @@
             "value" : "Начать работу с Xtrim"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "شروع استفاده از Xtrim"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "بدء استخدام Xtrim"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48139,6 +48829,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bắt đầu dùng Xtrim"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始使用 Xtrim"
           }
         }
       }
@@ -48674,16 +49370,22 @@
     },
     "当前副本（内容同「%@」）" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "النسخة الحالية (بنفس محتوى «%@»)"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Current copy (same as “%@”)"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前副本（內容同「%@」）"
+            "value" : "نسخهٔ فعلی (همان محتوای «%@»)"
           }
         },
         "ja" : {
@@ -48704,18 +49406,6 @@
             "value" : "Текущая копия (совпадает с «%@»)"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "نسخهٔ فعلی (همان محتوای «%@»)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "النسخة الحالية (بنفس محتوى «%@»)"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48727,21 +49417,33 @@
             "state" : "translated",
             "value" : "Bản sao hiện tại (nội dung giống “%@”)"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前副本（內容同「%@」）"
+          }
         }
       }
     },
     "当前是 v%lld。到「关于」查看更新内容并下载。" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإصدار الحالي v%lld. راجع «حول» للتغييرات والتنزيل."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Currently v%lld. See About for changes and downloads."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前為 v%lld。前往「關於」查看更新內容並下載。"
+            "value" : "نسخهٔ فعلی v%lld است. تغییرات و دانلود در «درباره»."
           }
         },
         "ja" : {
@@ -48762,18 +49464,6 @@
             "value" : "Сейчас v%lld. Изменения и загрузка — в разделе «О программе»."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "نسخهٔ فعلی v%lld است. تغییرات و دانلود در «درباره»."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الإصدار الحالي v%lld. راجع «حول» للتغييرات والتنزيل."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48784,6 +49474,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiện là v%lld. Vào “Giới thiệu” để xem thay đổi và tải về."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前為 v%lld。前往「關於」查看更新內容並下載。"
           }
         }
       }
@@ -50290,16 +50986,22 @@
     },
     "我有 WireGuard 配置文件" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لدي ملف إعداد WireGuard"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "I have a WireGuard config file"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "我有 WireGuard 設定檔"
+            "value" : "فایل پیکربندی WireGuard دارم"
           }
         },
         "ja" : {
@@ -50320,18 +51022,6 @@
             "value" : "У меня есть файл конфигурации WireGuard"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فایل پیکربندی WireGuard دارم"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لدي ملف إعداد WireGuard"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50342,6 +51032,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tôi có tệp cấu hình WireGuard"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我有 WireGuard 設定檔"
           }
         }
       }
@@ -51390,16 +52086,22 @@
     },
     "打开路由器设置" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح إعدادات الموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open router settings"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "開啟路由器設定"
+            "value" : "باز کردن تنظیمات روتر"
           }
         },
         "ja" : {
@@ -51420,18 +52122,6 @@
             "value" : "Открыть настройки роутера"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "باز کردن تنظیمات روتر"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فتح إعدادات الموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -51442,6 +52132,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mở cài đặt bộ định tuyến"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開啟路由器設定"
           }
         }
       }
@@ -52305,16 +53001,22 @@
     },
     "找到 mihomo" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم العثور على mihomo"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "mihomo found"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "找到 mihomo"
+            "value" : "mihomo پیدا شد"
           }
         },
         "ja" : {
@@ -52335,18 +53037,6 @@
             "value" : "mihomo найден"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mihomo پیدا شد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تم العثور على mihomo"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -52357,6 +53047,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đã tìm thấy mihomo"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找到 mihomo"
           }
         }
       }
@@ -54016,6 +54712,64 @@
         }
       }
     },
+    "探测中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probing"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "偵測中"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検出中"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탐지 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "در حال بررسی"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ الفحص"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yoklanıyor"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang dò"
+          }
+        }
+      }
+    },
     "探测地址" : {
       "localizations" : {
         "ar" : {
@@ -55599,16 +56353,22 @@
     },
     "插件" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإضافات"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plugins"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "外掛"
+            "value" : "افزونه‌ها"
           }
         },
         "ja" : {
@@ -55629,18 +56389,6 @@
             "value" : "Плагины"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "افزونه‌ها"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الإضافات"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -55651,6 +56399,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tiện ích"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外掛"
           }
         }
       }
@@ -56493,16 +57247,22 @@
     },
     "改回默认钥匙" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استعادة المفتاح الافتراضي"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore default key"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "改回預設金鑰"
+            "value" : "بازگشت به کلید پیش‌فرض"
           }
         },
         "ja" : {
@@ -56523,18 +57283,6 @@
             "value" : "Вернуть стандартный ключ"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "بازگشت به کلید پیش‌فرض"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "استعادة المفتاح الافتراضي"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -56545,6 +57293,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dùng lại khóa mặc định"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改回預設金鑰"
           }
         }
       }
@@ -62259,16 +63013,22 @@
     },
     "更新内容" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ما الجديد"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "What's new"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "更新內容"
+            "value" : "تغییرات"
           }
         },
         "ja" : {
@@ -62289,18 +63049,6 @@
             "value" : "Что нового"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تغییرات"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ما الجديد"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -62311,6 +63059,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nội dung cập nhật"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新內容"
           }
         }
       }
@@ -66439,16 +67193,22 @@
     },
     "本机内核的配置从路由器同步而来，在这里改会被下次同步覆盖：请在路由器上改，再到 VPN 板块的 mihomo 页点「从路由器同步」" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تُزامَن إعدادات النواة المحلية من الموجّه. ستُستبدل التعديلات هنا عند المزامنة التالية. عدّلها على الموجّه، ثم اضغط «مزامنة من الموجّه» في صفحة mihomo ضمن VPN."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The local core config is synced from the router. Local edits will be overwritten on the next sync. Edit it on the router, then click “Sync from router” on the mihomo page under VPN."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本機核心設定由路由器同步而來，在此修改會被下次同步覆寫：請在路由器上修改，再到 VPN 區的 mihomo 頁面點「從路由器同步」"
+            "value" : "پیکربندی هستهٔ محلی از روتر همگام می‌شود. تغییرات اینجا در همگام‌سازی بعدی بازنویسی می‌شوند. در روتر ویرایش کنید، سپس در صفحهٔ mihomo بخش VPN روی «همگام‌سازی از روتر» بزنید."
           }
         },
         "ja" : {
@@ -66469,18 +67229,6 @@
             "value" : "Настройки локального ядра синхронизируются с роутера. Местные правки будут перезаписаны при следующей синхронизации. Измените их на роутере, затем нажмите «Синхронизировать с роутера» на странице mihomo в разделе VPN."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پیکربندی هستهٔ محلی از روتر همگام می‌شود. تغییرات اینجا در همگام‌سازی بعدی بازنویسی می‌شوند. در روتر ویرایش کنید، سپس در صفحهٔ mihomo بخش VPN روی «همگام‌سازی از روتر» بزنید."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تُزامَن إعدادات النواة المحلية من الموجّه. ستُستبدل التعديلات هنا عند المزامنة التالية. عدّلها على الموجّه، ثم اضغط «مزامنة من الموجّه» في صفحة mihomo ضمن VPN."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -66491,6 +67239,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cấu hình lõi cục bộ được đồng bộ từ bộ định tuyến. Chỉnh sửa ở đây sẽ bị ghi đè khi đồng bộ lần sau. Hãy sửa trên bộ định tuyến, rồi nhấn “Đồng bộ từ bộ định tuyến” ở trang mihomo trong mục VPN."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本機核心設定由路由器同步而來，在此修改會被下次同步覆寫：請在路由器上修改，再到 VPN 區的 mihomo 頁面點「從路由器同步」"
           }
         }
       }
@@ -67416,16 +68170,22 @@
     },
     "查看 %@（不会切换出口）" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عرض %@ (دون تغيير المخرج)"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "View %@ (keeps current exit)"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "查看 %@（不會切換出口）"
+            "value" : "مشاهدهٔ %@ (بدون تغییر خروجی)"
           }
         },
         "ja" : {
@@ -67446,18 +68206,6 @@
             "value" : "Просмотр %@ (без смены выхода)"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مشاهدهٔ %@ (بدون تغییر خروجی)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "عرض %@ (دون تغيير المخرج)"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -67468,6 +68216,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Xem %@ (không đổi đầu ra)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看 %@（不會切換出口）"
           }
         }
       }
@@ -68208,16 +68962,22 @@
     },
     "检查更新" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التحقق من التحديثات"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Check for updates"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "檢查更新"
+            "value" : "بررسی به‌روزرسانی"
           }
         },
         "ja" : {
@@ -68238,18 +68998,6 @@
             "value" : "Проверить обновления"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "بررسی به‌روزرسانی"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "التحقق من التحديثات"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -68260,6 +69008,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kiểm tra cập nhật"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檢查更新"
           }
         }
       }
@@ -69065,16 +69819,22 @@
     },
     "正在从路由器拉取配置" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ جلب الإعدادات من الموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fetching config from router"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在從路由器取得設定"
+            "value" : "در حال دریافت پیکربندی از روتر"
           }
         },
         "ja" : {
@@ -69095,18 +69855,6 @@
             "value" : "Получение конфигурации с роутера"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "در حال دریافت پیکربندی از روتر"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "جارٍ جلب الإعدادات من الموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -69118,21 +69866,33 @@
             "state" : "translated",
             "value" : "Đang lấy cấu hình từ bộ định tuyến"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在從路由器取得設定"
+          }
         }
       }
     },
     "正在从路由器拉取配置（含 GEO 库，约 13 MB）" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ جلب الإعدادات من الموجّه (مع قاعدة GEO، نحو 13 MB)"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fetching config from router (with GEO database, about 13 MB)"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在從路由器取得設定（含 GEO 資料庫，約 13 MB）"
+            "value" : "در حال دریافت پیکربندی از روتر (با پایگاه دادهٔ GEO، حدود 13 MB)"
           }
         },
         "ja" : {
@@ -69153,18 +69913,6 @@
             "value" : "Получение конфигурации с роутера (с базой GEO, около 13 MB)"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "در حال دریافت پیکربندی از روتر (با پایگاه دادهٔ GEO، حدود 13 MB)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "جارٍ جلب الإعدادات من الموجّه (مع قاعدة GEO، نحو 13 MB)"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -69176,21 +69924,33 @@
             "state" : "translated",
             "value" : "Đang lấy cấu hình từ bộ định tuyến (gồm cơ sở dữ liệu GEO, khoảng 13 MB)"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在從路由器取得設定（含 GEO 資料庫，約 13 MB）"
+          }
         }
       }
     },
     "正在使用 %@" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُستخدم %@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Using %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在使用 %@"
+            "value" : "در حال استفاده از %@"
           }
         },
         "ja" : {
@@ -69211,18 +69971,6 @@
             "value" : "Используется %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "در حال استفاده از %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يُستخدم %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -69233,6 +69981,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đang dùng %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用 %@"
           }
         }
       }
@@ -70078,16 +70832,22 @@
     },
     "正在导入路由器的配置" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ استيراد إعدادات الموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importing router config"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在匯入路由器設定"
+            "value" : "در حال وارد کردن پیکربندی روتر"
           }
         },
         "ja" : {
@@ -70108,18 +70868,6 @@
             "value" : "Импорт конфигурации роутера"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "در حال وارد کردن پیکربندی روتر"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "جارٍ استيراد إعدادات الموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -70130,6 +70878,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đang nhập cấu hình bộ định tuyến"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在匯入路由器設定"
           }
         }
       }
@@ -70729,16 +71483,22 @@
     },
     "正在检查" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ التحقق"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Checking"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在檢查"
+            "value" : "در حال بررسی"
           }
         },
         "ja" : {
@@ -70759,18 +71519,6 @@
             "value" : "Проверка"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "در حال بررسی"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "جارٍ التحقق"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -70781,6 +71529,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đang kiểm tra"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在檢查"
           }
         }
       }
@@ -71019,6 +71773,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在讀取 %lld 個規則集…"
+          }
+        }
+      }
+    },
+    "正在读取 AXIS 状态" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading AXIS status"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在讀取 AXIS 狀態"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS の状態を読み取り中"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 상태 읽는 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтение статуса AXIS"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "در حال خواندن وضعیت AXIS"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ قراءة حالة AXIS"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS durumu okunuyor"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang đọc trạng thái AXIS"
           }
         }
       }
@@ -72030,16 +72842,22 @@
     },
     "没有切过去" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يتم التبديل"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switch failed"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未能切換"
+            "value" : "تغییر انجام نشد"
           }
         },
         "ja" : {
@@ -72060,18 +72878,6 @@
             "value" : "Не удалось переключить"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تغییر انجام نشد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لم يتم التبديل"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72082,6 +72888,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chưa chuyển được"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能切換"
           }
         }
       }
@@ -72204,16 +73016,22 @@
     },
     "没有安装（已取消或失败）" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُثبّت (أُلغي أو فشل)"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not installed (canceled or failed)"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未安裝（已取消或失敗）"
+            "value" : "نصب نشد (لغو یا ناموفق)"
           }
         },
         "ja" : {
@@ -72234,18 +73052,6 @@
             "value" : "Не установлено (отмена или ошибка)"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "نصب نشد (لغو یا ناموفق)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لم يُثبّت (أُلغي أو فشل)"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72256,6 +73062,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chưa cài đặt (đã hủy hoặc thất bại)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未安裝（已取消或失敗）"
           }
         }
       }
@@ -76682,16 +77494,22 @@
     },
     "版本" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإصدار"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "版本"
+            "value" : "نسخه"
           }
         },
         "ja" : {
@@ -76712,18 +77530,6 @@
             "value" : "Версия"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "نسخه"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الإصدار"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76734,6 +77540,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Phiên bản"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本"
           }
         }
       }
@@ -77166,16 +77978,22 @@
     },
     "生成 SSH 钥匙失败" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فشل إنشاء مفتاح SSH"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Failed to generate SSH key"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "產生 SSH 金鑰失敗"
+            "value" : "ساخت کلید SSH ناموفق بود"
           }
         },
         "ja" : {
@@ -77196,18 +78014,6 @@
             "value" : "Не удалось создать ключ SSH"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ساخت کلید SSH ناموفق بود"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فشل إنشاء مفتاح SSH"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77218,6 +78024,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không tạo được khóa SSH"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "產生 SSH 金鑰失敗"
           }
         }
       }
@@ -86870,16 +87682,22 @@
     },
     "自动检查更新" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التحقق من التحديثات تلقائيًا"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatically check for updates"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自動檢查更新"
+            "value" : "بررسی خودکار به‌روزرسانی"
           }
         },
         "ja" : {
@@ -86900,18 +87718,6 @@
             "value" : "Автопроверка обновлений"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "بررسی خودکار به‌روزرسانی"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "التحقق من التحديثات تلقائيًا"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86922,6 +87728,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tự động kiểm tra cập nhật"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動檢查更新"
           }
         }
       }
@@ -87051,16 +87863,22 @@
     },
     "自动识别" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اكتشاف تلقائي"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auto-detect"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自動辨識"
+            "value" : "تشخیص خودکار"
           }
         },
         "ja" : {
@@ -87081,18 +87899,6 @@
             "value" : "Автоопределение"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تشخیص خودکار"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اكتشاف تلقائي"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87103,6 +87909,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tự động nhận diện"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動辨識"
           }
         }
       }
@@ -88404,16 +89216,22 @@
     },
     "装上钥匙" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تثبيت المفتاح"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Install key"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "安裝金鑰"
+            "value" : "نصب کلید"
           }
         },
         "ja" : {
@@ -88434,18 +89252,6 @@
             "value" : "Установить ключ"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "نصب کلید"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تثبيت المفتاح"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88456,6 +89262,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cài khóa"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安裝金鑰"
           }
         }
       }
@@ -90088,16 +90900,22 @@
     },
     "设置免密登录" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعداد الدخول بلا كلمة مرور"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set up passwordless login"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定免密碼登入"
+            "value" : "تنظیم ورود بدون رمز"
           }
         },
         "ja" : {
@@ -90118,18 +90936,6 @@
             "value" : "Настроить вход без пароля"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تنظیم ورود بدون رمز"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "إعداد الدخول بلا كلمة مرور"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -90141,21 +90947,33 @@
             "state" : "translated",
             "value" : "Thiết lập đăng nhập không mật khẩu"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定免密碼登入"
+          }
         }
       }
     },
     "设置免密登录并连接" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعداد الدخول بلا كلمة مرور والاتصال"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set up passwordless login & connect"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定免密碼登入並連線"
+            "value" : "تنظیم ورود بدون رمز و اتصال"
           }
         },
         "ja" : {
@@ -90176,18 +90994,6 @@
             "value" : "Настроить вход без пароля и подключиться"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تنظیم ورود بدون رمز و اتصال"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "إعداد الدخول بلا كلمة مرور والاتصال"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -90198,6 +91004,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thiết lập đăng nhập không mật khẩu và kết nối"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定免密碼登入並連線"
           }
         }
       }
@@ -91518,16 +92330,22 @@
     },
     "读不到公钥 %@" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّرت قراءة المفتاح العام %@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Can't read public key %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法讀取公鑰 %@"
+            "value" : "کلید عمومی %@ خوانده نمی‌شود"
           }
         },
         "ja" : {
@@ -91548,18 +92366,6 @@
             "value" : "Не удалось прочитать открытый ключ %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "کلید عمومی %@ خوانده نمی‌شود"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تعذّرت قراءة المفتاح العام %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -91570,6 +92376,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không đọc được khóa công khai %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法讀取公鑰 %@"
           }
         }
       }
@@ -93675,16 +94487,22 @@
     },
     "路由器" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Router"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路由器"
+            "value" : "روتر"
           }
         },
         "ja" : {
@@ -93705,18 +94523,6 @@
             "value" : "Роутер"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "روتر"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -93728,21 +94534,33 @@
             "state" : "translated",
             "value" : "Bộ định tuyến"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由器"
+          }
         }
       }
     },
     "路由器上没有 %@" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يوجد %@ على الموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ not on router"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路由器上沒有 %@"
+            "value" : "%@ در روتر نیست"
           }
         },
         "ja" : {
@@ -93763,18 +94581,6 @@
             "value" : "На роутере нет %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ در روتر نیست"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا يوجد %@ على الموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -93786,21 +94592,33 @@
             "state" : "translated",
             "value" : "Không có %@ trên bộ định tuyến"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由器上沒有 %@"
+          }
         }
       }
     },
     "路由器上没有找到 mihomo 的配置目录" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُعثر على مجلد إعدادات mihomo على الموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "mihomo config directory not found on router"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路由器上找不到 mihomo 的設定目錄"
+            "value" : "پوشهٔ پیکربندی mihomo در روتر پیدا نشد"
           }
         },
         "ja" : {
@@ -93821,18 +94639,6 @@
             "value" : "Каталог конфигурации mihomo на роутере не найден"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پوشهٔ پیکربندی mihomo در روتر پیدا نشد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لم يُعثر على مجلد إعدادات mihomo على الموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -93844,21 +94650,33 @@
             "state" : "translated",
             "value" : "Không tìm thấy thư mục cấu hình mihomo trên bộ định tuyến"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由器上找不到 mihomo 的設定目錄"
+          }
         }
       }
     },
     "路由器上没有找到 mihomo：既没有运行中的内核，也没有 /etc/mihomo、/etc/nikki、/etc/openclash 下的配置" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُعثر على mihomo على الموجّه: لا نواة قيد التشغيل ولا إعدادات ضمن /etc/mihomo أو /etc/nikki أو /etc/openclash"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "mihomo not found on router: no running core or config under /etc/mihomo, /etc/nikki, or /etc/openclash"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路由器上找不到 mihomo：沒有執行中的核心，也沒有 /etc/mihomo、/etc/nikki、/etc/openclash 下的設定"
+            "value" : "mihomo در روتر پیدا نشد: نه هسته‌ای در حال اجراست، نه پیکربندی‌ای در /etc/mihomo، /etc/nikki یا /etc/openclash وجود دارد"
           }
         },
         "ja" : {
@@ -93879,18 +94697,6 @@
             "value" : "mihomo на роутере не найден: нет работающего ядра и конфигурации в /etc/mihomo, /etc/nikki или /etc/openclash"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mihomo در روتر پیدا نشد: نه هسته‌ای در حال اجراست، نه پیکربندی‌ای در /etc/mihomo، /etc/nikki یا /etc/openclash وجود دارد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لم يُعثر على mihomo على الموجّه: لا نواة قيد التشغيل ولا إعدادات ضمن /etc/mihomo أو /etc/nikki أو /etc/openclash"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -93902,21 +94708,33 @@
             "state" : "translated",
             "value" : "Không tìm thấy mihomo trên bộ định tuyến: không có lõi đang chạy hay cấu hình trong /etc/mihomo, /etc/nikki, /etc/openclash"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由器上找不到 mihomo：沒有執行中的核心，也沒有 /etc/mihomo、/etc/nikki、/etc/openclash 下的設定"
+          }
         }
       }
     },
     "路由器不接受本机的钥匙。在上面输入一次路由器密码，Xtrim 会装上钥匙，以后免密登录。" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الموجّه لا يقبل مفتاح هذا الـ Mac. أدخل كلمة مرور الموجّه أعلاه مرة واحدة، وسيثبّت Xtrim المفتاح للدخول لاحقًا بلا كلمة مرور."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The router rejected this Mac's key. Enter the router password above once. Xtrim will install the key for future passwordless logins."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路由器不接受本機的金鑰。在上方輸入一次路由器密碼，Xtrim 會安裝金鑰，之後免密碼登入。"
+            "value" : "روتر کلید این Mac را نمی‌پذیرد. رمز روتر را یک‌بار در بالا وارد کنید تا Xtrim کلید را نصب کند و ورودهای بعدی بدون رمز باشند."
           }
         },
         "ja" : {
@@ -93937,18 +94755,6 @@
             "value" : "Роутер не принимает ключ этого Mac. Введите пароль роутера выше один раз. Xtrim установит ключ для входа без пароля."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "روتر کلید این Mac را نمی‌پذیرد. رمز روتر را یک‌بار در بالا وارد کنید تا Xtrim کلید را نصب کند و ورودهای بعدی بدون رمز باشند."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الموجّه لا يقبل مفتاح هذا الـ Mac. أدخل كلمة مرور الموجّه أعلاه مرة واحدة، وسيثبّت Xtrim المفتاح للدخول لاحقًا بلا كلمة مرور."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -93960,21 +94766,33 @@
             "state" : "translated",
             "value" : "Bộ định tuyến không chấp nhận khóa của máy này. Nhập mật khẩu bộ định tuyến ở trên một lần, Xtrim sẽ cài khóa để lần sau đăng nhập không cần mật khẩu."
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由器不接受本機的金鑰。在上方輸入一次路由器密碼，Xtrim 會安裝金鑰，之後免密碼登入。"
+          }
         }
       }
     },
     "路由器同步%@" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مزامنة الموجّه%@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Router sync%@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路由器同步%@"
+            "value" : "همگام‌سازی روتر%@"
           }
         },
         "ja" : {
@@ -93995,18 +94813,6 @@
             "value" : "Синхронизация с роутером%@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "همگام‌سازی روتر%@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مزامنة الموجّه%@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -94018,21 +94824,33 @@
             "state" : "translated",
             "value" : "Đồng bộ bộ định tuyến%@"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由器同步%@"
+          }
         }
       }
     },
     "路由器地址" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عنوان الموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Router address"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路由器位址"
+            "value" : "نشانی روتر"
           }
         },
         "ja" : {
@@ -94053,18 +94871,6 @@
             "value" : "Адрес роутера"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "نشانی روتر"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "عنوان الموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -94076,21 +94882,33 @@
             "state" : "translated",
             "value" : "Địa chỉ bộ định tuyến"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由器位址"
+          }
         }
       }
     },
     "路由器密码" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كلمة مرور الموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Router password"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路由器密碼"
+            "value" : "رمز روتر"
           }
         },
         "ja" : {
@@ -94111,18 +94929,6 @@
             "value" : "Пароль роутера"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "رمز روتر"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "كلمة مرور الموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -94134,21 +94940,33 @@
             "state" : "translated",
             "value" : "Mật khẩu bộ định tuyến"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由器密碼"
+          }
         }
       }
     },
     "路由器密码不对，或路由器不允许 %@ 用密码登录" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كلمة مرور الموجّه غير صحيحة، أو لا يُسمح لـ %@ بالدخول بكلمة مرور"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wrong router password, or password login is disabled for %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路由器密碼錯誤，或路由器不允許 %@ 使用密碼登入"
+            "value" : "رمز روتر اشتباه است یا ورود با رمز برای %@ مجاز نیست"
           }
         },
         "ja" : {
@@ -94169,18 +94987,6 @@
             "value" : "Неверный пароль роутера или вход по паролю для %@ запрещён"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "رمز روتر اشتباه است یا ورود با رمز برای %@ مجاز نیست"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "كلمة مرور الموجّه غير صحيحة، أو لا يُسمح لـ %@ بالدخول بكلمة مرور"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -94192,21 +94998,33 @@
             "state" : "translated",
             "value" : "Sai mật khẩu bộ định tuyến hoặc %@ không được phép đăng nhập bằng mật khẩu"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由器密碼錯誤，或路由器不允許 %@ 使用密碼登入"
+          }
         }
       }
     },
     "路由器装了 OpenClash / Nikki / mihomo：填一次路由器地址，自动同步它的规则和节点到本机。" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هل على الموجّه OpenClash / Nikki / mihomo؟ أدخل عنوانه مرة واحدة لمزامنة قواعده وعقده تلقائيًا إلى هذا الـ Mac."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Router has OpenClash / Nikki / mihomo? Enter its address once to auto-sync its rules and nodes to this Mac."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路由器已安裝 OpenClash / Nikki / mihomo：輸入一次路由器位址，自動同步規則和節點到本機。"
+            "value" : "روتر OpenClash / Nikki / mihomo دارد؟ نشانی آن را یک‌بار وارد کنید تا قوانین و گره‌هایش خودکار با این Mac همگام شوند."
           }
         },
         "ja" : {
@@ -94227,18 +95045,6 @@
             "value" : "На роутере есть OpenClash / Nikki / mihomo? Укажите его адрес один раз для автосинхронизации правил и узлов на этот Mac."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "روتر OpenClash / Nikki / mihomo دارد؟ نشانی آن را یک‌بار وارد کنید تا قوانین و گره‌هایش خودکار با این Mac همگام شوند."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "هل على الموجّه OpenClash / Nikki / mihomo؟ أدخل عنوانه مرة واحدة لمزامنة قواعده وعقده تلقائيًا إلى هذا الـ Mac."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -94249,6 +95055,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bộ định tuyến có OpenClash / Nikki / mihomo: nhập địa chỉ một lần để tự động đồng bộ quy tắc và nút về máy này."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由器已安裝 OpenClash / Nikki / mihomo：輸入一次路由器位址，自動同步規則和節點到本機。"
           }
         }
       }
@@ -94429,16 +95241,22 @@
     },
     "跳过此版本" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تخطي هذا الإصدار"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skip this version"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "略過此版本"
+            "value" : "رد کردن این نسخه"
           }
         },
         "ja" : {
@@ -94459,18 +95277,6 @@
             "value" : "Пропустить эту версию"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "رد کردن این نسخه"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تخطي هذا الإصدار"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -94481,6 +95287,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bỏ qua phiên bản này"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "略過此版本"
           }
         }
       }
@@ -94841,6 +95653,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "運行中"
+          }
+        }
+      }
+    },
+    "运行中的网络服务还不支持 AXIS（%@）；切换到 AXIS 时会先更新网络服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The running network service doesn’t yet support AXIS (%@). It’ll update before switching to AXIS."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "執行中的網路服務尚未支援 AXIS（%@），切換至 AXIS 前會先更新網路服務"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行中のネットワークサービスは AXIS に未対応です（%@）。AXIS に切り替える前に更新されます"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실행 중인 네트워크 서비스는 아직 AXIS를 지원하지 않습니다(%@). AXIS로 전환하기 전에 서비스가 업데이트됩니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запущенная сетевая служба пока не поддерживает AXIS (%@). Служба обновится перед переходом на AXIS."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سرویس شبکهٔ در حال اجرا هنوز از AXIS پشتیبانی نمی‌کند (%@). سرویس پیش از تغییر به AXIS به‌روزرسانی می‌شود."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خدمة الشبكة قيد التشغيل لا تدعم AXIS بعد (%@). ستُحدَّث الخدمة قبل التبديل إلى AXIS."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çalışan ağ hizmeti henüz AXIS’i desteklemiyor (%@). AXIS’e geçmeden önce hizmet güncellenir."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dịch vụ mạng đang chạy chưa hỗ trợ AXIS (%@). Dịch vụ sẽ được cập nhật trước khi chuyển sang AXIS."
           }
         }
       }
@@ -95560,6 +96430,64 @@
         }
       }
     },
+    "还没有 AXIS 配置：导入一份 wg-quick 格式的 AXIS 配置（可写多个 Endpoint 作为多条路径）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No AXIS configuration yet. Import one in wg-quick format (specify multiple Endpoint entries for multiple paths)."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚無 AXIS 設定：請匯入 wg-quick 格式的 AXIS 設定（可填寫多個 Endpoint 以使用多條路徑）"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 設定がありません。wg-quick 形式の AXIS 設定をインポートしてください（複数の Endpoint を指定して経路を追加できます）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 AXIS 구성이 없습니다. wg-quick 형식의 AXIS 구성을 가져오세요(여러 경로를 쓰려면 Endpoint를 여러 개 지정할 수 있습니다)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфигураций AXIS пока нет. Импортируйте конфигурацию в формате wg-quick (несколько записей Endpoint задают несколько путей)."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هنوز پیکربندی AXIS وجود ندارد. یک پیکربندی AXIS با قالب wg-quick وارد کنید (برای چند مسیر می‌توانید چند Endpoint بنویسید)."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا توجد تهيئة AXIS بعد. استورد تهيئة AXIS بتنسيق wg-quick (يمكن تحديد عدة إدخالات Endpoint لعدة مسارات)."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz AXIS yapılandırması yok. wg-quick biçiminde bir AXIS yapılandırması içe aktarın (birden çok yol için birden çok Endpoint girebilirsiniz)."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa có cấu hình AXIS. Hãy nhập một cấu hình AXIS định dạng wg-quick (có thể khai báo nhiều mục Endpoint để dùng nhiều đường dẫn)."
+          }
+        }
+      }
+    },
     "还没有 Profile" : {
       "localizations" : {
         "ar" : {
@@ -95917,16 +96845,22 @@
     },
     "还没有设置路由器。同步 mihomo 配置、切到 mihomo 出口都需要它。" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُعدّ الموجّه بعد. يلزم لمزامنة إعدادات mihomo والتبديل إلى مخرج mihomo."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No router set up yet. It's required to sync mihomo config or switch to the mihomo exit."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "尚未設定路由器。同步 mihomo 設定、切換至 mihomo 出口都需要它。"
+            "value" : "روتر هنوز تنظیم نشده است. برای همگام‌سازی پیکربندی mihomo و تغییر به خروجی mihomo لازم است."
           }
         },
         "ja" : {
@@ -95947,18 +96881,6 @@
             "value" : "Роутер ещё не настроен. Он нужен для синхронизации конфигурации mihomo и переключения на выход mihomo."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "روتر هنوز تنظیم نشده است. برای همگام‌سازی پیکربندی mihomo و تغییر به خروجی mihomo لازم است."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لم يُعدّ الموجّه بعد. يلزم لمزامنة إعدادات mihomo والتبديل إلى مخرج mihomo."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -95970,21 +96892,33 @@
             "state" : "translated",
             "value" : "Chưa thiết lập bộ định tuyến. Cần có để đồng bộ cấu hình mihomo và chuyển sang đầu ra mihomo."
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未設定路由器。同步 mihomo 設定、切換至 mihomo 出口都需要它。"
+          }
         }
       }
     },
     "还没有设置路由器：先连接路由器，才知道从哪里同步 mihomo 配置" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُضبط الموجّه: اتصل أولًا لمزامنة إعدادات mihomo منه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No router set up: connect first to sync its mihomo config"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "尚未設定路由器：請先連接，才能同步 mihomo 設定"
+            "value" : "روتر تنظیم نشده: ابتدا وصل شوید تا پیکربندی mihomo همگام شود"
           }
         },
         "ja" : {
@@ -96005,18 +96939,6 @@
             "value" : "Роутер не настроен: подключитесь для синхронизации mihomo"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "روتر تنظیم نشده: ابتدا وصل شوید تا پیکربندی mihomo همگام شود"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لم يُضبط الموجّه: اتصل أولًا لمزامنة إعدادات mihomo منه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -96027,6 +96949,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chưa thiết lập bộ định tuyến: kết nối trước để đồng bộ cấu hình mihomo"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未設定路由器：請先連接，才能同步 mihomo 設定"
           }
         }
       }
@@ -96211,6 +97139,122 @@
         }
       }
     },
+    "这份网络服务没有内置 axis-tun" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This network service doesn’t include axis-tun"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此網路服務未內建 axis-tun"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このネットワークサービスには axis-tun が組み込まれていません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 네트워크 서비스에는 axis-tun이 내장되어 있지 않습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В этой сетевой службе нет встроенного axis-tun"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "این سرویس شبکه axis-tun داخلی ندارد"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خدمة الشبكة هذه لا تتضمن axis-tun"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu ağ hizmeti axis-tun içermiyor"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dịch vụ mạng này không tích hợp axis-tun"
+          }
+        }
+      }
+    },
+    "这份网络服务没有内置 axis-tun，AXIS 出口不可用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This network service lacks axis-tun, so the AXIS outbound is unavailable"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此網路服務未內建 axis-tun，無法使用 AXIS 出口"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このネットワークサービスには axis-tun が組み込まれていないため、AXIS 出口は利用できません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 네트워크 서비스에 axis-tun이 없어 AXIS 아웃바운드를 사용할 수 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В сетевой службе нет встроенного axis-tun, поэтому исходящее соединение AXIS недоступно"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "این سرویس شبکه axis-tun داخلی ندارد، بنابراین خروجی AXIS در دسترس نیست"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خدمة الشبكة هذه لا تتضمن axis-tun، لذا فإن اتصال AXIS الصادر غير متاح"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu ağ hizmeti axis-tun içermediği için AXIS çıkışı kullanılamıyor"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dịch vụ mạng này thiếu axis-tun nên không thể dùng đầu ra AXIS"
+          }
+        }
+      }
+    },
     "这份网络服务没有内置 mihomo 内核" : {
       "localizations" : {
         "ar" : {
@@ -96387,16 +97431,22 @@
     },
     "连不上 GitHub，稍后再试：%@" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر الاتصال بـ GitHub، حاول لاحقًا: %@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Can't connect to GitHub. Try again later: %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法連接 GitHub，請稍後再試：%@"
+            "value" : "اتصال به GitHub ممکن نیست، بعداً تلاش کنید: %@"
           }
         },
         "ja" : {
@@ -96417,18 +97467,6 @@
             "value" : "Нет связи с GitHub. Повторите позже: %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اتصال به GitHub ممکن نیست، بعداً تلاش کنید: %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تعذّر الاتصال بـ GitHub، حاول لاحقًا: %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -96440,15 +97478,21 @@
             "state" : "translated",
             "value" : "Không thể kết nối GitHub, thử lại sau: %@"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法連接 GitHub，請稍後再試：%@"
+          }
         }
       }
     },
     "连不上路由器 %@:%lld：%@" : {
       "localizations" : {
-        "zh-Hans" : {
+        "ar" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "连不上路由器 %1$@:%2$lld：%3$@"
+            "state" : "translated",
+            "value" : "تعذّر الاتصال بالموجّه %@:%lld: %@"
           }
         },
         "en" : {
@@ -96457,10 +97501,10 @@
             "value" : "Can't connect to router %@:%lld: %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法連接路由器 %@:%lld：%@"
+            "value" : "اتصال به روتر %@:%lld ممکن نیست: %@"
           }
         },
         "ja" : {
@@ -96481,18 +97525,6 @@
             "value" : "Нет связи с роутером %@:%lld: %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اتصال به روتر %@:%lld ممکن نیست: %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تعذّر الاتصال بالموجّه %@:%lld: %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -96503,6 +97535,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không thể kết nối bộ định tuyến %@:%lld: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "连不上路由器 %1$@:%2$lld：%3$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法連接路由器 %@:%lld：%@"
           }
         }
       }
@@ -97590,16 +98634,22 @@
     },
     "连接路由器" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الاتصال بالموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connect to Router"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連接路由器"
+            "value" : "اتصال به روتر"
           }
         },
         "ja" : {
@@ -97620,18 +98670,6 @@
             "value" : "Подключить роутер"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اتصال به روتر"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الاتصال بالموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -97643,21 +98681,33 @@
             "state" : "translated",
             "value" : "Kết nối bộ định tuyến"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連接路由器"
+          }
         }
       }
     },
     "连接路由器…" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الاتصال بالموجّه…"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connect to Router…"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連接路由器…"
+            "value" : "اتصال به روتر…"
           }
         },
         "ja" : {
@@ -97678,18 +98728,6 @@
             "value" : "Подключить роутер…"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اتصال به روتر…"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الاتصال بالموجّه…"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -97701,21 +98739,33 @@
             "state" : "translated",
             "value" : "Kết nối bộ định tuyến…"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連接路由器…"
+          }
         }
       }
     },
     "连接路由器上的 mihomo" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الاتصال بـ mihomo على الموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connect to Router's mihomo"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連接路由器上的 mihomo"
+            "value" : "اتصال به mihomo روی روتر"
           }
         },
         "ja" : {
@@ -97736,18 +98786,6 @@
             "value" : "Подключиться к mihomo на роутере"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اتصال به mihomo روی روتر"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الاتصال بـ mihomo على الموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -97758,6 +98796,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kết nối mihomo trên bộ định tuyến"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連接路由器上的 mihomo"
           }
         }
       }
@@ -98239,18 +99283,82 @@
         }
       }
     },
+    "选择 AXIS 配置文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an AXIS Configuration File"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇 AXIS 設定檔"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 設定ファイルを選択"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 구성 파일 선택"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать файл конфигурации AXIS"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتخاب فایل پیکربندی AXIS"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختيار ملف تهيئة AXIS"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS yapılandırma dosyasını seç"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn tệp cấu hình AXIS"
+          }
+        }
+      }
+    },
     "选择 SSH 私钥（不是 .pub）" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختر مفتاح SSH الخاص (ليس .pub)"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose SSH Private Key (not .pub)"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選擇 SSH 私密金鑰（不是 .pub）"
+            "value" : "انتخاب کلید خصوصی SSH (نه .pub)"
           }
         },
         "ja" : {
@@ -98271,18 +99379,6 @@
             "value" : "Выберите закрытый ключ SSH (не .pub)"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "انتخاب کلید خصوصی SSH (نه .pub)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اختر مفتاح SSH الخاص (ليس .pub)"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -98293,6 +99389,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chọn khóa riêng SSH (không phải .pub)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇 SSH 私密金鑰（不是 .pub）"
           }
         }
       }
@@ -98363,16 +99465,22 @@
     },
     "选择…" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختيار…"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose…"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選擇…"
+            "value" : "انتخاب…"
           }
         },
         "ja" : {
@@ -98393,18 +99501,6 @@
             "value" : "Выбрать…"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "انتخاب…"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اختيار…"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -98415,6 +99511,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chọn…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇…"
           }
         }
       }
@@ -99084,6 +100186,122 @@
         }
       }
     },
+    "选用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選用"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتخاب"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختيار"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seç"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn"
+          }
+        }
+      }
+    },
+    "选用 AXIS 配置失败：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t select AXIS configuration: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法選用 AXIS 設定：%@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 設定を選択できませんでした：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 구성 선택 실패: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось выбрать конфигурацию AXIS: %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتخاب پیکربندی AXIS ناموفق بود: %@"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذر اختيار تهيئة AXIS: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS yapılandırması seçilemedi: %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể chọn cấu hình AXIS: %@"
+          }
+        }
+      }
+    },
     "逐层穿透" : {
       "localizations" : {
         "ar" : {
@@ -99730,6 +100948,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "配置內容預覽"
+          }
+        }
+      }
+    },
+    "配置名无效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid configuration name"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定名稱無效"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定名が無効です"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "잘못된 구성 이름"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недопустимое имя конфигурации"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نام پیکربندی نامعتبر است"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسم التهيئة غير صالح"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geçersiz yapılandırma adı"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tên cấu hình không hợp lệ"
           }
         }
       }
@@ -100406,16 +101682,22 @@
     },
     "配置里没有 external-controller：同步照常，「面板」连不上路由器" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يوجد external-controller في الإعدادات: المزامنة تعمل، لكن «اللوحة» لا تتصل بالموجّه"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No external-controller in config: sync works, but Dashboard can't connect to router"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定中沒有 external-controller：同步正常，但「面板」無法連接路由器"
+            "value" : "پیکربندی فاقد external-controller است: همگام‌سازی برقرار است، اما «داشبورد» به روتر وصل نمی‌شود"
           }
         },
         "ja" : {
@@ -100436,18 +101718,6 @@
             "value" : "В конфигурации нет external-controller: синхронизация работает, панель не подключится к роутеру"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پیکربندی فاقد external-controller است: همگام‌سازی برقرار است، اما «داشبورد» به روتر وصل نمی‌شود"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا يوجد external-controller في الإعدادات: المزامنة تعمل، لكن «اللوحة» لا تتصل بالموجّه"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -100458,6 +101728,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cấu hình thiếu external-controller: vẫn đồng bộ, nhưng bảng điều khiển không kết nối được bộ định tuyến"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定中沒有 external-controller：同步正常，但「面板」無法連接路由器"
           }
         }
       }
@@ -101312,16 +102588,22 @@
     },
     "重新连接…" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة الاتصال…"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reconnect…"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新連接…"
+            "value" : "اتصال مجدد…"
           }
         },
         "ja" : {
@@ -101342,18 +102624,6 @@
             "value" : "Переподключить…"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اتصال مجدد…"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "إعادة الاتصال…"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -101364,6 +102634,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kết nối lại…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新連接…"
           }
         }
       }
@@ -104341,16 +105617,22 @@
     },
     "首次同步会带上 GEO 库（约 13 MB）" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تتضمن المزامنة الأولى قواعد بيانات GEO (نحو 13 MB)"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "First sync includes GEO databases (about 13 MB)"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "首次同步會包含 GEO 資料庫（約 13 MB）"
+            "value" : "همگام‌سازی نخست شامل پایگاه‌های GEO است (حدود 13 MB)"
           }
         },
         "ja" : {
@@ -104371,18 +105653,6 @@
             "value" : "Первая синхронизация включает базы GEO (около 13 MB)"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "همگام‌سازی نخست شامل پایگاه‌های GEO است (حدود 13 MB)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تتضمن المزامنة الأولى قواعد بيانات GEO (نحو 13 MB)"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -104393,6 +105663,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lần đồng bộ đầu gồm cơ sở dữ liệu GEO (khoảng 13 MB)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "首次同步會包含 GEO 資料庫（約 13 MB）"
           }
         }
       }
@@ -104817,16 +106093,22 @@
     },
     "默认（~/.ssh 里的钥匙）" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الافتراضي (المفاتيح في ~/.ssh)"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Default (keys in ~/.ssh)"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "預設（~/.ssh 中的金鑰）"
+            "value" : "پیش‌فرض (کلیدهای ~/.ssh)"
           }
         },
         "ja" : {
@@ -104847,18 +106129,6 @@
             "value" : "По умолчанию (ключи в ~/.ssh)"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پیش‌فرض (کلیدهای ~/.ssh)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الافتراضي (المفاتيح في ~/.ssh)"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -104869,6 +106139,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mặc định (khóa trong ~/.ssh)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "預設（~/.ssh 中的金鑰）"
           }
         }
       }
@@ -104998,16 +106274,22 @@
     },
     "（控制器暂时连不上：路由器上的 external-controller 可能只监听 127.0.0.1）" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(وحدة التحكم غير متاحة حاليًا: قد يستمع external-controller على الموجّه إلى 127.0.0.1 فقط)"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "(Controller currently unreachable: router's external-controller may only listen on 127.0.0.1)"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "（暫時無法連接控制器：路由器上的 external-controller 可能只監聽 127.0.0.1）"
+            "value" : "(کنترل‌گر فعلاً در دسترس نیست: شاید external-controller روتر فقط روی 127.0.0.1 گوش می‌دهد)"
           }
         },
         "ja" : {
@@ -105028,18 +106310,6 @@
             "value" : "(Контроллер пока недоступен: external-controller на роутере может слушать только 127.0.0.1)"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(کنترل‌گر فعلاً در دسترس نیست: شاید external-controller روتر فقط روی 127.0.0.1 گوش می‌دهد)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(وحدة التحكم غير متاحة حاليًا: قد يستمع external-controller على الموجّه إلى 127.0.0.1 فقط)"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -105050,6 +106320,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "(Tạm thời không kết nối được bộ điều khiển: external-controller trên bộ định tuyến có thể chỉ lắng nghe tại 127.0.0.1)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "（暫時無法連接控制器：路由器上的 external-controller 可能只監聽 127.0.0.1）"
           }
         }
       }

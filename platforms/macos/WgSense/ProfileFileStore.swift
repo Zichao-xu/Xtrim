@@ -24,7 +24,8 @@ struct ProfileFileStore {
     }
 
     func saveProfile(_ name: String, content: String) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // AXIS 配置名带 axis/ 前缀，存在子目录里
+        try FileManager.default.createDirectory(at: profileURL(name).deletingLastPathComponent(), withIntermediateDirectories: true)
         try content.write(to: profileURL(name), atomically: true, encoding: .utf8)
     }
 

@@ -41,3 +41,5 @@ SHA256SUMS.txt
 /platforms/macos/vendor/iperf3/
 /platforms/macos/vendor/mihomo/
 /core/internal/mihomo/bin/
+/platforms/macos/vendor/axis/
+/core/internal/tunnel/axisbin/

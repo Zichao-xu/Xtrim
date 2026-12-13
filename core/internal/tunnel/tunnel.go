@@ -45,6 +45,12 @@ type RuntimeStats struct {
 	// BindRebinds 是发包地址失效后重建 UDP bind 的累计次数。持续增长说明
 	// 当前网络频繁切换；始终为 0 说明没有遇到过该故障。
 	BindRebinds int
+	// Backend 是数据面：wireguard 或 axis。
+	Backend string
+	// ProtocolVersion 只有 AXIS 报（目前是 2）。
+	ProtocolVersion int
+	// Paths 是 AXIS 每条路径的状态；WireGuard 为空。
+	Paths []PathStat
 }
 
 type RuntimeStatsProvider interface {
