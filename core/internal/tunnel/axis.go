@@ -1,7 +1,8 @@
 package tunnel
 
-// AXIS 出口：跑在用户态的 axis-tun 子进程（AXIS 仓库的 macOS 参考实现），
-// 不嵌进 daemon 进程。Xtrim 照 WireGuard 的分工管它：
+// AXIS 出口：axis-tun 子进程，不嵌进 daemon 进程。AXIS 是内核态驱动的项目（各平台数据面以内核为主线，
+// macOS 是内核扩展，由 axis-tun 以 DataPath = kernel 驱动）；本版先用 axis-tun 的用户态后备数据面，
+// 接内核扩展是下一步（生成配置时目前不写 DataPath）。Xtrim 照 WireGuard 的分工管它：
 //   - 配置由 Xtrim 生成：wg-quick 格式、Table = off、不写 Address，axis-tun 只建 utun、
 //     不加路由也不配地址；地址、路由、DNS、IPv6 和出站拦截仍由 Xtrim 负责，与 WireGuard 相同；
 //   - 状态从 axis-tun 的 UAPI 套接字读（get=1，键与 wireguard-go 相同，另有每条路径的状态）；

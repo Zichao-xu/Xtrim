@@ -1,7 +1,8 @@
 import SwiftUI
 
 // AXIS 子页（VPN 板块的第二个出口，实验性）。
-// AXIS 是自研隧道协议：网络服务以子进程运行内置的 axis-tun（用户态），
+// AXIS 是内核态驱动的自研隧道协议；本版网络服务以子进程运行内置的 axis-tun，先用它的用户态后备数据面
+// （接 macOS 内核扩展是下一步）。
 // 地址、路由、DNS、IPv6 与出站拦截仍由 Xtrim 管，和 WireGuard 一样；守护、暂停也同样生效。
 // 与 WireGuard 不互通，需要 AXIS 服务端。配置单独存放（配置目录的 axis/ 下），不影响 WireGuard 配置。
 struct AXISView: View {
