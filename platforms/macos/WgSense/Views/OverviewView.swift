@@ -26,19 +26,22 @@ struct OverviewView: View {
 
             hero
 
-            linkStage
+            // 链路、流量、隧道、覆盖都是正在使用的出口的实时状态；查看的不是它时不显示，免得张冠李戴
+            if isInUse {
+                linkStage
 
-            LazyVGrid(
-                columns: [GridItem(.flexible(), spacing: WgSpace.m), GridItem(.flexible(), spacing: WgSpace.m)],
-                spacing: WgSpace.m
-            ) {
-                NetworkCard()
-                GuardSwitchCard()
-                trafficCard
-                tunnelCard
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: WgSpace.m), GridItem(.flexible(), spacing: WgSpace.m)],
+                    spacing: WgSpace.m
+                ) {
+                    NetworkCard()
+                    GuardSwitchCard()
+                    trafficCard
+                    tunnelCard
+                }
+
+                coverage
             }
-
-            coverage
 
             // 模块列表只在独立概览里有；并入 VPN 板块后各模块都有自己的磁贴，不再重复
             if showsHeader { modules }
@@ -70,20 +73,28 @@ struct OverviewView: View {
         .wgInteractiveSurface(cornerRadius: WgDesign.heroRadius)
     }
 
+    /// 独立概览看的就是当前出口；嵌进 VPN 板块时，查看的出口可能不是正在用的那个。
+    private var isInUse: Bool { showsHeader || client.currentExit == exit }
+
     private var heroMain: some View {
         let vpn = client.vpnPresentation
+        let inUse = isInUse
+        let title: Text = inUse ? Text(vpn.title) : Text("未使用")
+        let detail: Text = inUse ? Text(vpn.detail)
+            : Text("当前出口是 \(client.currentExit.title)；点上方「切换到 \(exit.title)」启用")
         return HStack(spacing: WgSpace.m) {
-            StatusOrb(symbol: vpn.symbol, tint: vpn.tint, isActive: vpn.phase == .connected || vpn.phase == .home, isBusy: vpn.isBusy,
+            StatusOrb(symbol: vpn.symbol, tint: inUse ? vpn.tint : .gray,
+                      isActive: inUse && (vpn.phase == .connected || vpn.phase == .home), isBusy: inUse && vpn.isBusy,
                       logo: exit)
 
             VStack(alignment: .leading, spacing: WgSpace.xs) {
                 HStack(alignment: .center, spacing: WgSpace.s) {
-                    Text(vpn.title)
+                    title
                         .font(.system(size: WgType.readout, weight: .semibold))
                         .contentTransition(.opacity)
                     if let heroBadge { heroBadge }
                 }
-                Text(vpn.detail)
+                detail
                     .font(.system(size: WgType.body))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -94,7 +105,8 @@ struct OverviewView: View {
             Spacer(minLength: 12)
 
             if let heroTrailing { heroTrailing }
-            primaryAction(vpn)
+            // 断开 / 连接只对正在使用的出口；别的出口用上方的「切换到 …」
+            if inUse { primaryAction(vpn) }
         }
     }
 

@@ -49370,6 +49370,16 @@
         }
       }
     },
+    "当前出口是 %@；点上方「切换到 %@」启用" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "当前出口是 %1$@；点上方「切换到 %2$@」启用"
+          }
+        }
+      }
+    },
     "当前出口：%@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -64460,6 +64470,9 @@
           }
         }
       }
+    },
+    "未使用" : {
+
     },
     "未内置" : {
       "localizations" : {
