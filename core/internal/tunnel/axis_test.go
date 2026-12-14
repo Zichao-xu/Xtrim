@@ -60,7 +60,7 @@ func TestParseAXISProfileCollectsAllPaths(t *testing.T) {
 func TestBuildAXISConfLeavesRoutingToXtrim(t *testing.T) {
 	p, ap := parseTestAXIS(t)
 	p.Peers[0].AllowedIPs = ensureAllowedIPv6(p.Peers[0].AllowedIPs)
-	conf := buildAXISConf(p, ap, [][]string{{"203.0.113.9:51830", "198.51.100.7:51830"}})
+	conf := buildAXISConf(p, ap, [][]string{{"203.0.113.9:51830", "198.51.100.7:51830"}}, AXISDataPathUserspace)
 	for _, want := range []string{
 		"PrivateKey = " + testPriv,
 		"ListenPort = 51830",
@@ -210,5 +210,29 @@ func TestForeignAXISTunnels(t *testing.T) {
 	}
 	if len(foreignAXISTunnels(ps, map[int]bool{321: true, 400: true, 403: true})) != 0 {
 		t.Fatal("skipped pids must not be reported")
+	}
+}
+
+func TestBuildAXISConfDataPath(t *testing.T) {
+	p, ap := parseTestAXIS(t)
+	eps := [][]string{{"203.0.113.9:51830"}}
+	if strings.Contains(buildAXISConf(p, ap, eps, AXISDataPathUserspace), "DataPath") {
+		t.Fatal("userspace must not write DataPath")
+	}
+	if !strings.Contains(buildAXISConf(p, ap, eps, AXISDataPathKernel), "\nDataPath = kernel\n") {
+		t.Fatal("kernel must write DataPath = kernel")
+	}
+}
+
+func TestParseAXISReadyLineKernel(t *testing.T) {
+	iface, ok := parseAXISReadyLine("axis-tun: axis0 on the kernel data path (D011), 1 peer(s), udp :51820")
+	if !ok || iface != "axis0" {
+		t.Fatalf("got %q %v", iface, ok)
+	}
+}
+
+func TestAXISVersionNumber(t *testing.T) {
+	if axisVersionNumber("v4") != 4 || axisVersionNumber("v5\n") != 5 || axisVersionNumber("") != 0 {
+		t.Fatal("version parsing")
 	}
 }

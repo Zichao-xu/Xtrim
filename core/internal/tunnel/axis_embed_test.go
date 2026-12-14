@@ -25,7 +25,7 @@ func TestRealAXISAcceptsGeneratedConf(t *testing.T) {
 	p, ap := parseTestAXIS(t)
 	p.Peers[0].AllowedIPs = ensureAllowedIPv6(p.Peers[0].AllowedIPs)
 	conf := filepath.Join(dir, "axis0.conf")
-	if err := writePrivateFile(conf, []byte(buildAXISConf(p, ap, [][]string{{"127.0.0.1:51830", "127.0.0.2:51830"}}))); err != nil {
+	if err := writePrivateFile(conf, []byte(buildAXISConf(p, ap, [][]string{{"127.0.0.1:51830", "127.0.0.2:51830"}}, AXISDataPathUserspace))); err != nil {
 		t.Fatal(err)
 	}
 	_, err = startAXIS(bin, conf, dir, 5*time.Second, t.Logf)

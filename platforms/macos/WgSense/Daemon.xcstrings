@@ -27610,7 +27610,7 @@
       }
     },
     "启动 AXIS（%@，%@ 个 peer）" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -28826,6 +28826,42 @@
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
     },
     "（launchd 服务可用 sudo launchctl bootout system/<服务名>），再连接 AXIS" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "AXIS 内核扩展（org.axis.kext）未加载：需要降低安全性、关闭 SIP 后安装，见 AXIS 的 platform/macos/kext" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "AXIS 数据面: %@ → %@" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "AXIS 设为内核态，但%@；可在 AXIS 页改回用户态" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "内核态" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "内置的 axis-tun 不支持内核态（需要 AXIS v%@ 或更新）" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "启动 AXIS（%@，%@ 个 peer，%@）" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "已改为%@，但重连 AXIS 失败（守护会继续重试）: %@" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "未知的 AXIS 数据面: %@" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "用户态" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
     }

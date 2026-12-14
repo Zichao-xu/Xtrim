@@ -1,45 +1,42 @@
 import SwiftUI
 
-// AXIS 子页（VPN 板块的第二个出口，实验性）。
-// AXIS 是内核态驱动的自研隧道协议；本版网络服务以子进程运行内置的 axis-tun，先用它的用户态后备数据面
-// （接 macOS 内核扩展是下一步）。
+// AXIS 子页（VPN 板块的第一个出口，实验性）。
+// AXIS 是内核态驱动的自研隧道协议：网络服务以子进程运行内置的 axis-tun，数据面可选内核态（macOS 内核扩展，
+// DataPath = kernel）或用户态后备，用主视觉卡里的开关切换。
 // 地址、路由、DNS、IPv6 与出站拦截仍由 Xtrim 管，和 WireGuard 一样；守护、暂停也同样生效。
-// 与 WireGuard 不互通，需要 AXIS 服务端。AXIS 配置和 WireGuard 配置都在「配置」页，按内容自动识别；
-// 这里只显示 AXIS 出口当前用的是哪一份。
+// 与 WireGuard 不互通，需要 AXIS 服务端。AXIS 配置和 WireGuard 配置都在「配置」页，按内容自动识别。
 struct AXISView: View {
     @EnvironmentObject var client: DaemonClient
 
     var body: some View {
-        VStack(alignment: .leading, spacing: WgSpace.m) {
-            axisCard
-            OverviewView(showsHeader: false, exit: .axis)
-        }
-        .task {
-            await client.fetchAXIS()
-            await client.fetchProfiles()
-        }
+        // AXIS 的协议、路径、当前配置与数据面开关并进主视觉卡，不再单独成卡
+        OverviewView(showsHeader: false, exit: .axis, heroDetail: AnyView(axisDetail.environmentObject(client)))
+            .task {
+                await client.fetchAXIS()
+                await client.fetchProfiles()
+            }
     }
 
-    // MARK: - AXIS 卡
+    // MARK: - 主视觉卡下半部分
 
-    private var axisCard: some View {
-        VStack(alignment: .leading, spacing: WgSpace.m) {
-            HStack(alignment: .center, spacing: WgSpace.m) {
-                WgExitLogo(exit: .axis, size: 28)
-                    .foregroundStyle(WgInk.ink)
-                VStack(alignment: .leading, spacing: WgSpace.xs) {
-                    HStack(spacing: WgSpace.s) {
-                        Text(verbatim: "AXIS").font(.system(size: WgType.title, weight: .semibold))
-                        WgTagBox(title: "实验性")
-                    }
-                    Text(verbatim: summary)
-                        .font(.system(size: WgType.body))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
+    private var axisDetail: some View {
+        VStack(alignment: .leading, spacing: WgSpace.s) {
+            HStack(alignment: .center, spacing: WgSpace.s) {
+                Text(verbatim: "AXIS").font(.system(size: WgType.body, weight: .semibold))
+                WgTagBox(title: "实验性")
+                Text(verbatim: summary)
+                    .font(.system(size: WgType.body))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                Spacer(minLength: WgSpace.m)
+                dataPathPicker
             }
-
+            if let note = kernelNote {
+                Text(verbatim: note)
+                    .font(.system(size: WgType.footnote))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             if let paths = livePaths, !paths.isEmpty {
                 section("路径") {
                     ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
@@ -47,7 +44,6 @@ struct AXISView: View {
                     }
                 }
             }
-
             HStack(spacing: WgSpace.s) {
                 Text("当前配置").foregroundStyle(.secondary)
                 Text(verbatim: client.activeAXISProfile ?? "—").font(.system(size: WgType.body, weight: .semibold))
@@ -56,9 +52,30 @@ struct AXISView: View {
             }
             .font(.system(size: WgType.body))
         }
-        .wgPadding(.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .wgInteractiveSurface(cornerRadius: WgDesign.cardRadius)
+    }
+
+    /// 数据面开关：内核态（内核扩展）/ 用户态（后备）。AXIS 连着时切换会重连。
+    private var dataPathPicker: some View {
+        Picker("数据面", selection: Binding(
+            get: { client.axis?.data_path ?? "userspace" },
+            set: { mode in Task { await client.setAXISDataPath(mode) } }
+        )) {
+            Text("用户态").tag("userspace")
+            Text("内核态").tag("kernel")
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .disabled(client.axis?.data_path == nil || client.switchingAXISDataPath)
+        .help(client.axis?.data_path == nil
+              ? String(localized: "运行中的网络服务还不支持切换数据面", bundle: .wgLocalized)
+              : String(localized: "内核态：数据面走 AXIS 内核扩展；用户态：axis-tun 自己收发（后备）。AXIS 连着时切换会重连。", bundle: .wgLocalized))
+    }
+
+    /// 内核态选不了时说明原因（内核扩展未加载、axis-tun 太旧）。
+    private var kernelNote: String? {
+        guard let axis = client.axis, axis.kernel_available == false, let note = axis.kernel_note, !note.isEmpty else { return nil }
+        return String(localized: "内核态不可用：\(note)", bundle: .wgLocalized)
     }
 
     /// 一句话说明当前能不能用、为什么。

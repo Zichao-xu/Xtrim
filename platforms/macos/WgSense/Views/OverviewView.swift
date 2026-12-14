@@ -11,6 +11,8 @@ struct OverviewView: View {
     var showsHeader = true
     /// 子页所属的隧道出口：决定主视觉标识与「隧道」卡显示的配置名。
     var exit: WgExit = .wireguard
+    /// 并进主视觉卡下半部分的内容（AXIS 的协议、路径、配置与数据面开关）。
+    var heroDetail: AnyView? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: WgSpace.m) {
@@ -53,6 +55,18 @@ struct OverviewView: View {
     // MARK: - 主视觉
 
     private var hero: some View {
+        VStack(alignment: .leading, spacing: WgSpace.m) {
+            heroMain
+            if let heroDetail {
+                Divider().opacity(0.5)
+                heroDetail
+            }
+        }
+        .wgPadding(.m)
+        .wgInteractiveSurface(cornerRadius: WgDesign.heroRadius)
+    }
+
+    private var heroMain: some View {
         let vpn = client.vpnPresentation
         return HStack(spacing: WgSpace.m) {
             StatusOrb(symbol: vpn.symbol, tint: vpn.tint, isActive: vpn.phase == .connected || vpn.phase == .home, isBusy: vpn.isBusy,
@@ -73,8 +87,6 @@ struct OverviewView: View {
 
             primaryAction(vpn)
         }
-        .wgPadding(.m)
-        .wgInteractiveSurface(cornerRadius: WgDesign.heroRadius)
     }
 
     @ViewBuilder

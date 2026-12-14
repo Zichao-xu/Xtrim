@@ -1159,6 +1159,25 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     @Published var axis: AXISStatus?
     @Published var axisError: String?
 
+    @Published private(set) var switchingAXISDataPath = false
+
+    /// 切换 AXIS 数据面（内核态 / 用户态）。AXIS 正连着时网络服务会重连，隧道断开几秒。
+    func setAXISDataPath(_ mode: String) async {
+        guard !switchingAXISDataPath, axis?.data_path != mode else { return }
+        switchingAXISDataPath = true
+        defer { switchingAXISDataPath = false }
+        do {
+            axis = try await controlAPI.setAXISDataPath(mode)
+            let title = mode == "kernel" ? String(localized: "AXIS 已改为内核态", bundle: .wgLocalized) : String(localized: "AXIS 已改为用户态", bundle: .wgLocalized)
+            let detail = currentExit == .axis && isTunnelUp ? String(localized: "已重连 AXIS", bundle: .wgLocalized) : String(localized: "下次连接 AXIS 时生效", bundle: .wgLocalized)
+            showInAppToast(title: title, detail: detail, symbol: "checkmark.circle")
+        } catch {
+            alertMsg = String(localized: "切换 AXIS 数据面失败：\(error.localizedDescription)", bundle: .wgLocalized)
+        }
+        await fetchAXIS()
+        await fetchStatus()
+    }
+
     func fetchAXIS() async {
         do {
             let next = try await controlAPI.axis()

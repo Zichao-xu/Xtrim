@@ -544,10 +544,25 @@ func (s *Server) handleExit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]interface{}{"exit": s.eng.Exit(), "available": available})
 }
 
-// handleAXIS GET 返回 AXIS 出口的状态：是否内置 axis-tun、有哪些 AXIS 配置、选用的是哪份。
-// AXIS 配置的导入、选用、删除走 /api/profile/*，名字带 axis/ 前缀。
+// handleAXIS GET 返回 AXIS 出口的状态：是否内置 axis-tun、有哪些 AXIS 配置、选用的是哪份、数据面。
+// AXIS 配置的导入、切换、删除走 /api/profile/*（与 WireGuard 配置放在一起，按内容识别）。
 func (s *Server) handleAXIS(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPost:
+		// POST {"data_path":"kernel"|"userspace"}：切换数据面，AXIS 连着时立即重连
+		var req struct {
+			DataPath string `json:"data_path"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.eng.SetAXISDataPath(req.DataPath); err != nil {
+			writeError(w, err)
+			return
+		}
+	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}

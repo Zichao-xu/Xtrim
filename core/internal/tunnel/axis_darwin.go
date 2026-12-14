@@ -2,7 +2,9 @@ package tunnel
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -11,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wgsense/core/internal/config"
@@ -30,6 +33,16 @@ type AXISInfo struct {
 	Active   string   `json:"active,omitempty"`
 	// Configured 已选用一份 AXIS 配置（axis/default.conf 存在）。
 	Configured bool `json:"configured"`
+	// DataPath 选用的数据面：kernel（内核扩展）或 userspace（用户态后备），下次连接生效（连着时立即重连）。
+	DataPath string `json:"data_path"`
+	// KernelAvailable 内核态可选；不可选时 KernelNote 说明原因。
+	KernelAvailable bool   `json:"kernel_available"`
+	KernelNote      string `json:"kernel_note,omitempty"`
+}
+
+// AXISSettings 是 AXIS 出口的设置，单独持久化（与 tunnel-ipv6.json 并列）。
+type AXISSettings struct {
+	DataPath string `json:"data_path"`
 }
 
 // AXISProvider 由支持 AXIS 出口的平台实现。
@@ -37,12 +50,100 @@ type AXISProvider interface {
 	AXISInfo() AXISInfo
 	// AXISReady 能否切到 AXIS 出口，不能时返回原因。
 	AXISReady() error
+	// SetAXISDataPath 选用数据面（kernel / userspace）并保存。
+	SetAXISDataPath(mode string) error
+}
+
+// SetAXISSettingsPath 设置 AXIS 设置的保存位置并读入（daemon 启动时调用）。默认用户态后备。
+func (m *darwinManager) SetAXISSettingsPath(path string) {
+	s := AXISSettings{DataPath: AXISDataPathUserspace}
+	if data, err := os.ReadFile(path); err == nil {
+		var saved AXISSettings
+		if json.Unmarshal(data, &saved) == nil && saved.DataPath == AXISDataPathKernel {
+			s.DataPath = AXISDataPathKernel
+		}
+	}
+	m.infoMu.Lock()
+	m.axisSettingsPath, m.axisSettings = path, s
+	m.infoMu.Unlock()
+}
+
+func (m *darwinManager) axisDataPath() string {
+	m.infoMu.Lock()
+	defer m.infoMu.Unlock()
+	if m.axisSettings.DataPath == AXISDataPathKernel {
+		return AXISDataPathKernel
+	}
+	return AXISDataPathUserspace
+}
+
+func (m *darwinManager) SetAXISDataPath(mode string) error {
+	switch mode {
+	case AXISDataPathUserspace:
+	case AXISDataPathKernel:
+		if ok, note := axisKernelAvailable(); !ok {
+			return errors.New(note)
+		}
+	default:
+		return fmt.Errorf("未知的 AXIS 数据面: %s", mode)
+	}
+	m.infoMu.Lock()
+	path := m.axisSettingsPath
+	m.axisSettings.DataPath = mode
+	m.infoMu.Unlock()
+	if path == "" {
+		return nil
+	}
+	data, _ := json.Marshal(AXISSettings{DataPath: mode})
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(data, '\n'), 0644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// axisKernelMinVersion：从这一版起 axis-tun 在内核数据面上也开 UAPI 套接字，Xtrim 靠它判断握手、读状态。
+const axisKernelMinVersion = 5
+
+var kextCheck struct {
+	sync.Mutex
+	at     time.Time
+	loaded bool
+}
+
+// axisKernelAvailable 内核态能不能用：内置的 axis-tun 够新，且 AXIS 内核扩展已加载
+// （临时签名，需要降低安全性、关闭 SIP 才能加载，见 AXIS 的 platform/macos/kext）。
+func axisKernelAvailable() (bool, string) {
+	if v := axisVersionNumber(axisEmbeddedVersion()); v < axisKernelMinVersion {
+		return false, fmt.Sprintf("内置的 axis-tun 不支持内核态（需要 AXIS v%d 或更新）", axisKernelMinVersion)
+	}
+	kextCheck.Lock()
+	defer kextCheck.Unlock()
+	if time.Since(kextCheck.at) > 10*time.Second {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		out, _ := exec.CommandContext(ctx, "/usr/bin/kmutil", "showloaded", "--list-only", "--bundle-identifier", "org.axis.kext").Output()
+		cancel()
+		kextCheck.loaded, kextCheck.at = strings.Contains(string(out), "org.axis.kext"), time.Now()
+	}
+	if !kextCheck.loaded {
+		return false, "AXIS 内核扩展（org.axis.kext）未加载：需要降低安全性、关闭 SIP 后安装，见 AXIS 的 platform/macos/kext"
+	}
+	return true, ""
+}
+
+func axisVersionNumber(v string) int {
+	n, _ := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(v), "v"))
+	return n
 }
 
 func (m *darwinManager) axisProfileDir() string { return filepath.Join(m.configDir, AXISProfileDir) }
 
 func (m *darwinManager) AXISInfo() AXISInfo {
-	info := AXISInfo{Bundled: len(axisEmbedded()) > 0, Version: axisEmbeddedVersion(), Profiles: []string{}}
+	info := AXISInfo{Bundled: len(axisEmbedded()) > 0, Version: axisEmbeddedVersion(), Profiles: []string{}, DataPath: m.axisDataPath()}
+	info.KernelAvailable, info.KernelNote = axisKernelAvailable()
 	active, err := os.ReadFile(filepath.Join(m.axisProfileDir(), "default.conf"))
 	info.Configured = err == nil
 	entries, _ := os.ReadDir(m.configDir)
@@ -174,10 +275,17 @@ func (m *darwinManager) startAXIS(profile *config.Profile, ap axisProfile, endpo
 		return fmt.Errorf("释放 axis-tun: %w", err)
 	}
 	conf := m.axisConfPath()
-	if err := writePrivateFile(conf, []byte(buildAXISConf(profile, ap, endpoints))); err != nil {
+	dataPath := m.axisDataPath()
+	if dataPath == AXISDataPathKernel {
+		if ok, note := axisKernelAvailable(); !ok {
+			return fmt.Errorf("AXIS 设为内核态，但%s；可在 AXIS 页改回用户态", note)
+		}
+	}
+	if err := writePrivateFile(conf, []byte(buildAXISConf(profile, ap, endpoints, dataPath))); err != nil {
 		return fmt.Errorf("写 AXIS 配置: %w", err)
 	}
-	m.logf("启动 AXIS（%s，%d 个 peer）", axisEmbeddedVersion(), len(profile.Peers))
+	m.logf("启动 AXIS（%s，%d 个 peer，%s）", axisEmbeddedVersion(), len(profile.Peers), map[string]string{
+		AXISDataPathKernel: "内核态", AXISDataPathUserspace: "用户态"}[dataPath])
 	proc, err := startAXIS(bin, conf, AXISUAPIDir, axisStartTimeout, m.logf)
 	if err != nil {
 		return err

@@ -139,8 +139,9 @@ func (m *twoTunnels) Status(s string) (tunnel.State, error) {
 	}
 	return tunnel.StateDisconnected, nil
 }
-func (m *twoTunnels) AXISInfo() tunnel.AXISInfo { return tunnel.AXISInfo{Bundled: true} }
-func (m *twoTunnels) AXISReady() error          { return m.axisErr }
+func (m *twoTunnels) AXISInfo() tunnel.AXISInfo    { return tunnel.AXISInfo{Bundled: true} }
+func (m *twoTunnels) AXISReady() error             { return m.axisErr }
+func (m *twoTunnels) SetAXISDataPath(string) error { return nil }
 
 func newAXISEngine(t *testing.T) (*Engine, *twoTunnels, *fakeExit, string) {
 	t.Helper()
@@ -371,5 +372,23 @@ func TestExitHealthFallsBackToGatewayProxy(t *testing.T) {
 	gw.result = gatewayproxy.Result{Online: true, Detail: "ok"}
 	if exit, online, detail := e.ExitHealth(); exit != ExitGateway || !online || !strings.Contains(detail, "mihomo 不可用") {
 		t.Fatalf("内置内核停了而网关代理在线应休眠: %s %v %q", exit, online, detail)
+	}
+}
+
+func TestSetAXISDataPathReconnectsOnlyWhenAXISIsUp(t *testing.T) {
+	e, tun, _, _ := newAXISEngine(t)
+	if err := e.SetAXISDataPath(tunnel.AXISDataPathKernel); err != nil {
+		t.Fatal(err)
+	}
+	if len(tun.connected) != 0 || tun.up != "default" {
+		t.Fatal("with WireGuard as the exit, changing the AXIS data path must not touch the tunnel")
+	}
+	_ = e.SetExit(ExitAXIS)
+	before := len(tun.connected)
+	if err := e.SetAXISDataPath(tunnel.AXISDataPathUserspace); err != nil {
+		t.Fatal(err)
+	}
+	if len(tun.connected) != before+1 || tun.up != tunnel.AXISService {
+		t.Fatalf("AXIS up: the data path change must reconnect AXIS, connects=%v up=%q", tun.connected, tun.up)
 	}
 }

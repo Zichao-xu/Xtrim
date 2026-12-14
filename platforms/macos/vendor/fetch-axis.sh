@@ -7,9 +7,9 @@
 #
 # 用法：fetch-axis.sh <core 目录>；成功时输出一行 "axis_embed"，供调用方加构建标签。
 set -uo pipefail
-VERSION="${AXIS_VERSION:-v4}"
+VERSION="${AXIS_VERSION:-v5}"
 ASSET=axis-tun-darwin-arm64
-SUM="${AXIS_SHA256:-7e827357c7698c14303b982c629101fe788dbd21cbdf3d8f8571bcd116b15087}"
+SUM="${AXIS_SHA256:-6ea8ade553c4a0bf0a67c641481dcee72f684757d8b9a18d545578b2612e908b}"
 BASE="https://github.com/Zichao-xu/AXIS/releases/download/$VERSION"
 CORE="${1:?core 目录}"
 HERE="$(cd "$(dirname "$0")" && pwd)"

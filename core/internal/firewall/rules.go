@@ -109,7 +109,7 @@ func endpointAddrs(in []string) []string {
 }
 
 // tunnelPrefixes 是隧道/虚拟出口，流量最终会从物理网卡出去时再被拦。
-var tunnelPrefixes = []string{"lo", "utun", "ipsec", "ppp", "gif", "stf", "tun", "tap"}
+var tunnelPrefixes = []string{"lo", "utun", "axis", "ipsec", "ppp", "gif", "stf", "tun", "tap"}
 
 func physicalInterfaces() []string {
 	ifaces, err := net.Interfaces()

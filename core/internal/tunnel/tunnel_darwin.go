@@ -34,21 +34,23 @@ import (
 )
 
 type darwinManager struct {
-	dev         *device.Device
-	tunName     string
-	configDir   string
-	origGateway string        // 建隧道前的物理网关
-	physIface   string        // 物理接口名（en0/en1）
-	addedRoutes []routeEntry  // 已添加的路由（断开时清理）
-	dnsSnapshot *dnsSnapshot  // 已替换 DNS 时的原始设置
-	cleaned     bool          // 防止重复 cleanup
-	hasIPv6     bool          // TUN 是否配置了 IPv6 地址
-	bindWatch   *bindWatchdog // 发包地址失效时重建 UDP bind，见 rebind_darwin.go
-	ipv6        *ipv6Switch   // 全局隧道的公网 IPv6，见 ipv6_darwin.go
-	stateHook   func()        // 隧道建立/拆除后回调（出站拦截跟随隧道状态）
-	axis        *axisProc     // AXIS 数据面：axis-tun 子进程，见 axis.go；与 dev 二选一
-	axisDir     string        // 释放 axis-tun 与生成配置的目录（root 运行时为 root 专属目录）
-	logf        func(string, ...any)
+	dev              *device.Device
+	tunName          string
+	configDir        string
+	origGateway      string        // 建隧道前的物理网关
+	physIface        string        // 物理接口名（en0/en1）
+	addedRoutes      []routeEntry  // 已添加的路由（断开时清理）
+	dnsSnapshot      *dnsSnapshot  // 已替换 DNS 时的原始设置
+	cleaned          bool          // 防止重复 cleanup
+	hasIPv6          bool          // TUN 是否配置了 IPv6 地址
+	bindWatch        *bindWatchdog // 发包地址失效时重建 UDP bind，见 rebind_darwin.go
+	ipv6             *ipv6Switch   // 全局隧道的公网 IPv6，见 ipv6_darwin.go
+	stateHook        func()        // 隧道建立/拆除后回调（出站拦截跟随隧道状态）
+	axis             *axisProc     // AXIS 数据面：axis-tun 子进程，见 axis.go；与 dev 二选一
+	axisDir          string        // 释放 axis-tun 与生成配置的目录（root 运行时为 root 专属目录）
+	axisSettings     AXISSettings  // 数据面等设置，见 axis_darwin.go；读写持 infoMu
+	axisSettingsPath string
+	logf             func(string, ...any)
 
 	// 以下供 Coverage 展示，状态接口会并发读取。
 	infoMu       sync.Mutex

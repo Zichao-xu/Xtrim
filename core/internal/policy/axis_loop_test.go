@@ -41,8 +41,9 @@ func (m *crashingTunnel) Status(s string) (tunnel.State, error) {
 	}
 	return tunnel.StateDisconnected, nil
 }
-func (m *crashingTunnel) AXISInfo() tunnel.AXISInfo { return tunnel.AXISInfo{Bundled: true} }
-func (m *crashingTunnel) AXISReady() error           { return nil }
+func (m *crashingTunnel) AXISInfo() tunnel.AXISInfo    { return tunnel.AXISInfo{Bundled: true} }
+func (m *crashingTunnel) AXISReady() error             { return nil }
+func (m *crashingTunnel) SetAXISDataPath(string) error { return nil }
 
 // crash 模拟 axis-tun 被 kill -9：没有经过 Disconnect，隧道就没了。
 func (m *crashingTunnel) crash() {

@@ -72,6 +72,42 @@ func (e *Engine) AXISInfo() (tunnel.AXISInfo, bool) {
 	return p.AXISInfo(), true
 }
 
+// SetAXISDataPath 选用 AXIS 的数据面（kernel / userspace）。axis-tun 不支持运行中改配置：
+// AXIS 正连着时立即重连（重启 axis-tun），否则下次连接生效。
+func (e *Engine) SetAXISDataPath(mode string) error {
+	p, ok := e.tun.(tunnel.AXISProvider)
+	if !ok {
+		return errors.New("这份网络服务不支持 AXIS 出口")
+	}
+	e.opMu.Lock()
+	defer e.opMu.Unlock()
+	if e.shuttingDown {
+		return ErrShuttingDown
+	}
+	before := p.AXISInfo().DataPath
+	if err := p.SetAXISDataPath(mode); err != nil {
+		return err
+	}
+	if before == mode {
+		return nil
+	}
+	e.Logf("AXIS 数据面: %s → %s", before, mode)
+	if e.exitLocked() != ExitAXIS {
+		return nil
+	}
+	if state, _ := e.tun.Status(tunnel.AXISService); state != tunnel.StateConnected {
+		return nil
+	}
+	_ = e.tun.Disconnect(tunnel.AXISService)
+	if err := e.tun.Connect(tunnel.AXISService); err != nil {
+		e.recordAutoFailure()
+		return fmt.Errorf("已改为%s，但重连 AXIS 失败（守护会继续重试）: %w", map[string]string{
+			tunnel.AXISDataPathKernel: "内核态", tunnel.AXISDataPathUserspace: "用户态"}[mode], err)
+	}
+	e.lastAutoUp, e.healthFailures, e.autoFailures, e.nextAutoAttempt = time.Now(), 0, 0, time.Time{}
+	return nil
+}
+
 // axisReady 能否切到 AXIS：网络服务带了 axis-tun，且已选用一份完整的 AXIS 配置。
 func (e *Engine) axisReady() error {
 	p, ok := e.tun.(tunnel.AXISProvider)

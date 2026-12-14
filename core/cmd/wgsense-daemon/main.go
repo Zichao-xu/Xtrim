@@ -262,6 +262,9 @@ func main() {
 		}
 		d.SetAXISDir(axisDir)
 	}
+	if a, ok := tun.(interface{ SetAXISSettingsPath(string) }); ok {
+		a.SetAXISSettingsPath(filepath.Join(rtDir, "axis.json"))
+	}
 	eng.SetExitStore(filepath.Join(rtDir, "exit.json"))
 	if mihomoMgr.Bundled() {
 		eng.SetMihomoExit(mihomoMgr)

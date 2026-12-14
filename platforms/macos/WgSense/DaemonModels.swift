@@ -296,4 +296,8 @@ struct AXISStatus: Codable, Equatable {
     var profiles: [String]
     var active: String?
     var configured: Bool
+    /// 数据面：kernel（内核扩展）/ userspace（用户态后备）；旧服务没有这些字段。
+    var data_path: String?
+    var kernel_available: Bool?
+    var kernel_note: String?
 }

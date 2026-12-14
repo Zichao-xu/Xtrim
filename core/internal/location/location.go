@@ -271,7 +271,7 @@ func interfacePriority(name, hardwarePort string) int {
 }
 
 func isIgnoredInterface(name string) bool {
-	ignoredPrefixes := []string{"lo", "utun", "awdl", "llw", "bridge", "gif", "stf", "pktap", "anpi", "ap", "vmenet", "vmnet"}
+	ignoredPrefixes := []string{"lo", "utun", "axis", "awdl", "llw", "bridge", "gif", "stf", "pktap", "anpi", "ap", "vmenet", "vmnet"}
 	for _, prefix := range ignoredPrefixes {
 		if strings.HasPrefix(name, prefix) {
 			return true
