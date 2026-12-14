@@ -119,14 +119,19 @@ func TestUnknownExitRejected(t *testing.T) {
 // twoTunnels 模拟 darwinManager：同一时刻只有一条隧道，问另一种算断开。
 type twoTunnels struct {
 	mockTunnel
-	up        string // 在跑的服务名，空 = 没有
-	axisErr   error
-	connected []string
+	up         string // 在跑的服务名，空 = 没有
+	axisErr    error
+	connected  []string
+	dataPath   string
+	failKernel bool // 内核态连不上（如内核扩展的网卡不支持某项设置）
 }
 
 func (m *twoTunnels) Connect(s string) error {
 	if m.connectErr != nil {
 		return m.connectErr
+	}
+	if m.failKernel && s == tunnel.AXISService && m.dataPath == tunnel.AXISDataPathKernel {
+		return errors.New("ifconfig: no such interface")
 	}
 	m.up = s
 	m.connected = append(m.connected, s)
@@ -139,9 +144,11 @@ func (m *twoTunnels) Status(s string) (tunnel.State, error) {
 	}
 	return tunnel.StateDisconnected, nil
 }
-func (m *twoTunnels) AXISInfo() tunnel.AXISInfo    { return tunnel.AXISInfo{Bundled: true} }
-func (m *twoTunnels) AXISReady() error             { return m.axisErr }
-func (m *twoTunnels) SetAXISDataPath(string) error { return nil }
+func (m *twoTunnels) AXISInfo() tunnel.AXISInfo {
+	return tunnel.AXISInfo{Bundled: true, DataPath: m.dataPath}
+}
+func (m *twoTunnels) AXISReady() error                  { return m.axisErr }
+func (m *twoTunnels) SetAXISDataPath(mode string) error { m.dataPath = mode; return nil }
 
 func newAXISEngine(t *testing.T) (*Engine, *twoTunnels, *fakeExit, string) {
 	t.Helper()
@@ -390,5 +397,19 @@ func TestSetAXISDataPathReconnectsOnlyWhenAXISIsUp(t *testing.T) {
 	}
 	if len(tun.connected) != before+1 || tun.up != tunnel.AXISService {
 		t.Fatalf("AXIS up: the data path change must reconnect AXIS, connects=%v up=%q", tun.connected, tun.up)
+	}
+}
+
+func TestKernelSwitchFailureFallsBackAndReconnects(t *testing.T) {
+	e, tun, _, _ := newAXISEngine(t)
+	tun.dataPath = tunnel.AXISDataPathUserspace
+	tun.failKernel = true
+	_ = e.SetExit(ExitAXIS)
+	err := e.SetAXISDataPath(tunnel.AXISDataPathKernel)
+	if err == nil || !strings.Contains(err.Error(), "已退回用户态") {
+		t.Fatalf("want a fallback error, got %v", err)
+	}
+	if tun.dataPath != tunnel.AXISDataPathUserspace || tun.up != tunnel.AXISService {
+		t.Fatalf("must fall back to userspace and stay connected, dataPath=%q up=%q", tun.dataPath, tun.up)
 	}
 }

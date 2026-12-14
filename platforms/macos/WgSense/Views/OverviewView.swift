@@ -11,8 +11,12 @@ struct OverviewView: View {
     var showsHeader = true
     /// 子页所属的隧道出口：决定主视觉标识与「隧道」卡显示的配置名。
     var exit: WgExit = .wireguard
-    /// 并进主视觉卡下半部分的内容（AXIS 的协议、路径、配置与数据面开关）。
-    var heroDetail: AnyView? = nil
+    /// 出口专属内容按主视觉卡的结构放进对应位置（AXIS 用）：
+    /// 标题旁的标签、状态下的一行信息、主操作左边的控件、卡片底部的一行。
+    var heroBadge: AnyView? = nil
+    var heroInfo: AnyView? = nil
+    var heroTrailing: AnyView? = nil
+    var heroFooter: AnyView? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: WgSpace.m) {
@@ -55,11 +59,11 @@ struct OverviewView: View {
     // MARK: - 主视觉
 
     private var hero: some View {
-        VStack(alignment: .leading, spacing: WgSpace.m) {
+        VStack(alignment: .leading, spacing: WgSpace.s) {
             heroMain
-            if let heroDetail {
-                Divider().opacity(0.5)
-                heroDetail
+            if let heroFooter {
+                // 底部一行与状态文字左对齐（光球宽 + 间距），不加分隔线
+                heroFooter.wgInset(.leading, StatusOrb.diameter + WgSpace.m)
             }
         }
         .wgPadding(.m)
@@ -73,18 +77,23 @@ struct OverviewView: View {
                       logo: exit)
 
             VStack(alignment: .leading, spacing: WgSpace.xs) {
-                Text(vpn.title)
-                    .font(.system(size: WgType.readout, weight: .semibold))
-                    .contentTransition(.opacity)
+                HStack(alignment: .center, spacing: WgSpace.s) {
+                    Text(vpn.title)
+                        .font(.system(size: WgType.readout, weight: .semibold))
+                        .contentTransition(.opacity)
+                    if let heroBadge { heroBadge }
+                }
                 Text(vpn.detail)
                     .font(.system(size: WgType.body))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .contentTransition(.opacity)
+                if let heroInfo { heroInfo }
             }
 
             Spacer(minLength: 12)
 
+            if let heroTrailing { heroTrailing }
             primaryAction(vpn)
         }
     }
@@ -321,6 +330,8 @@ struct StatusOrb: View {
     var isBusy: Bool
     /// 设了就画出口标识（龙 / 猫）代替 SF 图标。
     var logo: WgExit? = nil
+    /// 光球占位的边长：主视觉卡底部一行据此与状态文字对齐。
+    static let diameter: CGFloat = 86
 
 
     var body: some View {
@@ -352,7 +363,7 @@ struct StatusOrb: View {
                     .frame(width: 84, height: 84)
             }
         }
-        .frame(width: 86, height: 86)
+        .frame(width: Self.diameter, height: Self.diameter)
         .animation(WgDesign.spring, value: isActive)
     }
 }

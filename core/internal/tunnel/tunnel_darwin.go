@@ -49,6 +49,7 @@ type darwinManager struct {
 	axis             *axisProc     // AXIS 数据面：axis-tun 子进程，见 axis.go；与 dev 二选一
 	axisDir          string        // 释放 axis-tun 与生成配置的目录（root 运行时为 root 专属目录）
 	axisSettings     AXISSettings  // 数据面等设置，见 axis_darwin.go；读写持 infoMu
+	axisKernel       bool          // 在跑的 axis-tun 走内核态（网卡是内核扩展的 axisN）
 	axisSettingsPath string
 	logf             func(string, ...any)
 
@@ -241,19 +242,27 @@ func (m *darwinManager) connectProfile(profile *config.Profile, ax *axisProfile)
 		log.Printf("[tunnel] IpcSet 完成（含内部 BindUpdate + 握手发起）")
 	}
 
+	// AXIS 内核态的网卡（内核扩展的 axisN）只挂了 IPv4：不配 IPv6 地址，公网 IPv6 一律拦截，程序改走 IPv4。
+	ipv4Only := m.axis != nil && m.axisKernel
+	addresses := profile.Interface.Address
+	if ipv4Only {
+		addresses = ipv4Addresses(addresses)
+		log.Printf("[tunnel] AXIS 内核态网卡只支持 IPv4：不配隧道 IPv6，公网 IPv6 拦截")
+	}
+
 	// 7. 配置 TUN IP。WireGuard Address 可包含多个 CIDR，例如 IPv4 + IPv6。
-	if profile.Interface.Address != "" {
-		hasIPv6, err := configureInterfaceAddresses(m.tunName, profile.Interface.Address)
+	if addresses != "" {
+		hasIPv6, err := configureInterfaceAddresses(m.tunName, addresses)
 		if err != nil {
 			m.cleanup()
 			return fmt.Errorf("配置 TUN IP: %w", err)
 		}
 		m.hasIPv6 = hasIPv6
-		log.Printf("[tunnel] TUN IP: %s", profile.Interface.Address)
+		log.Printf("[tunnel] TUN IP: %s", addresses)
 	}
 	ipv6 := m.IPv6Settings()
-	ipv6Addr, derived := configuredIPv6(profile.Interface.Address), false
-	if fullTunnel && ipv6Addr == "" {
+	ipv6Addr, derived := configuredIPv6(addresses), false
+	if fullTunnel && ipv6Addr == "" && !ipv4Only {
 		if auto := autoIPv6Address(ipv6.Prefix, profile.Interface.Address); auto != "" {
 			if err := configureInterface(m.tunName, auto); err != nil {
 				m.cleanup()
@@ -290,7 +299,7 @@ func (m *darwinManager) connectProfile(profile *config.Profile, ax *axisProfile)
 	// 10. 全局隧道的公网 IPv6：先拒绝，探测隧道能出网再切进隧道。
 	if fullTunnel {
 		sw := newIPv6Switch(m.tunName, func() []string { return m.IPv6Settings().ProbeTargets })
-		if err := sw.start(ipv6.Mode == IPv6ModeBlock); err != nil {
+		if err := sw.start(ipv6.Mode == IPv6ModeBlock || ipv4Only); err != nil {
 			m.cleanup()
 			return fmt.Errorf("公网 IPv6 路由: %w", err)
 		}
@@ -912,6 +921,17 @@ func deleteRoute(r routeEntry) {
 	if cmd != nil {
 		_ = cmd.Run()
 	}
+}
+
+// ipv4Addresses 只留 Address 里的 IPv4 地址。
+func ipv4Addresses(addresses string) string {
+	var out []string
+	for _, address := range strings.Split(addresses, ",") {
+		if address = strings.TrimSpace(address); address != "" && !strings.Contains(address, ":") {
+			out = append(out, address)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // configureInterfaceAddresses 用 ifconfig 设置 TUN 的 IP 地址(需 root)。

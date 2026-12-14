@@ -2,63 +2,80 @@ import SwiftUI
 
 // AXIS 子页（VPN 板块的第一个出口，实验性）。
 // AXIS 是内核态驱动的自研隧道协议：网络服务以子进程运行内置的 axis-tun，数据面可选内核态（macOS 内核扩展，
-// DataPath = kernel）或用户态后备，用主视觉卡里的开关切换。
+// DataPath = kernel）或用户态后备。
 // 地址、路由、DNS、IPv6 与出站拦截仍由 Xtrim 管，和 WireGuard 一样；守护、暂停也同样生效。
 // 与 WireGuard 不互通，需要 AXIS 服务端。AXIS 配置和 WireGuard 配置都在「配置」页，按内容自动识别。
+//
+// AXIS 专属的内容按主视觉卡的结构就位，不另起一块：
+//   标题旁：「实验性」标签（悬停说明协议与服务端要求）
+//   状态下：axis-tun 版本 · 协议 · 当前配置
+//   主操作左：用户态 / 内核态 开关
+//   卡片底部：每条路径一个小标签（状态、延迟）；内核态不可用时的原因
 struct AXISView: View {
     @EnvironmentObject var client: DaemonClient
 
     var body: some View {
-        // AXIS 的协议、路径、当前配置与数据面开关并进主视觉卡，不再单独成卡
-        OverviewView(showsHeader: false, exit: .axis, heroDetail: AnyView(axisDetail.environmentObject(client)))
-            .task {
-                await client.fetchProfiles()
-                // 页面开着时定时刷新：服务升级、内核扩展装卸后，开关和说明不用重进页面就能更新
-                while !Task.isCancelled {
-                    await client.fetchAXIS()
-                    try? await Task.sleep(for: .seconds(5))
-                }
+        OverviewView(
+            showsHeader: false,
+            exit: .axis,
+            heroBadge: AnyView(badge),
+            heroInfo: AnyView(info.environmentObject(client)),
+            heroTrailing: AnyView(dataPathPicker.environmentObject(client)),
+            heroFooter: footerVisible ? AnyView(footer.environmentObject(client)) : nil
+        )
+        .task {
+            await client.fetchProfiles()
+            // 页面开着时定时刷新：服务升级、内核扩展装卸后，开关和说明不用重进页面就能更新
+            while !Task.isCancelled {
+                await client.fetchAXIS()
+                try? await Task.sleep(for: .seconds(5))
             }
-    }
-
-    // MARK: - 主视觉卡下半部分
-
-    private var axisDetail: some View {
-        VStack(alignment: .leading, spacing: WgSpace.s) {
-            HStack(alignment: .center, spacing: WgSpace.s) {
-                Text(verbatim: "AXIS").font(.system(size: WgType.body, weight: .semibold))
-                WgTagBox(title: "实验性")
-                Text(verbatim: summary)
-                    .font(.system(size: WgType.body))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                Spacer(minLength: WgSpace.m)
-                dataPathPicker
-            }
-            if let note = kernelNote {
-                Text(verbatim: note)
-                    .font(.system(size: WgType.footnote))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            if let paths = livePaths, !paths.isEmpty {
-                section("路径") {
-                    ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
-                        pathRow(path)
-                    }
-                }
-            }
-            HStack(spacing: WgSpace.s) {
-                Text("当前配置").foregroundStyle(.secondary)
-                Text(verbatim: client.activeAXISProfile ?? "—").font(.system(size: WgType.body, weight: .semibold))
-                Spacer(minLength: 0)
-                Text("在「配置」页导入、切换（按内容自动识别 AXIS）").foregroundStyle(.secondary)
-            }
-            .font(.system(size: WgType.body))
         }
     }
 
-    /// 数据面开关：内核态（内核扩展）/ 用户态（后备）。AXIS 连着时切换会重连。
+    // MARK: - 标题旁
+
+    private var badge: some View {
+        WgTagBox(title: "实验性")
+            .help(String(localized: "AXIS 的线上协议仍可能变化；需要 AXIS 服务端，与 WireGuard 不互通", bundle: .wgLocalized))
+    }
+
+    // MARK: - 状态下的一行
+
+    private var info: some View {
+        HStack(spacing: WgSpace.xs) {
+            ForEach(Array(infoParts.enumerated()), id: \.offset) { index, part in
+                if index > 0 { Text(verbatim: "·").foregroundStyle(.tertiary) }
+                part
+            }
+        }
+        .font(.system(size: WgType.body))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+
+    private var infoParts: [Text] {
+        guard let axis = client.axis else {
+            return [client.axisError != nil
+                    ? Text("运行中的网络服务还不支持 AXIS；切换到 AXIS 时会先更新网络服务")
+                    : Text("正在读取 AXIS 状态")]
+        }
+        guard axis.bundled else { return [Text("这份网络服务没有内置 axis-tun，AXIS 出口不可用")] }
+        var parts: [Text] = []
+        if let version = axis.version, !version.isEmpty { parts.append(Text(verbatim: "axis-tun \(version)")) }
+        if let v = client.status?.axis_protocol_version, client.status?.tunnel_backend == "axis" {
+            parts.append(Text("协议 \(v)"))
+        }
+        if let profile = client.activeAXISProfile {
+            parts.append(Text("配置 ") + Text(verbatim: profile).foregroundStyle(.primary).fontWeight(.medium))
+        } else {
+            parts.append(Text("还没有选用 AXIS 配置：在「配置」页导入并切换"))
+        }
+        return parts
+    }
+
+    // MARK: - 主操作左边：数据面开关
+
     private var dataPathPicker: some View {
         Picker("数据面", selection: Binding(
             get: { client.axis?.data_path ?? "userspace" },
@@ -71,37 +88,34 @@ struct AXISView: View {
         .labelsHidden()
         .fixedSize()
         .disabled(client.axis?.data_path == nil || client.switchingAXISDataPath)
-        .help(client.axis?.data_path == nil
-              ? String(localized: "运行中的网络服务还不支持切换数据面", bundle: .wgLocalized)
-              : String(localized: "内核态：数据面走 AXIS 内核扩展；用户态：axis-tun 自己收发（后备）。AXIS 连着时切换会重连。", bundle: .wgLocalized))
+        .help(pickerHelp)
     }
 
-    /// 内核态选不了时说明原因（内核扩展未加载、axis-tun 太旧）。
-    private var kernelNote: String? {
-        guard let axis = client.axis, axis.kernel_available == false, let note = axis.kernel_note, !note.isEmpty else { return nil }
-        return String(localized: "内核态不可用：\(note)", bundle: .wgLocalized)
+    private var pickerHelp: String {
+        if client.axis?.data_path == nil {
+            return String(localized: "运行中的网络服务还不支持切换数据面", bundle: .wgLocalized)
+        }
+        return String(localized: "内核态：数据面走 AXIS 内核扩展；用户态：axis-tun 自己收发（后备）。AXIS 连着时切换会重连。", bundle: .wgLocalized)
     }
 
-    /// 一句话说明当前能不能用、为什么。
-    private var summary: String {
-        guard let axis = client.axis else {
-            return client.axisError.map { String(localized: "运行中的网络服务还不支持 AXIS（\($0)）；切换到 AXIS 时会先更新网络服务", bundle: .wgLocalized) }
-                ?? String(localized: "正在读取 AXIS 状态", bundle: .wgLocalized)
+    // MARK: - 卡片底部
+
+    private var footerVisible: Bool { !(livePaths ?? []).isEmpty || kernelNote != nil }
+
+    private var footer: some View {
+        HStack(alignment: .center, spacing: WgSpace.s) {
+            ForEach(Array((livePaths ?? []).enumerated()), id: \.offset) { _, path in
+                pathChip(path)
+            }
+            Spacer(minLength: WgSpace.m)
+            if let note = kernelNote {
+                Text(verbatim: note)
+                    .font(.system(size: WgType.footnote))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.trailing)
+            }
         }
-        if !axis.bundled {
-            return String(localized: "这份网络服务没有内置 axis-tun，AXIS 出口不可用", bundle: .wgLocalized)
-        }
-        var parts: [String] = []
-        if let version = axis.version, !version.isEmpty {
-            parts.append("axis-tun \(version)")
-        }
-        if let v = client.status?.axis_protocol_version, client.status?.tunnel_backend == "axis" {
-            parts.append(String(localized: "协议版本 \(v)", bundle: .wgLocalized))
-        }
-        parts.append(axis.configured
-                     ? String(localized: "协议仍可能变化；需要 AXIS 服务端，与 WireGuard 不互通", bundle: .wgLocalized)
-                     : String(localized: "还没有选用 AXIS 配置：在「配置」页导入 wg-quick 格式的 AXIS 配置并切换到它（可写多个 Endpoint 作为多条路径）", bundle: .wgLocalized))
-        return parts.joined(separator: " · ")
     }
 
     private var livePaths: [AXISPath]? {
@@ -109,37 +123,37 @@ struct AXISView: View {
         return client.status?.axis_paths
     }
 
-    private func section<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: WgSpace.xs) {
-            Text(title)
-                .font(.system(size: WgType.sub, weight: .semibold))
-                .foregroundStyle(.secondary)
-            VStack(spacing: WgSpace.xs) { content() }
-        }
-    }
-
-    private func pathRow(_ path: AXISPath) -> some View {
-        HStack(spacing: WgSpace.s) {
+    /// 一条路径：状态点 + 地址 + 延迟（单路径时 AXIS 不测延迟，就不显示）。
+    private func pathChip(_ path: AXISPath) -> some View {
+        HStack(spacing: WgSpace.xs) {
             Circle()
                 .fill(path.state == "up" ? Color.green : (path.state == "down" ? WgInk.warn : Color.secondary))
-                .frame(width: 7, height: 7)
-            Text(verbatim: path.endpoint).font(WgInk.mono(.body, .regular))
-            Spacer(minLength: 0)
-            Text(verbatim: pathStateTitle(path.state)).foregroundStyle(.secondary)
+                .frame(width: 6, height: 6)
+            Text(verbatim: path.endpoint).font(WgInk.mono(.footnote, .regular))
             if let rtt = path.rtt_usec, rtt > 0 {
                 Text(verbatim: String(format: "%.1f ms", Double(rtt) / 1000))
-                    .font(WgInk.mono(.body, .regular))
+                    .font(WgInk.mono(.footnote, .regular))
                     .foregroundStyle(.secondary)
             }
         }
-        .font(.system(size: WgType.body))
+        .wgPadding(.horizontal, .s)
+        .wgPadding(.vertical, .xs)
+        .background(Capsule().fill(WgInk.field))
+        .overlay(Capsule().strokeBorder(WgInk.rule))
+        .help(pathStateTitle(path.state))
     }
 
     private func pathStateTitle(_ state: String) -> String {
         switch state {
-        case "up": return String(localized: "可用", bundle: .wgLocalized)
-        case "down": return String(localized: "不通", bundle: .wgLocalized)
-        default: return String(localized: "探测中", bundle: .wgLocalized)
+        case "up": return String(localized: "路径可用", bundle: .wgLocalized)
+        case "down": return String(localized: "路径不通", bundle: .wgLocalized)
+        default: return String(localized: "路径探测中", bundle: .wgLocalized)
         }
+    }
+
+    /// 内核态选不了时说明原因（内核扩展未加载、axis-tun 太旧）。
+    private var kernelNote: String? {
+        guard let axis = client.axis, axis.kernel_available == false, let note = axis.kernel_note, !note.isEmpty else { return nil }
+        return String(localized: "内核态不可用：\(note)", bundle: .wgLocalized)
     }
 }

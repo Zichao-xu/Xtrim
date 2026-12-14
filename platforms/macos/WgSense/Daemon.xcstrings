@@ -28864,6 +28864,18 @@
     "用户态" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "%@连接失败，已退回%@并重新连上: %@" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "AXIS 改用%@失败，退回%@: %@" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "[tunnel] AXIS 内核态网卡只支持 IPv4：不配隧道 IPv6，公网 IPv6 拦截" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
     }
   },
   "version" : "1.0"

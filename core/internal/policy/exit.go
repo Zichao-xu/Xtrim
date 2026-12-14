@@ -99,13 +99,31 @@ func (e *Engine) SetAXISDataPath(mode string) error {
 		return nil
 	}
 	_ = e.tun.Disconnect(tunnel.AXISService)
-	if err := e.tun.Connect(tunnel.AXISService); err != nil {
+	err := e.tun.Connect(tunnel.AXISService)
+	if err != nil && before != "" {
+		// 新数据面连不上：退回原来的并重连，不让 AXIS 一直断着等守护重试
+		e.Logf("AXIS 改用%s失败，退回%s: %v", dataPathName(mode), dataPathName(before), err)
+		if rerr := p.SetAXISDataPath(before); rerr == nil {
+			_ = e.tun.Disconnect(tunnel.AXISService)
+			if cerr := e.tun.Connect(tunnel.AXISService); cerr == nil {
+				e.lastAutoUp, e.healthFailures, e.autoFailures, e.nextAutoAttempt = time.Now(), 0, 0, time.Time{}
+				return fmt.Errorf("%s连接失败，已退回%s并重新连上: %w", dataPathName(mode), dataPathName(before), err)
+			}
+		}
+	}
+	if err != nil {
 		e.recordAutoFailure()
-		return fmt.Errorf("已改为%s，但重连 AXIS 失败（守护会继续重试）: %w", map[string]string{
-			tunnel.AXISDataPathKernel: "内核态", tunnel.AXISDataPathUserspace: "用户态"}[mode], err)
+		return fmt.Errorf("已改为%s，但重连 AXIS 失败（守护会继续重试）: %w", dataPathName(mode), err)
 	}
 	e.lastAutoUp, e.healthFailures, e.autoFailures, e.nextAutoAttempt = time.Now(), 0, 0, time.Time{}
 	return nil
+}
+
+func dataPathName(mode string) string {
+	if mode == tunnel.AXISDataPathKernel {
+		return "内核态"
+	}
+	return "用户态"
 }
 
 // axisReady 能否切到 AXIS：网络服务带了 axis-tun，且已选用一份完整的 AXIS 配置。

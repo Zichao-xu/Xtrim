@@ -291,6 +291,7 @@ func (m *darwinManager) startAXIS(profile *config.Profile, ap axisProfile, endpo
 		return err
 	}
 	m.axis = proc
+	m.axisKernel = dataPath == AXISDataPathKernel
 	m.tunName = proc.iface
 	_ = os.WriteFile(m.axisPidPath(), []byte(strconv.Itoa(proc.pid())+"\n"), 0644)
 	return nil

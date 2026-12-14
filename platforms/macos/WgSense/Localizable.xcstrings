@@ -6698,6 +6698,9 @@
     "AXIS 已改为用户态" : {
 
     },
+    "AXIS 的线上协议仍可能变化；需要 AXIS 服务端，与 WireGuard 不互通" : {
+
+    },
     "AXIS 配置" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -30448,7 +30451,11 @@
         }
       }
     },
+    "协议 %lld" : {
+
+    },
     "协议仍可能变化；需要 AXIS 服务端，与 WireGuard 不互通" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -30507,6 +30514,7 @@
       }
     },
     "协议版本 %lld" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -34977,6 +34985,7 @@
       }
     },
     "可用" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -38259,9 +38268,6 @@
           }
         }
       }
-    },
-    "在「配置」页导入、切换（按内容自动识别 AXIS）" : {
-
     },
     "在代理设置中添加 Clash / Mihomo 控制器" : {
       "localizations" : {
@@ -54769,6 +54775,7 @@
       }
     },
     "探测中" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -94490,6 +94497,15 @@
         }
       }
     },
+    "路径不通" : {
+
+    },
+    "路径可用" : {
+
+    },
+    "路径探测中" : {
+
+    },
     "路由切换失败：%@" : {
       "localizations" : {
         "ar" : {
@@ -95721,6 +95737,7 @@
       }
     },
     "运行中的网络服务还不支持 AXIS（%@）；切换到 AXIS 时会先更新网络服务" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -95777,6 +95794,9 @@
           }
         }
       }
+    },
+    "运行中的网络服务还不支持 AXIS；切换到 AXIS 时会先更新网络服务" : {
+
     },
     "运行中的网络服务还不支持内置内核，更新网络服务后可用" : {
       "localizations" : {
@@ -97026,7 +97046,7 @@
         }
       }
     },
-    "还没有选用 AXIS 配置：在「配置」页导入 wg-quick 格式的 AXIS 配置并切换到它（可写多个 Endpoint 作为多条路径）" : {
+    "还没有选用 AXIS 配置：在「配置」页导入并切换" : {
 
     },
     "还没有配置" : {
@@ -100963,6 +100983,9 @@
           }
         }
       }
+    },
+    "配置 " : {
+
     },
     "配置内容预览" : {
       "localizations" : {

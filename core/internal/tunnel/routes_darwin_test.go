@@ -172,3 +172,12 @@ func TestSaveProfileFollowsDirOwnerAsRoot(t *testing.T) {
 		t.Fatalf("uid = %d", uid)
 	}
 }
+
+func TestIPv4Addresses(t *testing.T) {
+	if got := ipv4Addresses("10.0.0.2/32, fd00::2/128,10.0.1.2/24"); got != "10.0.0.2/32, 10.0.1.2/24" {
+		t.Fatalf("got %q", got)
+	}
+	if ipv4Addresses("fd00::2/128") != "" {
+		t.Fatal("IPv6-only address list must become empty")
+	}
+}
