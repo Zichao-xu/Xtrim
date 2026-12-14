@@ -85,6 +85,75 @@ func parseAXISProfile(raw string) axisProfile {
 	return ap
 }
 
+// 配置种类：AXIS 与 WireGuard 的配置都放在同一个配置目录里，按内容自动识别。
+const (
+	ProfileKindWireGuard = "wireguard"
+	ProfileKindAXIS      = "axis"
+)
+
+// DetectProfileKind 按内容识别配置种类。出现任一 AXIS 独有的写法即为 AXIS：
+//   - 密钥是 64 位十六进制（AXIS 密钥文件的格式；WireGuard 只认 44 字符 base64）；
+//   - [Interface] 里有 Lanes / Workers / Duplicate / DataPath；
+//   - 一个 [Peer] 有多个 Endpoint（多条路径）。
+//
+// 其余按 WireGuard 处理。只用 base64 密钥、单路径、没有 AXIS 键的 AXIS 配置与 WireGuard 无从区分，
+// 加一行 DataPath = userspace（或 kernel）即可让它被认成 AXIS。App 端（ProfileKind.swift）用同一套规则。
+func DetectProfileKind(content string) string {
+	section := ""
+	peerEndpoints := 0
+	sc := bufio.NewScanner(strings.NewReader(content))
+	for sc.Scan() {
+		line := sc.Text()
+		if i := strings.IndexAny(line, "#;"); i >= 0 {
+			line = line[:i]
+		}
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if line[0] == '[' && line[len(line)-1] == ']' {
+			section = strings.ToLower(strings.Trim(line, "[]"))
+			peerEndpoints = 0
+			continue
+		}
+		key, val, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		key, val = strings.ToLower(strings.TrimSpace(key)), strings.TrimSpace(val)
+		switch key {
+		case "privatekey", "publickey", "presharedkey":
+			if isHexKey(val) {
+				return ProfileKindAXIS
+			}
+		case "lanes", "workers", "duplicate", "datapath":
+			if section == "interface" {
+				return ProfileKindAXIS
+			}
+		case "endpoint":
+			if section == "peer" {
+				peerEndpoints += len(splitList(val))
+				if peerEndpoints > 1 {
+					return ProfileKindAXIS
+				}
+			}
+		}
+	}
+	return ProfileKindWireGuard
+}
+
+func isHexKey(v string) bool {
+	if len(v) != 64 {
+		return false
+	}
+	for _, c := range v {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+			return false
+		}
+	}
+	return true
+}
+
 // ProfileEndpoints 列出配置里所有 [Peer] 的 Endpoint（host:port）；AXIS 的多条路径都算。
 // WireGuard 配置同样适用（每个 peer 一条）。
 func ProfileEndpoints(content string) []string {
@@ -210,6 +279,52 @@ func parseUAPIStats(ipc string) RuntimeStats {
 // uapiHandshakeDone：任一 peer 的 last_handshake_time_sec 非 0 即算握手完成。
 func uapiHandshakeDone(ipc string) bool {
 	return parseUAPIStats(ipc).LastHandshakeUnix > 0
+}
+
+// foreignAXISTunnels 从 `ps -axww -o pid=,args=` 的输出里找正在承载隧道的 axis-tun（不算 skip 里的进程、
+// 也不算 show / genkey / pubkey 这类一次性命令）。同一把密钥被两个 axis-tun 同时使用时，两者会互相顶掉对端的会话。
+func foreignAXISTunnels(psOutput string, skip map[int]bool) []string {
+	var found []string
+	for _, line := range strings.Split(psOutput, "\n") {
+		line = strings.TrimSpace(line)
+		pidText, args, ok := strings.Cut(line, " ")
+		if !ok {
+			continue
+		}
+		pid, err := strconv.Atoi(pidText)
+		if err != nil || skip[pid] {
+			continue
+		}
+		args = strings.TrimSpace(args)
+		rest, ok := axisTunArgs(args)
+		if !ok {
+			continue
+		}
+		if sub, _, _ := strings.Cut(rest, " "); sub == "show" || sub == "genkey" || sub == "pubkey" {
+			continue
+		}
+		found = append(found, fmt.Sprintf("pid %d（%s）", pid, args))
+	}
+	return found
+}
+
+// axisTunArgs 判断命令行的程序是不是 axis-tun（路径里可以有空格），返回它后面的参数。
+// 程序名之前出现「 -」说明 axis-tun 只是别的程序的参数。
+func axisTunArgs(args string) (string, bool) {
+	for from := 0; ; {
+		i := strings.Index(args[from:], "axis-tun")
+		if i < 0 {
+			return "", false
+		}
+		i += from
+		end := i + len("axis-tun")
+		startOK := i == 0 || args[i-1] == '/'
+		endOK := end == len(args) || args[end] == ' '
+		if startOK && endOK && !strings.Contains(args[:i], " -") {
+			return strings.TrimSpace(args[end:]), true
+		}
+		from = end
+	}
 }
 
 // axis-tun 建好接口、开好 UAPI 套接字后在 stderr 打的第一行：「axis-tun: utun7, 1 peer(s), ...」。

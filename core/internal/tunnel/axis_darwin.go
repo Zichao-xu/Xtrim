@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -23,7 +24,8 @@ type AXISInfo struct {
 	// Bundled 这份 daemon 带了 axis-tun。
 	Bundled bool   `json:"bundled"`
 	Version string `json:"version,omitempty"`
-	// Profiles 是 axis/ 下的配置名（不含 default）；Active 是当前选用的那份（按内容对上）。
+	// Profiles 是配置目录里按内容识别为 AXIS 的配置名（不含 default）；Active 是当前选用的那份（按内容对上）。
+	// 选用的 AXIS 配置复制在 axis/default.conf，与 WireGuard 的 default.conf 互不影响。
 	Profiles []string `json:"profiles"`
 	Active   string   `json:"active,omitempty"`
 	// Configured 已选用一份 AXIS 配置（axis/default.conf 存在）。
@@ -41,20 +43,21 @@ func (m *darwinManager) axisProfileDir() string { return filepath.Join(m.configD
 
 func (m *darwinManager) AXISInfo() AXISInfo {
 	info := AXISInfo{Bundled: len(axisEmbedded()) > 0, Version: axisEmbeddedVersion(), Profiles: []string{}}
-	dir := m.axisProfileDir()
-	active, err := os.ReadFile(filepath.Join(dir, "default.conf"))
+	active, err := os.ReadFile(filepath.Join(m.axisProfileDir(), "default.conf"))
 	info.Configured = err == nil
-	entries, _ := os.ReadDir(dir)
+	entries, _ := os.ReadDir(m.configDir)
 	for _, e := range entries {
 		name, ok := strings.CutSuffix(e.Name(), ".conf")
 		if e.IsDir() || !ok || name == "default" {
 			continue
 		}
+		data, err := os.ReadFile(filepath.Join(m.configDir, e.Name()))
+		if err != nil || DetectProfileKind(string(data)) != ProfileKindAXIS {
+			continue
+		}
 		info.Profiles = append(info.Profiles, name)
-		if info.Configured && info.Active == "" {
-			if data, err := os.ReadFile(filepath.Join(dir, e.Name())); err == nil && bytes.Equal(data, active) {
-				info.Active = name
-			}
+		if info.Configured && info.Active == "" && bytes.Equal(data, active) {
+			info.Active = name
 		}
 	}
 	return info
@@ -73,10 +76,13 @@ func (m *darwinManager) loadAXISProfile(service string) (string, *config.Profile
 	path := filepath.Join(m.axisProfileDir(), name+".conf")
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return "", nil, axisProfile{}, errors.New("还没有选用 AXIS 配置：请先导入 AXIS 配置并选用")
+		return "", nil, axisProfile{}, errors.New("还没有选用 AXIS 配置：请在配置页导入并切换到一份 AXIS 配置")
 	}
 	if err != nil {
 		return "", nil, axisProfile{}, fmt.Errorf("读取 AXIS 配置: %w", err)
+	}
+	if DetectProfileKind(string(raw)) != ProfileKindAXIS {
+		return "", nil, axisProfile{}, errors.New("选用的 AXIS 配置其实是 WireGuard 配置：请在配置页选用一份 AXIS 配置")
 	}
 	profile, err := config.Parse(bytes.NewReader(raw), name)
 	if err != nil {
@@ -98,7 +104,29 @@ func (m *darwinManager) connectAXIS(service string) error {
 	if err != nil {
 		return err
 	}
+	if err := m.ensureNoForeignAXIS(); err != nil {
+		return err
+	}
 	return m.connectProfile(profile, &ap)
+}
+
+// ensureNoForeignAXIS 别处已有 axis-tun 在跑（如自己装的 launchd 服务）时拒绝连接：
+// 它多半用着同一把密钥和同样的隧道地址，两个一起跑会互相顶掉会话、抢路由。
+func (m *darwinManager) ensureNoForeignAXIS() error {
+	out, err := exec.Command("/bin/ps", "-axww", "-o", "pid=,args=").Output()
+	if err != nil {
+		return nil // 查不了就不拦，连接本身会暴露问题
+	}
+	skip := map[int]bool{os.Getpid(): true}
+	if m.axis != nil {
+		skip[m.axis.pid()] = true
+	}
+	found := foreignAXISTunnels(string(out), skip)
+	if len(found) == 0 {
+		return nil
+	}
+	return fmt.Errorf("检测到另一个 axis-tun 正在运行：%s。它会和 Xtrim 的 AXIS 抢同一条隧道，请先停掉它"+
+		"（launchd 服务可用 sudo launchctl bootout system/<服务名>），再连接 AXIS", strings.Join(found, "；"))
 }
 
 // routeAXISEndpoints 解析每条路径的地址并加直连排除路由；返回替换成 IP 的路径，

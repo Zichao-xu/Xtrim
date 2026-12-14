@@ -166,3 +166,49 @@ func TestParseAXISReadyLine(t *testing.T) {
 		}
 	}
 }
+
+func TestDetectProfileKind(t *testing.T) {
+	hexKey := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	wg := "[Interface]\nPrivateKey = " + testPriv + "\nAddress = 10.0.0.2/32\nDNS = 10.0.0.1\n\n[Peer]\nPublicKey = " + testPub + "\nEndpoint = vpn.example.net:51820\nAllowedIPs = 0.0.0.0/0, ::/0\n"
+	cases := []struct {
+		name, content, want string
+	}{
+		{"plain WireGuard", wg, ProfileKindWireGuard},
+		{"hex private key", strings.Replace(wg, testPriv, hexKey, 1), ProfileKindAXIS},
+		{"hex peer key", strings.Replace(wg, testPub, hexKey, 1), ProfileKindAXIS},
+		{"AXIS interface key", strings.Replace(wg, "DNS = 10.0.0.1\n", "DNS = 10.0.0.1\nDuplicate = off\n", 1), ProfileKindAXIS},
+		{"DataPath marker", strings.Replace(wg, "[Peer]", "DataPath = userspace\n\n[Peer]", 1), ProfileKindAXIS},
+		{"two paths on one line", strings.Replace(wg, "vpn.example.net:51820", "vpn.example.net:51820, 198.51.100.7:51820", 1), ProfileKindAXIS},
+		{"two Endpoint lines", strings.Replace(wg, "Endpoint = vpn.example.net:51820\n", "Endpoint = vpn.example.net:51820\nEndpoint = 198.51.100.7:51820\n", 1), ProfileKindAXIS},
+		{"one endpoint each on two peers", wg + "\n[Peer]\nPublicKey = " + testPub + "\nEndpoint = 198.51.100.7:51820\nAllowedIPs = 10.9.0.0/24\n", ProfileKindWireGuard},
+		{"commented AXIS key", strings.Replace(wg, "[Peer]", "# Lanes = 2\n[Peer]", 1), ProfileKindWireGuard},
+		{"full AXIS sample", testAXISConf, ProfileKindAXIS},
+	}
+	for _, c := range cases {
+		if got := DetectProfileKind(c.content); got != c.want {
+			t.Errorf("%s: got %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+func TestForeignAXISTunnels(t *testing.T) {
+	ps := `    1 /sbin/launchd
+  321 /usr/local/sbin/axis-tun -k /usr/local/etc/axis/a.key -K PUB@host:51830=10.0.0.1/32 -a 10.0.0.2 -P 10.0.0.1
+  400 /Library/Application Support/WgSense/axis/axis-tun -f /Library/Application Support/WgSense/axis/axis0.conf
+  401 axis-tun show utun6
+  402 /usr/bin/vim axis-tun.c
+  403 /bin/sh /tmp/x/axis-tun -f /dev/null
+`
+	got := foreignAXISTunnels(ps, map[int]bool{400: true, 403: true})
+	if len(got) != 1 || !strings.Contains(got[0], "pid 321") {
+		t.Fatalf("got %v, want only the launchd axis-tun", got)
+	}
+	// 路径带空格的 axis-tun 也认得出来；一次性子命令不算
+	got = foreignAXISTunnels(ps, map[int]bool{321: true, 403: true})
+	if len(got) != 1 || !strings.Contains(got[0], "pid 400") {
+		t.Fatalf("got %v, want the axis-tun under a path with spaces", got)
+	}
+	if len(foreignAXISTunnels(ps, map[int]bool{321: true, 400: true, 403: true})) != 0 {
+		t.Fatal("skipped pids must not be reported")
+	}
+}

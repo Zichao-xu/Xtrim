@@ -20,7 +20,7 @@ struct ProfileName: Identifiable {
 }
 
     var body: some View {
-        WgPage(title: "配置", subtitle: "WireGuard 隧道配置，当前使用的会标记为「使用中」", word: "PROFILES") {
+        WgPage(title: "配置", subtitle: "WireGuard 与 AXIS 配置放在一起，按内容自动识别；各出口当前使用的标为「使用中」", word: "PROFILES") {
             HStack(spacing: WgSpace.s) {
                 Button { showImport = true } label: { Label("导入", systemImage: "square.and.arrow.down") }
                     .buttonStyle(WgPillButtonStyle())
@@ -44,7 +44,8 @@ struct ProfileName: Identifiable {
             if requested { showImport = true; client.profileImportRequest = false }
         }
         .sheet(isPresented: $showImport) {
-            ImportConfView { name, content in
+            ImportConfView(heading: "导入配置（WireGuard 或 AXIS，自动识别）",
+                           panelTitle: String(localized: "选择配置文件", bundle: .wgLocalized)) { name, content in
                 Task {
                     await client.importProfile(name: name, content: content)
                     await client.fetchProfiles()
@@ -73,8 +74,10 @@ struct ProfileName: Identifiable {
             EditProfileView(profileName: item.name) {
                 Task {
                     await client.fetchProfiles()
-                    // 如果编辑的是当前使用的 profile，重新连接使其生效
-                    if client.status?.service == item.name {
+                    // 如果编辑的是当前出口正在用的 profile，重新连接使其生效
+                    let kind = client.profileKind(item.name)
+                    let inUse = kind == .axis ? client.activeAXISProfile == item.name : client.status?.service == item.name
+                    if inUse && client.currentExit == kind.exit && client.isTunnelUp {
                         await client.post("disconnect")
                         await client.post("connect")
                     }
@@ -116,15 +119,19 @@ struct ProfileName: Identifiable {
     }
 
     private func profileRow(_ name: String) -> some View {
+        let kind = client.profileKind(name)
         let active = client.displayedActiveProfile
-        let isActive = active == name
+        // AXIS 与 WireGuard 各有自己的「使用中」：AXIS 出口用 axis/default，WireGuard 用 default
+        let isActive = kind == .axis ? client.activeAXISProfile == name : active == name
         // 切换到别的配置后，default 只是网络服务读的那份副本
         let isCopy = name == "default" && active != nil && active != "default"
+        let kindLabel = Text(verbatim: kind == .axis ? "AXIS" : "WireGuard")
         return WgRow(
-            symbol: "lock.shield.fill",
+            symbol: kind == .axis ? "point.3.connected.trianglepath.dotted" : "lock.shield.fill",
             tint: isActive ? .green : .gray,
             title: LocalizedStringKey(name),
-            subtitle: isActive ? Text("使用中") : (isCopy ? Text("当前副本（内容同「\(active ?? "")」）") : nil)
+            subtitle: isActive ? kindLabel + Text(verbatim: " · ") + Text("使用中")
+                : (isCopy ? Text("当前副本（内容同「\(active ?? "")」）") : kindLabel)
         ) {
             HStack(spacing: WgSpace.zero) {
                 if !isActive && !isCopy {

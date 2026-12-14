@@ -28330,7 +28330,7 @@
       }
     },
     "还没有选用 AXIS 配置：请先导入 AXIS 配置并选用" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -28808,6 +28808,26 @@
           }
         }
       }
+    },
+    "检测到另一个 axis-tun 正在运行：%@。它会和 Xtrim 的 AXIS 抢同一条隧道，请先停掉它" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "还没有选用 AXIS 配置：请在配置页导入并切换到一份 AXIS 配置" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "选用的 AXIS 配置其实是 WireGuard 配置：请在配置页选用一份 AXIS 配置" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "配置 %@ 是 AXIS 配置，不能用 WireGuard 连接：请切换到 AXIS 出口，或在配置页选用一份 WireGuard 配置" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
+    },
+    "（launchd 服务可用 sudo launchctl bootout system/<服务名>），再连接 AXIS" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）"
     }
   },
   "version" : "1.0"

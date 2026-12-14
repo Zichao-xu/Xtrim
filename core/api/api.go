@@ -368,9 +368,9 @@ func (s *Server) handleProfileDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // requestName 取 name：URL 参数优先，其次 JSON body。各 profile 接口统一用它。
-// validateProfileContent 按配置种类校验：axis/ 下的是 AXIS 配置，密钥还可以是 64 位十六进制。
+// validateProfileContent 按配置种类校验（按内容自动识别）：AXIS 配置的密钥还可以是 64 位十六进制。
 func validateProfileContent(name, content string) error {
-	if tunnel.IsAXISService(name) {
+	if tunnel.IsAXISService(name) || tunnel.DetectProfileKind(content) == tunnel.ProfileKindAXIS {
 		return config.ValidateAXISContent(content)
 	}
 	return config.ValidateContent(content)

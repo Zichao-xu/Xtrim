@@ -346,6 +346,9 @@ func (m *darwinManager) Connect(service string) error {
 	if err != nil {
 		return err
 	}
+	if raw, err := os.ReadFile(confPath); err == nil && DetectProfileKind(string(raw)) == ProfileKindAXIS {
+		return fmt.Errorf("配置 %s 是 AXIS 配置，不能用 WireGuard 连接：请切换到 AXIS 出口，或在配置页选用一份 WireGuard 配置", filepath.Base(confPath))
+	}
 	profile, err := config.ParseFile(confPath)
 	if err != nil {
 		return fmt.Errorf("加载配置 %s: %w", confPath, err)

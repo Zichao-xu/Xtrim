@@ -2,7 +2,7 @@ import SwiftUI
 
 /// VPN 的三个出口：同一时刻只有一个接管流量，只能切换。
 enum WgExit: String, CaseIterable, Identifiable {
-    case wireguard, axis, mihomo
+    case axis, wireguard, mihomo
     var id: String { rawValue }
 
     var title: String {
@@ -167,7 +167,7 @@ struct WgExitApplyBar: View {
         case .axis where !available:
             return String(localized: "这份网络服务没有内置 axis-tun", bundle: .wgLocalized)
         case .axis where client.axis?.configured != true:
-            return String(localized: "切换到 AXIS（实验性）：先在 AXIS 页导入并选用一份 AXIS 配置", bundle: .wgLocalized)
+            return String(localized: "切换到 AXIS（实验性）：先在配置页导入并切换到一份 AXIS 配置", bundle: .wgLocalized)
         case .axis:
             return String(localized: "切换到 AXIS（实验性）：先断开当前出口，再连接 AXIS 隧道", bundle: .wgLocalized)
         case .mihomo where !available:

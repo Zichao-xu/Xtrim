@@ -53,6 +53,7 @@
 		8060823AEE7C39F03BB54D23 /* SpeedLabTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91EB61A900F3588E951CF76B /* SpeedLabTile.swift */; };
 		80955297821C82C39FE5C9A8 /* TraceMetalMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A98FCC223E24076B4D92EF /* TraceMetalMap.swift */; };
 		80D283F2D9F26F374C273E94 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB8BEADBFB4F30FEA8CAE2D2 /* MenuBarView.swift */; };
+		818EA08B7996A67DC6ACD5DB /* ProfileKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = E589649C2F146F3776A08C09 /* ProfileKind.swift */; };
 		85999E74209E319C6E92A67A /* WgLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8113E930BC9AA8D041D82FB1 /* WgLocalization.swift */; };
 		85FC1CBD1AC639C275B65736 /* ProxyModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C415A763228416E61BA81E86 /* ProxyModels.swift */; };
 		882F34D0761960552EDAA758 /* MihomoBackends.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08446624B46672875126EF07 /* MihomoBackends.swift */; };
@@ -216,6 +217,7 @@
 		D88E5DBF28786A4E5E3E2DC3 /* TraceGeoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceGeoData.swift; sourceTree = "<group>"; };
 		DF3569EC7F13427742A6A778 /* WgDaemonText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WgDaemonText.swift; sourceTree = "<group>"; };
 		E00108A90339FFC96F956660 /* TraceEarcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceEarcut.swift; sourceTree = "<group>"; };
+		E589649C2F146F3776A08C09 /* ProfileKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileKind.swift; sourceTree = "<group>"; };
 		E5A98FCC223E24076B4D92EF /* TraceMetalMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceMetalMap.swift; sourceTree = "<group>"; };
 		E75714667C21CE70B43A065A /* WgSense.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WgSense.entitlements; sourceTree = "<group>"; };
 		EA034BB1EC7512467D785C99 /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
@@ -242,6 +244,7 @@
 				BD8D739D3B0B49B54B3F0C39 /* Localizable.xcstrings */,
 				D09D8E0489F86402A6AED1C6 /* MihomoSync.swift */,
 				0C8CD7D8ADC89A97CD38C8D1 /* ProfileFileStore.swift */,
+				E589649C2F146F3776A08C09 /* ProfileKind.swift */,
 				88EC3834F9EE809E1C80F044 /* ProxyAPIClient.swift */,
 				C415A763228416E61BA81E86 /* ProxyModels.swift */,
 				83C9AEACF015695C43E09540 /* ShellCommand.swift */,
@@ -604,6 +607,7 @@
 				E33B615695017685C12F046B /* PPSankey.swift in Sources */,
 				D7AB1A8196C7B0C6B61A378E /* PPStreamChart.swift in Sources */,
 				205BFAA4DA400C825AF59FDE /* ProfileFileStore.swift in Sources */,
+				818EA08B7996A67DC6ACD5DB /* ProfileKind.swift in Sources */,
 				00ECE54738BD3FCF48919419 /* ProfileManagerView.swift in Sources */,
 				48ADE081313F1751E1A488D2 /* ProxyAPIClient.swift in Sources */,
 				85FC1CBD1AC639C275B65736 /* ProxyModels.swift in Sources */,
