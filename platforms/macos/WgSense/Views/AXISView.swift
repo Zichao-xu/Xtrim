@@ -12,8 +12,12 @@ struct AXISView: View {
         // AXIS 的协议、路径、当前配置与数据面开关并进主视觉卡，不再单独成卡
         OverviewView(showsHeader: false, exit: .axis, heroDetail: AnyView(axisDetail.environmentObject(client)))
             .task {
-                await client.fetchAXIS()
                 await client.fetchProfiles()
+                // 页面开着时定时刷新：服务升级、内核扩展装卸后，开关和说明不用重进页面就能更新
+                while !Task.isCancelled {
+                    await client.fetchAXIS()
+                    try? await Task.sleep(for: .seconds(5))
+                }
             }
     }
 
