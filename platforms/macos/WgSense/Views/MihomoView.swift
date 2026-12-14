@@ -114,26 +114,38 @@ struct MihomoView: View {
     // MARK: - 主视觉条
 
     private func hero(_ m: MihomoPresentation) -> some View {
-        HStack(spacing: WgSpace.m) {
-            StatusOrb(symbol: "globe", tint: m.phase == .crashed ? .orange : .green,
-                      isActive: m.phase == .running, isBusy: busy || client.switchingExit == .mihomo, logo: .mihomo)
+        // 这张卡讲的是 mihomo 这个出口：正在用 → 内核状态；正在切过来 → 进度；否则「未使用」+ 切换的后果，
+        // 主操作就是「切换到 mihomo」（原来单独的切换条已并进主卡）
+        let inUse = client.currentExit == .mihomo
+        let switchingHere = client.switchingExit == .mihomo
+        let title: Text = switchingHere ? Text("切换中") : (inUse ? Text(m.title) : Text("未使用"))
+        let detail: String = switchingHere
+            ? (client.exitProgress ?? String(localized: "正在切换到 mihomo", bundle: .wgLocalized))
+            : (inUse ? heroDetail(m) : client.exitSwitchNote(.mihomo))
+        return HStack(spacing: WgSpace.m) {
+            StatusOrb(symbol: "globe", tint: inUse ? (m.phase == .crashed ? .orange : .green) : .gray,
+                      isActive: inUse && m.phase == .running, isBusy: busy || switchingHere, logo: .mihomo)
             VStack(alignment: .leading, spacing: WgSpace.xs) {
-                (client.switchingExit == .mihomo ? Text("切换中") : Text(m.title))
+                title
                     .font(.system(size: WgType.readout, weight: .semibold))
-                    .foregroundStyle(m.phase == .crashed ? WgInk.warn : WgInk.ink)
+                    .foregroundStyle(inUse && m.phase == .crashed ? WgInk.warn : WgInk.ink)
                     .contentTransition(.opacity)
-                Text(verbatim: heroDetail(m))
+                Text(verbatim: detail)
                     .font(.system(size: WgType.body))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
             Spacer(minLength: 12)
-            // 内核的启停只属于「出口已经是 mihomo」的情况：出口还不是它、或正在切换时，
-            // 不提供单独启动——那会绕开切换流程（同步配置、升级服务、拆旧出口），切换只走上面的切换条。
-            if client.switchingExit != nil {
+            // 内核的启停只属于「出口已经是 mihomo」的情况：出口还不是它时主操作是「切换到 mihomo」，
+            // 不提供单独启动——那会绕开切换流程（同步配置、升级服务、拆旧出口）。
+            if switchingHere {
+                ProgressView().controlSize(.small)
+            } else if client.switchingExit != nil {
                 EmptyView()
-            } else if client.currentExit == .mihomo {
+            } else if !inUse {
+                WgExitSwitchButton(exit: .mihomo)
+            } else {
                 switch m.phase {
                 case .running:
                     Button("停止") { toggle(false) }

@@ -19,9 +19,6 @@ struct VPNView: View {
                     .foregroundStyle(.secondary)
                     .wgPadding(.horizontal, .xs)
             }
-            if exit != client.currentExit && client.switchingExit == nil {
-                WgExitApplyBar(exit: exit)
-            }
             Group {
                 switch exit {
                 case .wireguard: OverviewView(showsHeader: false)

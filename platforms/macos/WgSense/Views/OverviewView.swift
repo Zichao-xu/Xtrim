@@ -79,12 +79,17 @@ struct OverviewView: View {
     private var heroMain: some View {
         let vpn = client.vpnPresentation
         let inUse = isInUse
-        let title: Text = inUse ? Text(vpn.title) : Text("未使用")
+        // 这张卡讲的是「这个出口」：正在用就是隧道状态；正在切过来显示进度；否则是「未使用」+ 切换的后果
+        let switchingHere = !showsHeader && client.switchingExit == exit
+        let title: Text = inUse ? Text(vpn.title) : (switchingHere ? Text("切换中") : Text("未使用"))
         let detail: Text = inUse ? Text(vpn.detail)
-            : Text("当前出口是 \(client.currentExit.title)；点上方「切换到 \(exit.title)」启用")
+            : Text(verbatim: switchingHere
+                   ? (client.exitProgress ?? String(localized: "正在切换到 \(exit.title)", bundle: .wgLocalized))
+                   : client.exitSwitchNote(exit))
         return HStack(spacing: WgSpace.m) {
             StatusOrb(symbol: vpn.symbol, tint: inUse ? vpn.tint : .gray,
-                      isActive: inUse && (vpn.phase == .connected || vpn.phase == .home), isBusy: inUse && vpn.isBusy,
+                      isActive: inUse && (vpn.phase == .connected || vpn.phase == .home),
+                      isBusy: (inUse && vpn.isBusy) || switchingHere,
                       logo: exit)
 
             VStack(alignment: .leading, spacing: WgSpace.xs) {
@@ -105,8 +110,14 @@ struct OverviewView: View {
             Spacer(minLength: 12)
 
             if let heroTrailing { heroTrailing }
-            // 断开 / 连接只对正在使用的出口；别的出口用上方的「切换到 …」
-            if inUse { primaryAction(vpn) }
+            // 主操作：正在用 → 断开 / 连接；正在切过来 → 进度；未使用 → 切换到它
+            if inUse {
+                primaryAction(vpn)
+            } else if switchingHere {
+                ProgressView().controlSize(.small)
+            } else {
+                WgExitSwitchButton(exit: exit)
+            }
         }
     }
 

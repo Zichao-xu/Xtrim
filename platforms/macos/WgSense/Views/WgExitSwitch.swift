@@ -131,51 +131,43 @@ struct WgExitSwitch: View {
     }
 }
 
-/// 查看的出口不是正在用的出口时，页面顶部的切换条：说明后果，给一个明确的切换按钮。
-struct WgExitApplyBar: View {
+/// 查看的出口不是正在用的出口时，这个出口主卡的主操作：切换到它（原来单独的切换条已并进主卡）。
+struct WgExitSwitchButton: View {
     @EnvironmentObject var client: DaemonClient
     var exit: WgExit
 
     var body: some View {
-        let available = client.exitAvailable(exit)
-        HStack(spacing: WgSpace.m) {
-            WgExitLogo(exit: exit, size: 18)
-            VStack(alignment: .leading, spacing: WgSpace.xs) {
-                Text(verbatim: String(localized: "正在使用 \(client.currentExit.title)", bundle: .wgLocalized))
-                    .font(.system(size: WgType.body, weight: .medium))
-                Text(verbatim: note(available: available))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            Button {
-                Task { await client.setExit(exit) }
-            } label: {
-                Text(verbatim: String(localized: "切换到 \(exit.title)", bundle: .wgLocalized))
-            }
-            .buttonStyle(WgCapsuleButtonStyle(tint: WgInk.signal))
-            .disabled(!available || client.switchingExit != nil)
+        Button {
+            Task { await client.setExit(exit) }
+        } label: {
+            Text(verbatim: String(localized: "切换到 \(exit.title)", bundle: .wgLocalized))
         }
-        .wgPadding(.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .wgInteractiveSurface(cornerRadius: WgDesign.cardRadius)
+        .buttonStyle(WgCapsuleButtonStyle(tint: WgInk.signal))
+        .disabled(!client.exitAvailable(exit) || client.switchingExit != nil)
+    }
+}
+
+extension DaemonClient {
+    /// 主卡里「未使用」下面的一句：正在用哪个出口、切过来会发生什么。
+    func exitSwitchNote(_ exit: WgExit) -> String {
+        String(localized: "正在使用 \(currentExit.title)", bundle: .wgLocalized) + " · " + switchConsequence(exit)
     }
 
-    private func note(available: Bool) -> String {
+    private func switchConsequence(_ exit: WgExit) -> String {
+        let available = exitAvailable(exit)
         switch exit {
         case .axis where !available:
             return String(localized: "这份网络服务没有内置 axis-tun", bundle: .wgLocalized)
-        case .axis where client.axis?.configured != true:
+        case .axis where axis?.configured != true:
             return String(localized: "切换到 AXIS（实验性）：先在配置页导入并切换到一份 AXIS 配置", bundle: .wgLocalized)
         case .axis:
             return String(localized: "切换到 AXIS（实验性）：先断开当前出口，再连接 AXIS 隧道", bundle: .wgLocalized)
         case .mihomo where !available:
             return String(localized: "这份网络服务没有内置 mihomo 内核", bundle: .wgLocalized)
-        case .mihomo where client.status?.exit == nil:
+        case .mihomo where status?.exit == nil:
             return String(localized: "切换到 mihomo：先断开 WireGuard、更新网络服务，再启用 mihomo", bundle: .wgLocalized)
         default:
-            return String(localized: "切换会先断开 \(client.currentExit.title)，再启用 \(exit.title)", bundle: .wgLocalized)
+            return String(localized: "切换会先断开 \(currentExit.title)，再启用 \(exit.title)", bundle: .wgLocalized)
         }
     }
 }
