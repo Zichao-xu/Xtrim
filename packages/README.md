@@ -37,10 +37,10 @@ published v6 inputs when packaging changes. It tests the Debian amd64
 install, pairing and removal. OpenWrt APK checks use disposable roots
 with a placeholder ip-full dependency. They cannot validate real routers.
 
-On a disposable Ubuntu builder with Go and sudo, place the two Linux ZIPs,
+On a disposable Ubuntu builder with sudo, place the two Linux ZIPs,
 two Mesh tarballs and SHA256SUMS from a single approved release together.
 From that directory run `bash /path/to/AXIS/packages/scripts/release.sh v6`
-with the matching tag. Output goes to a fresh native directory.
+with the matching tag. Output goes to a fresh native directory. The runner verifies pinned nFPM and Alpine tool archives before use.
 
 With Python 3.10+, nFPM 2.45.2, apk-tools 3, Bash, dpkg-deb, bsdtar,
 strings and sha256sum already installed, run `make packages RELEASE_DIR=/input`

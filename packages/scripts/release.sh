@@ -14,8 +14,10 @@ done
 
 # Use apk-tools 3 from a pinned Alpine filesystem, without changing the runner OS.
 case $(uname -m) in
-    x86_64) sha=56e2810205c17a5dff78cdd7b2c2af4ccdef16f18d765d5bb0f527438b136676 ;;
-    aarch64) sha=3f1bd6811370264cc363bb991ff15ac67621b239ea6e25ff2eb22af3d0641473 ;;
+    x86_64) nfpm_sha=1b951e9c0a133a90968e85999b1590046673896b5b41d0d1ea926d7cfff32102
+        sha=56e2810205c17a5dff78cdd7b2c2af4ccdef16f18d765d5bb0f527438b136676 ;;
+    aarch64) nfpm_sha=6aa0cbebe06d37e992b5412576d4f5658e199b923df6020fae0f68aad9c2abb7
+        sha=3f1bd6811370264cc363bb991ff15ac67621b239ea6e25ff2eb22af3d0641473 ;;
     *) exit 2 ;;
 esac
 arch=$(uname -m)
@@ -27,7 +29,10 @@ cat >"$work/bin/apk" <<SCRIPT
 exec "$work/lib/ld-musl-$arch.so.1" --library-path "$work/lib:$work/usr/lib" "$work/sbin/apk" "\$@"
 SCRIPT
 chmod +x "$work/bin/apk"
-GOBIN="$work/bin" CGO_ENABLED=0 go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.45.2
+# Reuse the upstream tool instead of compiling its Go dependency tree on every run.
+curl --retry 3 -fsSL "https://github.com/goreleaser/nfpm/releases/download/v2.45.2/nfpm_2.45.2_Linux_${arch/aarch64/arm64}.tar.gz" -o "$work/nfpm.tgz"
+echo "$nfpm_sha  $work/nfpm.tgz" | sha256sum -c -
+tar -xzf "$work/nfpm.tgz" -C "$work/bin" nfpm
 sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends libarchive-tools
 sudo env NFPM="$work/bin/nfpm" APK="$work/bin/apk" python3 "$src/build.py" "$work/input" --tag "$tag" --out "$work/out"
