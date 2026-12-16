@@ -12,7 +12,8 @@ sudo rpm --root "$tmp/rpm" --import "$site/axis.asc"
 sudo rpm --root "$tmp/rpm" --nodeps -i "$site"/rpm/*.x86_64.rpm
 rpm/usr/bin/axis version
 
-mkdir -m 700 gpg
+sudo mkdir -m 700 gpg
+sudo touch gpg/pubring.gpg
 sudo gpg --homedir "$tmp/gpg" --batch --import "$site/axis.gpg"
 sudo gpg --homedir "$tmp/gpg" --with-colons --list-keys | awk -F: '$1=="fpr" {print $10 ":6:"}' |
     sudo gpg --homedir "$tmp/gpg" --import-ownertrust
@@ -28,6 +29,6 @@ arch/usr/bin/axis version
 
 cp "$site/axis.rsa.pub" alpine/etc/apk/keys/
 apk mkpkg -I name:iproute2 -I version:1.0-r0 -I arch:x86_64 -o ip.apk
-apk --root "$tmp/alpine" --initdb --allow-untrusted add --force-non-repository "$tmp/ip.apk"
-apk --root "$tmp/alpine" --no-cache -X "$site/alpine" add axis
+sudo "$(command -v apk)" --root "$tmp/alpine" --initdb --allow-untrusted add --force-non-repository "$tmp/ip.apk"
+sudo "$(command -v apk)" --root "$tmp/alpine" --no-cache -X "$site/alpine" add axis
 alpine/usr/bin/axis version

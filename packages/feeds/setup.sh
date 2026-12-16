@@ -55,7 +55,7 @@ ARCH
     grep -qxF 'Include = /etc/pacman.d/axis.conf' /etc/pacman.conf ||
         printf '\nInclude = /etc/pacman.d/axis.conf\n' >> /etc/pacman.conf
     echo 'Run pacman -Syu axis to refresh and install.'
-elif command -v dnf >/dev/null || command -v yum >/dev/null; then
+elif [ ! -f /etc/debian_version ] && { command -v dnf >/dev/null || command -v yum >/dev/null; }; then
     linux_arch
     get_key axis.asc @ASC@ /etc/pki/rpm-gpg/AXIS
     rpm --import /etc/pki/rpm-gpg/AXIS
