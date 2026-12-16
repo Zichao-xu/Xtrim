@@ -30,4 +30,6 @@ sudo env APK="$work/bin/apk" bash "$src/check.sh" "$work/input" "$work/out"
 mkdir native
 cp "$work/out/"axis* native/
 for f in "$work/out/openwrt/"*; do cp "$f" "native/openwrt-${f##*/}"; done
-(cd native; test "$(find . -type f | wc -l)" -eq 12; sha256sum * > SHA256SUMS-linux)
+(cd native; sha256sum * > SHA256SUMS-linux)
+# Reject any package without a matching repository before creating a release.
+PYTHONPATH="$src" python3 -c 'import sys, feeds; feeds.inputs(feeds.Path("native"), sys.argv[1])' "$tag"

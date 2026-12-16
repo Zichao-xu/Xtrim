@@ -1,4 +1,4 @@
-"""Publish verified release artifacts as a single signed APT/opkg/APK snapshot."""
+"""Publish verified release artifacts as a single signed Linux and OpenWrt snapshot."""
 import argparse
 import gzip
 import io
@@ -33,6 +33,9 @@ def inputs(src, tag):
         files.extend([f"axis-{v}-1.{arch}.rpm", f"axis-{v}-1-{arch}.pkg.tar.zst",
                       f"axis_{v}-r1_{arch}.apk"])
     manifest = src / ("SHA256SUMS-linux" if (src / "SHA256SUMS-linux").exists() else "SHA256SUMS")
+    actual = {p.name for p in src.iterdir() if p != manifest}
+    if actual != set(files):
+        raise ValueError(f"Package coverage mismatch: {sorted(actual ^ set(files))}")
     rows = [line.split() for line in manifest.read_text().splitlines()]
     for name in files:
         if [r for r in rows if r and r[-1] == name] != [[sha(src / name), name]]:
