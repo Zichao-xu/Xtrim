@@ -1,0 +1,270 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"golang.org/x/term"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// Adapt CustHub src/mesh/tui.c's sel/top viewport, key bindings and
+// buffered alternate-screen rendering. Keep selection by tunnel + public key.
+type view struct {
+	sel, top, scroll int
+	mode, id, rate   string
+}
+type row struct {
+	id, line string
+	peer     *Peer
+}
+
+func rows(ts []Tunnel) []row {
+	var out []row
+	for _, t := range ts {
+		if t.Error != "" {
+			out = append(out, row{t.Name, t.Name + "  " + t.Error, nil})
+			continue
+		}
+		if len(t.Peers) == 0 {
+			out = append(out, row{t.Name, t.Name + "  No peers", nil})
+		}
+		for i := range t.Peers {
+			p := &t.Peers[i]
+			out = append(out, row{t.Name + "/" + p.Key, fmt.Sprintf("%-11.11s %-20.20s %-15.15s %11s %11s", t.Name, p.label(), p.age(), size(p.RX), size(p.TX)), p})
+		}
+	}
+	return out
+}
+func (v *view) key(k byte, n int) {
+	switch k {
+	case 'k', 'A':
+		if v.mode != "" {
+			v.scroll = max(0, v.scroll-1)
+		} else {
+			v.sel = max(0, v.sel-1)
+			v.id = ""
+		}
+	case 'j', 'B':
+		if v.mode != "" {
+			v.scroll++
+		} else {
+			v.sel = max(0, min(n-1, v.sel+1))
+			v.id = ""
+		}
+	case 'p':
+		if v.mode == "Paths" {
+			v.mode = ""
+		} else {
+			v.mode = "Paths"
+		}
+		v.scroll = 0
+	case '\r', '\n':
+		if v.mode != "" {
+			v.mode = ""
+		} else {
+			v.mode = "Details"
+		}
+		v.scroll = 0
+	case 'b', 127:
+		v.mode = ""
+		v.scroll = 0
+	}
+}
+func (v *view) frame(rs []row, w, h int, color bool) string {
+	if w < 32 || h < 6 {
+		return "\033[H\033[2JResize to 32x6 or press q"
+	}
+	area := h - 4
+	var lines []string
+	add := func(s string) { lines = append(lines, s[:min(w-1, len(s))]) }
+	title := "AXIS   /   " + time.Now().Format("15:04:05")
+	if len(rs) == 0 {
+		add(title)
+		add("No running tunnels found.")
+		add("Try axis up -f FILE")
+	}
+	if len(rs) > 0 {
+		if v.id != "" {
+			found := false
+			for i, r := range rs {
+				if r.id == v.id {
+					v.sel = i
+					found = true
+					break
+				}
+			}
+			if !found {
+				v.mode = ""
+				v.scroll = 0
+			}
+		}
+		v.sel = min(v.sel, len(rs)-1)
+		r := rs[v.sel]
+		v.id = r.id
+		add(fmt.Sprintf("%s    %d/%d    %s", title, v.sel+1, len(rs), v.rate))
+		if r.peer == nil {
+			v.mode = ""
+		}
+		if v.mode == "" {
+			add("  Interface   Peer                 Handshake          Received        Sent")
+			if v.sel < v.top {
+				v.top = v.sel
+			}
+			if v.sel >= v.top+area {
+				v.top = v.sel - area + 1
+			}
+			v.top = min(v.top, max(0, len(rs)-area))
+			for i := v.top; i < min(len(rs), v.top+area); i++ {
+				if i == v.sel {
+					add("> " + rs[i].line)
+					if color {
+						lines[len(lines)-1] = "\033[7m" + lines[len(lines)-1] + "\033[0m"
+					}
+				} else {
+					add("  " + rs[i].line)
+				}
+			}
+		} else {
+			add(v.mode + "  /  " + strings.Split(r.id, "/")[0] + "  " + r.peer.label())
+			data := r.peer.details()
+			if v.mode == "Paths" {
+				data = r.peer.routes()
+			}
+			var wrapped []string
+			for _, s := range data {
+				for len(s) > 0 {
+					end := min(w-1, len(s))
+					wrapped = append(wrapped, s[:end])
+					s = s[end:]
+				}
+			}
+			v.scroll = min(v.scroll, max(0, len(wrapped)-area))
+			for _, s := range wrapped[v.scroll:min(len(wrapped), v.scroll+area)] {
+				add(s)
+			}
+		}
+	}
+	for len(lines) < h-2 {
+		add("")
+	}
+	if w < 61 {
+		add("q Quit  Enter Info  p Paths")
+	} else {
+		add("q Quit  j/k Move  Enter Details  p Paths  b Back  r Refresh")
+	}
+	if color {
+		lines[0] = "\033[1;36m" + lines[0] + "\033[0m"
+		lines[len(lines)-1] = "\033[36m" + lines[len(lines)-1] + "\033[0m"
+	}
+	return "\033[H" + strings.Join(lines, "\033[K\r\n") + "\033[J"
+}
+func tui(name string, color bool) error {
+	if !term.IsTerminal(0) || !term.IsTerminal(1) {
+		return errors.New("interactive terminal required; use axis status")
+	}
+	restore, e := console()
+	if e != nil {
+		return e
+	}
+	defer restore()
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(stop)
+	old, e := term.MakeRaw(0)
+	if e != nil {
+		return e
+	}
+	defer term.Restore(0, old)
+	fmt.Print("\033[?1049h\033[?25l\033[2J")
+	defer fmt.Print("\033[0m\033[?25h\033[?1049l")
+	keys := make(chan byte, 16)
+	go func() {
+		var b [1]byte
+		for {
+			if _, e := os.Stdin.Read(b[:]); e != nil {
+				close(keys)
+				return
+			}
+			keys <- b[0]
+		}
+	}()
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	var v view
+	var rs []row
+	var prev time.Time
+	// A slow service must never hold the terminal in raw mode on exit.
+	type result struct {
+		ts  []Tunnel
+		err error
+	}
+	updates := make(chan result, 1)
+	pending := false
+	refresh := func() {
+		if pending {
+			return
+		}
+		pending = true
+		go func() { ts, e := snapshot(name); updates <- result{ts, e} }()
+	}
+	refresh()
+	for {
+		w, h, _ := term.GetSize(1)
+		if prev.IsZero() {
+			fmt.Print("\033[HAXIS   Loading...\033[J")
+		} else {
+			fmt.Print(v.frame(rs, w, h, color))
+		}
+		select {
+		case <-stop:
+			return nil
+		case update := <-updates:
+			pending = false
+			if update.err != nil {
+				return update.err
+			}
+			next, now := rows(update.ts), time.Now()
+			v.rate = rates(rs, next, now.Sub(prev))
+			rs, prev = next, now
+		case <-tick.C:
+			refresh()
+		case k, ok := <-keys:
+			if !ok || k == 'q' || k == 3 {
+				return nil
+			}
+			if k == 'r' {
+				refresh()
+			}
+			v.key(k, len(rs))
+		}
+	}
+}
+
+func rates(old, next []row, d time.Duration) string {
+	if d <= 0 {
+		return ""
+	}
+	prev := map[string]*Peer{}
+	for _, r := range old {
+		prev[r.id] = r.peer
+	}
+	var rx, tx uint64
+	seen := false
+	for _, r := range next {
+		a, b := prev[r.id], r.peer
+		if a == nil || b == nil || b.RX < a.RX || b.TX < a.TX {
+			continue
+		}
+		rx += b.RX - a.RX
+		tx += b.TX - a.TX
+		seen = true
+	}
+	if !seen {
+		return ""
+	}
+	return fmt.Sprintf("RX %s/s    TX %s/s", size(uint64(float64(rx)/d.Seconds())), size(uint64(float64(tx)/d.Seconds())))
+}

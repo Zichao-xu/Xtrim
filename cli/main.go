@@ -1,0 +1,301 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+)
+
+const help = `AXIS  |  Local tunnel manager
+
+  axis [status|show|paths|ip|doctor] [IFACE] [--json]
+  axis peer list [IFACE] | peer show KEY_PREFIX [IFACE]
+  axis tui [IFACE] [--no-color] | watch [IFACE]
+  axis ping IP | netcheck [IFACE]
+  axis up -f FILE                       run axis-tun in foreground
+  axis up|down|restart|logs [SERVICE]    installed AXIS service
+  axis genkey FILE | pubkey FILE | genpsk FILE
+  axis init FILE | config FILE | config edit FILE
+  axis peer add FILE PUBLIC_KEY CIDR [HOST:PORT]
+  axis peer remove FILE PUBLIC_KEY
+  axis version | help
+
+Config changes apply on the next start. Use show for all peer fields.
+TUI: arrows or j/k to move, Enter for details, p for paths, q to quit.`
+
+var verbs = map[string]string{"up": "start", "down": "stop", "restart": "restart"}
+
+func run(bin string, args ...string) error {
+	c := exec.Command(bin, args...)
+	c.Stdin = os.Stdin
+	c.Stdout = os.Stdout
+	c.Stderr = os.Stderr
+	return c.Run()
+}
+func tunnel(args ...string) error {
+	exe, e := os.Executable()
+	if e != nil {
+		return e
+	}
+	bin := "axis-tun"
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	sibling := filepath.Join(filepath.Dir(exe), bin)
+	if _, e := os.Stat(sibling); e == nil {
+		bin = sibling
+	}
+	return foreground(bin, args)
+}
+func main() {
+	if e := cli(os.Args[1:]); e != nil {
+		fmt.Fprintln(os.Stderr, "axis:", e)
+		os.Exit(1)
+	}
+}
+func cli(args []string) error {
+	var a []string
+	jsonOut, color := false, os.Getenv("NO_COLOR") == ""
+	for _, s := range args {
+		switch s {
+		case "--json":
+			jsonOut = true
+		case "--no-color":
+			color = false
+		default:
+			a = append(a, s)
+		}
+	}
+	if len(a) == 0 {
+		a = []string{"status"}
+	}
+	cmd, a := a[0], a[1:]
+	bad := errors.New("invalid arguments; run axis help")
+	var key string
+	if cmd == "peer" && len(a) > 0 {
+		switch a[0] {
+		case "list":
+			cmd = "status"
+			a = a[1:]
+		case "show":
+			if len(a) < 2 || a[1] == "" {
+				return bad
+			}
+			key = a[1]
+			cmd = "show"
+			a = a[2:]
+		}
+	}
+	if cmd == "status" {
+		for i, s := range a {
+			if s == "--verbose" {
+				cmd = "show"
+				a = append(a[:i], a[i+1:]...)
+				break
+			}
+		}
+	}
+	if jsonOut && cmd != "show" && cmd != "status" && cmd != "paths" && cmd != "ip" && cmd != "doctor" {
+		return bad
+	}
+	switch cmd {
+	case "help", "--help", "-h":
+		fmt.Println(help)
+		return nil
+	case "version", "--version":
+		fmt.Printf("axis dev (%s/%s)\n", runtime.GOOS, runtime.GOARCH)
+		return nil
+	case "genkey", "pubkey", "genpsk", "init", "config", "peer":
+		return config(cmd, a)
+	case "ping":
+		if len(a) != 1 || net.ParseIP(a[0]) == nil {
+			return errors.New("specify a numeric IP")
+		}
+		if runtime.GOOS == "windows" {
+			return run("ping", "-n", "3", a[0])
+		}
+		if strings.Contains(a[0], ":") && runtime.GOOS == "darwin" {
+			return run("ping6", "-c", "3", a[0])
+		}
+		return run("ping", "-c", "3", a[0])
+	case "up", "down", "restart", "logs":
+		if cmd == "up" && len(a) == 2 && a[0] == "-f" {
+			return tunnel(a...)
+		}
+		n := "axis"
+		if len(a) == 1 {
+			n = a[0]
+		}
+		if len(a) > 1 || !validName.MatchString(n) || (runtime.GOOS != "windows" && !strings.Contains(strings.ToLower(n), "axis")) {
+			return errors.New("specify an installed AXIS service name")
+		}
+		return service(cmd, n)
+	case "netcheck":
+		if len(a) > 1 {
+			return bad
+		}
+		if len(a) == 1 {
+			return netcheck(a[0])
+		}
+		return netcheck("")
+	case "show", "status", "ip", "paths", "doctor", "tui", "watch":
+	default:
+		return bad
+	}
+	if len(a) > 1 {
+		return bad
+	}
+	name := ""
+	if len(a) == 1 {
+		name = a[0]
+	}
+	if cmd == "tui" {
+		return tui(name, color)
+	}
+	for {
+		ts, e := snapshot(name)
+		if e != nil {
+			return e
+		}
+		count := 0
+		failed := false
+		for i, t := range ts {
+			if t.Error != "" {
+				failed = true
+			}
+			if key != "" {
+				ts[i].Peers = nil
+				for _, p := range t.Peers {
+					if strings.HasPrefix(p.Key, key) {
+						ts[i].Peers = append(ts[i].Peers, p)
+						count++
+					}
+				}
+			}
+		}
+		if key != "" && count != 1 {
+			return errors.New("specify a unique peer public key prefix and interface")
+		}
+		if jsonOut {
+			if e = json.NewEncoder(os.Stdout).Encode(ts); e != nil {
+				return e
+			}
+		} else {
+			printStatus(cmd, ts)
+		}
+		if cmd != "watch" {
+			if failed {
+				return errors.New("some tunnels could not be queried")
+			}
+			if cmd == "doctor" && len(ts) == 0 {
+				return errors.New("no status endpoints found")
+			}
+			return nil
+		}
+		time.Sleep(time.Second)
+	}
+}
+func printStatus(cmd string, ts []Tunnel) {
+	if len(ts) == 0 {
+		fmt.Println("No running tunnels found. Start one with axis up -f FILE.")
+		return
+	}
+	for _, t := range ts {
+		if t.Error != "" {
+			fmt.Println(t.Name, t.Error)
+			continue
+		}
+		addr := fallback(strings.Join(t.Addresses, ", "))
+		if cmd == "ip" {
+			fmt.Println(t.Name, addr)
+			continue
+		}
+		fmt.Printf("%s  |  %s  |  UDP %d  |  %d peers\n", t.Name, addr, t.Port, len(t.Peers))
+		if cmd == "doctor" {
+			fmt.Println("  Local status reachable. Handshake age does not prove reachability.")
+			if len(t.Addresses) == 0 {
+				fmt.Println("  No local address reported. Check Interface Address.")
+			}
+			if len(t.Peers) == 0 {
+				fmt.Println("  No peers configured.")
+			}
+		}
+		for _, p := range t.Peers {
+			fmt.Printf("  %-20s  %.12s  handshake %s  RX %s  TX %s\n", p.label(), p.Key, p.age(), size(p.RX), size(p.TX))
+			if cmd == "show" {
+				fmt.Println("    " + strings.Join(p.details(), "\n    "))
+			}
+			if cmd == "doctor" {
+				if len(p.Allowed) == 0 {
+					fmt.Println("    No allowed IPs. Check peer routes.")
+				}
+				if p.Handshake == 0 {
+					if p.Endpoint == "" {
+						fmt.Println("    Waiting for an incoming handshake; no endpoint known.")
+					} else {
+						fmt.Println("    No current session. Try axis ping with the peer tunnel IP.")
+					}
+				}
+			}
+			if cmd == "paths" || cmd == "doctor" {
+				fmt.Println("    " + strings.Join(p.routes(), "\n    "))
+			}
+		}
+	}
+}
+
+// Ask the OS for the selected source without sending any packets.
+func netcheck(name string) error {
+	ts, e := snapshot(name)
+	if e != nil {
+		return e
+	}
+	checked, failed := 0, 0
+	for _, t := range ts {
+		if t.Error != "" {
+			fmt.Println(t.Name, t.Error)
+			failed++
+			continue
+		}
+		for _, p := range t.Peers {
+			eps := []string{p.Endpoint}
+			for _, path := range p.Paths {
+				if path.Endpoint != p.Endpoint {
+					eps = append(eps, path.Endpoint)
+				}
+			}
+			for _, ep := range eps {
+				if ep == "" {
+					continue
+				}
+				h, _, err := net.SplitHostPort(ep)
+				if err != nil || net.ParseIP(h) == nil {
+					return invalid
+				}
+				checked++
+				c, err := net.DialTimeout("udp", ep, time.Second)
+				if err != nil {
+					fmt.Println(t.Name, ep, "no local UDP route")
+					failed++
+					continue
+				}
+				fmt.Println(t.Name, ep, "local UDP source", c.LocalAddr().(*net.UDPAddr).IP)
+				c.Close()
+			}
+		}
+	}
+	if failed != 0 {
+		return errors.New("check local routes and tunnel status")
+	}
+	if checked == 0 {
+		return errors.New("no known endpoints to check")
+	}
+	return nil
+}
