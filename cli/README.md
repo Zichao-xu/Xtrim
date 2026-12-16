@@ -1,5 +1,9 @@
 # AXIS terminal client
 
+From an extracted AXIS package, run `./axis` on macOS or Linux and `.\axis.exe` on Windows. Press **m** for actions and **q** on the dashboard to quit. Use `axis version` to check the build. Keep both executables together. Windows driver instructions are in the bundled README.
+
+## Build from source
+
 Build the optional application separately. The Go toolchain and terminal dependencies stay out of the tunnel, drivers and protocol library.
 
 ```sh

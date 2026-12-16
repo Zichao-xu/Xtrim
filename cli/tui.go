@@ -81,7 +81,7 @@ func (v *view) frame(rs []row, w, h int, color bool) string {
 	area := h - 4
 	var lines []string
 	add := func(s string) { lines = append(lines, s[:min(w-1, len(s))]) }
-	title := "AXIS   /   " + time.Now().Format("15:04:05")
+	title := heading + time.Now().Format("15:04:05")
 	if len(rs) == 0 {
 		add(title)
 		add("No running tunnels found.")
@@ -229,7 +229,7 @@ func tui(name string, color bool) error {
 		if menu.page != "" {
 			fmt.Print(menu.frame(w, h, color))
 		} else if prev.IsZero() {
-			fmt.Print("\033[HAXIS   Loading...\033[J")
+			fmt.Print("\033[H" + heading + "Loading...\033[J")
 		} else {
 			fmt.Print(v.frame(rs, w, h, color))
 		}
@@ -366,7 +366,7 @@ func runAttached(a action, args []string, old *term.State, stop <-chan os.Signal
 	if e := term.Restore(fd, old); e != nil {
 		return "", e
 	}
-	fmt.Println("AXIS  /  " + a.label)
+	fmt.Println(heading + a.label)
 	msg := invoke(args, true)
 	// Ctrl+C sent to a foreground job also reaches this process.
 	select {

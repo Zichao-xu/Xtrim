@@ -247,13 +247,13 @@ func (m *panel) frame(w, h int, color bool) string {
 	w--
 	area := h - 3
 	a := actions[m.index]
-	title := "AXIS  /  " + a.label
+	title := heading + a.label
 	hint := "Enter Back   j/k Scroll"
 	var body []string
 	cursor := ""
 	switch m.page {
 	case "menu":
-		title = "AXIS  /  Actions"
+		title = heading + "Actions"
 		if m.json {
 			title += "   JSON on"
 		}

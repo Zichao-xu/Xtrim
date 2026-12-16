@@ -13,14 +13,20 @@ import (
 	"time"
 )
 
-const help = `AXIS  |  Local tunnel manager
+const brand = "AXIS"
+const heading = brand + "  /  "
+
+// The release builder injects the Git tag for all six client binaries.
+var version = "dev"
+
+const help = heading + `Local tunnel manager
 
   axis                                  interactive UI, or status if piped
   axis status|show|paths|ip|doctor [IFACE] [--json]
   axis peer list [IFACE] | peer show KEY_PREFIX [IFACE]
   axis tui [IFACE] [--no-color] | watch [IFACE]
   axis ping IP | netcheck [IFACE]
-  axis up -f FILE                       run axis-tun in foreground
+  axis up -f FILE                       run a tunnel in the foreground
   axis up|down|restart|logs [SERVICE]    installed AXIS service
   axis genkey FILE | pubkey FILE | genpsk FILE
   axis init FILE | config FILE | config edit FILE
@@ -57,7 +63,7 @@ func tunnel(args ...string) error {
 }
 func main() {
 	if e := cli(os.Args[1:]); e != nil {
-		fmt.Fprintln(os.Stderr, "axis:", e)
+		fmt.Fprintln(os.Stderr, brand+":", e)
 		os.Exit(1)
 	}
 }
@@ -114,7 +120,7 @@ func cli(args []string) error {
 		fmt.Println(help)
 		return nil
 	case "version", "--version":
-		fmt.Printf("axis dev (%s/%s)\n", runtime.GOOS, runtime.GOARCH)
+		fmt.Printf("%s %s (%s/%s)\n", brand, version, runtime.GOOS, runtime.GOARCH)
 		return nil
 	case "genkey", "pubkey", "genpsk", "init", "config", "peer":
 		return config(cmd, a)

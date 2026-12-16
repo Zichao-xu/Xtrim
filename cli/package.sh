@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Bundle the AXIS terminal client with the existing per-platform release assets.
+# Run from the artifact directory after creating the Windows compatibility ZIPs.
+set -euo pipefail
+src=$(cd "$(dirname "$0")" && pwd)
+out=$PWD
+version=${1:-dev}
+[[ "$version" =~ ^[a-zA-Z0-9._+-]+$ ]] || { echo "Invalid AXIS version" >&2; exit 1; }
+stage=$(mktemp -d)
+trap 'rm -r "$stage"' EXIT
+
+for os in darwin linux windows; do
+  for arch in amd64 arm64; do
+    name=axis-$os-$arch
+    dir=$stage/$name
+    ext=
+    if [[ "$os" == windows ]]; then
+      ext=.exe
+      unzip -q "axis-tun-$os-$arch.zip" -d "$stage"
+      mv "$stage/axis-tun-$os-$arch" "$dir"
+      for file in axis.sys axis.inf axis.cat install.ps1 uninstall.ps1 README.md; do
+        test -s "$dir/$file"
+      done
+    else
+      mkdir "$dir"
+      install -m 755 "axis-tun-$os-$arch" "$dir/axis-tun"
+    fi
+    (cd "$src" && CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+      -ldflags="-s -w -X main.version=$version" -o "$dir/axis$ext" .)
+    test -s "$dir/axis$ext"
+    test -s "$dir/axis-tun$ext"
+    cp "$src/README.md" "$dir/TERMINAL.md"
+    cp "$src/../platform/axis.conf.example" "$src/../LICENSE" "$dir/"
+    (cd "$stage" && zip -qr "$name.zip" "$name")
+    unzip -tq "$stage/$name.zip"
+    mv "$stage/$name.zip" "$out/"
+  done
+done
