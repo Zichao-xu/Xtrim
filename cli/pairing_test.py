@@ -27,6 +27,9 @@ with tempfile.TemporaryDirectory(prefix="axis pair ") as tmp:
     ac, bc, cc = [d / (x.name + ".pub") for x in (a, b, c)]
     ka, kb, kc = [run("init", f) for f in (a, b, c)]
     assert ka == run("pubkey", a)
+    bad.touch(mode=0o600)
+    bad.write_text(flip(a.read_text(), a.read_text().index(" = ") + 3))
+    run("pubkey", bad, reject=True)
     assert run("genkey", d / "key") == run("pubkey", d / "key")
     run("init", a, reject=True)
     assert all(f.stat().st_mode & 0o077 == 0 for f in d.iterdir())

@@ -46,6 +46,7 @@ for i in 0 1; do
 import json,sys
 t,=json.load(sys.stdin)
 p,=t["peers"]
+assert p["protocol_version"] == 3
 print(t["interface"], t["addresses"], p["rx_bytes"],p["tx_bytes"])
 assert t["addresses"] and p["last_handshake_time_sec"] and min(p["rx_bytes"],p["tx_bytes"])>0'
 done

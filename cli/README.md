@@ -45,7 +45,7 @@ The menu invokes the same local CLI with separate arguments. The editor, watch a
 
 ## Manage a local profile
 
-Upgrade both ends and any installed service before starting. Legacy bare keys and raw key flags no longer work. Create fresh profiles and copy only the network settings from old profiles. Keep each private profile on its own device. Never send a configuration or a private key file.
+Upgrade both ends, drivers and installed services before starting. AXIS v3 requires fresh profiles, cards and signed pairs, including for previous PQ preview users. Legacy bare keys and raw key flags no longer work. Create fresh profiles and copy only the network settings from old profiles. Keep each private profile on its own device. Never send a configuration or a private key file.
 
 1. On A run `axis init a.conf`. On B run `axis init b.conf`. In the menu use **I**. Edit each profile with **e** or `axis config edit FILE`. Set `Address` to `10.77.0.1/32` on A and `10.77.0.2/32` on B. Set `ListenPort = 51820` on B.
 2. Exchange only the two public cards. On both devices run `axis fingerprint a.conf.pub` and `axis fingerprint b.conf.pub` (**F**). Compare each full fingerprint with its owner over an independent trusted channel. Stop on a mismatch. Anyone can create a self-signed card.
@@ -65,9 +65,9 @@ axis up -f a.conf
 
 Start tunnels with the required privileges. In another terminal run `axis ping 10.77.0.2` on A and inspect `axis show`. Stop foreground tunnels with Ctrl+C. Use `axis peer remove FILE PUBLIC_KEY` to remove a peer. Restart after edits. To rotate, remove the old peer on both devices and repeat pairing with a fresh file.
 
-The engine verifies the ML-DSA-44 signature and pinned card at startup and opens the local ML-KEM-768 envelope. The resulting per-pair secret authenticates the existing AXIS v2 handshake. Signatures stay offline. Network settings are local and outside the signature. Protect the profile against replacement. The preview hides secret fields and displays the stored peer fingerprint. The editor opens the original file.
+The engine verifies the ML-DSA-44 signature and pinned card at startup and opens the local ML-KEM-768 envelope. The resulting per-pair secret authenticates the AXIS v3 ML-KEM-768 handshake. Signatures stay offline. Network settings are local and outside the signature. Protect the profile against replacement. The preview hides secret fields and displays the stored peer fingerprint. The editor opens the original file.
 
-`genkey FILE` writes a raw PQIdentity and its public card `FILE.pub`. Both `genkey` and `pubkey FILE` print the X25519 lookup key used in status and removal. Always use `fingerprint` for identity verification. `genpsk FILE` supplies an optional additional shared secret. Use the same value on both ends. New files use exclusive creation and Unix mode 0600. Use a private directory with restricted ACLs on Windows. Edit as the owner and avoid concurrent edits.
+`genkey FILE` writes a raw PQIdentity and its public card `FILE.pub`. Both `genkey` and `pubkey FILE` print the SHA3-256 node ID used in status and removal. Always use `fingerprint` for identity verification. `genpsk FILE` supplies an optional additional shared secret. Use the same value on both ends. New files use exclusive creation and Unix mode 0600. Use a private directory with restricted ACLs on Windows. Edit as the owner and avoid concurrent edits.
 
 For an installed service use `axis up|down|restart|logs [SERVICE]`. The default name is `axis`. Supply the systemd unit stem, launchd system label, or Windows profile name. OpenWrt uses /etc/init.d/axis. On macOS, down sends SIGTERM and KeepAlive may relaunch the job. Logs there query the last ten minutes of unified logs for all axis-tun processes. These commands do not install services.
 
