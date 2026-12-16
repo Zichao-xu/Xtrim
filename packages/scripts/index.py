@@ -11,8 +11,10 @@ import shutil
 import subprocess
 import tarfile
 
-os.chdir(Path(__file__).resolve().parents[1])
-V = Path("VERSION").read_text().strip()
+ROOT = Path(__file__).resolve().parents[1]
+if __name__ == "__main__":
+    os.chdir(ROOT)
+V = (ROOT / "VERSION").read_text().strip()
 D = Path("dist") / V
 WEB = Path("dist") / ("site-" + V)
 BASE = os.getenv("AXIS_FEED_URL", "").rstrip("/")
@@ -33,7 +35,7 @@ def sign(file, out, mode="--detach-sign"):
             "--homedir",
             KEY / "gnupg",
             "--local-user",
-            "86F80F6A688C62D3D498EF1D40ECFA19FD66B2E6",
+            os.getenv("AXIS_APT_FINGERPRINT", "86F80F6A688C62D3D498EF1D40ECFA19FD66B2E6"),
             "--batch",
             "--yes",
             "--armor"
@@ -48,8 +50,8 @@ def sign(file, out, mode="--detach-sign"):
     )
 
 
-def apt():
-    root = WEB / "apt"
+def apt(source=D, site=WEB):
+    root = site / "apt"
     pool = root / "pool"
     pool.mkdir(parents=True, exist_ok=True)
     suite = root / "dists/preview"
@@ -58,7 +60,7 @@ def apt():
         folder = suite / f"main/binary-{cpu}"
         folder.mkdir(parents=True, exist_ok=True)
         index = ""
-        for p in sorted(D.glob(f"*_{cpu}.deb")):
+        for p in sorted(source.glob(f"*_{cpu}.deb")):
             shutil.copyfile(p, pool / p.name)
             index += (
                 subprocess.check_output(["dpkg-deb", "-f", p], text=True).rstrip()
@@ -85,7 +87,7 @@ SHA256:
     )
     sign(release, suite / "InRelease", "--clearsign")
     sign(release, suite / "Release.gpg")
-    (WEB / "axis.sources").write_text(f"""Types: deb
+    (site / "axis.sources").write_text(f"""Types: deb
 URIs: {BASE}/apt
 Suites: preview
 Components: main

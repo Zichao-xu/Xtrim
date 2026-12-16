@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AXIS package repositories</title>
+<style>body{margin:8vh auto;padding:0 5%;max-width:50em;font:17px/1.6 system-ui;color:#17273a}pre{overflow:auto;padding:1em;background:#edf4f6}a{color:#056a68}</style>
+<h1>AXIS · @TAG@ preview</h1>
+<p>Debian and Ubuntu on amd64 and arm64 include the terminal and Mesh. OpenWrt on x86_64 and aarch64_cortex-a53 includes Mesh only.</p>
+<h2>Add the signed repository once</h2>
+<p>Run as root with wget and CA certificates installed. Review <a href="setup.sh">setup.sh</a> before running it.</p>
+<pre>wget -O /tmp/axis-setup.sh @BASE@/setup.sh &amp;&amp; sh /tmp/axis-setup.sh</pre>
+<h2>Install with your package manager</h2>
+<pre>apt install axis     # Debian or Ubuntu
+opkg install axis    # OpenWrt with opkg
+apk add axis         # OpenWrt with apk</pre>
+<p>Use your package manager for later upgrades. This channel follows prereleases.</p>
+<a href="https://github.com/Zichao-xu/AXIS/releases/tag/@TAG@">Release notes</a> · <a href="SHA256SUMS">Checksums</a>
+</html>
