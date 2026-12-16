@@ -51,14 +51,14 @@ wget -O /tmp/axis-setup.sh https://zichao-xu.github.io/AXIS/setup.sh && sh /tmp/
 | OpenWrt opkg | x86_64, aarch64_cortex-a53 | `opkg install axis` | `opkg update && opkg upgrade axis` |
 | OpenWrt apk | x86_64, aarch64_cortex-a53 | `apk add axis` | `apk update && apk upgrade axis` |
 
-The [publisher](../.github/workflows/feeds.yml) runs after release creation.
+The [publisher](../.github/workflows/release.yml) runs after release creation.
 It reuses all twelve native assets, verifies checksums, signs the repositories and checks
 all signatures and [public key digests](feeds/keys.sha256) before one Pages
 deployment. Package signatures use each system's native format. AXIS session
 authentication is independent. No signing tools or Python are added to clients.
 
 If publication fails, rerun failed jobs in Actions. The previous snapshot
-stays available until deployment. Run Signed package feeds manually on main to refresh the current release without publishing a new version. Keep AXIS_APT_SECRET,
+stays available until deployment. Run the release workflow on main with `sync_only` enabled to refresh the current release without publishing a new version. Keep AXIS_APT_SECRET,
 AXIS_OPKG_SECRET and AXIS_APK_SECRET in the github-pages environment.
 Alpine uses APK v2 packages. OpenWrt uses a separate APK v3 repository.
 Before release creation the full package inventory must match the publisher.
