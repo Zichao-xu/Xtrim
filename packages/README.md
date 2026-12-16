@@ -26,9 +26,38 @@ on RPM, ip-full on OpenWrt). Use `axis mesh --home /etc/axis-mesh-pq` before
 each OpenWrt subcommand for persistent state. Check /run and TUN on the
 target and follow the [enrollment guide](../mesh/native/README.md).
 
-The GitHub files are unsigned preview packages. Verify checksums before use.
-The legacy package feeds still serve the retired Python build. Do not use
-them to install this preview. Signed feed promotion is separate.
+## Signed preview repositories
+
+[AXIS package repositories](https://zichao-xu.github.io/AXIS/) follow
+the highest published numeric release, including prereleases. Remove any
+legacy Python preview feeds before switching. Direct GitHub downloads are
+unsigned. Check SHA256SUMS (SHA256SUMS-linux for v6) for those files.
+
+As root, with wget and CA certificates installed, review and run the
+[setup script](https://zichao-xu.github.io/AXIS/setup.sh) once per device.
+It checks the public key digest, adds the source and refreshes the index.
+
+```sh
+wget -O /tmp/axis-setup.sh https://zichao-xu.github.io/AXIS/setup.sh && sh /tmp/axis-setup.sh
+```
+
+| System | Architecture | Install | Upgrade |
+| --- | --- | --- | --- |
+| Debian or Ubuntu | amd64, arm64 | `apt install axis` | `apt update && apt install --only-upgrade axis` |
+| OpenWrt opkg | x86_64, aarch64_cortex-a53 | `opkg install axis` | `opkg update && opkg upgrade axis` |
+| OpenWrt apk | x86_64, aarch64_cortex-a53 | `apk add axis` | `apk update && apk upgrade axis` |
+
+The [publisher](../.github/workflows/feeds.yml) runs after release creation.
+It reuses six assets, verifies checksums, signs the repositories and checks
+all signatures and [public key digests](feeds/keys.sha256) before one Pages
+deployment. Package signatures use each system's native format. AXIS session
+authentication is independent. No signing tools or Python are added to clients.
+
+If publication fails, rerun failed jobs in Actions. The previous snapshot
+stays available until deployment. Changes to the publisher can refresh the
+current release without publishing a new version. Keep AXIS_APT_SECRET,
+AXIS_OPKG_SECRET and AXIS_APK_SECRET in the github-pages environment.
+RPM, Arch and Alpine remain release downloads.
 
 ## Checks and local builds
 
