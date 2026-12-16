@@ -2,9 +2,10 @@
 # Inspect the actual archives, not the staging tree.
 set -euo pipefail
 mesh=$(cd "${1:?Mesh artifact directory}" && pwd)
-(cd "$mesh"; shasum -a 256 -c SHA256SUMS)
+(cd "$mesh"; sha256sum -c SHA256SUMS)
+client=$(cd "${3:-$mesh}" && pwd)
 cd "${2:?output directory}"
-shasum -a 256 -c SHA256SUMS
+sha256sum -c SHA256SUMS
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
 tar=${BSDTAR:-bsdtar}
@@ -30,7 +31,18 @@ for cpu in amd64 arm64; do
         cmp "$tmp/ref" "$d/usr/bin/axis-mesh"
         test "$d/usr/lib/axis-mesh/axis-tun" -ef "$d/usr/bin/axis-mesh"
         test -x "$d/usr/bin/axis-mesh"
-        test "$(find "$d/usr" -type f ! -path "*/usr/lib/apk/*" | wc -l)" -eq 9
+        test -x "$d/usr/bin/axis"
+        if [[ $f == openwrt/* ]]; then
+            test ! -e "$d/usr/lib/axis"
+            grep -Fq 'exec /usr/lib/axis-mesh/axis-mesh' "$d/usr/bin/axis"
+        else
+            test "$d/usr/bin/axis" -ef "$d/usr/lib/axis/axis"
+            test "$d/usr/lib/axis/axis-mesh" -ef "$d/usr/bin/axis-mesh"
+            for tool in axis axis-tun; do
+                test -x "$d/usr/lib/axis/$tool"
+                "$tar" xOf "$client/axis-linux-$cpu.zip" "axis-linux-$cpu/$tool" | cmp - "$d/usr/lib/axis/$tool"
+            done
+        fi
         echo "$f OK"
     done
 done

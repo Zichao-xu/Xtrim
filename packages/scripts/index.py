@@ -197,7 +197,7 @@ if __name__ == "__main__":
     if not os.getenv("AXIS_SIGNING_DIR"):
         raise SystemExit("Set AXIS_SIGNING_DIR for offline signing")
     for suffix in (".deb", ".rpm", ".pkg.tar.zst", ".apk"):
-        if len(list(D.glob("axis-mesh*" + suffix))) != 2:
+        if len(list(D.glob("axis[_.-]*" + suffix))) != 2:
             raise SystemExit("Incomplete native package set")
     subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=D, check=True)
     WEB.mkdir()

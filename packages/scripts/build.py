@@ -4,6 +4,8 @@ import hashlib
 import io
 import json
 import os
+import re
+import shutil
 from pathlib import Path
 import subprocess
 import tarfile
@@ -11,8 +13,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = (ROOT / "VERSION").read_text().strip()
-NAME = "axis-mesh"
+NAME = "axis"
 ARCH = {"arm64": ("aarch64_cortex-a53", 183), "amd64": ("x86_64", 62)}
 DEPS = {"deb": "iproute2", "rpm": "iproute", "archlinux": "iproute2",
         "apk": "iproute2", "ipk": "ip-full"}
@@ -50,12 +51,35 @@ def stage(folder, cpu, tree, manifest):
     elf = binary.read_bytes()
     if elf[:6] != b"\x7fELF\x02\x01" or int.from_bytes(elf[18:20], "little") != ARCH[cpu][1]:
         raise ValueError(f"Wrong target for {cpu}")
-    binary.with_name("axis-tun").symlink_to(NAME)
+    binary.with_name("axis-tun").symlink_to("axis-mesh")
     (tree / "usr/bin").mkdir()
     (tree / "usr/bin/axis-mesh").symlink_to("../lib/axis-mesh/axis-mesh")
 
 
-def package(cpu, tree, out, keys):
+def add_client(folder, cpu, tree):
+    name = f"axis-linux-{cpu}"
+    data = checked(folder / (name + ".zip"), folder / "SHA256SUMS")
+    private = tree / "usr/lib/axis"
+    private.mkdir()
+    doc = tree / "usr/share/doc/axis"
+    doc.mkdir()
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        mesh = (tree / "usr/lib/axis-mesh/axis-mesh").read_bytes()
+        if z.read(name + "/lib/axis-mesh/axis-mesh") != mesh:
+            raise ValueError(f"Mismatched Mesh and terminal builds for {cpu}")
+        for tool in ("axis", "axis-tun"):
+            binary = z.read(name + "/" + tool)
+            if binary[:6] != mesh[:6] or binary[18:20] != mesh[18:20]:
+                raise ValueError(f"Wrong target for {tool} on {cpu}")
+            (private / tool).write_bytes(binary)
+            (private / tool).chmod(0o755)
+        for file in ("LICENSE", "LICENSE-mldsa-native", "TERMINAL.md", "axis.conf.example"):
+            (doc / file).write_bytes(z.read(name + "/" + file))
+    (private / "axis-mesh").symlink_to("../axis-mesh/axis-mesh")
+    (tree / "usr/bin/axis").symlink_to("../lib/axis/axis")
+
+
+def package(cpu, tree, out, keys, version, router=False):
     contents = []
     for path in sorted(tree.rglob("*")):
         if path.is_dir():
@@ -66,23 +90,26 @@ def package(cpu, tree, out, keys):
         else:
             contents.append(dict(src=str(path), dst=dst, file_info=dict(mode=path.stat().st_mode & 0o777)))
     arch = ARCH[cpu][0]
-    cfg = dict(name=NAME, arch=cpu, platform="linux", version=VERSION, release="1",
+    cfg = dict(name=NAME, arch=cpu, platform="linux", version=version, release="1",
                maintainer="AXIS Packages <86253726+Zichao-xu@users.noreply.github.com>",
-               description="AXIS Mesh native Linux preview", license="MIT",
+               description="AXIS Mesh for OpenWrt" if router else "AXIS terminal client and Mesh", license="MIT",
                contents=contents, section="net", priority="optional", ipk=dict(arch=arch))
     if keys:
         cfg["rpm"] = dict(signature=dict(key_file=str(keys / "rpm.asc")))
         cfg["apk"] = dict(signature=dict(key_file=str(keys / "axis.rsa"), key_name="axis.rsa.pub"))
     config = tree.parent / "config.json"
-    router = out / "openwrt"
-    router.mkdir(exist_ok=True)
+    dest = out / "openwrt" if router else out
+    dest.mkdir(exist_ok=True)
     for fmt, dep in DEPS.items():
+        if (fmt == "ipk") != router:
+            continue
         config.write_text(json.dumps(dict(cfg, depends=[dep])))
-        dest = router if fmt == "ipk" else out
         subprocess.run([os.getenv("NFPM", "nfpm"), "package", "-p", fmt,
                         "-f", config, "-t", str(dest) + "/"], check=True)
-    target = router / f"{NAME}-{VERSION}-r1_{arch}.apk"
-    info = dict(name=NAME, version=VERSION+"-r1", arch=arch, description=cfg["description"],
+    if not router:
+        return
+    target = dest / f"{NAME}-{version}-r1_{arch}.apk"
+    info = dict(name=NAME, version=version+"-r1", arch=arch, description=cfg["description"],
                 license="MIT", origin=NAME, depends=DEPS["ipk"])
     args = [arg for k, v in info.items() for arg in ("--info", f"{k}:{v}")]
     apk = os.getenv("APK", "apk")
@@ -93,33 +120,20 @@ def package(cpu, tree, out, keys):
                         keys / "axis.rsa", target], check=True)
 
 
-def portable(folder, out):
-    for system in ("darwin", "linux", "windows"):
-        for cpu in ARCH:
-            name = f"axis-{system}-{cpu}"
-            ext = ".exe" if system == "windows" else ""
-            data = checked(folder / (name+".zip"), folder / "SHA256SUMS")
-            with zipfile.ZipFile(io.BytesIO(data)) as z:
-                for tool in ("axis", "axis-tun"):
-                    if not z.getinfo(f"{name}/{tool}{ext}").file_size:
-                        raise ValueError(name)
-                if system == "linux":
-                    for tool in ("axis-mesh", "axis-tun"):
-                        if not z.getinfo(f"{name}/lib/axis-mesh/{tool}").file_size:
-                            raise ValueError(name)
-                if z.testzip():
-                    raise ValueError(name)
-            (out / (name+".zip")).write_bytes(data)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mesh", type=Path)
-    parser.add_argument("--axis", type=Path)
+    parser.add_argument("--axis", type=Path, help="Linux ZIP directory (defaults to mesh directory)")
+    parser.add_argument("--tag", default=(ROOT / "VERSION").read_text().strip())
     parser.add_argument("--manifest", type=Path, help="Approved Mesh checksums for offline signing")
     parser.add_argument("--keys", type=Path, help="Explicit offline signing directory")
-    parser.add_argument("--out", type=Path, default=ROOT / "dist" / VERSION)
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    if not re.fullmatch(r"v?[0-9]+(?:[.][0-9]+){0,2}", args.tag):
+        parser.error("Expected vN, vN.N or vN.N.N")
+    version = args.tag.removeprefix("v")
+    version += ".0" * (2 - version.count("."))
+    args.out = args.out or ROOT / "dist" / version
     if os.geteuid() != 0:
         parser.error("Use a disposable Linux builder as root for APK file ownership")
     if args.keys and not args.manifest:
@@ -134,12 +148,17 @@ def main():
         for cpu in ARCH:
             tree = Path(tmp) / cpu
             stage(args.mesh, cpu, tree, args.manifest or args.mesh / "SHA256SUMS")
-            package(cpu, tree, out, args.keys)
-        if args.axis:
-            portable(args.axis, out)
+            router = Path(tmp) / (cpu + "-router")
+            shutil.copytree(tree, router, symlinks=True)
+            launcher = router / "usr/bin/axis"
+            launcher.write_text('#!/bin/sh\nif [ "$1" = mesh ]; then shift; fi\nexec /usr/lib/axis-mesh/axis-mesh "$@"\n')
+            launcher.chmod(0o755)
+            package(cpu, router, out, args.keys, version, router=True)
+            add_client(args.axis or args.mesh, cpu, tree)
+            package(cpu, tree, out, args.keys, version)
         sums = [f"{digest(p.read_bytes())}  {p.relative_to(out)}\n"
                 for p in sorted(out.rglob("*")) if p.is_file()]
-        if len(sums) != (18 if args.axis else 12):
+        if len(sums) != 12:
             raise ValueError("Incomplete package set")
         (out / "SHA256SUMS").write_text("".join(sums))
         out.rename(args.out)
