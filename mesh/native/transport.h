@@ -1,0 +1,57 @@
+#pragma once
+#include "wan.h"
+#include <poll.h>
+#include <axis/device.h>
+
+enum {
+    FRAME = 4096,
+    QUEUE = 256 * 1024,
+    CONNECTIONS = 2 * LIMIT,
+    CHANNELS = 2 * FAMILIES + LIMIT + CONNECTIONS
+};
+#define DOMAIN "axis-mesh-wan-v4"
+typedef struct {
+    uint8_t token[32], proof[32];
+    int issued, observed;
+    Addr address;
+} Observation;
+typedef struct Stream {
+    int fd, f, active, fail;
+    axis_device dev;
+    axis_dpeer *remote;
+    int64_t deadline, issued, tick;
+    uint64_t sent, received;
+    Addr address;
+    int peer;
+    uint8_t challenge[32], binding[32], instance[16];
+    Observation obs[2];
+    size_t used, queued, offset;
+    uint8_t input[FRAME + AXIS_OVERHEAD + 2], output[QUEUE];
+} Stream;
+typedef struct {
+    uint8_t key[32];
+} Member;
+extern Member members[LIMIT];
+extern int local_id, relay;
+extern const Policy *network;
+extern const SigningKey *identity_key;
+extern const uint8_t *digest;
+extern Stream *streams;
+extern int udp[2];
+extern int64_t now;
+extern uint8_t instance[16];
+int lookup(const uint8_t *key);
+void queue(Stream *s, uint8_t kind, const void *data, size_t n);
+int equal(Addr *a, Addr *b);
+int same_ip(Addr *a, Addr *b);
+void hub_frame(Stream *, uint8_t *, size_t);
+void hub_udp(int, Addr *, uint8_t *, size_t);
+void node_init(void);
+void node_frame(Stream *, uint8_t *, size_t);
+void node_udp(int, Addr *, uint8_t *, size_t);
+void node_tick(void);
+int tunnel_fd(int);
+void outgoing(int);
+void send_udp(int, Addr *, const void *, size_t);
+void stun_tick(void);
+int stun_receive(Addr *, const uint8_t *, size_t);

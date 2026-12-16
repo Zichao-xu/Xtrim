@@ -1,0 +1,6 @@
+AXIS Mesh native PQ preview
+
+The executable links the AXIS core and managed tunnel tool. See notices/
+for AXIS (MIT), mldsa-native, mlkem-native, musl and AES assembly
+source licenses. The OpenSSL and BoringSSL notices cover assembly used
+by AXIS. No libssl, libcrypto, OpenSSH or TLS runtime is linked.

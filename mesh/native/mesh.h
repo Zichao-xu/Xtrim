@@ -1,0 +1,61 @@
+#pragma once
+#include <axis/auth.h>
+#include <axis/aead.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <arpa/inet.h>
+
+#define CHECK(x, msg)                                                                                   \
+    do {                                                                                                \
+        if (!(x)) {                                                                                     \
+            fprintf(stderr, "AXIS Mesh: %s\n", msg);                                                    \
+            exit(1);                                                                                    \
+        }                                                                                               \
+    } while (0)
+enum { LIMIT = 17, SLOTS = LIMIT + 1 };
+typedef struct {
+    uint8_t pk[AXIS_DSA_PK], kem[AXIS_MLKEM_PK_LEN];
+} Public;
+typedef struct {
+    char key[65], ip[128];
+    Public auth;
+} Card;
+typedef struct {
+    uint8_t ct[AXIS_MLKEM_CT_LEN], encrypted[SLOTS][32], tag[16];
+} Box;
+typedef struct {
+    char magic[8], version[21];
+    uint8_t count, hub;
+    Card nodes[SLOTS];
+    uint8_t admin[AXIS_DSA_PK];
+    Box boxes[SLOTS];
+} Policy;
+typedef struct {
+    uint8_t seed[32], sk[AXIS_DSA_SK], kem[AXIS_MLKEM_SK_LEN];
+    Public auth;
+} SigningKey;
+extern uint8_t psk[SLOTS][32], probe_key[SLOTS][32];
+void read_exact(const char *, void *, size_t, int);
+void save_exact(const char *, const void *, size_t);
+void credentials(const char *, SigningKey *, int);
+void decode(uint8_t *, const char *, size_t);
+void addresses(const char *, const Policy *);
+void tag(uint8_t *, int, const uint8_t *, size_t);
+int valid_tag(const uint8_t *, int, const uint8_t *, size_t);
+void randombytes(void *, size_t);
+void hex(char *, const uint8_t *, size_t);
+void unhex(uint8_t *, const char *);
+size_t load(const char *, char *, size_t);
+void serve(const Policy *, int, const char *, const char *, const SigningKey *, const uint8_t *);
+
+void wan(const Policy *p, int local, const char *priv, const SigningKey *key, const uint8_t *digest,
+         int relay_only);
+void install(const Card *c, int index, const char *endpoint, int reset);
+void start_tunnel(const Card *, const char *);
+int running(void);
+int64_t millis(void);

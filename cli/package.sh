@@ -25,6 +25,13 @@ for os in darwin linux windows; do
       mkdir "$dir"
       install -m 755 "axis-tun-$os-$arch" "$dir/axis-tun"
     fi
+    if [[ "$os" == linux ]]; then
+      mkdir "$dir/lib"
+      mesh="$src/../mesh/native/build/pq/packages"
+      tar -xzf "$mesh/axis-mesh-linux-$arch.tar.gz" -C "$dir/lib" \
+        axis-mesh/axis-mesh axis-mesh/axis-tun axis-mesh/notices axis-mesh/README.md axis-mesh/source/NOTICE
+      test "$dir/lib/axis-mesh/axis-tun" -ef "$dir/lib/axis-mesh/axis-mesh"
+    fi
     (cd "$src" && CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
       -ldflags="-s -w -X main.version=$version" -o "$dir/axis$ext" .)
     test -s "$dir/axis$ext"
@@ -32,7 +39,7 @@ for os in darwin linux windows; do
     cp "$src/../third_party/mldsa-native/LICENSE" "$dir/LICENSE-mldsa-native"
     cp "$src/README.md" "$dir/TERMINAL.md"
     cp "$src/../platform/axis.conf.example" "$src/../LICENSE" "$dir/"
-    (cd "$stage" && zip -qr "$name.zip" "$name")
+    (cd "$stage" && zip -qry "$name.zip" "$name")
     unzip -tq "$stage/$name.zip"
     mv "$stage/$name.zip" "$out/"
   done

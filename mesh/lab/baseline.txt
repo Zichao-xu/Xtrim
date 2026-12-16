@@ -1,0 +1,36 @@
+kernel before A-B stable
+kernel added A-B stable
+kernel updated A-B stable
+kernel revoked A-B stable
+kernel after retry A-B stable
+kernel 447 echoes, max gap ms 25.91
+userspace before A-B stable
+userspace added A-B stable
+userspace updated A-B stable
+userspace revoked A-B stable
+userspace after retry A-B stable
+userspace 437 echoes, max gap ms 26.5
+kernel before A-B stable
+kernel added A-B stable
+kernel updated A-B stable
+kernel revoked A-B stable
+kernel after retry A-B stable
+kernel 448 echoes, max gap ms 26.09
+userspace before A-B stable
+userspace added A-B stable
+userspace updated A-B stable
+userspace revoked A-B stable
+userspace after retry A-B stable
+userspace 446 echoes, max gap ms 26.75
+kernel before A-B stable
+kernel added A-B stable
+kernel updated A-B stable
+kernel revoked A-B stable
+kernel after retry A-B stable
+kernel 603 echoes, max gap ms 26.79
+userspace before A-B stable
+userspace added A-B stable
+userspace updated A-B stable
+userspace revoked A-B stable
+userspace after retry A-B stable
+userspace 443 echoes, max gap ms 26.77

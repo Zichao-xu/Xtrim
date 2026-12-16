@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -10,6 +11,9 @@ import (
 
 func TestMenuCoverage(t *testing.T) {
 	commands := strings.Split("status|show|paths|ip|doctor|watch|ping|netcheck|up -f|up|down|restart|logs|genkey|pubkey|genpsk|init|pair|fingerprint|config|config edit|peer list|peer show|peer add|peer remove|version|help", "|")
+	if runtime.GOOS == "linux" {
+		commands = append(commands, "mesh", "mesh init", "mesh hub-init", "mesh sign", "mesh verify", "mesh up", "mesh join", "mesh hub")
+	}
 	left := map[string]bool{}
 	for _, cmd := range commands {
 		left[cmd] = true
@@ -27,6 +31,9 @@ func TestMenuCoverage(t *testing.T) {
 		}
 		for m.page == "input" {
 			m.value = "file with spaces"
+			if a.fields[m.step] == moreCards {
+				m.value = ""
+			}
 			ready = m.key(13)
 		}
 		if a.has("!") {
@@ -40,7 +47,14 @@ func TestMenuCoverage(t *testing.T) {
 			m.key('y')
 			ready = m.key(13)
 		}
-		if !ready || len(m.argv()) != len(strings.Fields(a.command))+len(a.fields) {
+		want := len(strings.Fields(a.command)) + len(a.fields)
+		if len(a.fields) > 0 && a.fields[0] == meshHome {
+			want++
+		}
+		if a.command == "mesh sign" {
+			want++
+		}
+		if !ready || len(m.argv()) != want {
 			t.Fatal(a.command, m.argv())
 		}
 		m.json = true

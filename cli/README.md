@@ -2,9 +2,18 @@
 
 From an extracted AXIS package, run `./axis` on macOS or Linux and `.\axis.exe` on Windows. Press **m** for actions and **q** on the dashboard to quit. Use `axis version` to check the build. Keep both executables together. Windows driver instructions are in the bundled README.
 
+## Linux Mesh
+
+Run `axis mesh` for usage. In the [Mesh guide](../mesh/native/README.md),
+replace `./axis-mesh` with `./axis mesh` when using the Linux ZIP.
+The dashboard menu includes member and hub cards, signing, verification,
+LAN startup, WAN joining and the hub. Enter one card path at a time,
+then submit an empty answer to finish the list. Verify the administrator
+key independently before joining. Keep the private engine under `lib`.
+
 ## Build from source
 
-Build the optional application separately. The Go toolchain and terminal dependencies stay out of the tunnel, drivers and protocol library.
+Use `make` at the repository root for the local bundle. For a standalone client without Mesh, build the application separately. The Go toolchain and terminal dependencies stay out of the tunnel, drivers and protocol library.
 
 ```sh
 make -C core build/axis-tun

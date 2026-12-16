@@ -34,6 +34,7 @@ const help = heading + `Local tunnel manager
   axis pair FILE PEER.pub PAIR
   axis peer add FILE PEER.pub PAIR CIDR [HOST:PORT]
   axis peer remove FILE PUBLIC_KEY
+  axis mesh [ARGS...]                   Linux network membership and discovery
   axis version | help
 
 Init creates FILE.pub. Compare card fingerprints before pairing.
@@ -82,6 +83,31 @@ func main() {
 	}
 }
 func cli(args []string) error {
+	if len(args) > 0 && args[0] == "mesh" {
+		if runtime.GOOS != "linux" {
+			return errors.New("Mesh currently requires Linux")
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		dir := filepath.Dir(exe)
+		bin := filepath.Join(dir, "lib", "axis-mesh", "axis-mesh")
+		if _, err := os.Stat(bin); os.IsNotExist(err) {
+			bin = filepath.Join(dir, "axis-mesh")
+		}
+		if _, err := os.Stat(bin); err != nil {
+			return errors.New("install the Linux AXIS bundle with Mesh support")
+		}
+		if len(args) == 1 || (len(args) == 2 && (args[1] == "--help" || args[1] == "help")) {
+			help, err := exec.Command(bin, "--help").Output()
+			if err == nil {
+				fmt.Print(strings.ReplaceAll(string(help), "axis-mesh ", "axis mesh "))
+			}
+			return err
+		}
+		return foreground(bin, args[1:])
+	}
 	var a []string
 	jsonOut, color := false, os.Getenv("NO_COLOR") == ""
 	for _, s := range args {

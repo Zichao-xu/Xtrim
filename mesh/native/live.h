@@ -1,0 +1,134 @@
+// Linux opt-in, local administrator only. Mesh owns OS routes (Table=off).
+// Each request names one peer. An existing peer retains its keys and paths
+// on prefix replacement. A removed peer loses all key slots.
+#pragma once
+
+static int live_table(tun_ctx *c, int index, const char *replacement, axis_aip *next) {
+    for (int i = 0; i < 16; i++) {
+        const char *text = i == index ? replacement : c->aips[i];
+        if (!text) continue;
+        char buf[512], *save;
+        if (!*text || strlen(text) >= sizeof buf) return EINVAL;
+        strcpy(buf, text);
+        int n = 0;
+        for (char *s = strtok_r(buf, ", ", &save); s; s = strtok_r(NULL, ", ", &save)) {
+            size_t prev = next->n;
+            if (++n > 16 || strlen(s) >= 64 || !strchr(s, '/') ||
+                axis_aip_add(next, s, &c->dev.peers[i]) || prev == next->n) return EINVAL;
+        }
+        if (!n) return EINVAL;
+    }
+    // Never let a withdrawal expose a more specific route to another owner.
+    for (size_t i = 0; i < next->n; i++) {
+        axis_aip_entry *a = &next->e[i];
+        if (!a->bits) return EINVAL;
+        for (size_t j = i + 1; j < next->n; j++) {
+            axis_aip_entry *b = &next->e[j]; // sorted longest first
+            unsigned bytes = b->bits / 8, bits = b->bits % 8;
+            if (a->v6 == b->v6 && !memcmp(a->addr, b->addr, bytes) &&
+                (!bits || !((a->addr[bytes] ^ b->addr[bytes]) >> (8 - bits)))) return EEXIST;
+        }
+    }
+    return 0;
+}
+
+static int live_edit(tun_ctx *c, const uint8_t pub[32], axis_endpoint *ep, char *text, const uint8_t *psk) {
+    int i, added = 0, err = EINVAL;
+    axis_aip next = {0};
+    char *copy = text ? strdup(text) : NULL;
+    if (text && !copy) return ENOMEM;
+    for (i = 0; i < c->npeers; i++)
+        if (c->aips[i] && !memcmp(c->dev.peers[i].hs.pub, pub, 32)) break;
+    if (i == c->npeers) {
+        if (!text) return ENOENT;
+        axis_dpeer *p = axis_device_add_peer(&c->dev, pub, psk, ep);
+        if (!p) goto done;
+        i = (int)(p - c->dev.peers);
+        added = 1;
+    } else if (ep || psk) goto done; // never replace authenticated paths via a prefix edit
+    err = live_table(c, i, text, &next);
+    if (err) goto done;
+    if (!text) {
+        // All reference jobs drained before taking smu. No key can be held.
+        if (axis_device_remove_peer(&c->dev, i)) { g_stop = 1; err = EBUSY; goto done; }
+        free((void *)c->host[i]);
+        c->host[i] = NULL;
+        c->ptx[i] = c->prx[i] = c->switches[i] = c->resolved_ns[i] = 0;
+    }
+    axis_aip_free(&c->aip);
+    c->aip = next;
+    free(c->aips[i]);
+    c->aips[i] = copy;
+    c->npeers = (int)c->dev.npeers;
+    return 0;
+done:
+    if (added) axis_device_remove_peer(&c->dev, i);
+    axis_aip_free(&next);
+    free(copy);
+    return err;
+}
+
+// Only the root-owned Mesh process issues peer operations. The UAPI
+// loop buffers the complete, bounded request before taking any locks.
+static int live_request(tun_ctx *c, int fd, char *line) {
+    struct ucred cred;
+    socklen_t len = sizeof cred;
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) || cred.uid) return EPERM;
+    char *host, *text;
+    uint8_t pub[32];
+    if (!(host = strchr(line, ' ')) || host - line != 64 || parse_hex(line, pub, 32)) return EINVAL;
+    if (!(text = strchr(++host, ' '))) return EINVAL;
+    *text++ = 0;
+    if (!*text || strlen(text) >= 512 || strpbrk(text, " \t\r") || *text == ',' ||
+        text[strlen(text)-1] == ',' || strstr(text, ",,")) return EINVAL;
+    axis_endpoint ep, *endpoint = NULL;
+    if (strcmp(host, "-")) {
+        struct sockaddr_in6 sa = {.sin6_family = AF_INET6};
+        char *port = strchr(host, ':');
+        if (!port) return EINVAL;
+        *port++ = 0;
+        if (!*port || strlen(port) > 5 || strspn(port, "0123456789") != strlen(port) ||
+            !atoi(port) || atoi(port) > 65535 ||
+            inet_pton(AF_INET, host, &sa.sin6_addr.s6_addr[12]) != 1) return EINVAL;
+        sa.sin6_addr.s6_addr[10] = sa.sin6_addr.s6_addr[11] = 255;
+        sa.sin6_port = htons(atoi(port));
+        ep_of(&ep, &sa);
+        endpoint = &ep;
+    }
+    uint8_t secret[32] = {0}, *psk = NULL;
+    // Mesh always adds a fresh peer with a provisioned, nonzero key.
+    // Removal is the only operation permitted without one.
+    if (strcmp(text, "-")) {
+        char *field = strchr(text, ':');
+        if (!field || strlen(field + 1) != 64) return EINVAL;
+        *field++ = 0;
+        int bad = parse_hex(field, secret, sizeof secret);
+        axis_wipe(field, 64);
+        if (bad || !axis_ct_compare(secret, (uint8_t[32]){0}, 32)) {
+            axis_wipe(secret, sizeof secret);
+            return EINVAL;
+        }
+        psk = secret;
+    }
+    pthread_rwlock_wrlock(&c->membership);
+    pthread_mutex_lock(&c->smu);
+    int err = live_edit(c, pub, endpoint, strcmp(text, "-") ? text : NULL, psk);
+    axis_wipe(secret, sizeof secret);
+    pthread_mutex_unlock(&c->smu);
+    pthread_rwlock_unlock(&c->membership);
+    return err;
+}
+
+// The private engine receives a node seed and an IPv4 host over its
+// inherited pipe. No configuration parser or raw-key flags are exposed.
+static int live_init(conf *cf) {
+    char key[65], ip[16];
+    struct in_addr v4;
+    if (scanf("%64[0-9a-fA-F] %15[0-9.]", key, ip) != 2 || strlen(key) != 64 ||
+        parse_hex(key, cf->priv, 32) || inet_pton(AF_INET, ip, &v4) != 1) return -1;
+    axis_wipe(key, sizeof key);
+    cf->table_off = cf->dup = cf->naddr = 1;
+    cf->port = 42100;
+    snprintf(cf->addr[0], sizeof cf->addr[0], "%s/32", ip);
+    return 0;
+}

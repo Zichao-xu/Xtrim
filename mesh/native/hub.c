@@ -1,0 +1,118 @@
+#include "transport.h"
+
+static Stream *online(int id) {
+    if (id < 0)
+        return NULL;
+    for (int i = 0; i < CONNECTIONS; i++)
+        if (streams[i].active && !streams[i].fail && streams[i].peer == id)
+            return &streams[i];
+    return NULL;
+}
+static void announce(Stream *dst, Stream *src) {
+    uint8_t data[48];
+    memcpy(data, members[src->peer].key, 32);
+    memcpy(data + 32, src->instance, 16);
+    queue(dst, 'N', data, sizeof data);
+}
+static void login(Stream *s, uint8_t *b, size_t n) {
+    if (n != 49 + AXIS_DSA_SIG || *b != 'A') {
+        s->fail = 1;
+        return;
+    }
+    int id = lookup(b + 1);
+    if (id < 0 || s->remote != s->dev.peers + id) {
+        s->fail = 1;
+        return;
+    }
+    uint8_t msg[sizeof(DOMAIN) - 1 + 32 + 32 + 48 + 32] = DOMAIN;
+    uint8_t *q = msg + sizeof(DOMAIN) - 1;
+    memcpy(q, digest, 32);
+    memcpy(q + 32, s->challenge, 32);
+    memcpy(q + 64, b + 1, 48);
+    memcpy(q + 112, s->binding, 32);
+    if (axis_dsa_verify(b + 49, msg, sizeof msg, "AXIS member login v4", network->nodes[id].auth.pk)) {
+        s->fail = 1;
+        return;
+    }
+    Stream *old = online(id);
+    if (old)
+        old->fail = 1;
+    s->peer = id;
+    memcpy(s->instance, b + 33, 16);
+    uint8_t hash[32], proof[AXIS_DSA_SIG];
+    axis_sha3(hash, msg, sizeof msg);
+    if (axis_dsa_sign(proof, hash, 32, "AXIS hub login v4", identity_key->sk)) {
+        s->fail = 1;
+        return;
+    }
+    queue(s, 'Y', proof, sizeof proof);
+    for (int i = 0; i < network->count; i++) {
+        Stream *other = online(i);
+        if (other && i != id) {
+            announce(other, s);
+            announce(s, other);
+        }
+    }
+}
+void hub_frame(Stream *s, uint8_t *b, size_t n) {
+    if (s->peer < 0) {
+        login(s, b, n);
+        return;
+    }
+    if (*b == 'K' && n == 1) {
+        if (now < s->issued)
+            return;
+        s->issued = now + 500;
+        for (int f = 0; f < 2; f++)
+            if (udp[f] >= 0) {
+                Observation *o = &s->obs[f];
+                randombytes(o->token, 32);
+                o->issued = 1;
+                queue(s, f ? '6' : 'K', o->token, 32);
+            }
+    } else if (*b == 'U' && n == 33) {
+        // Only authenticated clients can return the challenge sent to their UDP address.
+        for (int f = 0; f < 2; f++) {
+            Observation *o = &s->obs[f];
+            if (!o->observed || axis_ct_compare(o->proof, b + 1, 32))
+                continue;
+            o->observed = 0;
+            uint8_t endpoint[50];
+            int len = f ? 16 : 4;
+            memcpy(endpoint, members[s->peer].key, 32);
+            memcpy(endpoint + 32, ipbytes(&o->address), len);
+            memcpy(endpoint + 32 + len, port(&o->address), 2);
+            for (int j = 0; j < network->count; j++) {
+                Stream *to = online(j);
+                if (to && to != s)
+                    queue(to, f ? 'V' : 'E', endpoint, 34 + len);
+            }
+            return;
+        }
+    } else if ((*b == 'F' && n > 33 && n <= 2081) || (*b == 'X' && n > 106 && n <= 3805)) {
+        Stream *dst = online(lookup(b + 1));
+        if (dst && dst != s) {
+            memcpy(b + 1, members[s->peer].key, 32);
+            queue(dst, b[0], b + 1, n - 1);
+        }
+    } else
+        s->fail = 1;
+}
+void hub_udp(int f, Addr *addr, uint8_t *b, size_t n) {
+    if (n != 32 || !valid_address(addr) || !*port(addr))
+        return;
+    for (int i = 0; i < CONNECTIONS; i++) {
+        Stream *s = streams + i;
+        Observation *o = &s->obs[f];
+        if (!s->active || s->fail || s->peer < 0 || !o->issued || axis_ct_compare(b, o->token, 32))
+            continue;
+        if (f == s->f && !same_ip(&s->address, addr))
+            return;
+        o->issued = 0;
+        o->observed = 1;
+        o->address = *addr;
+        randombytes(o->proof, 32);
+        send_udp(f, addr, o->proof, 32);
+        return;
+    }
+}

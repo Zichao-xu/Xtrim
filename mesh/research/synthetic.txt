@@ -1,0 +1,5 @@
+group trials stable predicted extra_predicted extra_window extra_collision
+stable 1000 1000 1000 0 0 0
+sequential 1000 0 1000 1000 1000 2
+shared 1000 0 1 1 255 0
+random 1000 0 0 0 0 3

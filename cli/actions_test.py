@@ -78,6 +78,14 @@ with tempfile.TemporaryDirectory() as d:
         assert version.startswith("AXIS ")
         result("V", version)
         result("?", "Local tunnel manager")
+        if linux and (axis.parent / "lib/axis-mesh/axis-mesh").is_file():
+            result("M", "axis mesh")
+            change("Nmember a\r10.77.0.1\r", "10.77.0.1")
+            for n in range(1, 4):
+                card = run("mesh", "--home", "member " + chr(96+n), "init", f"10.77.0.{n}")
+                (root / f"card {n}").write_text(card)
+            change("Sissuer\rgroup\rcard 1\rcard 2\rcard 3\r\r\r2\r", "Enter Back")
+            result("Cgroup\r", "3 nodes")
         change("gkey file\r", "Enter Back")
         key = run("pubkey", "key file")
         result("ykey file\r", key)

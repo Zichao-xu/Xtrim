@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -58,6 +59,26 @@ var actions = []action{
 	{'G', "Generate preshared key", "genpsk", []string{"New preshared key file"}, "!"},
 	{'V', "Version", "version", nil, ""},
 	{'?', "Command help", "help", nil, ""},
+}
+
+const meshHome = "Private Mesh directory (optional)"
+const meshNetwork = "Signed network directory"
+const moreCards = "Another member card (optional)"
+
+func init() {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	actions = append(actions,
+		action{'M', "Mesh commands", "mesh", nil, ""},
+		action{'N', "Create Mesh member card", "mesh init", []string{meshHome, "Private IPv4 address"}, "!"},
+		action{'H', "Create Mesh hub card", "mesh hub-init", []string{meshHome, "Hub IP addresses (comma separated)"}, "!"},
+		action{'S', "Sign Mesh network", "mesh sign", []string{meshHome, "Output directory", "First member card", "Second member card", moreCards, "Hub card (optional)", "Membership version (optional)"}, "!"},
+		action{'C', "Verify Mesh network", "mesh verify", []string{meshNetwork}, ""},
+		action{'L', "Start LAN Mesh", "mesh up", []string{meshHome, "LAN adapter", meshNetwork}, "!T"},
+		action{'W', "Join WAN Mesh", "mesh join", []string{meshHome, meshNetwork}, "!T"},
+		action{'B', "Run Mesh hub", "mesh hub", []string{meshHome, meshNetwork}, "!T"},
+	)
 }
 
 func (a action) has(flag string) bool { return strings.Contains(a.flags, flag) }
@@ -203,7 +224,20 @@ func (m *panel) key(k int) bool {
 				return false
 			}
 			if val != "" {
-				m.args = append(m.args, val)
+				switch field {
+				case meshHome:
+					m.args = append([]string{"mesh", "--home", val}, m.args[1:]...)
+				case moreCards:
+					m.args = append(m.args, val)
+					m.value, m.message = "", ""
+					return false
+				case "Hub card (optional)":
+					m.args = append(m.args, "--hub", val)
+				case "Membership version (optional)":
+					m.args = append(m.args, "--version", val)
+				default:
+					m.args = append(m.args, val)
+				}
 			}
 			m.message = ""
 			m.step++

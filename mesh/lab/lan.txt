@@ -1,0 +1,6 @@
+kernel offline LAN passed, 3 pairs, dual-stack both ways, retry, B-C stable without A
+userspace offline LAN passed, 3 pairs, dual-stack both ways, retry, B-C stable without A
+kernel offline LAN passed, 3 pairs, dual-stack both ways, retry, B-C stable without A
+userspace offline LAN passed, 3 pairs, dual-stack both ways, retry, B-C stable without A
+kernel offline LAN passed, 3 pairs, dual-stack both ways, retry, B-C stable without A
+userspace offline LAN passed, 3 pairs, dual-stack both ways, retry, B-C stable without A
