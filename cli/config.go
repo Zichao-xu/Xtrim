@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -9,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -57,6 +57,13 @@ func config(cmd string, a []string) error {
 		}
 		return run(editor, path)
 	}
+	if cmd == "pair" && len(a) == 3 || (cmd == "genkey" || cmd == "pubkey" || cmd == "init" || cmd == "fingerprint") && len(a) == 1 {
+		path, e := enginePath()
+		if e != nil {
+			return e
+		}
+		return run(path, append([]string{cmd}, a...)...)
+	}
 	if len(a) != 1 {
 		return bad
 	}
@@ -85,7 +92,12 @@ func config(cmd string, a []string) error {
 			switch strings.ToLower(k) {
 			case "address", "allowedips", "listenport", "endpoint", "publickey", "datapath", "persistentkeepalive", "lanes", "workers", "duplicate", "table":
 				fmt.Printf("%s = %s\n", k, strconv.QuoteToASCII(strings.TrimSpace(v)))
-			case "privatekey", "presharedkey":
+			case "pqpeer":
+				pin := strings.TrimSpace(v)
+				if len(pin) >= 64 {
+					fmt.Printf("PQ fingerprint = %s\n", strconv.QuoteToASCII(pin[:64]))
+				}
+			case "pqidentity", "privatekey", "presharedkey":
 				fmt.Println(k, "= [hidden]")
 			}
 		}
@@ -94,43 +106,41 @@ func config(cmd string, a []string) error {
 		b := make([]byte, 32)
 		rand.Read(b)
 		return create(file, hex.EncodeToString(b)+"\n")
-	case "pubkey":
-		b, e := os.ReadFile(file)
-		if e != nil {
-			return e
-		}
-		raw, e := decode(strings.TrimSpace(string(b)))
-		if e != nil {
-			return e
-		}
-		k, e := ecdh.X25519().NewPrivateKey(raw)
-		if e != nil {
-			return e
-		}
-		fmt.Printf("%x\n", k.PublicKey().Bytes())
-		return nil
 	}
-	k, e := ecdh.X25519().GenerateKey(rand.Reader)
-	if e != nil {
-		return e
-	}
-	data := hex.EncodeToString(k.Bytes()) + "\n"
-	if cmd == "init" {
-		data = "[Interface]\nPrivateKey = " + data + "# Set Address and add a peer before starting.\n"
-	}
-	if e = create(file, data); e != nil {
-		return e
-	}
-	fmt.Printf("%x\n", k.PublicKey().Bytes())
-	return nil
+	return bad
 }
 
 var hostPattern = regexp.MustCompile("^[A-Za-z0-9_.:-]+$")
 
 func changePeer(a []string) error {
-	if !(len(a) == 3 && a[0] == "remove" || len(a) >= 4 && len(a) <= 5 && a[0] == "add") {
+	if !(len(a) == 3 && a[0] == "remove" || len(a) >= 5 && len(a) <= 6 && a[0] == "add") {
 		return errors.New("see axis help for peer arguments")
 	}
+	var pair string
+	if a[0] == "add" {
+		path, e := enginePath()
+		if e != nil {
+			return e
+		}
+		cmd := exec.Command(path, "pq-import", a[1], a[2], a[3])
+		cmd.Stderr = os.Stderr
+		b, e := cmd.Output()
+		if e != nil {
+			return errors.New("PQ pairing rejected")
+		}
+		fields := strings.Fields(string(b))
+		if len(fields) != 3 || len(fields[1]) != 64 {
+			return errors.New("unexpected pairing response")
+		}
+		pair = fields[1] + fields[2]
+		if _, e = hex.DecodeString(pair); e != nil {
+			return errors.New("invalid pairing response")
+		}
+		a = append([]string{a[0], a[1], fields[0]}, a[4:]...)
+	}
+	return editPeer(a, pair)
+}
+func editPeer(a []string, pair string) error {
 	file := a[1]
 	raw, e := decode(a[2])
 	if e != nil {
@@ -217,7 +227,7 @@ func changePeer(a []string) error {
 		if e != nil {
 			return errors.New("invalid allowed CIDR")
 		}
-		data = string(b) + "\n[Peer]\nPublicKey = " + key + "\nAllowedIPs = " + a[3] + "\n"
+		data = string(b) + "\n[Peer]\nPublicKey = " + key + "\nPQPeer = " + pair + "\nAllowedIPs = " + a[3] + "\n"
 		if len(a) == 5 {
 			h, p, e := net.SplitHostPort(a[4])
 			port, pe := strconv.ParseUint(p, 10, 16)

@@ -25,13 +25,14 @@ ip -n "$a" link set outer up
 ip -n "$b" link set outer2 up
 # The two network namespaces share a filesystem. Reserve axis0 on node B.
 ip -n "$b" link add axis0 type dummy
-ka=$("$axis" init "$tmp/a.conf")
-kb=$("$axis" init "$tmp/b.conf")
+"$axis" init "$tmp/a.conf" >/dev/null
+"$axis" init "$tmp/b.conf" >/dev/null
+"$axis" pair "$tmp/a.conf" "$tmp/b.conf.pub" "$tmp/pair"
 for i in 1 2; do
- n=$a f=$tmp/a.conf k=$kb
- if [ "$i" = 2 ]; then n=$b f=$tmp/b.conf k=$ka; fi
+ n=$a f=$tmp/a.conf k=$tmp/b.conf.pub
+ if [ "$i" = 2 ]; then n=$b f=$tmp/b.conf k=$tmp/a.conf.pub; fi
  printf 'Address = 198.51.100.%s/32\nListenPort = 51820\nLanes = 1\n' "$i" >> "$f"
- "$axis" peer add "$f" "$k" "198.51.100.$((3-i))/32" "192.0.2.$((3-i)):51820"
+ "$axis" peer add "$f" "$k" "$tmp/pair" "198.51.100.$((3-i))/32" "192.0.2.$((3-i)):51820"
  ip netns exec "$n" "$axis" up -f "$f" &
  pids+=($!)
 done

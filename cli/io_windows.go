@@ -6,6 +6,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc/mgr"
 	"net"
+	"os"
 	"strings"
 	"time"
 	"unsafe"
@@ -69,4 +70,8 @@ func adapter(_ string) string {
 		}
 	}
 	return ""
+}
+
+func interrupted(state *os.ProcessState) bool {
+	return state != nil && uint32(state.ExitCode()) == 0xc000013a
 }

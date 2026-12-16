@@ -70,27 +70,27 @@ func TestRates(t *testing.T) {
 }
 func TestConfig(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "test.conf")
-	if config("init", []string{f}) != nil || config("init", []string{f}) == nil {
+	if create(f, "[Interface]\nPQIdentity = fixture\n") != nil || create(f, "") == nil {
 		t.Fatal("exclusive create")
 	}
 	key := strings.Repeat("a", 64)
 	add := []string{"add", f, key, "192.0.2.1/32", "[::1]:1"}
-	if changePeer(add) != nil || changePeer(add) == nil {
+	if editPeer(add, "fixture") != nil || editPeer(add, "fixture") == nil {
 		t.Fatal("duplicate")
 	}
 	add[2] = strings.Repeat("b", 64)
-	if changePeer(add) == nil {
+	if editPeer(add, "fixture") == nil {
 		t.Fatal("duplicate prefix")
 	}
 	add[3] = "192.0.2.2/32"
-	if changePeer(add) != nil {
+	if editPeer(add, "fixture") != nil {
 		t.Fatal("second peer")
 	}
 	if changePeer([]string{"remove", f, key}) != nil {
 		t.Fatal("remove")
 	}
 	b, _ := os.ReadFile(f)
-	if strings.Contains(string(b), key) || !strings.Contains(string(b), add[2]) || !strings.Contains(string(b), "PrivateKey") {
+	if strings.Contains(string(b), key) || !strings.Contains(string(b), add[2]) || !strings.Contains(string(b), "PQIdentity") {
 		t.Fatal("wrong peer removed")
 	}
 	if e := cli([]string{"show", "../bad"}); e == nil {

@@ -61,6 +61,8 @@ with tempfile.TemporaryDirectory() as d:
     call("genpsk",psk)
     files = [pathlib.Path(d)/f"node{i}.conf" for i in range(2)]
     keys = [call("init", f) for f in files]
+    pair = pathlib.Path(d)/"pair"
+    call("pair", files[0], str(files[1])+".pub", pair)
     sockets = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in files]
     for s in sockets:
         s.bind(("127.0.0.1", 0))
@@ -72,7 +74,7 @@ with tempfile.TemporaryDirectory() as d:
         for i, f in enumerate(files):
             with f.open("a") as out:
                 print(f"Table = off\nListenPort = {ports[i]}\nLanes = 1", file=out)
-            call("peer","add",f,keys[1-i],f"192.0.2.{2-i}/32",f"127.0.0.1:{ports[1-i]}")
+            call("peer","add",f,str(files[1-i])+".pub",pair,f"192.0.2.{2-i}/32",f"127.0.0.1:{ports[1-i]}")
             with f.open("a") as out:
                 print("PersistentKeepalive = 1", file=out)
                 print("PresharedKey = "+psk.read_text().strip(), file=out)

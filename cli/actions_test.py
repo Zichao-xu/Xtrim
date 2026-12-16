@@ -89,7 +89,9 @@ with tempfile.TemporaryDirectory() as d:
         send("y\r", "Editor active")
         result("ok\n", "Done.")
         assert "Table = off" in conf.read_text()
-        add = "a" + name + "\x15" + key + "\r192.0.2.2/32\r127.0.0.1:51820\r"
+        result("Fkey file.pub\r",run("fingerprint","key file.pub"))
+        change("P"+name+"key file.pub\rtest pair\r")
+        add = "a" + name + "key file.pub\rtest pair\r192.0.2.2/32\r127.0.0.1:51820\r"
         change(add, "Configuration updated")
         before = conf.read_bytes()
         remove = "z" + name + "\x15" + key + "\r"

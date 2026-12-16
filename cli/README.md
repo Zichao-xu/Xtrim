@@ -7,6 +7,7 @@ From an extracted AXIS package, run `./axis` on macOS or Linux and `.\axis.exe` 
 Build the optional application separately. The Go toolchain and terminal dependencies stay out of the tunnel, drivers and protocol library.
 
 ```sh
+make -C core build/axis-tun
 cd app
 go build -trimpath -ldflags="-s -w" -o ../core/build/axis .
 cd ../core/build
@@ -15,7 +16,7 @@ cd ../core/build
 ./axis status
 ```
 
-Use a recent local `axis-tun` with status support. Administrator access is normally required to read status or start a tunnel. Foreground startup looks for a sibling `axis-tun` first, then searches PATH. Use trusted binaries and local configurations.
+Use a recent local `axis-tun` with status support. Administrator access is normally required to read status or start a tunnel. Keep the matching engine beside the client and update installed services separately. Use trusted binaries and local configurations.
 
 ## Inspect a running tunnel
 
@@ -33,7 +34,7 @@ Press `m` on the dashboard or in a peer view, even when no tunnel is running. Ch
 | s / v / i / p / w | Status, full details, addresses, paths, watch |
 | t / n / d / l | Ping, local UDP route check, diagnostics, service logs |
 | u / x / r / f | Start, stop, restart, run a foreground tunnel |
-| o / h / a / z | List, inspect, add, remove peers |
+| o / h / F / P / a / z | List, inspect, fingerprint a card, create a pair, add, remove |
 | c / e / I | Preview, edit, initialize configuration |
 | g / y / G | Generate private key, read public key, generate preshared key |
 | V / ? | Version, help |
@@ -44,22 +45,34 @@ The menu invokes the same local CLI with separate arguments. The editor, watch a
 
 ## Manage a local profile
 
+Upgrade both ends and any installed service before starting. Legacy bare keys and raw key flags no longer work. Create fresh profiles and copy only the network settings from old profiles. Keep each private profile on its own device. Never send a configuration or a private key file.
+
+1. On A run `axis init a.conf`. On B run `axis init b.conf`. In the menu use **I**. Edit each profile with **e** or `axis config edit FILE`. Set `Address` to `10.77.0.1/32` on A and `10.77.0.2/32` on B. Set `ListenPort = 51820` on B.
+2. Exchange only the two public cards. On both devices run `axis fingerprint a.conf.pub` and `axis fingerprint b.conf.pub` (**F**). Compare each full fingerprint with its owner over an independent trusted channel. Stop on a mismatch. Anyone can create a self-signed card.
+3. On A only, run `axis pair a.conf b.conf.pub link.pair` (**P**). Send a copy of `link.pair` to B. Both sides must import the same file with **a** or the commands below. Replace the example endpoint with B's reachable address.
+
 ```sh
-axis init example.conf
-axis config edit example.conf
-axis peer add example.conf PUBLIC_KEY 192.0.2.2/32 HOST:PORT
-axis config example.conf
-axis up -f example.conf
+# On B
+axis peer add b.conf a.conf.pub link.pair 10.77.0.1/32
+axis config b.conf
+axis up -f b.conf
+
+# On A
+axis peer add a.conf b.conf.pub link.pair 10.77.0.2/32 vpn.example.net:51820
+axis config a.conf
+axis up -f a.conf
 ```
 
-Set Address in the editor. Use an actual peer public key and endpoint. The endpoint is optional for a responder. Stop the foreground process with Ctrl+C. `axis peer remove FILE PUBLIC_KEY` removes a peer section. Changes take effect at next start. The current status transport is read-only. No live reload, membership or relay control is implemented.
+Start tunnels with the required privileges. In another terminal run `axis ping 10.77.0.2` on A and inspect `axis show`. Stop foreground tunnels with Ctrl+C. Use `axis peer remove FILE PUBLIC_KEY` to remove a peer. Restart after edits. To rotate, remove the old peer on both devices and repeat pairing with a fresh file.
 
-`genkey FILE` creates a private key and prints its public key. `pubkey FILE` derives the public key. `genpsk FILE` writes a shared key. New secrets use exclusive creation and Unix mode 0600. Use a private directory with restricted ACLs on Windows. Edit files as their owner. Peer edits replace the file via a temporary file in the same directory. Avoid concurrent edits. The preview hides private and preshared keys. The editor opens the original file.
+The engine verifies the ML-DSA-44 signature and pinned card at startup and opens the local ML-KEM-768 envelope. The resulting per-pair secret authenticates the existing AXIS v2 handshake. Signatures stay offline. Network settings are local and outside the signature. Protect the profile against replacement. The preview hides secret fields and displays the stored peer fingerprint. The editor opens the original file.
+
+`genkey FILE` writes a raw PQIdentity and its public card `FILE.pub`. Both `genkey` and `pubkey FILE` print the X25519 lookup key used in status and removal. Always use `fingerprint` for identity verification. `genpsk FILE` supplies an optional additional shared secret. Use the same value on both ends. New files use exclusive creation and Unix mode 0600. Use a private directory with restricted ACLs on Windows. Edit as the owner and avoid concurrent edits.
 
 For an installed service use `axis up|down|restart|logs [SERVICE]`. The default name is `axis`. Supply the systemd unit stem, launchd system label, or Windows profile name. OpenWrt uses /etc/init.d/axis. On macOS, down sends SIGTERM and KeepAlive may relaunch the job. Logs there query the last ten minutes of unified logs for all axis-tun processes. These commands do not install services.
 
 ## Verification
 
-Run `go test -race ./...` and `go vet ./...` here. From the repository root use `sudo python3 app/smoke.py core/build/axis` on macOS or `sudo bash app/traffic.sh core/build/axis` in a disposable Linux VM. Both need a sibling axis-tun. The macOS test exercises real terminal input and restoration. The Linux test sends traffic in two isolated network namespaces.
+Run `go test -race ./...` and `go vet ./...` here. From the repository root run `python3 app/pairing_test.py core/build/axis` for offline checks. Use `sudo python3 app/smoke.py core/build/axis` on macOS or `sudo bash app/traffic.sh core/build/axis` in a disposable Linux VM. Both need a sibling axis-tun. The macOS test exercises real terminal input and restoration. The Linux test sends traffic in two isolated network namespaces.
 
 Run `sudo python3 app/actions_test.py core/build/axis` on an isolated Mac or disposable Linux systemd VM. It exercises the menu with a controlling terminal and temporary profiles. The Linux run creates and removes a temporary service.

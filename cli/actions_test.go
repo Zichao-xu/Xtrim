@@ -9,7 +9,7 @@ import (
 )
 
 func TestMenuCoverage(t *testing.T) {
-	commands := strings.Split("status|show|paths|ip|doctor|watch|ping|netcheck|up -f|up|down|restart|logs|genkey|pubkey|genpsk|init|config|config edit|peer list|peer show|peer add|peer remove|version|help", "|")
+	commands := strings.Split("status|show|paths|ip|doctor|watch|ping|netcheck|up -f|up|down|restart|logs|genkey|pubkey|genpsk|init|pair|fingerprint|config|config edit|peer list|peer show|peer add|peer remove|version|help", "|")
 	left := map[string]bool{}
 	for _, cmd := range commands {
 		left[cmd] = true

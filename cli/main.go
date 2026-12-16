@@ -30,11 +30,14 @@ const help = heading + `Local tunnel manager
   axis up|down|restart|logs [SERVICE]    installed AXIS service
   axis genkey FILE | pubkey FILE | genpsk FILE
   axis init FILE | config FILE | config edit FILE
-  axis peer add FILE PUBLIC_KEY CIDR [HOST:PORT]
+  axis fingerprint PEER.pub
+  axis pair FILE PEER.pub PAIR
+  axis peer add FILE PEER.pub PAIR CIDR [HOST:PORT]
   axis peer remove FILE PUBLIC_KEY
   axis version | help
 
-Config changes apply on the next start. Use show for all peer fields.
+Init creates FILE.pub. Compare card fingerprints before pairing.
+Use the same pair file on both devices. Changes apply on the next start. Use show for all peer fields.
 TUI: m for all actions, arrows or j/k to move, Enter for details, p for paths, q to quit.`
 
 var verbs = map[string]string{"up": "start", "down": "stop", "restart": "restart"}
@@ -46,20 +49,31 @@ func run(bin string, args ...string) error {
 	c.Stderr = os.Stderr
 	return c.Run()
 }
-func tunnel(args ...string) error {
+func enginePath() (string, error) {
 	exe, e := os.Executable()
 	if e != nil {
-		return e
+		return "", e
 	}
 	bin := "axis-tun"
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
-	sibling := filepath.Join(filepath.Dir(exe), bin)
-	if _, e := os.Stat(sibling); e == nil {
-		bin = sibling
+	path := filepath.Join(filepath.Dir(exe), bin)
+	if _, e := os.Stat(path); e != nil {
+		return "", errors.New("keep the matching axis-tun engine beside axis")
 	}
-	return foreground(bin, args)
+	return path, nil
+}
+func tunnel(args ...string) error {
+	path, e := enginePath()
+	if e != nil {
+		return e
+	}
+	// An older engine can still accept raw key profiles. Require the PQ validator.
+	if e := run(path, "check", args[1]); e != nil {
+		return errors.New("use a paired profile and the matching AXIS engine")
+	}
+	return foreground(path, args)
 }
 func main() {
 	if e := cli(os.Args[1:]); e != nil {
@@ -122,7 +136,7 @@ func cli(args []string) error {
 	case "version", "--version":
 		fmt.Printf("%s %s (%s/%s)\n", brand, version, runtime.GOOS, runtime.GOARCH)
 		return nil
-	case "genkey", "pubkey", "genpsk", "init", "config", "peer":
+	case "genkey", "pubkey", "genpsk", "init", "config", "peer", "pair", "fingerprint":
 		return config(cmd, a)
 	case "ping":
 		if len(a) != 1 || net.ParseIP(a[0]) == nil {

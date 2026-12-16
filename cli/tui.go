@@ -234,7 +234,15 @@ func tui(name string, color bool) error {
 			fmt.Print(v.frame(rs, w, h, color))
 		}
 		select {
-		case <-stop:
+		case sig := <-stop:
+			// A foreground interrupt can arrive after Wait returns. The
+			// keyboard is raw again, so a new Ctrl+C arrives as byte 3.
+			if sig == os.Interrupt && (menu.page == "running" || menu.page == "result") && actions[menu.index].has("T") {
+				if menu.page == "result" {
+					menu.message = "Stopped."
+				}
+				continue
+			}
 			return nil
 		case update := <-updates:
 			pending = false

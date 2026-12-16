@@ -68,3 +68,11 @@ func foreground(bin string, a []string) error {
 	return syscall.Exec(p, append([]string{bin}, a...), os.Environ())
 }
 func adapter(n string) string { return n }
+
+func interrupted(state *os.ProcessState) bool {
+	if state == nil {
+		return false
+	}
+	status, ok := state.Sys().(syscall.WaitStatus)
+	return ok && status.Signaled() && status.Signal() == syscall.SIGINT
+}

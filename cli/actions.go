@@ -46,11 +46,13 @@ var actions = []action{
 	{'f', "Run tunnel in foreground (Ctrl+C to stop)", "up -f", []string{profile}, "!T"},
 	{'o', "List peers", "peer list", []string{iface}, "J"},
 	{'h', "Show peer", "peer show", []string{prefixKey, iface}, "J"},
-	{'a', "Add peer to configuration", "peer add", []string{profile, public, "Allowed network (CIDR)", "Endpoint HOST:PORT (optional)"}, "!"},
+	{'F', "Show PQ card fingerprint", "fingerprint", []string{"Public card (.pub)"}, ""},
+	{'P', "Create signed pairing file", "pair", []string{profile, "Verified peer card (.pub)", "New pairing file"}, "!"},
+	{'a', "Add paired peer", "peer add", []string{profile, "Verified peer card (.pub)", "Pairing file", "Allowed network (CIDR)", "Endpoint HOST:PORT (optional)"}, "!"},
 	{'z', "Remove peer from configuration", "peer remove", []string{profile, public}, "!"},
 	{'c', "Preview configuration (secrets hidden)", "config", []string{profile}, ""},
 	{'e', "Edit configuration", "config edit", []string{profile}, "!T"},
-	{'I', "Initialize configuration", "init", []string{"New configuration file"}, "!"},
+	{'I', "Initialize PQ profile and public card", "init", []string{"New configuration file"}, "!"},
 	{'g', "Generate private key", "genkey", []string{"New private key file"}, "!"},
 	{'y', "Read public key", "pubkey", []string{"Private key file"}, ""},
 	{'G', "Generate preshared key", "genpsk", []string{"New preshared key file"}, "!"},
@@ -341,6 +343,9 @@ func invoke(args []string, terminal bool) string {
 		child.Stderr = &out
 	}
 	e = child.Run()
+	if terminal && interrupted(child.ProcessState) {
+		return "Stopped."
+	}
 	text := strings.TrimSpace(out.buf.String())
 	if out.truncated {
 		text += "\nOutput truncated."

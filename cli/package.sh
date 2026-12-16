@@ -29,6 +29,7 @@ for os in darwin linux windows; do
       -ldflags="-s -w -X main.version=$version" -o "$dir/axis$ext" .)
     test -s "$dir/axis$ext"
     test -s "$dir/axis-tun$ext"
+    cp "$src/../third_party/mldsa-native/LICENSE" "$dir/LICENSE-mldsa-native"
     cp "$src/README.md" "$dir/TERMINAL.md"
     cp "$src/../platform/axis.conf.example" "$src/../LICENSE" "$dir/"
     (cd "$stage" && zip -qr "$name.zip" "$name")
