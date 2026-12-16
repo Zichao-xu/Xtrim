@@ -7,3 +7,5 @@ require (
 	golang.org/x/sys v0.41.0
 	golang.org/x/term v0.40.0
 )
+
+require github.com/rivo/uniseg v0.4.7

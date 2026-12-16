@@ -34,7 +34,17 @@ def screen(*args):
                 if select.select([master], [], [], .25)[0]:
                     buf += os.read(master, 8192)
             assert want in buf, buf
-        assert proc.wait(timeout=3)==0 and before==termios.tcgetattr(slave)
+        code = proc.wait(timeout=3)
+        # Darwin may set PENDIN when switching back to canonical mode.
+        # Exercise the next input line before comparing terminal settings.
+        os.write(master, b"restored\n")
+        assert select.select([slave], [], [], 2)[0]
+        assert os.read(slave, 64) == b"restored\n"
+        after = termios.tcgetattr(slave)
+        if code or before != after:
+            if select.select([master], [], [], .1)[0]:
+                buf += os.read(master, 8192)
+            raise AssertionError((code, before, after, buf[-500:]))
     finally:
         if proc.poll() is None:
             proc.kill()

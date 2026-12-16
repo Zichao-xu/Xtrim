@@ -20,6 +20,24 @@ Use a recent local `axis-tun` with status support. Administrator access is norma
 - `axis tui` refreshes every second. Use arrows or j/k to select or scroll, Enter for details, p for paths, b to return, r to refresh and q to exit. Rates use consecutive samples of the same interface and peer. Use `--no-color` or `NO_COLOR` to disable color. `axis watch` streams plain snapshots.
 - `axis ping IP` invokes system ping using the OS route. `axis netcheck` looks up local UDP source addresses for known endpoints without sending probes. It cannot determine NAT type or remote reachability.
 
+## Actions in the terminal
+
+Press `m` on the dashboard or in a peer view, even when no tunnel is running. Choose an action with the arrow keys and Enter, or press its case-sensitive shortcut inside the menu. Press Esc to cancel or return. Use j/k to scroll results and Enter to return to the menu.
+
+| Keys | Actions in order |
+| --- | --- |
+| s / v / i / p / w | Status, full details, addresses, paths, watch |
+| t / n / d / l | Ping, local UDP route check, diagnostics, service logs |
+| u / x / r / f | Start, stop, restart, run a foreground tunnel |
+| o / h / a / z | List, inspect, add, remove peers |
+| c / e / I | Preview, edit, initialize configuration |
+| g / y / G | Generate private key, read public key, generate preshared key |
+| V / ? | Version, help |
+
+The selected interface, peer key and first allowed host address are suggestions. Ctrl+U clears a field. Leave the interface blank to query every tunnel. J toggles JSON for supported queries. Installed services have separate names. Check the service name or file and type y then Enter to confirm changes. Only enter file paths for private keys.
+
+The menu invokes the same local CLI with separate arguments. The editor, watch and foreground tunnel take over the terminal. Close the editor normally or press Ctrl+C to stop watch or a foreground tunnel. Other results appear in a scrollable view limited to 256 KiB.
+
 ## Manage a local profile
 
 ```sh
@@ -39,3 +57,5 @@ For an installed service use `axis up|down|restart|logs [SERVICE]`. The default 
 ## Verification
 
 Run `go test -race ./...` and `go vet ./...` here. From the repository root use `sudo python3 app/smoke.py core/build/axis` on macOS or `sudo bash app/traffic.sh core/build/axis` in a disposable Linux VM. Both need a sibling axis-tun. The macOS test exercises real terminal input and restoration. The Linux test sends traffic in two isolated network namespaces.
+
+Run `sudo python3 app/actions_test.py core/build/axis` on an isolated Mac or disposable Linux systemd VM. It exercises the menu with a controlling terminal and temporary profiles. The Linux run creates and removes a temporary service.

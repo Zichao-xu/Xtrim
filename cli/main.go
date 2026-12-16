@@ -29,7 +29,7 @@ const help = `AXIS  |  Local tunnel manager
   axis version | help
 
 Config changes apply on the next start. Use show for all peer fields.
-TUI: arrows or j/k to move, Enter for details, p for paths, q to quit.`
+TUI: m for all actions, arrows or j/k to move, Enter for details, p for paths, q to quit.`
 
 var verbs = map[string]string{"up": "start", "down": "stop", "restart": "restart"}
 

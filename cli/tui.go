@@ -85,7 +85,7 @@ func (v *view) frame(rs []row, w, h int, color bool) string {
 	if len(rs) == 0 {
 		add(title)
 		add("No running tunnels found.")
-		add("Try axis up -f FILE")
+		add("Press m for actions or start a tunnel.")
 	}
 	if len(rs) > 0 {
 		if v.id != "" {
@@ -151,10 +151,10 @@ func (v *view) frame(rs []row, w, h int, color bool) string {
 	for len(lines) < h-2 {
 		add("")
 	}
-	if w < 61 {
-		add("q Quit  Enter Info  p Paths")
+	if w < 68 {
+		add("m Menu  Enter Info  p Paths  q")
 	} else {
-		add("q Quit  j/k Move  Enter Details  p Paths  b Back  r Refresh")
+		add("m Menu  q Quit  j/k Move  Enter Info  p Paths  b Back  r Refresh")
 	}
 	if color {
 		lines[0] = "\033[1;36m" + lines[0] + "\033[0m"
@@ -185,17 +185,25 @@ func tui(name string, color bool) error {
 	defer term.Restore(int(os.Stdin.Fd()), old)
 	fmt.Print("\033[?1049h\033[?25l\033[2J")
 	defer fmt.Print("\033[0m\033[?25h\033[?1049l")
-	keys := make(chan byte, 16)
+	// Request one byte at a time. Never compete with an editor or a foreground tunnel for stdin.
+	keys := make(chan byte)
+	request := make(chan struct{}, 1)
+	defer close(request)
 	go func() {
 		var b [1]byte
-		for {
-			if _, e := os.Stdin.Read(b[:]); e != nil {
+		for range request {
+			if _, err := os.Stdin.Read(b[:]); err != nil {
 				close(keys)
 				return
 			}
 			keys <- b[0]
 		}
 	}()
+	request <- struct{}{}
+	var menu panel
+	var escape <-chan time.Time
+	sequence := false
+	completed := make(chan string, 1)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	var v view
@@ -218,7 +226,9 @@ func tui(name string, color bool) error {
 	refresh()
 	for {
 		w, h, _ := term.GetSize(int(os.Stdout.Fd()))
-		if prev.IsZero() {
+		if menu.page != "" {
+			fmt.Print(menu.frame(w, h, color))
+		} else if prev.IsZero() {
 			fmt.Print("\033[HAXIS   Loading...\033[J")
 		} else {
 			fmt.Print(v.frame(rs, w, h, color))
@@ -228,22 +238,97 @@ func tui(name string, color bool) error {
 			return nil
 		case update := <-updates:
 			pending = false
-			if update.err != nil {
-				return update.err
-			}
 			next, now := rows(update.ts), time.Now()
+			if update.err != nil {
+				next = []row{{id: "error", line: "Cannot read local status. Check permissions and the interface name."}}
+			}
 			v.rate = rates(rs, next, now.Sub(prev))
 			rs, prev = next, now
 		case <-tick.C:
-			refresh()
-		case k, ok := <-keys:
-			if !ok || k == 'q' || k == 3 {
-				return nil
-			}
-			if k == 'r' {
+			if menu.page == "" {
 				refresh()
 			}
-			v.key(k, len(rs))
+		case msg := <-completed:
+			menu.page = "result"
+			menu.message = msg
+			refresh()
+		case <-escape:
+			escape = nil
+			sequence = false
+			if menu.page != "" && menu.page != "running" {
+				menu.back()
+			} else {
+				v.key('b', len(rs))
+			}
+		case b, ok := <-keys:
+			if !ok {
+				return nil
+			}
+			k := int(b)
+			if escape != nil {
+				if !sequence && (b == '[' || b == 'O') {
+					sequence = true
+					request <- struct{}{}
+					continue
+				}
+				escape = nil
+				if sequence {
+					sequence = false
+					switch b {
+					case 'A':
+						k = upKey
+					case 'B':
+						k = downKey
+					default:
+						k = 0
+					}
+				} else if menu.page != "" && menu.page != "running" {
+					menu.back()
+				}
+			}
+			if k == 27 {
+				escape = time.After(100 * time.Millisecond)
+				request <- struct{}{}
+				continue
+			}
+			if menu.page == "running" {
+				request <- struct{}{}
+				continue
+			}
+			if menu.page != "" {
+				if menu.key(k) {
+					args := menu.argv()
+					if actions[menu.index].has("T") {
+						msg, e := runAttached(actions[menu.index], args, old, stop)
+						if e != nil {
+							return e
+						}
+						completed <- msg
+					} else {
+						go func() { completed <- invoke(args, false) }()
+					}
+				}
+				if menu.page == "" {
+					fmt.Print("\033[?25l")
+					refresh()
+				}
+			} else {
+				switch k {
+				case 'q', 3:
+					return nil
+				case 'm':
+					menu.open(v.id, rs, name)
+				case 'r':
+					refresh()
+				case upKey:
+					v.key('k', len(rs))
+				case downKey:
+					v.key('j', len(rs))
+				default:
+					v.key(byte(k), len(rs))
+				}
+			}
+			request <- struct{}{}
 		}
 	}
 }
@@ -271,4 +356,30 @@ func rates(old, next []row, d time.Duration) string {
 		return ""
 	}
 	return fmt.Sprintf("RX %s/s    TX %s/s", size(uint64(float64(rx)/d.Seconds())), size(uint64(float64(tx)/d.Seconds())))
+}
+
+// Only called while the keyboard reader is parked. The CLI child needs
+// normal terminal settings for its editor and foreground signal handling.
+func runAttached(a action, args []string, old *term.State, stop <-chan os.Signal) (string, error) {
+	fmt.Print("\033[0m\033[?25h\033[?1049l")
+	fd := int(os.Stdin.Fd())
+	if e := term.Restore(fd, old); e != nil {
+		return "", e
+	}
+	fmt.Println("AXIS  /  " + a.label)
+	msg := invoke(args, true)
+	// Ctrl+C sent to a foreground job also reaches this process.
+	select {
+	case sig := <-stop:
+		if sig != os.Interrupt {
+			return "", errors.New("terminal session ended")
+		}
+		msg = "Stopped."
+	default:
+	}
+	if _, e := term.MakeRaw(fd); e != nil {
+		return "", e
+	}
+	fmt.Print("\033[?1049h\033[?25l\033[2J")
+	return msg, nil
 }
