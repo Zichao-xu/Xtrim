@@ -15,7 +15,8 @@ import (
 
 const help = `AXIS  |  Local tunnel manager
 
-  axis [status|show|paths|ip|doctor] [IFACE] [--json]
+  axis                                  interactive UI, or status if piped
+  axis status|show|paths|ip|doctor [IFACE] [--json]
   axis peer list [IFACE] | peer show KEY_PREFIX [IFACE]
   axis tui [IFACE] [--no-color] | watch [IFACE]
   axis ping IP | netcheck [IFACE]
@@ -74,6 +75,9 @@ func cli(args []string) error {
 		}
 	}
 	if len(a) == 0 {
+		if !jsonOut && interactive() {
+			return tui("", color)
+		}
 		a = []string{"status"}
 	}
 	cmd, a := a[0], a[1:]

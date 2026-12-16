@@ -8,14 +8,14 @@ go build -trimpath -ldflags="-s -w" -o ../core/build/axis .
 cd ../core/build
 ./axis help
 ./axis
-./axis tui
+./axis status
 ```
 
 Use a recent local `axis-tun` with status support. Administrator access is normally required to read status or start a tunnel. Foreground startup looks for a sibling `axis-tun` first, then searches PATH. Use trusted binaries and local configurations.
 
 ## Inspect a running tunnel
 
-- `axis` and `axis status` list interfaces and peers. Append an interface name to select one. Unix discovers local sockets. Windows enumerates installed tunnel services; for a foreground tunnel supply its configuration basename without the extension.
+- `axis` opens the TUI when both stdin and stdout are terminals. A pipe or redirection on either side selects a single status snapshot. Use `axis --json` for JSON or `axis status` to list interfaces and peers in any terminal. Append an interface name to select one. Unix discovers local sockets. Windows enumerates installed tunnel services; for a foreground tunnel supply its configuration basename without the extension.
 - `axis show`, `axis ip`, `axis paths`, `axis doctor`, `axis peer list` and `axis peer show KEY_PREFIX [IFACE]` use the same snapshot. Add `--json` for the full selected records, including per-interface errors. An unreadable interface produces a nonzero exit status. Handshake age describes a session, not a reachability check.
 - `axis tui` refreshes every second. Use arrows or j/k to select or scroll, Enter for details, p for paths, b to return, r to refresh and q to exit. Rates use consecutive samples of the same interface and peer. Use `--no-color` or `NO_COLOR` to disable color. `axis watch` streams plain snapshots.
 - `axis ping IP` invokes system ping using the OS route. `axis netcheck` looks up local UDP source addresses for known endpoints without sending probes. It cannot determine NAT type or remote reachability.

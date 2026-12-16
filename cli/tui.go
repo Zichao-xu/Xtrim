@@ -162,8 +162,12 @@ func (v *view) frame(rs []row, w, h int, color bool) string {
 	}
 	return "\033[H" + strings.Join(lines, "\033[K\r\n") + "\033[J"
 }
+func interactive() bool {
+	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+}
+
 func tui(name string, color bool) error {
-	if !term.IsTerminal(0) || !term.IsTerminal(1) {
+	if !interactive() {
 		return errors.New("interactive terminal required; use axis status")
 	}
 	restore, e := console()
@@ -174,11 +178,11 @@ func tui(name string, color bool) error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(stop)
-	old, e := term.MakeRaw(0)
+	old, e := term.MakeRaw(int(os.Stdin.Fd()))
 	if e != nil {
 		return e
 	}
-	defer term.Restore(0, old)
+	defer term.Restore(int(os.Stdin.Fd()), old)
 	fmt.Print("\033[?1049h\033[?25l\033[2J")
 	defer fmt.Print("\033[0m\033[?25h\033[?1049l")
 	keys := make(chan byte, 16)
@@ -213,7 +217,7 @@ func tui(name string, color bool) error {
 	}
 	refresh()
 	for {
-		w, h, _ := term.GetSize(1)
+		w, h, _ := term.GetSize(int(os.Stdout.Fd()))
 		if prev.IsZero() {
 			fmt.Print("\033[HAXIS   Loading...\033[J")
 		} else {

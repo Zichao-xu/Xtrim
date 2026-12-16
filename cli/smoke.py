@@ -19,11 +19,11 @@ assert sys.platform == "darwin" and os.getuid() == 0
 def call(*args):
     return sp.check_output([axis, *args], text=True, timeout=6).strip()
 
-def screen(name):
+def screen(*args):
     master, slave = pty.openpty()
     before = termios.tcgetattr(slave)
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 14, 84, 0, 0))
-    proc = sp.Popen([axis, "tui", name], stdin=slave, stdout=slave, stderr=slave)
+    proc = sp.Popen([axis, *args], stdin=slave, stdout=slave, stderr=slave)
     try:
         for key, want in [(b"", b"Handshake"), (b"\r", b"Public key"), (b"p", b"Paths  /"),
                           (b"b", b"Interface"), (b"r", b"Received"), (b"q", b"\x1b[?1049l")]:
@@ -83,7 +83,22 @@ with tempfile.TemporaryDirectory() as d:
             assert k in keys and k in call("peer","show",k[:12],n)
             for cmd in ("status","ip","show","paths","doctor","netcheck"):
                 assert n in call(cmd,n)
-            screen(n)
+            screen("tui", n)
+        screen()
+        screen("--no-color")
+        master, slave = pty.openpty()
+        try:
+            for args, stdin, stdout in [
+                ([], slave, sp.PIPE), ([], sp.DEVNULL, slave),
+                (["status"], slave, slave), (["--json"], slave, slave)
+            ]:
+                run = sp.run([axis, *args], stdin=stdin, stdout=stdout, timeout=5, check=True)
+                data = run.stdout if stdout == sp.PIPE else os.read(master, 65536)
+                assert b"\x1b" not in data and n.encode() in data
+            assert json.loads(call("--json"))
+        finally:
+            os.close(master)
+            os.close(slave)
         print("Two live handshakes and both interactive consoles passed")
     finally:
         for p in procs:
