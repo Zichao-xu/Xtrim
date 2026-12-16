@@ -1,11 +1,11 @@
 # AXIS packages
 
 The [release workflow](../.github/workflows/release.yml) packages Linux
-and OpenWrt alongside the portable clients. Push a numeric version tag
-such as `v7` or `v7.1.2` on a commit containing this workflow. It derives
-the package version from the tag (7.0.0 or 7.1.2), builds the two Linux
-architectures and publishes a GitHub prerelease only after all twelve
-package inspections pass. There is no separate package tag or upload.
+and OpenWrt alongside the portable clients. Merging code into main automatically creates
+the next numbered prerelease (v6 to v7, package version 7.0.0). Documentation
+changes skip publication. Explicit numeric tags are also supported. A stable
+release requires manual promotion. The publisher validates all twelve native
+packages before creating the tag and syncing all six repositories.
 
 ## Choose a package
 
@@ -58,8 +58,7 @@ deployment. Package signatures use each system's native format. AXIS session
 authentication is independent. No signing tools or Python are added to clients.
 
 If publication fails, rerun failed jobs in Actions. The previous snapshot
-stays available until deployment. Changes to the publisher can refresh the
-current release without publishing a new version. Keep AXIS_APT_SECRET,
+stays available until deployment. Run Signed package feeds manually on main to refresh the current release without publishing a new version. Keep AXIS_APT_SECRET,
 AXIS_OPKG_SECRET and AXIS_APK_SECRET in the github-pages environment.
 Alpine uses APK v2 packages. OpenWrt uses a separate APK v3 repository.
 Before release creation the full package inventory must match the publisher.
