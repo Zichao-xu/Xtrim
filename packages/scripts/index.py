@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tarfile
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
@@ -102,12 +103,12 @@ def add(tf, name, data):
     tf.addfile(obj, io.BytesIO(data))
 
 
-def archlinux(arch):
-    repo = WEB / "arch" / arch
+def archlinux(arch, source=D, site=WEB):
+    repo = site / "arch" / arch
     repo.mkdir(parents=True, exist_ok=True)
     db = repo / "axis.db"
     with tarfile.open(db, "w:gz") as tf:
-        for p in sorted(D.glob(f"*-{arch}.pkg.tar.zst")):
+        for p in sorted(source.glob(f"*-{arch}.pkg.tar.zst")):
             shutil.copyfile(p, repo / p.name)
             sig = repo / (p.name + ".sig")
             sign(p, sig)
@@ -142,48 +143,63 @@ def archlinux(arch):
     sign(db, repo / "axis.db.sig")
 
 
-def alpine(arch):
-    repo = WEB / "alpine" / arch
-    repo.mkdir(parents=True, exist_ok=True)
-    for p in D.glob(f"*_{arch}.apk"):
-        dest = repo / (p.name.removesuffix(f"_{arch}.apk").replace("_", "-") + ".apk")
-        shutil.copyfile(p, dest)
-    subprocess.run(
-        [
-            "docker",
-            "run",
-            "--rm",
-            "-v",
-            f"{repo.resolve()}:/out",
-            "-v",
-            f"{(WEB / 'axis.rsa.pub').resolve()}:/etc/apk/keys/axis.rsa.pub:ro",
-            "alpine:3.20",
-            "sh",
-            "-ec",
-            "cd /out; apk index -o APKINDEX.tar.gz ./*.apk",
-        ],
-        check=True,
-    )
-    index = repo / "APKINDEX.tar.gz"
+def sign_apk(path, control_only=False):
+    payload = path.read_bytes()
+    size = len(payload)
+    if control_only:
+        # APK v2 signs the compressed control member, which includes the data hash.
+        stream = zlib.decompressobj(31)
+        stream.decompress(payload)
+        if not stream.eof or not stream.unused_data:
+            raise ValueError(path)
+        size -= len(stream.unused_data)
     signature = subprocess.check_output(
-        ["openssl", "dgst", "-sha1", "-sign", KEY / "axis.rsa", index]
+        ["openssl", "dgst", "-sha256", "-sign", KEY / "axis.rsa"], input=payload[:size]
     )
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as t:
-        add(t, ".SIGN.RSA.axis.rsa.pub", signature)
+        add(t, ".SIGN.RSA256.axis.rsa.pub", signature)
         cutoff = t.offset
-    index.write_bytes(
-        gzip.compress(buf.getvalue()[:cutoff], mtime=0) + index.read_bytes()
-    )
+    path.write_bytes(gzip.compress(buf.getvalue()[:cutoff], mtime=0) + payload)
 
 
-def rpm():
-    repo = WEB / "rpm"
-    for p in D.glob("*.rpm"):
-        shutil.copyfile(p, repo / p.name)
+def alpine(arch, source=D, site=WEB, unsigned=False):
+    repo = site / "alpine" / arch
+    repo.mkdir(parents=True, exist_ok=True)
+    keys = repo / "keys"
+    keys.mkdir()
+    shutil.copyfile(site / "axis.rsa.pub", keys / "axis.rsa.pub")
+    apk = ["apk", "--keys-dir", keys.resolve()]
+    packages = []
+    for p in source.glob(f"*_{arch}.apk"):
+        dest = repo / (p.name.removesuffix(f"_{arch}.apk").replace("_", "-") + ".apk")
+        shutil.copyfile(p, dest)
+        if unsigned:
+            sign_apk(dest, control_only=True)
+        subprocess.run([*apk, "verify", dest], check=True)
+        packages.append(dest.name)
+    index = repo / "APKINDEX.tar.gz"
+    subprocess.run([*apk, "index", "-o", index.name, *packages], cwd=repo, check=True)
+    sign_apk(index)
+    subprocess.run([*apk, "verify", index], check=True)
+    shutil.rmtree(keys)
+
+
+def rpm(source=D, site=WEB, unsigned=False):
+    repo = site / "rpm"
+    repo.mkdir(exist_ok=True)
+    for p in source.glob("*.rpm"):
+        dest = repo / p.name
+        shutil.copyfile(p, dest)
+        if unsigned:
+            subprocess.run(["rpmsign", "--define", "__gpg /usr/bin/gpg",
+                            "--define", "_gpg_name " + os.environ["AXIS_APT_FINGERPRINT"],
+                            "--define", "_gpg_path " + str(KEY / "gnupg"),
+                            "--addsign", dest], check=True,
+                           env=dict(os.environ, GNUPGHOME=str(KEY / "gnupg")))
     subprocess.run(["createrepo_c", repo], check=True)
     sign(repo / "repodata/repomd.xml", repo / "repodata/repomd.xml.asc")
-    (WEB / "axis.repo").write_text(f"""[axis-preview]
+    (site / "axis.repo").write_text(f"""[axis-preview]
 name=AXIS preview
 baseurl={BASE}/rpm/
 enabled=1

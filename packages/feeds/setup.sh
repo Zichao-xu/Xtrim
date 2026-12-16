@@ -17,6 +17,9 @@ unsupported() {
     echo 'Unsupported AXIS package architecture or distribution.' >&2
     exit 1
 }
+linux_arch() {
+    case "$(uname -m)" in x86_64|aarch64) ;; *) unsupported ;; esac
+}
 if [ -f /etc/openwrt_release ]; then
     if command -v opkg >/dev/null; then
         arch=$(opkg print-architecture | awk '$2 ~ /^(x86_64|aarch64_cortex-a53)$/ {print $2; exit}')
@@ -34,6 +37,35 @@ if [ -f /etc/openwrt_release ]; then
     else
         unsupported
     fi
+elif [ -f /etc/alpine-release ]; then
+    linux_arch
+    get_key axis.rsa.pub @APK@ /etc/apk/keys/axis.rsa.pub
+    grep -qxF "$base/alpine" /etc/apk/repositories || printf '\n%s\n' "$base/alpine" >> /etc/apk/repositories
+    apk update
+elif [ -f /etc/arch-release ] && command -v pacman >/dev/null; then
+    linux_arch
+    get_key axis.gpg @APT@ /etc/pacman.d/axis.gpg
+    pacman-key --add /etc/pacman.d/axis.gpg
+    pacman-key --lsign-key @FPR@
+    cat > /etc/pacman.d/axis.conf <<'ARCH'
+[axis]
+SigLevel = Required DatabaseRequired
+Server = @BASE@/arch/$arch
+ARCH
+    grep -qxF 'Include = /etc/pacman.d/axis.conf' /etc/pacman.conf ||
+        printf '\nInclude = /etc/pacman.d/axis.conf\n' >> /etc/pacman.conf
+    echo 'Run pacman -Syu axis to refresh and install.'
+elif command -v dnf >/dev/null || command -v yum >/dev/null; then
+    linux_arch
+    get_key axis.asc @ASC@ /etc/pki/rpm-gpg/AXIS
+    rpm --import /etc/pki/rpm-gpg/AXIS
+    mkdir -p /etc/yum.repos.d
+    cat > /etc/yum.repos.d/axis.repo <<'REPO'
+@REPO@
+REPO
+    manager=dnf
+    command -v dnf >/dev/null || manager=yum
+    "$manager" -y --disablerepo='*' --enablerepo=axis-preview makecache
 elif command -v apt-get >/dev/null; then
     case "$(dpkg --print-architecture)" in amd64|arm64) ;; *) unsupported ;; esac
     get_key axis.gpg @APT@ /etc/apt/keyrings/axis.gpg

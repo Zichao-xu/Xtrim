@@ -10,7 +10,7 @@ import subprocess
 import tarfile
 import tempfile
 
-from index import BASE, KEY, apt, sha
+from index import ARCH, BASE, KEY, alpine, apt, archlinux, rpm, sha
 
 
 def run(*cmd, cwd=None):
@@ -29,6 +29,9 @@ def inputs(src, tag):
     for cpu, arch in (("arm64", "aarch64_cortex-a53"), ("amd64", "x86_64")):
         files.extend([f"axis_{v}-1_{cpu}.deb", f"openwrt-axis_{v}-1_{arch}.ipk",
                       f"openwrt-axis-{v}-r1_{arch}.apk"])
+    for arch in ARCH.values():
+        files.extend([f"axis-{v}-1.{arch}.rpm", f"axis-{v}-1-{arch}.pkg.tar.zst",
+                      f"axis_{v}-r1_{arch}.apk"])
     manifest = src / ("SHA256SUMS-linux" if (src / "SHA256SUMS-linux").exists() else "SHA256SUMS")
     rows = [line.split() for line in manifest.read_text().splitlines()]
     for name in files:
@@ -80,19 +83,36 @@ def build(src, site, tag):
     (site / "axis.gpg").write_bytes(run("gpg", "--homedir", KEY / "gnupg", "--export", fpr))
     shutil.copyfile(KEY / "opkg.pub", site / "axis.pub")
     run("openssl", "rsa", "-in", KEY / "axis.rsa", "-pubout", "-out", site / "keys/axis.pem")
+    shutil.copyfile(site / "keys/axis.pem", site / "axis.rsa.pub")
+    (site / "axis.asc").write_bytes(run("gpg", "--homedir", KEY / "gnupg", "--armor", "--export", fpr))
     with tempfile.TemporaryDirectory() as tmp:
         for name in names:
-            if name.endswith(".deb"):
+            if not name.startswith("openwrt-"):
                 shutil.copyfile(src / name, Path(tmp) / name)
         apt(Path(tmp), site)
+        rpm(Path(tmp), site, unsigned=True)
+        db = Path(tmp) / "rpmdb"
+        run("rpmkeys", "--dbpath", db, "--import", site / "axis.asc")
+        for package in (site / "rpm").glob("*.rpm"):
+            result = run("rpmkeys", "--dbpath", db, "-Kv", package)
+            if b"Signature" not in result or b"NOT OK" in result:
+                raise ValueError(result)
+        verify = ["gpgv", "--keyring", site / "axis.gpg"]
+        run(*verify, site / "rpm/repodata/repomd.xml.asc", site / "rpm/repodata/repomd.xml")
+        for arch in ARCH.values():
+            archlinux(arch, Path(tmp), site)
+            for sig in (site / "arch" / arch).glob("*.sig"):
+                run(*verify, sig, sig.with_suffix(""))
+            alpine(arch, Path(tmp), site, unsigned=True)
     run("gpgv", "--keyring", site / "axis.gpg", site / "apt/dists/preview/InRelease")
     for i, arch in enumerate(("aarch64_cortex-a53", "x86_64")):
         opkg(src / names[3*i+1], arch, site)
         apk(src / names[3*i+2], arch, site, version(tag))
     templates = Path(__file__).resolve().parents[1] / "feeds"
     setup = (templates / "setup.sh").read_text().replace("@BASE@", BASE)
-    for token, key in (("APT", "axis.gpg"), ("APK", "keys/axis.pem"), ("OPKG", "axis.pub")):
+    for token, key in (("ASC", "axis.asc"), ("APT", "axis.gpg"), ("APK", "keys/axis.pem"), ("OPKG", "axis.pub")):
         setup = setup.replace(f"@{token}@", sha(site / key))
+    setup = setup.replace("@FPR@", fpr).replace("@REPO@", (site / "axis.repo").read_text().strip().replace(BASE + "/axis.asc", "file:///etc/pki/rpm-gpg/AXIS"))
     (site / "setup.sh").write_text(setup.replace("@SOURCES@", (site / "axis.sources").read_text().strip()))
     html = (templates / "index.html").read_text()
     (site / "index.html").write_text(html.replace("@TAG@", tag).replace("@BASE@", BASE))
