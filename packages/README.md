@@ -35,7 +35,7 @@ unsigned. Check SHA256SUMS (SHA256SUMS-linux for v6) for those files.
 
 As root, with wget and CA certificates installed, review and run the
 [setup script](https://zichao-xu.github.io/AXIS/setup.sh) once per device.
-It checks the public key digest, adds the source and refreshes the index.
+It checks the public key digest, adds the source and refreshes the index. On Arch the install command refreshes the index and upgrades the system together.
 
 ```sh
 wget -O /tmp/axis-setup.sh https://zichao-xu.github.io/AXIS/setup.sh && sh /tmp/axis-setup.sh
@@ -44,11 +44,15 @@ wget -O /tmp/axis-setup.sh https://zichao-xu.github.io/AXIS/setup.sh && sh /tmp/
 | System | Architecture | Install | Upgrade |
 | --- | --- | --- | --- |
 | Debian or Ubuntu | amd64, arm64 | `apt install axis` | `apt update && apt install --only-upgrade axis` |
+| Fedora and compatible RPM systems | x86_64, aarch64 | `dnf install axis` | `dnf upgrade axis` |
+| RPM systems with yum | x86_64, aarch64 | `yum install axis` | `yum update axis` |
+| Arch Linux | x86_64, aarch64 | `pacman -Syu axis` | `pacman -Syu` |
+| Alpine Linux | x86_64, aarch64 | `apk add axis` | `apk update && apk upgrade axis` |
 | OpenWrt opkg | x86_64, aarch64_cortex-a53 | `opkg install axis` | `opkg update && opkg upgrade axis` |
 | OpenWrt apk | x86_64, aarch64_cortex-a53 | `apk add axis` | `apk update && apk upgrade axis` |
 
 The [publisher](../.github/workflows/feeds.yml) runs after release creation.
-It reuses six assets, verifies checksums, signs the repositories and checks
+It reuses all twelve native assets, verifies checksums, signs the repositories and checks
 all signatures and [public key digests](feeds/keys.sha256) before one Pages
 deployment. Package signatures use each system's native format. AXIS session
 authentication is independent. No signing tools or Python are added to clients.
@@ -57,7 +61,9 @@ If publication fails, rerun failed jobs in Actions. The previous snapshot
 stays available until deployment. Changes to the publisher can refresh the
 current release without publishing a new version. Keep AXIS_APT_SECRET,
 AXIS_OPKG_SECRET and AXIS_APK_SECRET in the github-pages environment.
-RPM, Arch and Alpine remain release downloads.
+Alpine uses APK v2 packages. OpenWrt uses a separate APK v3 repository.
+Before release creation the full package inventory must match the publisher.
+Adding a package type requires updating both the builder and the publisher.
 
 ## Checks and local builds
 
@@ -85,4 +91,4 @@ approved Mesh manifest via `--manifest`. Verify the Linux ZIPs independently
 before signing. Set AXIS_SIGNING_DIR to the directory containing the signing
 keys and gnupg keyring and AXIS_FEED_URL to the intended HTTPS feed root.
 Run `python3 packages/scripts/index.py` to stage four feeds locally using
-GnuPG, createrepo_c, OpenSSL, Docker with Alpine 3.20, tar and zstd.
+GnuPG, createrepo_c, OpenSSL, apk-tools 3, tar and zstd.
