@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory() as d:
         version = run("version")
         assert version.startswith("AXIS ")
         result("V", version)
-        result("?", "Local tunnel manager")
+        result("?", "Post-quantum IP tunnel and Mesh")
         if linux and (axis.parent / "lib/axis-mesh/axis-mesh").is_file():
             result("M", "axis mesh")
             change("Nmember a\r10.77.0.1\r", "10.77.0.1")

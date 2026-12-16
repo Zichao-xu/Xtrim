@@ -1,5 +1,7 @@
 # AXIS terminal client
 
+AXIS v3 uses ML-DSA-44 for signed identity cards, ML-KEM-768 for pairing and session key establishment, and AES-256-GCM for traffic. Every peer pair needs its own authentication secret.
+
 From an extracted AXIS package, run `./axis` on macOS or Linux and `.\axis.exe` on Windows. Press **m** for actions and **q** on the dashboard to quit. Use `axis version` to check the build. Keep both executables together. Windows driver instructions are in the bundled README.
 
 ## Linux Mesh

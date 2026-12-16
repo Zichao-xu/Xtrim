@@ -19,7 +19,7 @@ const heading = brand + "  /  "
 // The release builder injects the Git tag for all six client binaries.
 var version = "dev"
 
-const help = heading + `Local tunnel manager
+const help = heading + `Post-quantum IP tunnel and Mesh
 
   axis                                  interactive UI, or status if piped
   axis status|show|paths|ip|doctor [IFACE] [--json]
