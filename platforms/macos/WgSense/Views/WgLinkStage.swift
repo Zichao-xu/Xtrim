@@ -542,31 +542,36 @@ private struct WgLinkComposition {
             text(&g, linked && s.trafficAvailable ? String(localized: "现在", bundle: .wgLocalized) : String(localized: "暂无采样", bundle: .wgLocalized), right, top - 6, 8, ink.opacity(0.50), anchor: .trailing)
         }
         let start = left + 67, width = right - start
-        stroke(&g, [(start, mid), (right, mid)], ink.opacity(0.18))
-        // 每秒一个位置；缺测留空，不拼接跨断线曲线。
+        stroke(&g, [(start, mid), (right, mid)], ink.opacity(0.14))
+        // 时间刻度独立于流量，缺测时只保留标尺。
+        for second in 0...30 {
+            let x = start + width * CGFloat(second) / 30
+            let major = second.isMultiple(of: 5)
+            let length: CGFloat = major ? 10 : 2
+            stroke(&g, [(x, mid - length), (x, mid + length)], ink.opacity(major ? 0.20 : 0.12))
+        }
         let end = s.history.last?.at ?? now
         for sample in s.history where sample.available && linked {
             let age = end.timeIntervalSince(sample.at)
             guard age >= 0, age <= 30 else { continue }
             let x = start + width * CGFloat(1 - age / 30)
-            let barWidth = max(2, min(5, width / 80))
-            let up = sample.rxRate > 0 ? 2 + CGFloat(sample.rxLevel) * 1.4 : 0
-            let down = sample.txRate > 0 ? 1 + CGFloat(sample.txLevel) * 0.85 : 0
-            if up == 0 && down == 0 {
-                g.fill(Path(CGRect(x: x - 1, y: mid - 0.5, width: 1, height: 1)), with: .color(ink.opacity(0.45)))
+            if sample.rxRate > 0 {
+                let up = 1 + CGFloat(sample.rxLevel) * 0.7
+                stroke(&g, [(x, mid), (x, mid - up)], ink.opacity(0.38), 0.9)
             }
-            g.fill(Path(CGRect(x: x - barWidth, y: mid - up, width: barWidth, height: up)), with: .color(ink.opacity(0.66)))
-            g.fill(Path(CGRect(x: x - barWidth, y: mid + 2, width: barWidth, height: down)), with: .color(ink.opacity(0.29)))
+            if sample.txRate > 0 {
+                let down = 1 + CGFloat(sample.txLevel) * 0.55
+                stroke(&g, [(x, mid), (x, mid + down)], ink.opacity(0.24), 0.9)
+            }
+            if sample.rxRate == 0 && sample.txRate == 0 {
+                stroke(&g, [(x - 0.5, mid), (x + 0.5, mid)], ink.opacity(0.36), 1)
+            }
         }
         if let inspection, linked {
             let age = end.timeIntervalSince(inspection.at)
             let x = start + width * CGFloat(1 - age / 30)
             stroke(&g, [(x, mid - 15), (x, mid + 13)], ink.opacity(0.8), 0.8)
             g.fill(Path(ellipseIn: CGRect(x: x - 2, y: mid - 2, width: 4, height: 4)), with: .color(ink))
-        }
-        for i in 0...6 {
-            let x = start + width * CGFloat(i) / 6
-            stroke(&g, [(x, top + 27), (x, top + 30)], ink.opacity(0.26))
         }
         text(&g, String(localized: "收 / 发", bundle: .wgLocalized), left, mid + 2, 8, ink.opacity(0.4))
     }
