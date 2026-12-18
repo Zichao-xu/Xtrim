@@ -296,8 +296,9 @@ static void up(const char *dir, int server) {
     CHECK(!options.selected || group(p), "use --exit-v4 for a legacy pair");
     CHECK(!options.relay_only || ((p->hub || options.nseed) && !observers && !options.iface && !options.assist),
           "relay-only requires a relay and cannot use discovery");
+    CHECK(!!options.derp == !!options.derp_client, "use axis connect --derp https://HOST with the full CLI");
     CHECK(!options.turn || options.ice, "--turn-file requires --ice-net");
-    CHECK(!(options.member || options.share || options.tcp || options.ice) || (options.dynamic && !options.relay_only),
+    CHECK(!(options.member || options.share || options.tcp || options.ice || options.derp) || (options.dynamic && !options.relay_only),
           "peer paths require a seed with UDP enabled");
     CHECK(!options.share || (!options.member && !options.assist), "choose one relay role");
     CHECK(options.mapping ? (options.gateway && options.lease) : (!options.gateway && !options.lease),
@@ -447,6 +448,8 @@ int main(int argc, char **argv) {
             } else if (!strcmp(a, "--lan") && !options.iface) options.iface = arg;
             else if (!strcmp(a, "--seed") && options.nseed < SLOTS) options.seeds[options.nseed++] = arg;
             else if (!strcmp(a, "--assist") && !options.assist) options.assist = arg;
+            else if (!strcmp(a, "--derp") && !options.derp && !strncmp(arg, "https://", 8)) options.derp = arg;
+            else if (!strcmp(a, "--derp-client") && !options.derp_client && arg[0] == '/') options.derp_client = arg;
             else if (!strcmp(a, "--ice-net") && !options.ice) options.ice = arg;
             else if (!strcmp(a, "--turn-file") && !options.turn && arg[0] == '/') options.turn = arg;
             else if (!strcmp(a, "--via-member") && !options.member) options.member = arg;

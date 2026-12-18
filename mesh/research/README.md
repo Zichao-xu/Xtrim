@@ -15,16 +15,54 @@ account for filtering or demonstrate additional direct AXIS sessions.
 | Prediction | Repeat the observed step only after two equal changes | Perfect on the sequential fixture, one match in 1,000 shared trials and none on independent random assignments. |
 | Multiple candidates | Fixed allowance of eight abstract choices per participant | 255 matches beyond stable reuse in the shared fixture. No additional random matches. |
 | Birthday collisions | Independent sets of eight labels per participant, scored separately | Three additional intersections in 1,000 random trials. An intersection says nothing about bidirectional delivery. |
-| Carrier allocation | Grouped replay of anonymous observations | No carrier observations were supplied. Synthetic shared allocation is a negative control for overconfident extrapolation. |
+| Carrier allocation | Grouped replay of anonymous observations | The original synthetic run had no carrier samples. Synthetic shared allocation is a negative control for overconfident extrapolation. |
 
 The stable baseline matches all 1,000 stable trials. Extra counts exclude
 baseline matches and overlap across models. Network packets and bytes
-sent by this program are both zero. A live comparison still needs
-authorized networks, actual incremental sessions, costs and repeated
-trials. Keep all four items open. To replay existing sanitized measurements
+sent by this program are both zero. See the separate native results below. To replay existing sanitized measurements
 pass `--observations file.csv`. Each row has an anonymous alphanumeric group
 and four consecutive normalized allocation labels in 0 through 64511.
 Avoid host identities, subscriber identifiers and real endpoint records.
+
+## Native measurements
+
+Two routers on independent public IPv4 links each received a Binding
+reply through the native STUN provider. Using those same connected sockets,
+the field clients verified 75 and 79 E047 payloads. This checks two-way
+traffic, not throughput, gateway mapping support or a full routed VPN.
+
+One shared-address carrier link sent 64 markers to two public observers.
+All 16 complete groups preserved the observed source port as the destination
+port changed four times on one observer. Prediction added no matches.
+A private-network control delivered 56 of 64 markers with ten complete
+groups, also stable. The observers are separate destinations, not two
+carrier access networks. This does not test changing observer IP within a
+group, inbound filtering or allocation across carriers.
+
+The [native lab](../lab/README.md#field-and-allocation-checks) runs the first
+coordinated probe in both directions. It simulates a stable side and a
+filtered side with synthetic allocation labels. Each label maps to an
+owned loopback socket. A match requires both native authenticated replies
+and two-way E047 traffic. Reuse tries the last observed label. Prediction
+repeats a step observed twice, otherwise it reuses. The window tries reuse
+and seven successors. The independent birthday comparison uses eight
+guesses against eight random allocations including the original fourth
+label. The budget is eight initial checks per side plus replies. Counts
+include 36-byte requests and 68-byte replies, excluding IP, UDP and E047.
+
+| Allocation | Trials | Reuse sessions | Extra predicted | Extra window | Extra birthday |
+|---|---:|---:|---:|---:|---:|
+| Stable | 1,000 | 1,000 | 0 | 0 | n/a |
+| Sequential | 1,000 | 0 | 1,000 | 1,000 | n/a |
+| Shared | 1,000 | 0 | 1 | 221 | n/a |
+| Random | 10,000 | 0 | 0 | 0 | 8 |
+
+On the shared fixture reuse, prediction and window cost 2,000, 2,002 and
+9,442 datagrams respectively. Random birthday cost 160,016 datagrams
+(5,761,088 payload bytes) against 20,000 for reuse. A repeat gained nine sessions at 160,018 datagrams. Random draws vary.
+Gains overlap and cannot be added. This compares one coordinated round,
+without subsequent reflexive checks, loss or relay fallback. No speculative
+probing ships. These results cannot predict field success.
 
 ## Defensive review
 
@@ -48,7 +86,10 @@ and the [Armis review](https://www.armis.com/research/nat-slipstreaming-v2-0/).
 Mesh requires none of these helpers. Keep unused helpers disabled, scope
 necessary assignments to trusted services and review permitted related
 traffic. Lab kernel configuration offered all three as modules. The
-fixture assigned none. Module availability alone cannot establish exposure.
+fixture assigned none. A read-only field check found helper assignments on two of
+four routers, including SIP and FTP on one. No matching assignments were
+seen on the other two. No exploit traffic was sent. Neither configuration
+nor module availability establishes exploitability.
 
 ### NAT Slipstreaming
 

@@ -136,7 +136,7 @@ def start(n, restore=False):
         'mount --bind "$1" /run/axis; shift; exec "$@"',
         "mesh",
         root / (n + "-run"),
-        reference if n in ref_nodes else app,
+        *((os.environ["DERP_CLIENT"], "mesh") if derp and n != "h" else (reference if n in ref_nodes else app,)),
         "--home",
         root / n,
         "hub" if n == "h" else "join",
@@ -700,7 +700,7 @@ with ExitStack() as stack:
         )
         os.environ["SSL_CERT_FILE"] = str(cert)
     if derp:
-        launch("h", "derp.out", os.environ["DERP_FIXTURE"], cert, key)
+        relay_server = launch("h", "derp.out", os.environ["DERP_FIXTURE"], cert, key)
     if turn:
         (root / "turn.credentials").write_text(f"192.0.2.1 3478 fixture {password}\n")
         # Only TURN control is reachable from clients. Relayed packets
@@ -909,6 +909,11 @@ with ExitStack() as stack:
             ),
             25,
         )
+        stop(relay_server)
+        wait(lambda: all("DERP disconnected" in (root / (n + ".log")).read_text() for n in "ab"))
+        progress("DERP outage with hub available")
+        launch("h", "derp-restart.out", os.environ["DERP_FIXTURE"], cert, key)
+        wait(lambda: all((root / (n + ".log")).read_text().count("DERP path verified") >= 2 for n in "ab"), 30)
         stop(hub)
         time.sleep(2)
         progress("DERP with UDP blocked and hub offline")

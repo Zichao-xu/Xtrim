@@ -23,23 +23,24 @@ development tests and offline analysis.
 
 ## Project milestones
 
-**40/48 checked** for native Mesh. **8 open**.
+**46/48 checked** for native Mesh. **2 open**.
 
 | Scope | Checked | Open |
 | --- | ---: | ---: |
-| Project milestones | 3 | 1 |
-| Native implementation | 33 | 7 |
+| Project milestones | 4 | 0 |
+| Native implementation | 38 | 2 |
 | Defensive reviews | 4 | 0 |
 
 The [per-item audit](AUDIT.md#per-item-status) records the evidence and remaining
 work. The [Linux arm64 VM runs](../docs/HANDOFF.md) cover live signed edits
-with both data paths and 22 WAN cases. The tested networks were isolated.
-Public-network performance and physical router compatibility remain open.
+with both data paths and 22 WAN cases. The [field checks](research/README.md#native-measurements) cover
+public IPv4 and STUN on two routers. Section E counts completed
+measurements. Its experiments are excluded from release binaries.
 
 - [x] [Review all 44 checklist items](AUDIT.md) against AXIS and CustHub source and record reuse opportunities and gaps.
 - [x] Repeat the [three-node baseline](lab/baseline.txt) on E047. Add C, replace its prefix and revoke it while A and B keep one TCP connection and both handshake timestamps.
 - [x] Repeat the [shared-interface test](lab/shared.txt) with a signed native policy. Add C, change its prefixes in place, revoke it and readmit it without interrupting A–B.
-- [ ] Validate provider behavior on real routers and independent networks.
+- [x] Validate provider behavior on real routers and independent networks.
 
 ## Implementation checklist
 
@@ -49,7 +50,7 @@ tracks [defensive reviews](research/README.md) separately from runtime features.
 
 ### A. Native reachability
 
-- [ ] **Public IPv4.** Exchange bidirectional AXIS traffic between peers with public IPv4 addresses.
+- [x] **Public IPv4.** Exchange bidirectional AXIS traffic between peers with public IPv4 addresses.
 - [x] **IPv6.** Exchange AXIS traffic over native IPv6, including when both peers are on IPv6-only networks.
 - [x] **Local network.** Discover peers offline and carry bidirectional AXIS traffic between all three pairs on an isolated IPv4 LAN.
 - [x] **Multiple interfaces, addresses, and uplinks.** Gather candidates per interface and route. Disable the active uplink and verify that another interface can carry traffic.
@@ -84,9 +85,9 @@ tracks [defensive reviews](research/README.md) separately from runtime features.
 
 ### E. Predictive and probabilistic traversal
 
-- [ ] **NAT port allocation prediction.** Measure prediction accuracy and additional direct connections against the standard traversal baseline.
-- [ ] **Multiple candidate ports.** Measure additional successes and packet cost under a fixed per-peer probe budget.
-- [ ] **Birthday-paradox hole punching.** Measure incremental success and cost for this method separately from other multiport probes.
+- [x] **NAT port allocation prediction.** Measure prediction accuracy and additional direct connections against the standard traversal baseline.
+- [x] **Multiple candidate ports.** Measure additional successes and packet cost under a fixed per-peer probe budget.
+- [x] **Birthday-paradox hole punching.** Measure incremental success and cost for this method separately from other multiport probes.
 - [ ] **CGNAT port allocation research.** Measure repeatability across authorized carrier test networks and record when prediction is ineffective.
 
 ### F. Defensive research
@@ -110,7 +111,7 @@ tracks [defensive reviews](research/README.md) separately from runtime features.
 ### H. Fallback connectivity
 
 - [x] **TURN.** Carry AXIS ciphertext through TURN when direct connectivity is unavailable.
-- [ ] **DERP-style relay.** Carry AXIS ciphertext over a compatible relay path when direct UDP is blocked and relay transport is reachable.
+- [x] **DERP-style relay.** Carry AXIS ciphertext over a compatible relay path when direct UDP is blocked and relay transport is reachable.
 - [x] **Trusted member relay.** Route through a consenting member after the initial seed goes offline, including when the member has no public listener.
 - [x] **Reverse tunnel.** Establish a path through an authorized outbound connection and verify bidirectional AXIS traffic.
 - [x] **Temporary relay and automatic release.** Acquire a relay on demand, switch to verified direct connectivity, and release the relay allocation.

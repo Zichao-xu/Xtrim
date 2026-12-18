@@ -355,3 +355,14 @@ The first build also needs curl to fetch pinned C sources for libjuice and
 miniupnpc. The build verifies their SHA-256 digests before extraction.
 Both archives and SHA256SUMS are in mesh/native/build/pq/packages.
 The build uses the core from the same checkout. See source/NOTICE for licenses.
+
+## Optional DERP relay
+
+With the full AXIS CLI, add `--derp https://relay.example.org` to the
+seeded connection command on both peers. Use the same compatible server
+with a trusted TLS certificate. The CLI supplies the transport. Standalone
+router packages do not include it. No public relay is selected by default.
+The relay sees connection metadata and encrypted packets. Peers exchange
+ephemeral relay keys through encrypted candidate offers and verify the
+path before forwarding traffic. Existing routes can survive seed loss.
+Replacing a routing key requires a fresh offer through a reachable seed.

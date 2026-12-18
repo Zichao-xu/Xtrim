@@ -57,7 +57,7 @@ void unhex(uint8_t *, const char *);
 size_t load(const char *, char *, size_t);
 typedef struct {
     const char *filter_ip, *via, *subnet, *selected, *iface, *assist, *seeds[SLOTS];
-    const char *mapping, *gateway, *member, *ice, *turn;
+    const char *mapping, *gateway, *member, *ice, *turn, *derp, *derp_client;
     int share, tcp, watch;
     int lease, idle, check_udp, exit_v4, relay_only, nseed, dynamic;
 } Options;

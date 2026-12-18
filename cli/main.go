@@ -39,7 +39,7 @@ const help = heading + `Post-quantum IP tunnel and Mesh
   axis connect [--exit-v4]              Connect a linked Mac (IPv6 stays local)
   axis connect [NETWORK] [--lan DEVICE] [--via IPv4]
                [--seed MEMBER_IP@ADDRESS] [--assist ADDRESS]
-               [--tcp] [--ice-net CIDR] [--turn-file ABSOLUTE_PATH]
+               [--tcp] [--derp https://HOST] [--ice-net CIDR] [--turn-file ABSOLUTE_PATH]
                [--via-member MEMBER_IP | --share-relay] [--idle-test]
                [--mapping METHOD --gateway IPv4 --lease SECONDS]
   axis connect NETWORK --watch          Reload a direct group on SIGHUP
@@ -101,6 +101,9 @@ func main() {
 	}
 }
 func cli(args []string) error {
+	if len(args) == 2 && args[0] == "--mesh-derp-fd" && runtime.GOOS != "windows" {
+		return relayClient(args[1])
+	}
 	if len(args) > 0 && runtime.GOOS == "darwin" {
 		switch args[0] {
 		case "link":
@@ -151,6 +154,17 @@ func cli(args []string) error {
 				fmt.Print(strings.ReplaceAll(string(help), "axis-mesh ", "axis mesh "))
 			}
 			return err
+		}
+		if len(args) > 1 {
+			for i, arg := range args {
+				if arg == "--derp" && i+1 < len(args) {
+					if _, err := relayAddress(args[i+1]); err != nil {
+						return err
+					}
+					args = append(args, "--derp-client", exe)
+					break
+				}
+			}
 		}
 		return foreground(bin, args[1:])
 	}
