@@ -56,8 +56,8 @@ void hex(char *, const uint8_t *, size_t);
 void unhex(uint8_t *, const char *);
 size_t load(const char *, char *, size_t);
 typedef struct {
-    const char *via, *subnet, *selected, *iface, *assist, *seeds[SLOTS];
-    int exit_v4, relay_only, nseed, dynamic;
+    const char *filter_ip, *via, *subnet, *selected, *iface, *assist, *seeds[SLOTS];
+    int check_udp, exit_v4, relay_only, nseed, dynamic;
 } Options;
 extern Options options;
 extern uint16_t tunnel_port;

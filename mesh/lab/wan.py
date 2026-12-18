@@ -150,7 +150,7 @@ def start(n, restore=False):
             if turn and n != "h"
             else ()
         ),
-        *(("--check-udp",) if diagnostic or idle else ()),
+        *(("--check-udp",) if diagnostic or idle or hairpin else ()),
         *(("--idle-test",) if idle and n != "h" else ()),
         *(("--filter-ip", "198.51.100.1") if diagnostic and n == "h" else ()),
         *(("--via", "10.77.0.3") if member and n in "ab" else ()),
@@ -242,6 +242,15 @@ def session_stamps():
             assert stamp[0]
             pairs.append(stamp)
     return pairs
+
+
+def mesh_port(n):
+    rows = cmd(*inside(n, "ss", "-H", "-u", "-a", "-n", "-p")).splitlines()
+    ports = [row.split()[3].split(":")[-1] for row in rows
+             if app.name in row and row.split()[3].startswith("0.0.0.0:")
+             and row.split()[3] != "0.0.0.0:42100"]
+    assert len(ports) == 1, rows
+    return ports[0]
 
 
 def progress(label):
@@ -849,13 +858,6 @@ with ExitStack() as stack:
         sys.exit(0)
     if hairpin:
         for n, last in (("a", 2), ("b", 3)):
-            rows = cmd(*inside(n, "ss", "-H", "-u", "-a", "-n", "-p")).splitlines()
-            ports = [
-                row.split()[3].split(":")[-1]
-                for row in rows
-                if "python" in row and "0.0.0.0:" in row.split()[3]
-            ]
-            assert len(ports) == 1, rows
             nft(
                 "r",
                 "add",
@@ -868,7 +870,7 @@ with ExitStack() as stack:
                 "192.0.2.2",
                 "udp",
                 "dport",
-                ports[0],
+                mesh_port(n),
                 "counter",
                 "dnat",
                 "to",
@@ -883,8 +885,16 @@ with ExitStack() as stack:
             )
         )
         stop(hub)
+        # NAT chains count only the packet that creates the binding.
+        # Count both translated directions in the forwarding hook instead.
+        for last in (2, 3):
+            nft("r", "insert", "rule", "ip", "nat", "forward",
+                "iifname", "lan", "oifname", "lan", "ct", "status", "dnat",
+                "ip", "daddr", f"10.0.1.{last}", "meta", "l4proto", "udp", "counter")
         time.sleep(2)
         progress("Gateway hairpin with hub offline")
+        rules = nft("r", "list", "chain", "ip", "nat", "forward")
+        assert rules.count("counter packets") == 2 and "packets 0 " not in rules, rules
         stop(client)
         sys.exit(0)
     if member:
@@ -1047,6 +1057,22 @@ with ExitStack() as stack:
             )
         )
         progress("Registered return only")
+        # Change filtering without touching the source NAT mapping.
+        for i, (node, router) in enumerate((("a", "r"), ("b", "s")), 1):
+            nft(router, "add", "chain", "ip", "nat", "pre",
+                "{ type nat hook prerouting priority dstnat; }")
+            nft(router, "add", "rule", "ip", "nat", "pre", "ip", "saddr", "192.0.2.1",
+                "udp", "sport", "!=", "42421", "udp", "dport", mesh_port(node),
+                "dnat", "to", f"10.0.{i}.2")
+            nft(router, "add", "rule", "ip", "nat", "forward", "ct", "status", "dnat", "accept")
+        wait(lambda: reported("another port: confirmed, another IP: no reply observed"))
+        progress("Another source port allowed")
+        for i, (node, router) in enumerate((("a", "r"), ("b", "s")), 1):
+            nft(router, "add", "rule", "ip", "nat", "pre", "ip", "saddr", "198.51.100.1",
+                "udp", "sport", "42421", "udp", "dport", mesh_port(node),
+                "dnat", "to", f"10.0.{i}.2")
+        wait(lambda: reported("another port: confirmed, another IP: confirmed"))
+        progress("Another source IP allowed")
         stop(client)
         sys.exit(0)
     probe = launch("a", "ping.log", "ping", "-n", "-D", "-i", "0.1", "10.77.0.2")

@@ -91,6 +91,9 @@ with tempfile.TemporaryDirectory() as tmp:
         run("--home", "1", "connect", "--seed", member + "@192.0.2.8", error="another signed member")
     run("--home", "1", "connect", "--seed", "10.77.0.2@10.77.0.1", error="overlaps membership")
     run("--home", "1", "connect", "--assist", "127.0.0.1", error="invalid transport address")
+    run("--home", "1", "connect", "--check-udp", "--relay-only", error="UDP diagnostics")
+    run("--home", "1", "connect", "--check-udp", "--filter-ip", "192.0.2.4", error="listener")
+    run("--home", "h", "hub", "full", "--check-udp", "--filter-ip", "192.0.2.1", error="second local")
     run("--home", "1", "connect", "--lan", "eth0", "--relay-only", error="relay-only")
     assert (folder / "1/network").read_bytes() == original
     for dest, version, admin, error in (("old", 1, "admin", "stale"), ("fork", 2, "admin", "conflicting"),

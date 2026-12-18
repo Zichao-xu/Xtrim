@@ -9,7 +9,7 @@ app="$PWD/axis-mesh/axis-mesh"
 python3 native/interop.py "$app"
 python3 lab/three.py "$app"
 python3 lab/wan.py "$app"
-for mode in dual v6 reverse remap reflexive roam; do
+for mode in dual v6 reverse remap reflexive roam diagnostics hairpin; do
     python3 lab/wan.py "$app" "--$mode" || exit 1
 done
 ```

@@ -245,6 +245,10 @@ static void up(const char *dir, int server) {
     CHECK(!options.selected || group(p), "use --exit-v4 for a legacy pair");
     CHECK(!options.relay_only || ((p->hub || options.nseed) && !observers && !options.iface && !options.assist),
           "relay-only requires a relay and cannot use discovery");
+    CHECK(!options.check_udp || (options.dynamic && !options.relay_only),
+          "UDP diagnostics require a seed or listener and UDP enabled");
+    CHECK(!options.filter_ip || (options.check_udp && (server || options.assist)),
+          "--filter-ip requires --check-udp on a listener");
     CHECK(!observers || options.dynamic, "STUN requires a peer seed or hub");
     CHECK(!options.iface || p->count <= LIMIT, "LAN discovery exceeds the signed beacon capacity");
     CHECK(!(options.dynamic || options.iface) || (!options.selected && !options.subnet && !options.exit_v4),
@@ -310,7 +314,7 @@ int main(int argc, char **argv) {
              "[--home "
              "DIR] sign OUTPUT CARD CARD... [--version N] [--map FILE]\n  axis-mesh verify NETWORK\n  axis-mesh enroll NETWORK");
         puts("  axis connect [NETWORK] [--via IPv4] [--lan DEVICE] [--seed MEMBER_IP@ADDRESS] [--assist ADDRESS]");
-        puts("  Optional: --relay-only or --stun IPv4:PORT\n  axis peers [--json]");
+        puts("  Optional: --relay-only or --stun IPv4:PORT, --check-udp [--filter-ip SECOND_LOCAL_IPV4]\n  axis peers [--json]");
 #ifdef __APPLE__
         puts("  --exit-node ID_OR_IP or with --via: --subnet PRIVATE_CIDR or --exit-v4");
 #endif
@@ -355,6 +359,15 @@ int main(int argc, char **argv) {
     for (int i = 2; i < argc; i++) {
         if (connect_cmd && legacy_up && i == 2) {
             options.iface = argv[i];
+            continue;
+        }
+        if ((server || connect_cmd) && !strcmp(argv[i], "--check-udp")) {
+            options.check_udp = 1;
+            continue;
+        }
+        if ((server || connect_cmd) && !strcmp(argv[i], "--filter-ip")) {
+            CHECK(!options.filter_ip && ++i < argc, "expected one secondary local IPv4");
+            options.filter_ip = argv[i];
             continue;
         }
         if (connect_cmd && argv[i][0] == '-') {

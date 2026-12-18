@@ -11,7 +11,7 @@ typedef struct {
     double rtt, loss;
 } Path;
 typedef struct {
-    int fd, known, active;
+    int fd, known, active, shared;
     char hint[32];
     uint8_t boot[16];
     Addr fallback;
@@ -175,6 +175,35 @@ void available(int i, const uint8_t *boot) {
     l->active = -1;
     printf("%s available via %s\n", network->nodes[i].ip, online(i) || (streams->active && streams->peer >= 0) ? "relay" : "LAN");
 }
+static void diagnostic(Stream *s, const uint8_t *data) {
+    const char *state[] = {"", "outbound unseen, return unknown",
+        "outbound seen, return unconfirmed", "outbound and return confirmed"};
+    UdpReport r;
+    memcpy(&r, data, sizeof r);
+    if (r.status > UDP_CONFIRMED) return;
+    UdpReport *prev = &s->check.report;
+    if (r.status && (prev->status != r.status || prev->tested != r.tested ||
+                     s->check.previous != s->check.arrived)) {
+        printf("UDP IPv4: %s", state[r.status]);
+        for (int i = 0; i < 2; i++)
+            if (r.tested & (1u << i))
+                printf(", another %s: %s", i ? "IP" : "port",
+                       s->check.arrived & (1u << i) ? "confirmed" : "no reply observed");
+        puts("");
+    }
+    *prev = r;
+    s->check.previous = s->check.arrived;
+    s->check.arrived = s->check.issued = 0;
+    if (r.status != UDP_CONFIRMED) return;
+    for (int i = 0; i < network->count; i++) {
+        Path *p = links[i].paths;
+        int shared = now < p->deadline && now < p->expires && equal(&p->last, &p->endpoint) &&
+                     !memcmp(ipbytes(&p->last), r.external, 4);
+        if (shared && !links[i].shared)
+            printf("%s verified shared external address\n", network->nodes[i].ip);
+        links[i].shared = shared;
+    }
+}
 void node_frame(Stream *s, uint8_t *b, size_t n) {
     if (s->peer < 0) {
         if (s->peer == -1 && n == 33 && *b == 'H') {
@@ -193,9 +222,17 @@ void node_frame(Stream *s, uint8_t *b, size_t n) {
         puts(upstream == network->count ? "Hub connected" : "Member seed connected");
         return;
     }
+    if (*b == 'D' && n == 1 + sizeof(UdpReport) && options.check_udp) {
+        diagnostic(s, b + 1);
+        return;
+    }
     if ((*b == 'K' || *b == '6') && n == 33) {
         int f = *b == '6';
         Addr *target = upstream == network->count ? hubs + f : &s->address;
+        if (!f && options.check_udp && target->sa.sa_family == AF_INET) {
+            memcpy(s->check.token, b + 1, 32);
+            s->check.issued = 1;
+        }
         if (!relay && target->sa.sa_family == family(f))
             send_udp(f, target, b + 1, 32);
         return;
@@ -345,6 +382,19 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
     select_path(i);
 }
 void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
+    if (!f && n == 32 && options.check_udp && streams->active && streams->check.issued) {
+        Addr base = upstream == network->count ? hubs[0] : streams->address;
+        for (int i = 0; i < 2; i++) {
+            Addr src = base;
+            if (i) memcpy(ipbytes(&src), streams->check.report.other_ip, 4);
+            else memcpy(port(&src), streams->check.report.other_port, 2);
+            if (equal(&src, &base) || !equal(a, &src)) continue;
+            uint8_t mac[32];
+            filter_tag(mac, upstream, streams->check.token, i);
+            if (!axis_ct_compare(mac, b, 32)) streams->check.arrived |= 1u << i;
+            return;
+        }
+    }
     if (!f && stun_receive(a, b, n))
         return;
     if (n == 32 && streams->active && (upstream == network->count ?

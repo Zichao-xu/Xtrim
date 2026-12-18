@@ -91,7 +91,7 @@ def exercise(binary, tmp, devices, ips, ns, cmd, launch, stop, ping):
         return
     # Only ordinary member cards. A also serves as a volunteer seed.
     seed = ("connect", "--seed", ips["a"] + "@192.0.2.1")
-    start("a", True, ("connect", "--assist", "192.0.2.1"))
+    start("a", True, ("connect", "--assist", "192.0.2.1", "--check-udp"))
     for n in "bc":
         start(n, True, (*seed, "--relay-only"))
     test("a", "b")
@@ -100,13 +100,13 @@ def exercise(binary, tmp, devices, ips, ns, cmd, launch, stop, ping):
         stop(running[n])
     for n in "bc":
         # The first seed address is deliberately offline.
-        start(n, True, ("connect", "--seed", ips["a"] + "@192.0.2.9", *seed[1:]))
+        start(n, True, ("connect", "--seed", ips["a"] + "@192.0.2.9", *seed[1:], "--check-udp"))
     test("a", "c")
     test("b", "c")
     for n, peer in (("b", "c"), ("c", "b")):
         log = tmp / (n + ".log")
         deadline = time.monotonic() + 10
-        while ips[peer] + " IPv4" not in log.read_text():
+        while ips[peer] + " IPv4" not in log.read_text() or "outbound and return confirmed" not in log.read_text():
             assert time.monotonic() < deadline, log.read_text()
             time.sleep(0.1)
     stop(running["a"])

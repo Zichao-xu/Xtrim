@@ -23,17 +23,17 @@ development tests and offline analysis.
 
 ## Project milestones
 
-**20/48 checked** for Mesh format 4 and AXIS v3. **28 open**.
+**23/48 checked** for native Mesh. **25 open**.
 
 | Scope | Checked | Open |
 | --- | ---: | ---: |
 | Project milestones | 1 | 3 |
-| Native implementation | 15 | 25 |
+| Native implementation | 18 | 22 |
 | Defensive reviews | 4 | 0 |
 
 The [per-item audit](AUDIT.md#per-item-status) records the evidence and remaining
-work. The [Linux arm64 VM runs](HANDOFF.md)
-covered eight LAN checks and seven WAN scenarios. One early mapping run
+work. The [Linux arm64 VM runs](../docs/HANDOFF.md)
+include the original seven WAN scenarios plus UDP diagnostics and hairpinning. One early mapping run
 changed the handshake timestamps unexpectedly. Retests passed and the
 cause remains open. Field performance is still unknown.
 
@@ -69,10 +69,10 @@ tracks [defensive reviews](research/README.md) separately from runtime features.
 - [x] **STUN.** Learn the observed IP address and port from the UDP socket used for AXIS traffic.
 - [x] **Multiple observers.** Compare observations from independent networks and record disagreement or missing replies.
 - [x] **NAT mapping behavior.** Measure whether the external mapping changes with destination address or port.
-- [ ] **NAT filtering behavior.** Measure which remote addresses and ports can send back to an existing mapping. Record this separately from mapping behavior.
-- [ ] **Hairpinning.** Check whether devices on the same LAN can reach the gateway's public endpoint.
+- [x] **NAT filtering behavior.** Measure which remote addresses and ports can send back to an existing mapping. Record this separately from mapping behavior.
+- [x] **Hairpinning.** Check whether devices on the same LAN can reach the gateway's public endpoint.
 - [ ] **CGNAT and nested NAT.** Compare gateway and external observations against known topologies. Record suspected layers separately from confirmed ones.
-- [ ] **UDP reachability.** Measure outbound and inbound UDP independently and verify results with authenticated bidirectional traffic.
+- [x] **UDP reachability.** Measure outbound and inbound UDP independently and verify results with authenticated bidirectional traffic.
 - [ ] **NAT mapping lifetime.** Measure an idle mapping's observed lifetime and use the result to set the keepalive interval.
 
 ### D. Coordinated traversal

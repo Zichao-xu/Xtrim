@@ -1,5 +1,45 @@
 #include "transport.h"
 
+// Two independent controls: change only the source port or only the IP.
+// Both sockets are local and send only to a verified return address.
+static int alternate[2] = {-1, -1};
+static UdpReport sources;
+void filter_init(Addr primary) {
+    Addr other = primary;
+    CHECK(primary.sa.sa_family == AF_INET &&
+          inet_pton(AF_INET, options.filter_ip, ipbytes(&other)) == 1 &&
+          valid_address(&other) && !same_ip(&primary, &other), "expected a second local IPv4");
+    *port(&primary) = 0;
+    for (int i = 0; i < 2; i++) {
+        Addr *a = i ? &other : &primary;
+        socklen_t n = addrsize(0);
+        int fd = alternate[i] = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
+        CHECK(fd >= 0 && !bind(fd, &a->sa, n) && !getsockname(fd, &a->sa, &n),
+              "cannot bind diagnostic source");
+    }
+    memcpy(sources.other_port, port(&primary), 2);
+    memcpy(sources.other_ip, ipbytes(&other), 4);
+}
+void filter_tag(uint8_t *out, int peer, const uint8_t *token, int source) {
+    uint8_t msg[37] = "AXF4";
+    msg[4] = source;
+    memcpy(msg + 5, token, 32);
+    tag(out, peer, msg, sizeof msg);
+}
+// Report the previous observation on the encrypted stream before the
+// next challenge. The first report only establishes the source tuple.
+static void report(Stream *s, Observation *o) {
+    UdpReport data = sources;
+    if (o->issued) data.status = UDP_UNSEEN;
+    if (o->observed) data.status = UDP_SEEN;
+    if (o->confirmed) {
+        data.status = UDP_CONFIRMED;
+        memcpy(data.external, ipbytes(&o->address), 4);
+    }
+    data.tested = o->tested;
+    queue(s, 'D', &data, sizeof data);
+    memset(o, 0, sizeof *o);
+}
 Stream *online(int id) {
     if (id < 0)
         return NULL;
@@ -70,6 +110,7 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
         for (int f = 0; f < 2; f++)
             if (udp[f] >= 0) {
                 Observation *o = &s->obs[f];
+                if (!f && options.check_udp) report(s, o);
                 randombytes(o->token, 32);
                 o->issued = 1;
                 queue(s, f ? '6' : 'K', o->token, 32);
@@ -81,6 +122,15 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
             if (!o->observed || axis_ct_compare(o->proof, b + 1, 32))
                 continue;
             o->observed = 0;
+            if (!f && options.check_udp) {
+                o->confirmed = 1;
+                for (int k = 0; k < 2 && alternate[k] >= 0; k++) {
+                    uint8_t proof[32];
+                    filter_tag(proof, s->peer, o->token, k);
+                    if (sendto(alternate[k], proof, sizeof proof, 0, &o->address.sa, addrsize(0)) == sizeof proof)
+                        o->tested |= 1u << k;
+                }
+            }
             uint8_t endpoint[50];
             int len = f ? 16 : 4;
             memcpy(endpoint, members[s->peer].key, 32);

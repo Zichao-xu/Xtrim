@@ -254,6 +254,28 @@ to end. The hub channel uses AXIS E047 over TCP
 with ephemeral ML-KEM-768 and a required pair secret. ML-DSA-44 signs the public cards, the
 administrator policy and both login proofs bound to AXIS CONF.
 
+## Optional IPv4 observations
+
+Run `connect` with `--check-udp` on the member and enable the same flag on
+its volunteer listener or dedicated hub. Both need the updated build.
+The listener reports the preceding challenge over the encrypted stream.
+An unseen outbound packet leaves return reachability unknown. An observed
+packet with no confirmed reply does not identify where the reply was lost.
+Silence from an older listener is not a filtering result.
+
+For a controlled filtering test, give the listener a second local IPv4
+address and add `--filter-ip SECOND_LOCAL_IPV4` on that listener only.
+This applies to all connected IPv4 members. Use consenting test peers.
+After a verified round trip the listener sends two 32-byte authenticated
+datagrams per successful observation, changing just the port and just
+the IP respectively. The client checks both source and token. No reply
+is an observation, not a permanent NAT classification. Reports do not
+change routing. Stop the diagnostic run to end the extra probes.
+
+A verified direct endpoint matching the observed external IPv4 address
+is reported as shared. Confirm hairpinning with gateway counters. The
+shared address alone cannot distinguish NAT topologies.
+
 ## Enrollment and trust
 
 Start a new group with fresh homes on every host. Keep existing keys and

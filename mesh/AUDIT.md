@@ -2,7 +2,7 @@
 
 ## Per-item status
 
-Mesh format 4 with AXIS v3 has **15 of 40 native implementation checks**
+Native Mesh has **18 of 40 implementation checks**
 and **4 of 4 defensive reviews** complete. The [milestones](README.md#project-milestones)
 are counted separately. The [Python results](https://github.com/Zichao-xu/AXIS-mesh/blob/2e8cfc9/AUDIT.md#historical-python-results) are retained for comparison.
 
@@ -26,10 +26,10 @@ describe individual isolated runs. The field target remains unverified.
 | STUN | implemented | [STUN](native/stun.c) and [direct traffic](native/node.c) share the IPv4 UDP socket. WAN `--dual` checked the report. |
 | Multiple observers | implemented | WAN `--dual` used two isolated observer networks. Three replies differed and one was missing. |
 | NAT mapping behavior | implemented | WAN `--dual` varied destination IP and port separately and verified both changes. |
-| NAT filtering behavior | missing | No separate filtering test for replies from other addresses and ports. |
-| Hairpinning | unverified | LAN discovery does not establish reachability through the gateway public address. |
+| NAT filtering behavior | implemented | WAN `--diagnostics` held the mapping fixed and tested the original source, a different port and a different IP. Both clients detected the two independent changes. |
+| Hairpinning | implemented | WAN `--hairpin` verified the shared external address, both translated forwarding directions and a live TCP flow after hub shutdown. |
 | CGNAT and nested NAT | unverified | The dual NAT lab does not establish carrier NAT or identify nested layers. |
-| UDP reachability | partial | Authenticated direct traffic works. Independent outbound and return diagnostics remain open. |
+| UDP reachability | implemented | WAN `--diagnostics` distinguished unseen outbound packets, blocked return and confirmed round trips. The same TCP flow then used authenticated direct UDP. |
 | NAT mapping lifetime | missing | No idle lifetime measurement or keepalive adaptation. |
 | UDP hole punching | implemented | Default WAN run switched from blocked UDP to direct traffic between two NATs. |
 | TCP simultaneous open | missing | Outbound hub TCP does not exercise simultaneous open. |

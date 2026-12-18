@@ -383,6 +383,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         streams->peer = -1;
         signal(SIGPIPE, SIG_IGN);
     }
+    if (options.filter_ip) filter_init(listen_at[0]);
     uint16_t lan_port = htons(42100);
     for (int f = 0; dynamic && f < 2; f++) {
         Addr a = listen_at[f];
