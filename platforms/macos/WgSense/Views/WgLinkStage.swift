@@ -10,7 +10,7 @@ enum WgHUDFocus: String, CaseIterable { case all, receive, send
 private enum StageLayout {
     static let centerY: CGFloat = 169
     static func scale(_ width: CGFloat, compact: Bool) -> CGFloat {
-        min(1.15, width / (compact ? 500 : 420))
+        min(1, width / (compact ? 500 : 420))
     }
 
     static func ruler(_ size: CGSize) -> CGRect {
@@ -284,16 +284,12 @@ private struct WgLinkComposition {
     private var linked: Bool { phase == .linked }
     private var alarm: WgLinkAlarm? { linked ? s.alarm : nil }
     private var accent: Color { alarm == .transmitStall ? red : (alarm == .unstable ? amber : ink) }
-    private var pathSummary: String? {
-        guard let paths = s.paths else { return nil }
-        return String(localized: "可用路径", bundle: .wgLocalized) + " " + (linked ? paths.summary : "—")
-    }
     private var rebindCount: String { s.rebindsLastHour > 99 ? "99+" : "\(s.rebindsLastHour)" }
     private var compact: Bool { size.width < 600 }
     private var railX: CGFloat { compact ? size.width : size.width - 218 }
     private var fieldWidth: CGFloat { railX - 32 }
     private var center: CGPoint { CGPoint(x: 22 + fieldWidth * (compact ? 0.43 : 0.51) + pointer.x * 6, y: StageLayout.centerY + pointer.y * 4) }
-    private var radius: CGFloat { min(88, fieldWidth * 0.24) }
+    private var radius: CGFloat { min(75, fieldWidth * 0.22) }
     private var scale: CGFloat { StageLayout.scale(fieldWidth, compact: compact) }
     private var entryFrame: Double { elapsed(entrance) * 24 }
     private var alarmFrame: Double { elapsed(s.alarmEvent) * 24 }
@@ -371,7 +367,7 @@ private struct WgLinkComposition {
         if alarmLanded {
             let settle = reduceMotion ? 0 : 9 * (1 - WgHUDMotion.spring(WgHUDMotion.progress(time: now, since: s.alarmEvent, duration: 0.72, delay: 2 / 24)))
             var warningPlane = base
-            warningPlane.clip(to: Path(CGRect(x: 22, y: 62, width: railX - 134, height: 206)))
+            warningPlane.clip(to: Path(CGRect(x: 22, y: StageLayout.centerY - 89, width: railX - 134, height: 170)))
             let warningRight = railX - 112
             plane(&warningPlane, center: CGPoint(x: (22 + warningRight) / 2 + settle, y: c.y + 2), length: (warningRight - 46) * 0.94,
                   width: 106, angle: -0.28, color: accent.opacity(alarm == .transmitStall ? 0.94 : 0.20))
@@ -430,7 +426,14 @@ private struct WgLinkComposition {
         text(&g, String(localized: "发送", bundle: .wgLocalized), railX - 35, 257, 10, ink.opacity(0.66), anchor: .trailing)
         let x = railX - 95, y: CGFloat = 84
         stroke(&g, [(x - 7, y - 18), (x - 7, y + 31), (x + 64, y + 31)], ink.opacity(0.18))
-        text(&g, s.paths != nil ? String(localized: "可用路径", bundle: .wgLocalized) : String(localized: "自愈记录", bundle: .wgLocalized), x + 59, y - 11, 8, ink.opacity(0.62), anchor: .trailing)
+        let label: String
+        if let paths = s.paths {
+            label = String(localized: "可用路径", bundle: .wgLocalized)
+                + (linked && paths.total > 0 ? " " + paths.summary : "")
+        } else {
+            label = String(localized: "自愈记录", bundle: .wgLocalized) + (linked ? " " + rebindCount : "")
+        }
+        text(&g, label, x + 59, y - 11, 8, ink.opacity(0.62), anchor: .trailing)
         // 相位说明位于安全的固定区域，永远不压住数据图例。
         let note: String
         switch phase {
@@ -524,7 +527,6 @@ private struct WgLinkComposition {
             meter(&g, right, 319, level: available ? s.txLevel : 0, color: alarm == .transmitStall ? red : ink.opacity(0.55), end: size.width - 22)
             text(&g, String(localized: "握手", bundle: .wgLocalized), left, 340, 10, ink.opacity(0.55))
             text(&g, linked ? (s.handshakeAge.map { $0 >= 86400 ? String(localized: "超过一天", bundle: .wgLocalized) : WgFormat.age($0) } ?? String(localized: "未采集", bundle: .wgLocalized)) : "—", left + 38, 340, 11, ink, mono: true)
-            text(&g, pathSummary ?? String(localized: "重绑 \(rebindCount) 次 · 本次观测近 1 小时", bundle: .wgLocalized), size.width - 22, 340, 9, ink.opacity(0.55), anchor: .trailing)
             stroke(&g, [(22, 354), (size.width - 22, 354)], ink.opacity(0.13))
             g.translateBy(x: 0, y: -36)
         } else {
@@ -539,7 +541,6 @@ private struct WgLinkComposition {
             stroke(&g, [(x, 248), (size.width - 22, 248)], ink.opacity(0.13))
             text(&g, String(localized: "握手", bundle: .wgLocalized), x, 267, 10, ink.opacity(0.55))
             text(&g, linked ? (s.handshakeAge.map { $0 >= 86400 ? String(localized: "超过一天", bundle: .wgLocalized) : WgFormat.age($0) } ?? String(localized: "未采集", bundle: .wgLocalized)) : "—", x + 37, 267, 11, ink, mono: true)
-            text(&g, pathSummary ?? String(localized: "\(rebindCount) 次重绑", bundle: .wgLocalized), size.width - 22, 267, 10, s.rebindsLastHour > 0 ? accent : ink.opacity(0.55), anchor: .trailing)
         }
     }
 
