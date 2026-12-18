@@ -2,8 +2,9 @@
 #include <netinet/tcp.h>
 
 #include <signal.h>
+#include <net/if.h>
 
-Member members[LIMIT];
+Member members[SLOTS];
 const Policy *network;
 const SigningKey *identity_key;
 const uint8_t *digest;
@@ -11,7 +12,10 @@ uint8_t instance[16];
 int local_id, relay, udp[2] = {-1, -1};
 int64_t now;
 Stream *streams;
-static int listener[2] = {-1, -1}, slots;
+static int listener[2] = {-1, -1};
+int slots, upstream;
+static struct { Addr addr; int id; } seeds[SLOTS + FAMILIES];
+static int nseeds;
 static int64_t retry_at;
 
 int lookup(const uint8_t *key) {
@@ -83,37 +87,53 @@ void queue(Stream *s, uint8_t kind, const void *data, size_t n) {
     axis_keypair_put(kp);
 }
 static void drop(Stream *s) {
+    int outbound = !s->inbound;
     axis_device_free(&s->dev);
     close(s->fd);
     axis_wipe(s, sizeof *s);
-    if (local_id >= 0) {
+    if (outbound) {
         retry_at = now + 2000;
-        puts("Hub unavailable, retrying");
+        puts("Seed unavailable, retrying");
     }
+}
+// A member can carry both tunnel traffic and control streams for the
+// same peer. Separate those keys so a handshake cannot cross contexts.
+// Dedicated v4 hubs never carry a tunnel and keep their original keys.
+static axis_dpeer *control_peer(Stream *s, int i, const axis_endpoint *ep) {
+    const uint8_t *pub = i == network->count ? hub_public : members[i].key;
+    if (local_id < 0 || i == network->count)
+        return axis_device_add_peer(&s->dev, pub, psk[i], ep);
+    static const uint8_t label[] = "AXIS member control";
+    uint8_t key[32];
+    axis_kdf(key, NULL, NULL, psk[i], label, sizeof label - 1);
+    axis_dpeer *peer = axis_device_add_peer(&s->dev, pub, key, ep);
+    axis_wipe(key, sizeof key);
+    return peer;
 }
 static void attach(Stream *s, int fd, int f, Addr *addr) {
     int one = 1;
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+    s->inbound = s != streams;
     s->fd = fd;
     s->f = f;
     s->address = *addr;
     s->peer = -1;
     s->deadline = now + 5000;
     s->active = 1;
-    if (axis_device_init(&s->dev, hub_private, local_id < 0 ? network->count : 1)) {
+    if (axis_device_init(&s->dev, identity_key->seed, s->inbound ? network->count : 1)) {
         s->fail = 1;
         return;
     }
     // E047 authenticates HELLO against the signed roster before responding.
     // Peer storage is already bounded and allocated by axis_device_init.
-    if (local_id < 0) {
+    if (s->inbound) {
         for (int i = 0; i < network->count; i++)
-            if (!axis_device_add_peer(&s->dev, members[i].key, psk[i], NULL)) {
+            if (i != local_id && !control_peer(s, i, NULL)) {
                 s->fail = 1;
                 return;
             }
     } else {
-        s->remote = axis_device_add_peer(&s->dev, hub_public, psk[network->count], &path);
+        s->remote = control_peer(s, upstream, &path);
         if (!s->remote) {
             s->fail = 1;
             return;
@@ -134,10 +154,10 @@ static int receive_packet(Stream *s, uint8_t *wire, size_t n) {
         if (peer && s->remote && peer != s->remote)
             return 0;
         // Bind both login signatures to the authenticated AXIS CONF.
-        if (local_id >= 0 && out.len == AXIS_HS3_LEN && out.msg[0] == AXIS_MSG_CONF && s->peer == -1)
+        if (!s->inbound && out.len == AXIS_HS3_LEN && out.msg[0] == AXIS_MSG_CONF && s->peer == -1)
             axis_sha3(s->binding, out.msg, out.len);
         emit(s, &out);
-        if (local_id < 0 && peer && !s->remote && type == AXIS_MSG_CONF) {
+        if (s->inbound && peer && !s->remote && type == AXIS_MSG_CONF) {
             axis_sha3(s->binding, wire, n);
             s->remote = peer;
             randombytes(s->challenge, 32);
@@ -175,12 +195,12 @@ static int receive_packet(Stream *s, uint8_t *wire, size_t n) {
     if (seq != s->received++)
         return 0;
     q[8] = q[0];
-    if (local_id < 0)
+    if (s->inbound)
         hub_frame(s, q + 8, b.len - 8);
     else
         node_frame(s, q + 8, b.len - 8);
     if (s->peer >= 0)
-        s->deadline = now + (local_id < 0 ? 15000 : 8000);
+        s->deadline = now + (s->inbound ? 15000 : 8000);
     return 1;
 }
 static void process(Stream *s, short events) {
@@ -232,8 +252,15 @@ static void process(Stream *s, short events) {
         memmove(s->input, s->input + off, s->used);
     }
 }
+int nonblock(int fd) {
+    if (fd >= 0 && (fcntl(fd, F_SETFD, FD_CLOEXEC) || fcntl(fd, F_SETFL, O_NONBLOCK))) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
 static int bound(int f, int type, Addr addr) {
-    int fd = socket(family(f), type | SOCK_NONBLOCK | SOCK_CLOEXEC, 0), one = 1;
+    int fd = nonblock(socket(family(f), type, 0)), one = 1;
     if (fd < 0)
         return -1;
     if (f)
@@ -246,18 +273,17 @@ static int bound(int f, int type, Addr addr) {
     }
     return fd;
 }
-static void connect_hub(void) {
+static void connect_seed(void) {
     static int next;
-    for (int i = 0; i < 2; i++) {
-        int f = next;
-        next ^= 1;
-        if (!hubs[f].sa.sa_family)
-            continue;
-        int fd = socket(family(f), SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-        if (fd < 0)
-            continue;
-        if (!connect(fd, &hubs[f].sa, addrsize(f)) || errno == EINPROGRESS) {
-            attach(streams, fd, f, hubs + f);
+    int i = next;
+    next = (next + 1) % nseeds;
+    Addr *addr = &seeds[i].addr;
+    int f = addr->sa.sa_family == AF_INET6;
+    int fd = nonblock(socket(family(f), SOCK_STREAM, 0));
+    if (fd >= 0) {
+        if (!connect(fd, &addr->sa, addrsize(f)) || errno == EINPROGRESS) {
+            upstream = seeds[i].id;
+            attach(streams, fd, f, addr);
             return;
         }
         close(fd);
@@ -267,10 +293,10 @@ static void connect_hub(void) {
 static void accept_hub(int f) {
     Addr addr = {0};
     socklen_t len = sizeof addr;
-    int fd = accept4(listener[f], &addr.sa, &len, SOCK_NONBLOCK | SOCK_CLOEXEC);
+    int fd = nonblock(accept(listener[f], &addr.sa, &len));
     if (fd < 0)
         return;
-    for (int i = 0; i < slots; i++)
+    for (int i = 1; i < slots; i++)
         if (!streams[i].active) {
             attach(streams + i, fd, f, &addr);
             return;
@@ -291,56 +317,107 @@ static void incoming(int f) {
             break;
         if (n == 0 || n > 2048)
             continue;
-        if (local_id < 0)
-            hub_udp(f, &a, b, n);
-        else
+        if (n == 32 && listener[f] >= 0) hub_udp(f, &a, b, n);
+        if (local_id >= 0)
             node_udp(f, &a, b, n);
     }
 }
-void wan(const Policy *p, int local, const char *priv, const SigningKey *key, const uint8_t *hash,
-         int only) {
+// Seed addresses are hints. Pin each dial to one signed identity and
+// use the existing AXIS stream login for both members and legacy hubs.
+static Addr address(const char *text) {
+    int f = strchr(text, ':') != NULL;
+    Addr a = {0};
+    a.sa.sa_family = family(f);
+    *port(&a) = htons(HUB_PORT);
+    CHECK(inet_pton(family(f), text, ipbytes(&a)) == 1 && valid_address(&a),
+          "invalid transport address");
+    for (int i = 0; i < network->count; i++)
+        CHECK(strcmp(text, network->nodes[i].ip), "transport overlaps membership");
+    return a;
+}
+static void seed_addresses(void) {
+    for (int j = 0; j < options.nseed; j++) {
+        const char *spec = options.seeds[j], *at = strchr(spec, '@');
+        CHECK(at && at > spec, "use --seed MEMBER_IP@ADDRESS");
+        int i = 0;
+        for (; i < network->count; i++) {
+            const char *ip = network->nodes[i].ip;
+            if (strlen(ip) == (size_t)(at - spec) && !memcmp(ip, spec, at - spec)) break;
+        }
+        CHECK(i < network->count && i != local_id, "seed must be another signed member");
+        seeds[nseeds].addr = address(at + 1);
+        seeds[nseeds++].id = i;
+    }
+    if (network->hub)
+        for (int f = 0; f < 2; f++)
+            if (hubs[f].sa.sa_family) {
+                seeds[nseeds].addr = hubs[f];
+                seeds[nseeds++].id = network->count;
+            }
+}
+void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, const uint8_t *hash) {
     network = p;
     local_id = local;
     digest = hash;
-    relay = only;
+    relay = options.relay_only;
     identity_key = key;
     int server = local < 0;
-    slots = server ? CONNECTIONS : 1;
-    streams = calloc(slots, sizeof *streams);
-    CHECK(streams, "cannot allocate AXIS queues");
-    for (int i = 0; i < p->count; i++) {
-        unhex(members[i].key, p->nodes[i].key);
-    }
-    signal(SIGPIPE, SIG_IGN);
-    if (!server)
-        unhex(hub_private, priv);
-    start_tunnel(server ? NULL : p->nodes + local, priv);
-    for (int f = 0; f < 2; f++)
-        if (hubs[f].sa.sa_family) {
-            Addr a = {0};
-            a.sa.sa_family = family(f);
-            if (!relay)
-                udp[f] = bound(f, SOCK_DGRAM, server ? hubs[f] : a);
-            if (server) {
-                listener[f] = bound(f, SOCK_STREAM, hubs[f]);
-                CHECK(udp[f] >= 0 && listener[f] >= 0, "cannot bind signed hub address");
-            }
-        }
-    if (server)
-        puts("AXIS Mesh hub ready");
+    int dynamic = options.dynamic;
+    Addr listen_at[2] = {0};
+    if (server) memcpy(listen_at, hubs, sizeof hubs);
     else {
+        seed_addresses();
+        if (options.assist) {
+            Addr a = address(options.assist);
+            listen_at[a.sa.sa_family == AF_INET6] = a;
+        }
+    }
+    if (options.iface)
+        CHECK(*options.iface && strlen(options.iface) < IFNAMSIZ, "invalid LAN interface");
+    if (dynamic || options.iface)
+        for (int i = 0; i < p->count; i++) unhex(members[i].key, p->nodes[i].key);
+    slots = dynamic ? 1 + ((server || options.assist) ? CONNECTIONS : 0) : 0;
+    if (dynamic) {
+        streams = calloc(slots, sizeof *streams);
+        CHECK(streams, "cannot allocate AXIS queues");
+        streams->peer = -1;
+        signal(SIGPIPE, SIG_IGN);
+    }
+    uint16_t lan_port = htons(42100);
+    for (int f = 0; dynamic && f < 2; f++) {
+        Addr a = listen_at[f];
+        int serving = a.sa.sa_family != 0;
+        if (!serving) {
+            if (server || relay) continue;
+            a.sa.sa_family = family(f);
+        }
+        udp[f] = bound(f, SOCK_DGRAM, a);
+        if (serving) {
+            listener[f] = bound(f, SOCK_STREAM, a);
+            CHECK(udp[f] >= 0 && listener[f] >= 0, "cannot bind relay address");
+        }
+        if (!f && options.iface) {
+            socklen_t n = sizeof a;
+            CHECK(!getsockname(udp[f], &a.sa, &n), "cannot determine discovery port");
+            lan_port = *port(&a);
+        }
+    }
+    if (server) {
+        start_tunnel(NULL, priv);
+        puts("AXIS Mesh hub ready");
+    } else {
         randombytes(instance, 16);
-        node_init();
+        if (dynamic) node_init();
+        routes(p, local, priv, dynamic ? bridge_endpoint : NULL);
     }
     while (running()) {
         now = millis();
-        if (!server) {
-            if (!streams->active && now >= retry_at)
-                connect_hub();
+        if (!server && dynamic) {
+            if (nseeds && !streams->active && now >= retry_at) connect_seed();
             node_tick();
         }
         struct pollfd pf[CHANNELS];
-        int n = 0, delay = 50;
+        int n = 0, delay = dynamic ? 50 : 500;
         for (int i = 0; i < slots; i++) {
             Stream *s = streams + i;
             if (s->active && (s->fail || now >= s->deadline))
@@ -358,14 +435,17 @@ void wan(const Policy *p, int local, const char *priv, const SigningKey *key, co
             pf[n++] = (struct pollfd){listener[f], POLLIN, 0};
             pf[n++] = (struct pollfd){udp[f], POLLIN, 0};
         }
-        if (!server)
+        if (!server && dynamic)
             for (int i = 0; i < p->count; i++)
                 pf[n++] = (struct pollfd){tunnel_fd(i), POLLIN, 0};
+        int discovery = n;
+        pf[n++] = (struct pollfd){lan_poll(p, local, hash, lan_port), POLLIN, 0};
         if (poll(pf, n, delay) < 0) {
             CHECK(errno == EINTR, "poll failed");
             continue;
         }
         now = millis();
+        if (pf[discovery].revents & POLLIN) lan_receive(p, local, hash, instance, dynamic);
         for (int i = 0; i < slots; i++) {
             Stream *s = streams + i;
             if (s->active && !s->fail && pf[i].revents)
@@ -377,7 +457,7 @@ void wan(const Policy *p, int local, const char *priv, const SigningKey *key, co
             if (pf[slots + 2 * f + 1].revents & POLLIN)
                 incoming(f);
         }
-        if (!server)
+        if (!server && dynamic)
             for (int i = 0; i < p->count; i++)
                 if (pf[slots + 4 + i].revents & POLLIN)
                     outgoing(i);

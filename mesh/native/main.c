@@ -214,10 +214,10 @@ static void sign_cards(int n, char **args) {
     fingerprint(p);
     printf("Signed %d nodes with ML-DSA-44. Transfer the bundle over a trusted channel.\n", p->count);
 }
-static const char *via, *subnet, *selected;
-static int direct, enroll, enroll_exit, exit_v4;
+Options options;
+static int enroll, enroll_exit, observers;
 
-static void up(const char *device, const char *dir, int server, int relay_only) {
+static void up(const char *dir, int server) {
     static Bundle b, next;
     Policy *p = &b.p;
     struct stat st;
@@ -237,10 +237,20 @@ static void up(const char *device, const char *dir, int server, int relay_only) 
         }
         b = next;
     }
-    CHECK((device == NULL) == p->hub, "use up for LAN and join or hub for WAN");
-    CHECK(!group(p) || direct, "use connect for direct groups");
-    if (direct)
-        CHECK(group(p) || (p->count == 2 && !p->hub), "connect requires a pair or a signed direct map");
+    CHECK(!server || p->hub, "network has no dedicated hub");
+    int pair = !group(p) && !p->hub && p->count == 2;
+    options.dynamic = p->hub || options.nseed || options.assist;
+    CHECK(!options.via || (pair && !options.relay_only), "--via requires a two-member network");
+    CHECK(options.via || (!options.subnet && !options.exit_v4), "gateway routes require --via");
+    CHECK(!options.selected || group(p), "use --exit-v4 for a legacy pair");
+    CHECK(!options.relay_only || ((p->hub || options.nseed) && !observers && !options.iface && !options.assist),
+          "relay-only requires a relay and cannot use discovery");
+    CHECK(!observers || options.dynamic, "STUN requires a peer seed or hub");
+    CHECK(!options.iface || p->count <= LIMIT, "LAN discovery exceeds the signed beacon capacity");
+    CHECK(!(options.dynamic || options.iface) || (!options.selected && !options.subnet && !options.exit_v4),
+          "dynamic exit routing requires pinned outer routes");
+    if (!options.dynamic && !group(p) && !pair && !enroll)
+        CHECK(options.iface, "specify a trusted LAN with --lan or a member with --seed");
     SigningKey k;
     credentials(server ? "hub.pq" : "node.pq", &k, 0);
     char priv[65], pub[65];
@@ -271,27 +281,10 @@ static void up(const char *device, const char *dir, int server, int relay_only) 
         close(home);
     }
     CHECK(me >= 0, "identity is not in this signed network");
-    if (direct) {
-        axis_wipe(&k, sizeof k);
-        if (!enroll && group(p)) {
-            CHECK(!via && !subnet && !exit_v4, "use --exit-node with a signed direct map");
-            connect_group(p, me, priv, selected);
-        } else if (!enroll) {
-            CHECK(!selected, "use --exit-v4 for a legacy pair");
-            connect_pair(p, me, priv, via, subnet, exit_v4);
-        }
-        return;
-    }
-#ifdef __linux__
-    if (server)
-        memcpy(hub_private, k.seed, 32);
-    if (!device)
-        wan(p, server ? -1 : me, priv, &k, digest, relay_only);
-    else
-        serve(p, me, device, priv, &k, digest);
-#else
-    CHECK(0, "use connect on macOS");
-#endif
+    if (!enroll)
+        run_mesh(p, server ? -1 : me, priv, &k, digest);
+    axis_wipe(&k, sizeof k);
+    axis_wipe(priv, sizeof priv);
 }
 int main(int argc, char **argv) {
     const char *home = "/var/lib/axis-mesh-pq";
@@ -316,16 +309,12 @@ int main(int argc, char **argv) {
         puts("AXIS Mesh | Post-quantum preview\n  axis-mesh [--home DIR] init PRIVATE_IP\n  axis-mesh "
              "[--home "
              "DIR] sign OUTPUT CARD CARD... [--version N] [--map FILE]\n  axis-mesh verify NETWORK\n  axis-mesh enroll NETWORK");
-        puts("  axis connect [NETWORK] [--via IPv4]\n  axis peers [--json]");
+        puts("  axis connect [NETWORK] [--via IPv4] [--lan DEVICE] [--seed MEMBER_IP@ADDRESS] [--assist ADDRESS]");
+        puts("  Optional: --relay-only or --stun IPv4:PORT\n  axis peers [--json]");
 #ifdef __APPLE__
-        puts("  Direct group: axis connect [--exit-node ID_OR_IP]");
-        puts("  With --via add [--subnet PRIVATE_CIDR] [--exit-v4] (IPv6 stays local)");
-#else
-        puts("  axis-mesh [--home DIR] up DEVICE [NETWORK]");
-        puts("  hub-init IP[,IP] | sign OUTPUT CARD CARD... --hub HUB_CARD | hub [NETWORK] | join "
-             "[NETWORK] "
-             "[--relay-only | --stun IPv4:PORT ...]");
+        puts("  --exit-node ID_OR_IP or with --via: --subnet PRIVATE_CIDR or --exit-v4");
 #endif
+        puts("  hub-init IP[,IP] | sign OUTPUT CARD CARD... --hub HUB_CARD | hub [NETWORK]");
         return argc < 2 ? 2 : 0;
     }
     if (!strcmp(argv[1], "verify") && argc == 3) {
@@ -354,31 +343,46 @@ int main(int argc, char **argv) {
     }
     enroll_exit = !strcmp(argv[1], "enroll-exit");
     enroll = enroll_exit || !strcmp(argv[1], "enroll");
-    direct = enroll || !strcmp(argv[1], "connect");
-#ifdef __APPLE__
-    CHECK(direct || !strcmp(argv[1], "init") || !strcmp(argv[1], "sign"), "use connect on macOS");
-#endif
+    int legacy_up = !strcmp(argv[1], "up");
+    int connect_cmd = legacy_up || !strcmp(argv[1], "join") || !strcmp(argv[1], "connect");
+    int server = !strcmp(argv[1], "hub");
+    const char *dir = NULL;
     int lock = openat(root, "lock", O_CREAT | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0600);
     CHECK(lock >= 0 && !flock(lock, LOCK_EX | LOCK_NB), "home already in use");
     // Resolve command-line paths before entering the private state directory.
     static char paths[SLOTS + 6][PATH_MAX];
-    int observers = 0;
     CHECK(argc <= SLOTS + 8, "too many arguments");
     for (int i = 2; i < argc; i++) {
-        if (!strcmp(argv[1], "join") && !strcmp(argv[i], "--stun")) {
-            CHECK(++i < argc, "missing STUN observer");
-#ifdef __linux__
-            stun_add(argv[i]);
-#endif
-            observers++;
+        if (connect_cmd && legacy_up && i == 2) {
+            options.iface = argv[i];
             continue;
         }
-        if ((!strcmp(argv[1], "join") || !strcmp(argv[1], "hub")) && !strncmp(argv[i], "--", 2))
-            CHECK(!strcmp(argv[1], "join") && !strcmp(argv[i], "--relay-only"),
-                  "unsupported WAN option");
-        if (((!strcmp(argv[1], "join") || !strcmp(argv[1], "hub")) && strcmp(argv[i], "--relay-only")) ||
-            (direct && i == 2 && argv[i][0] != '-') ||
-            (!strcmp(argv[1], "up") && i == 3) ||
+        if (connect_cmd && argv[i][0] == '-') {
+            const char *a = argv[i];
+            if (!strcmp(a, "--relay-only")) { options.relay_only = 1; continue; }
+#ifdef __APPLE__
+            if (!strcmp(a, "--exit-v4")) { options.exit_v4 = 1; continue; }
+#endif
+            CHECK(++i < argc && *argv[i] && argv[i][0] != '-', "unsupported WAN or missing connect option");
+            const char *arg = argv[i];
+            if (!strcmp(a, "--via") && !options.via) {
+                Addr v = {0};
+                v.v4.sin_family = AF_INET;
+                CHECK(inet_pton(AF_INET, arg, &v.v4.sin_addr) == 1 && valid_address(&v),
+                      "expected reachable IPv4 address");
+                options.via = arg;
+            } else if (!strcmp(a, "--lan") && !options.iface) options.iface = arg;
+            else if (!strcmp(a, "--seed") && options.nseed < SLOTS) options.seeds[options.nseed++] = arg;
+            else if (!strcmp(a, "--assist") && !options.assist) options.assist = arg;
+            else if (!strcmp(a, "--stun")) { stun_add(arg); observers++; }
+#ifdef __APPLE__
+            else if (!strcmp(a, "--subnet") && !options.subnet) options.subnet = arg;
+            else if (!strcmp(a, "--exit-node") && !options.selected) options.selected = arg;
+#endif
+            else CHECK(0, "unsupported WAN or duplicate connect option");
+            continue;
+        }
+        if (connect_cmd || enroll || server ||
             (!strcmp(argv[1], "sign") && strcmp(argv[i], "--version") && strcmp(argv[i], "--hub") && strcmp(argv[i], "--map") &&
              (i == 2 || strcmp(argv[i - 1], "--version")))) {
             if (argv[i][0] != '/') {
@@ -388,6 +392,10 @@ int main(int argc, char **argv) {
                       "path too long");
                 argv[i] = paths[i - 2];
             }
+            if (connect_cmd || enroll || server) {
+                CHECK(!dir, "expected one signed directory");
+                dir = argv[i];
+            }
         }
     }
     CHECK(!fchdir(root), "cannot enter private home");
@@ -396,60 +404,17 @@ int main(int argc, char **argv) {
               errno == ENOENT && access("hub-v2.key", F_OK) < 0 && errno == ENOENT &&
               access("network.db", F_OK) < 0 && errno == ENOENT,
           "use a new private home for PQ enrollment");
-    if (direct) {
-        const char *dir = NULL;
-        for (int i = 2; i < argc; i++) {
-            if (i == 2 && argv[i][0] != '-')
-                dir = argv[i];
-            else if (!strcmp(argv[i], "--via") && !via && i + 1 < argc) {
-                via = argv[++i];
-                Addr a = {0};
-                a.v4.sin_family = AF_INET;
-                CHECK(inet_pton(AF_INET, via, &a.v4.sin_addr) == 1 && valid_address(&a),
-                      "expected reachable IPv4 address");
-            }
-#ifdef __APPLE__
-            else if (!strcmp(argv[i], "--subnet") && !subnet && i + 1 < argc)
-                subnet = argv[++i];
-            else if (!strcmp(argv[i], "--exit-node") && !selected && i + 1 < argc)
-                selected = argv[++i];
-            else if (!strcmp(argv[i], "--exit-v4") && !exit_v4)
-                exit_v4 = 1;
-#endif
-            else
-                CHECK(0, "invalid connect arguments");
-        }
-        CHECK(!enroll || (argc == 3 && dir), "enroll requires a signed directory");
-        CHECK(via || (!subnet && !exit_v4), "gateway routes require --via");
-        up("", dir, 0, 0);
+    if (connect_cmd || enroll || server) {
+        CHECK(!legacy_up || options.iface, "up requires a LAN adapter");
+        CHECK(!enroll || dir, "enroll requires a signed directory");
+        up(dir, server);
     } else if (!strcmp(argv[1], "init") && argc == 3) {
         issue(argv[2], 0);
     } else if (!strcmp(argv[1], "sign") && argc >= 5)
         sign_cards(argc - 2, argv + 2);
-    else if (!strcmp(argv[1], "up") && (argc == 3 || argc == 4))
-        up(argv[2], argc == 4 ? argv[3] : NULL, 0, 0);
     else if (!strcmp(argv[1], "hub-init") && argc == 3)
         issue(argv[2], 1);
-    else if (!strcmp(argv[1], "hub") && argc <= 3)
-        up(NULL, argc == 3 ? argv[2] : NULL, 1, 0);
-    else if (!strcmp(argv[1], "join")) {
-        const char *dir = NULL;
-        int relay = 0;
-        for (int i = 2; i < argc; i++) {
-            if (!strcmp(argv[i], "--stun")) {
-                i++;
-                continue;
-            }
-            if (!strcmp(argv[i], "--relay-only"))
-                relay = 1;
-            else {
-                CHECK(!dir, "unsupported join option");
-                dir = argv[i];
-            }
-        }
-        CHECK(!relay || !observers, "relay-only mode cannot use STUN");
-        up(NULL, dir, 0, relay);
-    } else
+    else
         CHECK(0, "unsupported command or arguments; see --help");
     return 0;
 }

@@ -5,7 +5,7 @@ enum { INTERVAL = 350, LEASE = 15000, DEADLINE = 3 * INTERVAL };
 typedef struct {
     Addr announced, endpoint, pending, last;
     uint8_t nonce[32], extra[32];
-    int64_t expires, deadline, probe, next_hint, pending_until, sent;
+    int64_t expires, lan_until, deadline, probe, next_hint, pending_until, sent;
     uint64_t received, seq;
     int outstanding, answers, misses;
     double rtt, loss;
@@ -14,21 +14,31 @@ typedef struct {
     int fd, known, active;
     char hint[32];
     uint8_t boot[16];
+    Addr fallback;
     Path paths[2];
 } Link;
-static Link links[LIMIT];
+static Link links[SLOTS];
 static int64_t refresh;
 
+const char *bridge_endpoint(int i, const char *ip) {
+    if (!relay && ip) {
+        Addr *a = &links[i].fallback;
+        a->v4.sin_family = AF_INET;
+        a->v4.sin_port = htons(42100);
+        CHECK(inet_pton(AF_INET, ip, ipbytes(a)) == 1, "invalid direct endpoint");
+    }
+    return links[i].hint;
+}
 int tunnel_fd(int i) { return links[i].fd; }
 static struct sockaddr_in tunnel;
 
-static void inject(Link *l, const uint8_t *data, size_t n) {
-    sendto(l->fd, data, n, 0, (const struct sockaddr *)&tunnel, sizeof tunnel);
+void deliver(int i, const uint8_t *data, size_t n) {
+    tunnel.sin_port = tunnel_port;
+    sendto(links[i].fd, data, n, 0, (const struct sockaddr *)&tunnel, sizeof tunnel);
 }
 void node_init(void) {
     tunnel.sin_family = AF_INET;
     tunnel.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    tunnel.sin_port = htons(42100);
     for (int i = 0; i < network->count; i++) {
         Link *l = links + i;
         l->active = -1;
@@ -39,14 +49,13 @@ void node_init(void) {
         // socket would discard them before Mesh could forward ciphertext.
         struct sockaddr_in dst = tunnel;
         dst.sin_port = 0;
-        int fd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        int fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
         socklen_t len = sizeof dst;
         CHECK(fd >= 0 && !bind(fd, (struct sockaddr *)&dst, len) &&
                   !getsockname(fd, (struct sockaddr *)&dst, &len),
               "cannot open tunnel bridge");
         l->fd = fd;
         snprintf(l->hint, sizeof l->hint, "127.0.0.1:%u", ntohs(dst.sin_port));
-        install(network->nodes + i, i, l->hint, 0);
     }
 }
 static void select_path(int i) {
@@ -75,6 +84,12 @@ static void select_path(int i) {
     else
         printf("%s IPv%d %.2f ms direct\n", ip, best ? 6 : 4, l->paths[best].rtt);
 }
+// The kernel sends data lanes from additional ports. Never accept a
+// handshake there. Authentication and replay checks stay in the core.
+static int lane_packet(const uint8_t *b, size_t n) {
+    uint32_t index;
+    return !axis_peek_index(b, n, &index) && b[15] && b[15] < AXIS_LANES;
+}
 void outgoing(int i) {
     Link *l = links + i;
     for (int j = 0; j < 64; j++) {
@@ -85,16 +100,17 @@ void outgoing(int i) {
         if (n <= 0)
             return;
         if (n > 2048 || from.sin_addr.s_addr != tunnel.sin_addr.s_addr) continue;
-        if (from.sin_port != tunnel.sin_port) {
-            uint32_t index;
-            if (axis_peek_index(b + 32, n, &index) || !b[32 + 15] || b[32 + 15] >= AXIS_LANES)
-                continue;
-        }
+        if (from.sin_port != tunnel_port && !lane_packet(b + 32, n)) continue;
         if (l->active >= 0)
             send_udp(l->active, &l->paths[l->active].endpoint, b + 32, n);
-        else if (streams->peer >= 0) {
-            memcpy(b, members[i].key, 32);
-            queue(streams, 'F', b, n + 32);
+        else {
+            Stream *dst = online(i);
+            if (!dst && (!streams->active || streams->peer < 0 || !l->known)) {
+                if (l->fallback.sa.sa_family) send_udp(0, &l->fallback, b + 32, n);
+                continue;
+            }
+            memcpy(b, members[dst ? local_id : i].key, 32);
+            queue(dst ? dst : streams, 'F', b, n + 32);
         }
     }
 }
@@ -117,13 +133,13 @@ static void authenticate(Stream *s, uint8_t *challenge) {
     axis_sha3(s->challenge, msg, o + 112);
     queue(s, 'A', data, sizeof data);
 }
-static void advertise(int i, int f, uint8_t *data) {
+void advertise(int i, int f, const uint8_t *data, int lan) {
     Addr a = {0};
     a.sa.sa_family = family(f);
     int len = f ? 16 : 4;
     memcpy(ipbytes(&a), data, len);
     memcpy(port(&a), data + len, 2);
-    if (!*port(&a) || !valid_address(&a) || equal(&a, hubs + f) || udp[f] < 0)
+    if (!*port(&a) || !valid_address(&a) || (network->hub && equal(&a, hubs + f)) || udp[f] < 0)
         return;
     for (int j = 0; j < network->count; j++) {
         if (!f && !strcmp(network->nodes[j].ip, inet_ntoa(a.v4.sin_addr)))
@@ -133,13 +149,31 @@ static void advertise(int i, int f, uint8_t *data) {
             return;
     }
     Path *p = &links[i].paths[f];
+    if (!lan && now < p->lan_until) return;
     if (!equal(&a, &p->announced) || now >= p->expires) {
         p->announced = p->endpoint = a;
         p->deadline = p->probe = p->pending_until = p->outstanding = p->misses = 0;
         p->rtt = p->loss = 0;
     }
     p->expires = now + LEASE;
+    if (lan) {
+        // An authenticated, nonce-bound LAN reply already proves the
+        // on-link address. Native engines do not speak WAN probes.
+        p->lan_until = now + 2 * LAN_WINDOW_MS;
+        if (*port(&a) == htons(42100))
+            p->expires = p->probe = p->deadline = p->lan_until;
+    }
     select_path(i);
+}
+void available(int i, const uint8_t *boot) {
+    Link *l = links + i;
+    if (l->known && !memcmp(l->boot, boot, 16)) return;
+    if (l->known) install(network->nodes + i, i, l->hint, NULL);
+    memcpy(l->boot, boot, 16);
+    l->known = 1;
+    memset(l->paths, 0, sizeof l->paths);
+    l->active = -1;
+    printf("%s available via %s\n", network->nodes[i].ip, online(i) || (streams->active && streams->peer >= 0) ? "relay" : "LAN");
 }
 void node_frame(Stream *s, uint8_t *b, size_t n) {
     if (s->peer < 0) {
@@ -150,19 +184,20 @@ void node_frame(Stream *s, uint8_t *b, size_t n) {
         }
         if (s->peer != -2 || n != 1 + AXIS_DSA_SIG || *b != 'Y' ||
             axis_dsa_verify(b + 1, s->challenge, 32, "AXIS hub login v4",
-                            network->nodes[network->count].auth.pk)) {
+                            network->nodes[upstream].auth.pk)) {
             s->fail = 1;
             return;
         }
         s->peer = local_id;
         refresh = 0;
-        puts("Hub connected");
+        puts(upstream == network->count ? "Hub connected" : "Member seed connected");
         return;
     }
     if ((*b == 'K' || *b == '6') && n == 33) {
         int f = *b == '6';
-        if (!relay && hubs[f].sa.sa_family)
-            send_udp(f, hubs + f, b + 1, 32);
+        Addr *target = upstream == network->count ? hubs + f : &s->address;
+        if (!relay && target->sa.sa_family == family(f))
+            send_udp(f, target, b + 1, 32);
         return;
     }
     if (n < 33)
@@ -172,20 +207,21 @@ void node_frame(Stream *s, uint8_t *b, size_t n) {
         return;
     Link *l = links + i;
     if (*b == 'N' && n == 49) {
-        if (!l->known || memcmp(l->boot, b + 33, 16)) {
-            if (l->known)
-                install(network->nodes + i, i, l->hint, 1);
-            memcpy(l->boot, b + 33, 16);
-            l->known = 1;
-            memset(l->paths, 0, sizeof l->paths);
-            l->active = -1;
-            printf("%s available via relay\n", network->nodes[i].ip);
-        } else if (l->active < 0)
-            printf("%s available via relay\n", network->nodes[i].ip);
+        // A volunteer can suggest paths but must not tear down someone
+        // else's live direct session by announcing a different boot ID.
+        if (upstream != network->count && i != upstream && l->active >= 0) return;
+        available(i, b + 33);
+        if (i == upstream && !relay) {
+            uint8_t addr[18];
+            int len = s->f ? 16 : 4;
+            memcpy(addr, ipbytes(&s->address), len);
+            memcpy(addr + len, port(&s->address), 2);
+            advertise(i, s->f, addr, 0);
+        }
     } else if (*b == 'F' && l->known && n > 33 && n <= 2081)
-        inject(l, b + 33, n - 33);
+        deliver(i, b + 33, n - 33);
     else if (!relay && l->known && ((*b == 'E' && n == 39) || (*b == 'V' && n == 51)))
-        advertise(i, *b == 'V', b + 33);
+        advertise(i, *b == 'V', b + 33, 0);
 }
 static void probe(int i, int f, Path *p) {
     uint8_t b[92], msg[192];
@@ -311,13 +347,23 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
 void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
     if (!f && stun_receive(a, b, n))
         return;
-    if (equal(a, hubs + f)) {
-        if (n == 32 && streams->peer >= 0)
+    if (n == 32 && streams->active && (upstream == network->count ?
+        equal(a, hubs + f) : equal(a, &streams->address))) {
+        if (streams->peer >= 0)
             queue(streams, 'U', b, 32);
         return;
     }
     if (!*port(a) || n < 4)
         return;
+    // A static peer speaks E047 directly. The core authenticates every
+    // packet. A matching address alone never establishes a dynamic path.
+    if (!f && b[0] >= 1 && b[0] <= 6)
+        for (int i = 0; i < network->count; i++)
+            if (same_ip(a, &links[i].fallback) &&
+                (*port(a) == *port(&links[i].fallback) || lane_packet(b, n))) {
+                deliver(i, b, n);
+                return;
+            }
     int exact = -1;
     for (int i = 0; i < network->count; i++) {
         Path *p = &links[i].paths[f];
@@ -334,11 +380,13 @@ void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
             hint(i, f, p, a, b);
         else if (n == 68 && !memcmp(b, "AXR3", 4))
             reply(i, f, p, a, b, exact != i);
+        else if (exact != i && now < p->lan_until && *port(&p->endpoint) == htons(42100) && lane_packet(b, n))
+            deliver(i, b, n);
         else if (exact == i) {
             if (n == 36 && !memcmp(b, "AXP3", 4))
                 answer(i, f, p, b + 4);
             else if (b[0] >= 1 && b[0] <= 6)
-                inject(links + i, b, n);
+                deliver(i, b, n);
         }
     }
 }

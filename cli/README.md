@@ -9,7 +9,8 @@ From an extracted AXIS package, run `./axis` on macOS or Linux and `.\axis.exe` 
 Run `axis mesh` for usage. In the [Mesh guide](../mesh/native/README.md),
 replace `./axis-mesh` with `./axis mesh` when using the Linux ZIP.
 The dashboard menu includes member and hub cards, signing, verification,
-LAN startup, WAN joining and the hub. Enter one card path at a time,
+one Connect Mesh action and the optional hub. Use `axis connect` for
+[direct addresses, LAN discovery and member seeds](../mesh/native/README.md#connect-members). Enter one card path at a time,
 then submit an empty answer to finish the list. Verify the administrator
 key independently before joining. Keep the private engine under `lib`.
 

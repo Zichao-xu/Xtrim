@@ -86,6 +86,8 @@ with tempfile.TemporaryDirectory() as d:
                 (root / f"card {n}").write_text(card)
             change("Sissuer\rgroup\rcard 1\rcard 2\rcard 3\r\r\r2\r", "Enter Back")
             result("Cgroup\r", "3 nodes")
+            send("Lmember b\rgroup\reth0\r10.77.0.1@192.0.2.1\r\r", "Type y and press Enter")
+            send("\r", "AXIS  /  Actions")
         change("gkey file\r", "Enter Back")
         key = run("pubkey", "key file")
         result("ykey file\r", key)

@@ -85,8 +85,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not (folder / "1/network").exists()
     key.write_bytes(secret)
     for i in range(1, 18):
-        run("--home", str(i), "join", "full", error="cannot start matching")
+        run("--home", str(i), "enroll", "full")
         assert (folder / str(i) / "network").read_bytes() == original
+    for member in ("10.77.0.1", "10.77.0.99"):
+        run("--home", "1", "connect", "--seed", member + "@192.0.2.8", error="another signed member")
+    run("--home", "1", "connect", "--seed", "10.77.0.2@10.77.0.1", error="overlaps membership")
+    run("--home", "1", "connect", "--assist", "127.0.0.1", error="invalid transport address")
+    run("--home", "1", "connect", "--lan", "eth0", "--relay-only", error="relay-only")
+    assert (folder / "1/network").read_bytes() == original
     for dest, version, admin, error in (("old", 1, "admin", "stale"), ("fork", 2, "admin", "conflicting"),
                                          ("other", 3, "different", "administrator changed")):
         sign(dest, cards[:2], version, admin)

@@ -7,7 +7,7 @@ enum {
     FRAME = 4096,
     QUEUE = 256 * 1024,
     CONNECTIONS = 2 * LIMIT,
-    CHANNELS = 2 * FAMILIES + LIMIT + CONNECTIONS
+    CHANNELS = 2 * FAMILIES + SLOTS + CONNECTIONS + 2
 };
 #define DOMAIN "axis-mesh-wan-v4"
 typedef struct {
@@ -16,7 +16,7 @@ typedef struct {
     Addr address;
 } Observation;
 typedef struct Stream {
-    int fd, f, active, fail;
+    int fd, f, active, fail, inbound;
     axis_device dev;
     axis_dpeer *remote;
     int64_t deadline, issued, tick;
@@ -31,8 +31,14 @@ typedef struct Stream {
 typedef struct {
     uint8_t key[32];
 } Member;
-extern Member members[LIMIT];
-extern int local_id, relay;
+extern Member members[SLOTS];
+extern int local_id, relay, upstream, slots;
+int nonblock(int);
+Stream *online(int);
+void available(int, const uint8_t *);
+void advertise(int, int, const uint8_t *, int);
+void deliver(int, const uint8_t *, size_t);
+const char *bridge_endpoint(int, const char *);
 extern const Policy *network;
 extern const SigningKey *identity_key;
 extern const uint8_t *digest;

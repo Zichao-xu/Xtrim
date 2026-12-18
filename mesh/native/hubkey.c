@@ -14,7 +14,7 @@ int valid_address(const Addr *a) {
            !IN6_IS_ADDR_LINKLOCAL(v) && !IN6_IS_ADDR_V4MAPPED(v);
 }
 
-uint8_t hub_public[32], hub_private[32];
+uint8_t hub_public[32];
 
 void addresses(const char *ips, const Policy *p) {
     char buf[128];

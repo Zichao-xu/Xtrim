@@ -13,12 +13,49 @@ Direct groups with more than 16 remote peers use userspace for the whole
 group. A client selecting a default exit in a group of three or more also
 uses userspace to enforce source ownership across overlapping routes.
 
-One package supports trusted IPv4 LAN discovery and a self-hosted
-hub with IPv4/IPv6 direct UDP paths and encrypted TCP relay fallback.
-Use 2–17 nodes with one private IPv4
-/32 per member. Use a dedicated test network. This preview does not
-include automatic gateway mapping, TCP simultaneous open, ICE, TURN,
-DERP, idle tests or peer relays.
+## Connect members
+
+Use `axis connect` on Linux or macOS, or `./axis-mesh connect` in the
+standalone Linux package. The signed membership controls admission and
+addresses. The administrator can stay offline after enrollment. Discovery
+cannot add members, grant exit rights or replace the pinned administrator.
+
+A reachable member can volunteer to introduce other members and relay
+ciphertext. Use the same signed network on all three devices. No hub
+card is needed. For example, A has tunnel address 10.77.0.1 and a
+reachable network address assigned to its interface. Replace the example
+addresses with your own. Allow TCP and UDP 42421 on A.
+
+```sh
+# A
+sudo axis connect network --assist 192.0.2.1
+# B and C
+sudo axis connect network --seed 10.77.0.1@192.0.2.1
+```
+
+The seed address is a hint. The remote must prove the named member
+identity. Repeat `--seed` for backup addresses. The client tries one
+at a time and retries on failure. A relay sees endpoints and timing.
+Only the destination member can open the inner tunnel traffic. Use
+trusted volunteers. A volunteer can withhold introductions or drop
+traffic. Members connected to unrelated seeds do not automatically
+find each other across those seeds.
+
+Add `--lan eth0` on a trusted adapter for simultaneous LAN discovery.
+Broadcasts reveal the network digest and member ID on that link.
+Without this flag there is no broadcast. Direct paths can outlive
+the seed. A cold start still needs a reachable contact, a direct
+endpoint or LAN discovery. Omit the network directory after enrollment.
+Repeat the connection options on restart. Listening and broadcasting
+permissions are scoped to the running command.
+
+The existing signed formats remain valid. Format 4 supports 2–17 members
+and an optional dedicated hub. Format 5 supports 2–100 members with a map.
+LAN beacons retain the 17-member limit. A volunteer uses the existing
+bounded relay pool (34 incoming streams including pending logins).
+Exit and subnet routes currently require static endpoints. The old
+`up DEVICE [NETWORK]` and `join [NETWORK]` commands use the same connection
+loop. Use `connect` for new deployments.
 
 Extract the archive for your architecture to a protected directory.
 Keep the two symlinks. The single static executable runs Mesh by default
@@ -166,11 +203,11 @@ Replace eth0 with the actual LAN adapter.
 
 ```sh
 sudo ./axis-mesh verify network
-sudo ./axis-mesh up eth0 network
+sudo ./axis-mesh connect network --lan eth0
 ```
 
 Ping the other tunnel address. Ctrl+C stops the tunnel. Resume with
-`sudo ./axis-mesh up eth0`. Sign replacements into a new directory
+`sudo ./axis-mesh connect --lan eth0`. Sign replacements into a new directory
 with a higher `--version` and restart each member with the replacement
 bundle. The first accepted group pins its administrator. Older and
 conflicting versions are rejected. Removing a node requires distributing
@@ -185,7 +222,7 @@ even when the addresses stay the same.
 
 ## Connect across networks
 
-Use this same package on all hosts. Create the same public cards
+For a dedicated hub, use the same package on all hosts. Create the same public cards
 as above. Choose a separate hub with a reachable address assigned to
 its interface. Allow inbound TCP and UDP 42421. Replace the example
 addresses below. Use one IP or a comma-separated pair, one per family.
@@ -204,12 +241,12 @@ sudo ./axis-mesh --home /var/lib/axis-mesh-pq-admin sign wan a.json b.json --hub
 Transfer the signed wan directory to the hub and each member. Verify
 the administrator key independently and run `sudo ./axis-mesh verify wan`
 on each host. Run `sudo ./axis-mesh hub wan` on the hub and
-`sudo ./axis-mesh join wan` on each node. Ping the other tunnel address.
+`sudo ./axis-mesh connect wan` on each node. Ping the other tunnel address.
 Omit wan on restart. Use separate homes for unrelated groups.
 The administrator signature pins the hub's public key and addresses.
 Rotate with a new hub home and a higher signed version for every node.
 
-Use `join wan --relay-only` to disable direct UDP. Otherwise, optional
+Use `connect wan --relay-only` to disable direct UDP. Otherwise, optional
 `--stun IPv4:PORT` flags query up to four trusted observers. This shares
 your UDP address with them. Reports are diagnostic only. The hub sees
 member addresses and traffic timing. AXIS encrypts tunnel traffic end
@@ -232,6 +269,10 @@ issuer can impersonate members. The hub receives only its own row.
 
 Each node derives separate tunnel and probe keys from its pair secrets
 and the signed policy digest. AXIS E047 uses the tunnel key in its PSK slot.
+Member control streams derive a separate key with the existing AXIS KDF
+using the tunnel PSK and the label `AXIS member control` without a trailing
+NUL. This separates the stream and tunnel handshake contexts for the same
+two identities. Dedicated hub credentials retain their original derivation.
 UDP discovery and path checks use HMAC-SHA3-256. These keys rotate on a
 new policy. They are separate from the session traffic keys. No large
 signature travels in a UDP probe. This profile is experimental.

@@ -9,7 +9,7 @@ typedef union {
 } Addr;
 extern Addr hubs[FAMILIES];
 int valid_address(const Addr *a);
-extern uint8_t hub_public[32], hub_private[32];
+extern uint8_t hub_public[32];
 static inline int family(int f) { return f ? AF_INET6 : AF_INET; }
 static inline socklen_t addrsize(int f) {
     return f ? sizeof(struct sockaddr_in6) : sizeof(struct sockaddr_in);

@@ -20,7 +20,7 @@ def exercise(binary, tmp, devices, ips, ns, cmd, launch, stop, ping):
     cmd(binary, "--home", tmp / "signer", "sign", bundle, *cards)
     running = {}
 
-    def start(n, resume=False):
+    def start(n, resume=False, args=None):
         running[n] = launch(
             n,
             n + ".log",
@@ -36,8 +36,7 @@ def exercise(binary, tmp, devices, ips, ns, cmd, launch, stop, ping):
             reference if n == "c" else binary,
             "--home",
             tmp / n,
-            "up",
-            devices[n],
+            *(args or ("up", devices[n])),
             *(() if resume else (bundle,)),
         )
 
@@ -80,3 +79,44 @@ def exercise(binary, tmp, devices, ips, ns, cmd, launch, stop, ping):
         stop(proc)
         assert not cmd("ip", "-n", ns[n], "route", "show", "proto", "static")
         assert not list((tmp / (n + "-run")).glob("*.sock"))
+
+    # A LAN-only peer and a peer also looking for an offline seed must
+    # exchange real tunnel traffic, including nonzero data lanes.
+    start("b", True, ("connect", "--seed", ips["a"] + "@192.0.2.1", "--lan", devices["b"]))
+    start("c", True)
+    test("b", "c")
+    for n in "bc":
+        stop(running[n])
+    if reference != binary:
+        return
+    # Only ordinary member cards. A also serves as a volunteer seed.
+    seed = ("connect", "--seed", ips["a"] + "@192.0.2.1")
+    start("a", True, ("connect", "--assist", "192.0.2.1"))
+    for n in "bc":
+        start(n, True, (*seed, "--relay-only"))
+    test("a", "b")
+    test("b", "c")
+    for n in "bc":
+        stop(running[n])
+    for n in "bc":
+        # The first seed address is deliberately offline.
+        start(n, True, ("connect", "--seed", ips["a"] + "@192.0.2.9", *seed[1:]))
+    test("a", "c")
+    test("b", "c")
+    for n, peer in (("b", "c"), ("c", "b")):
+        log = tmp / (n + ".log")
+        deadline = time.monotonic() + 10
+        while ips[peer] + " IPv4" not in log.read_text():
+            assert time.monotonic() < deadline, log.read_text()
+            time.sleep(0.1)
+    stop(running["a"])
+    time.sleep(2)
+    test("b", "c")
+    for n in "bc":
+        stop(running[n])
+    # Cold start with an unreachable seed and simultaneous trusted LAN.
+    for n in "bc":
+        start(n, True, (*seed, "--lan", devices[n]))
+    test("b", "c")
+    for n in "bc":
+        stop(running[n])

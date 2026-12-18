@@ -36,6 +36,7 @@ start() {
     for i in 1 2; do
         local args=(connect net)
         if [[ $1 = group ]]; then args=(connect group); elif [[ $i = 1 ]]; then args+=(--via 192.0.2.2); fi
+        if [[ $1 = offline && $i = 1 ]]; then args+=(--seed 10.77.0.2@192.0.2.2); fi
         if [[ $1 = lan ]]; then args=(up v$i net); fi
         ip netns exec mh$i sh -c 'mount -t tmpfs tmpfs /run/axis && exec "$@"' sh "$m" --home h$i "${args[@]}" >"$1-$i.log" 2>&1 &
         pids+=($!)
@@ -55,6 +56,12 @@ stop
 modprobe udp_tunnel
 modprobe ip6_udp_tunnel
 insmod "$ko"
+# The peer listens for ordinary tunnel traffic only. A failed seed
+# connection must not hide the explicit direct address.
+start offline
+sleep 2
+check
+stop
 for mode in direct lan; do
     start "$mode"
     sleep 2

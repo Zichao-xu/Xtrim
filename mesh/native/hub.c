@@ -1,17 +1,17 @@
 #include "transport.h"
 
-static Stream *online(int id) {
+Stream *online(int id) {
     if (id < 0)
         return NULL;
-    for (int i = 0; i < CONNECTIONS; i++)
+    for (int i = 1; i < slots; i++)
         if (streams[i].active && !streams[i].fail && streams[i].peer == id)
             return &streams[i];
     return NULL;
 }
-static void announce(Stream *dst, Stream *src) {
+static void announce(Stream *dst, int id, const uint8_t *boot) {
     uint8_t data[48];
-    memcpy(data, members[src->peer].key, 32);
-    memcpy(data + 32, src->instance, 16);
+    memcpy(data, members[id].key, 32);
+    memcpy(data + 32, boot, 16);
     queue(dst, 'N', data, sizeof data);
 }
 static void login(Stream *s, uint8_t *b, size_t n) {
@@ -20,7 +20,7 @@ static void login(Stream *s, uint8_t *b, size_t n) {
         return;
     }
     int id = lookup(b + 1);
-    if (id < 0 || s->remote != s->dev.peers + id) {
+    if (id < 0 || id == local_id || memcmp(s->remote->hs.pub, members[id].key, 32)) {
         s->fail = 1;
         return;
     }
@@ -46,11 +46,15 @@ static void login(Stream *s, uint8_t *b, size_t n) {
         return;
     }
     queue(s, 'Y', proof, sizeof proof);
+    if (local_id >= 0) {
+        available(id, s->instance);
+        announce(s, local_id, instance);
+    }
     for (int i = 0; i < network->count; i++) {
         Stream *other = online(i);
         if (other && i != id) {
-            announce(other, s);
-            announce(s, other);
+            announce(other, id, s->instance);
+            announce(s, i, other->instance);
         }
     }
 }
@@ -82,6 +86,7 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
             memcpy(endpoint, members[s->peer].key, 32);
             memcpy(endpoint + 32, ipbytes(&o->address), len);
             memcpy(endpoint + 32 + len, port(&o->address), 2);
+            if (local_id >= 0) advertise(s->peer, f, endpoint + 32, 0);
             for (int j = 0; j < network->count; j++) {
                 Stream *to = online(j);
                 if (to && to != s)
@@ -90,7 +95,12 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
             return;
         }
     } else if ((*b == 'F' && n > 33 && n <= 2081) || (*b == 'X' && n > 106 && n <= 3805)) {
-        Stream *dst = online(lookup(b + 1));
+        int id = lookup(b + 1);
+        if (id >= 0 && id == local_id && *b == 'F') {
+            deliver(s->peer, b + 33, n - 33);
+            return;
+        }
+        Stream *dst = online(id);
         if (dst && dst != s) {
             memcpy(b + 1, members[s->peer].key, 32);
             queue(dst, b[0], b + 1, n - 1);
@@ -101,7 +111,7 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
 void hub_udp(int f, Addr *addr, uint8_t *b, size_t n) {
     if (n != 32 || !valid_address(addr) || !*port(addr))
         return;
-    for (int i = 0; i < CONNECTIONS; i++) {
+    for (int i = 1; i < slots; i++) {
         Stream *s = streams + i;
         Observation *o = &s->obs[f];
         if (!s->active || s->fail || s->peer < 0 || !o->issued || axis_ct_compare(b, o->token, 32))

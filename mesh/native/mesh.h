@@ -55,14 +55,19 @@ void randombytes(void *, size_t);
 void hex(char *, const uint8_t *, size_t);
 void unhex(uint8_t *, const char *);
 size_t load(const char *, char *, size_t);
-void serve(const Policy *, int, const char *, const char *, const SigningKey *, const uint8_t *);
-
-void wan(const Policy *p, int local, const char *priv, const SigningKey *key, const uint8_t *digest,
-         int relay_only);
-void install(const Card *c, int index, const char *endpoint, int reset);
+typedef struct {
+    const char *via, *subnet, *selected, *iface, *assist, *seeds[SLOTS];
+    int exit_v4, relay_only, nseed, dynamic;
+} Options;
+extern Options options;
+extern uint16_t tunnel_port;
 extern char **mesh_argv;
-void start_tunnel(const Card *, const char *);
 int running(void);
 int64_t millis(void);
-void connect_pair(const Policy *, int, char *, const char *, const char *, int);
-void connect_group(const Policy *, int, char *, const char *);
+void run_mesh(const Policy *, int, char *, const SigningKey *, const uint8_t *);
+void start_tunnel(const Card *, const char *);
+void routes(const Policy *, int, char *, const char *(*endpoint)(int, const char *));
+void install(const Card *, int, const char *, const char *);
+int lan_poll(const Policy *, int, const uint8_t *, uint16_t);
+void lan_receive(const Policy *, int, const uint8_t *, const uint8_t *, int);
+enum { LAN_WINDOW_MS = 1500 };

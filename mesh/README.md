@@ -4,8 +4,10 @@ The [native Linux preview](native/README.md) ships one static program per
 architecture for LAN discovery, direct UDP and AXIS E047 relay over TCP.
 Run `make mesh` at the AXIS repository root.
 This experimental profile uses ML-DSA-44 credentials and mandatory pair
-keys. Re-enroll the entire group in fresh homes. Earlier native and
-Python groups have a different trust root and wire format.
+keys. Existing signed format 4 and 5 networks keep their identities.
+Use [one connection command](native/README.md#connect-members) for
+trusted LAN discovery, direct endpoints and optional member relays.
+Pre-PQ groups require fresh enrollment.
 
 Use the [native setup guide](native/README.md#create-a-group) for installation
 and [WAN setup](native/README.md#connect-across-networks). See the

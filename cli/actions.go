@@ -63,6 +63,9 @@ var actions = []action{
 
 const meshHome = "Private Mesh directory (optional)"
 const meshNetwork = "Signed network directory"
+const meshLan = "Trusted LAN adapter (optional)"
+const meshSeed = "Member seed IP@address (optional)"
+const meshAssist = "Offer relay on address (optional)"
 const moreCards = "Another member card (optional)"
 
 func init() {
@@ -75,8 +78,7 @@ func init() {
 		action{'H', "Create Mesh hub card", "mesh hub-init", []string{meshHome, "Hub IP addresses (comma separated)"}, "!"},
 		action{'S', "Sign Mesh network", "mesh sign", []string{meshHome, "Output directory", "First member card", "Second member card", moreCards, "Hub card (optional)", "Membership version (optional)"}, "!"},
 		action{'C', "Verify Mesh network", "mesh verify", []string{meshNetwork}, ""},
-		action{'L', "Start LAN Mesh", "mesh up", []string{meshHome, "LAN adapter", meshNetwork}, "!T"},
-		action{'W', "Join WAN Mesh", "mesh join", []string{meshHome, meshNetwork}, "!T"},
+		action{'L', "Connect Mesh", "mesh connect", []string{meshHome, "Signed network directory (optional)", meshLan, meshSeed, meshAssist}, "!T"},
 		action{'B', "Run Mesh hub", "mesh hub", []string{meshHome, meshNetwork}, "!T"},
 	)
 }
@@ -227,6 +229,12 @@ func (m *panel) key(k int) bool {
 				switch field {
 				case meshHome:
 					m.args = append([]string{"mesh", "--home", val}, m.args[1:]...)
+				case meshLan:
+					m.args = append(m.args, "--lan", val)
+				case meshSeed:
+					m.args = append(m.args, "--seed", val)
+				case meshAssist:
+					m.args = append(m.args, "--assist", val)
 				case moreCards:
 					m.args = append(m.args, val)
 					m.value, m.message = "", ""
