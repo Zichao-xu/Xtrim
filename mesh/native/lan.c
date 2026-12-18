@@ -1,6 +1,8 @@
 #define _GNU_SOURCE
 #include "mesh.h"
 #include <dirent.h>
+#include <sysexits.h>
+#include "axis_kif.h"
 #include <ifaddrs.h>
 #include <limits.h>
 #include <net/if.h>
@@ -8,23 +10,27 @@
 #include <signal.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
-#define PREFIX "utun"
 #else
 #include <sys/prctl.h>
-#define PREFIX "axis"
 #endif
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
 
 static volatile sig_atomic_t stopping;
+char **mesh_argv;
+static int retry, userspace;
+static char executable[PATH_MAX];
 static pid_t engine = -1;
 static char device[IFNAMSIZ];
 static void stop(int sig) { stopping = 1; }
 static int alive(void) {
     if (engine <= 0)
         return 0;
-    pid_t result = waitpid(engine, NULL, WNOHANG);
+    int status;
+    pid_t result = waitpid(engine, &status, WNOHANG);
+    if (result == engine && WIFEXITED(status) && WEXITSTATUS(status) == EX_TEMPFAIL)
+        retry = 1;
     if (result == engine || (result < 0 && errno == ECHILD))
         engine = -1;
     return engine > 0;
@@ -38,6 +44,15 @@ static void cleanup(void) {
             kill(engine, SIGKILL);
             waitpid(engine, NULL, 0);
         }
+    }
+    // Runs after exit DNS and endpoint pins have been restored. Re-open the
+    // signed network and let the normal startup recreate routes and sessions.
+    if (!stopping && retry && !getenv("AXIS_MESH_RECONNECT")) {
+        fprintf(stderr, "AXIS Mesh: reconnecting in userspace\n");
+        if (setenv("AXIS_MESH_RECONNECT", "1", 1)) _exit(1);
+        execv(executable, mesh_argv);
+        perror("AXIS Mesh restart");
+        _exit(1);
     }
 }
 static int request(const char *dev, const char *msg, const char *expected) {
@@ -91,7 +106,7 @@ static int find_device(const char *pub) {
     struct dirent *e;
     while ((e = readdir(dir))) {
         char *s = e->d_name;
-        if (strncmp(s, PREFIX, 4))
+        if (strncmp(s, "axis", 4) && strncmp(s, "utun", 4))
             continue;
         size_t n = 4 + strspn(s + 4, "0123456789");
         if (n <= 4 || n >= sizeof device || strcmp(s + n, ".sock"))
@@ -110,16 +125,17 @@ static int find_device(const char *pub) {
 static int outbound;
 #endif
 static void launch(const Card *self, const char *priv) {
-    char exe[PATH_MAX];
 #ifdef __APPLE__
-    uint32_t size = sizeof exe;
-    CHECK(!_NSGetExecutablePath(exe, &size), "cannot locate AXIS Mesh");
+    uint32_t size = sizeof executable;
+    CHECK(!_NSGetExecutablePath(executable, &size), "cannot locate AXIS Mesh");
 #else
-    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
-    CHECK(n > 0 && n < (ssize_t)sizeof exe - 1, "cannot locate AXIS Mesh");
-    exe[n] = 0;
-    char *base = strrchr(exe, '/') + 1;
-    CHECK((size_t)(base - exe) + sizeof "axis-tun" <= sizeof exe, "path too long");
+    strcpy(executable, "/proc/self/exe");
+    char sibling[PATH_MAX];
+    ssize_t n = readlink(executable, sibling, sizeof sibling - 1);
+    CHECK(n > 0 && n < (ssize_t)sizeof sibling - 1, "cannot locate AXIS Mesh");
+    sibling[n] = 0;
+    char *base = strrchr(sibling, '/') + 1;
+    CHECK((size_t)(base - sibling) + sizeof "axis-tun" <= sizeof sibling, "path too long");
     strcpy(base, "axis-tun");
 #endif
     int fds[2];
@@ -144,7 +160,13 @@ static void launch(const Card *self, const char *priv) {
             _exit(1);
         if (dup2(fds[0], STDIN_FILENO) < 0)
             _exit(1);
-        execl(exe, "axis-tun", "-R", (char *)0);
+        if ((userspace || getenv("AXIS_MESH_RECONNECT")) && setenv("AXIS_MESH_USER", "1", 1))
+            _exit(1);
+#ifdef __linux__
+        execl(sibling, "axis-tun", "-R", (char *)0);
+#else
+        execl(executable, "axis-tun", "-R", (char *)0);
+#endif
         _exit(127);
     }
     close(fds[0]);
@@ -157,7 +179,7 @@ static void launch(const Card *self, const char *priv) {
         usleep(50000);
     }
 
-    CHECK(found, "cannot start matching managed axis-tun beside axis-mesh");
+    CHECK(found, "cannot start matching managed AXIS tunnel");
     printf("Started %s at %s/32\n", device, self->ip);
 }
 static void configure_peer(const Card *c, int index, const char *endpoint, int reset, const char *cidr) {
@@ -348,8 +370,9 @@ void start_tunnel(const Card *self, const char *priv) {
 int running(void) {
     if (stopping)
         return 0;
-    CHECK(engine < 0 || alive(), "AXIS tunnel exited unexpectedly");
-    return 1;
+    if (engine < 0 || alive()) return 1;
+    CHECK(retry, "AXIS tunnel exited unexpectedly");
+    return 0;
 }
 #ifdef __linux__
 void serve(const Policy *p, int local, const char *iface, const char *priv, const SigningKey *key,
@@ -375,7 +398,7 @@ void serve(const Policy *p, int local, const char *iface, const char *priv, cons
         if (count < 0 && !stopping)
             poll(NULL, 0, 2000);
     }
-    CHECK(stopping, "AXIS tunnel exited unexpectedly");
+    CHECK(stopping || retry, "AXIS tunnel exited unexpectedly");
 }
 #endif
 
@@ -490,6 +513,9 @@ void connect_group(const Policy *p, int me, char *priv, const char *selected) {
               "select another signed exit with axis peers");
     }
     CHECK(!geteuid(), "connect requires root");
+    // KIF 247 checks source ownership per peer. Overlapping exit prefixes
+    // need the userspace longest-prefix check across all signed members.
+    userspace = p->count - 1 > AXIS_KIF_PEERS || (gateway >= 0 && p->count > 2);
 #ifdef __APPLE__
     outbound = !strcmp(p->info[me].endpoint, "-");
 #endif

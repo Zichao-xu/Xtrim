@@ -3,6 +3,16 @@
 Mesh formats 4 and 5 require AXIS E047 (wire 247). For multi-exit groups
 see [direct groups](#direct-groups-and-exit-selection).
 
+Mesh prefers the matching AXIS kernel driver for tunnel traffic. Discovery,
+handshakes and the relay stay in userspace. Without a compatible driver
+Mesh uses the userspace engine. If the driver fails during a session, Mesh
+reconnects once in userspace and rebuilds routes from the signed network.
+Traffic can pause during reconnection. Restart Mesh to retry the driver.
+
+Direct groups with more than 16 remote peers use userspace for the whole
+group. A client selecting a default exit in a group of three or more also
+uses userspace to enforce source ownership across overlapping routes.
+
 One package supports trusted IPv4 LAN discovery and a self-hosted
 hub with IPv4/IPv6 direct UDP paths and encrypted TCP relay fallback.
 Use 2–17 nodes with one private IPv4

@@ -2,6 +2,7 @@
 // Each request names one peer. An existing peer retains its keys and paths
 // on prefix replacement. A removed peer loses all key slots.
 #pragma once
+#include <sysexits.h>
 
 static int live_table(tun_ctx *c, int index, const char *replacement, axis_aip *next) {
     for (int i = 0; i < TUN_PEERS; i++) {
@@ -29,9 +30,7 @@ static int live_table(tun_ctx *c, int index, const char *replacement, axis_aip *
             axis_aip_entry *b = &next->e[j]; // sorted longest first
             if (exit && !a->v6 && !b->v6 && a->bits == 32 && b->bits == 1 &&
                 b->peer == &c->dev.peers[index]) continue;
-            unsigned bytes = b->bits / 8, bits = b->bits % 8;
-            if (a->v6 == b->v6 && !memcmp(a->addr, b->addr, bytes) &&
-                (!bits || !((a->addr[bytes] ^ b->addr[bytes]) >> (8 - bits)))) return EEXIST;
+            if (prefix_overlap(a, b)) return EEXIST;
         }
     }
     return 0;
@@ -51,6 +50,7 @@ static int live_edit(tun_ctx *c, const uint8_t pub[32], axis_endpoint *ep, char 
         i = (int)(p - c->dev.peers);
         added = 1;
     } else if (ep || psk) goto done; // never replace authenticated paths via a prefix edit
+    if (c->driver && i >= AXIS_KIF_PEERS) { err = ENOSPC; goto done; }
     err = live_table(c, i, text, &next);
     if (err) goto done;
     if (!text) {
@@ -65,6 +65,20 @@ static int live_edit(tun_ctx *c, const uint8_t pub[32], axis_endpoint *ep, char 
     free(c->aips[i]);
     c->aips[i] = copy;
     c->npeers = (int)c->dev.npeers;
+    km *k = c->driver;
+    if (k) {
+        k->npeers = c->npeers;
+        // Publish routes now. The existing no-key counter triggers a handshake
+        // on demand, after discovery or the relay has established a path.
+        km_sync(k, i, now_ns());
+        if (!added) {
+            // Retire keys and prefixes synchronously before a slot can be reused.
+            axis_kif_peer empty = { .peer = (uint32_t)i };
+            if (k->cmd(k, AXIS_KIF_SET_PEER, &empty, sizeof empty, NULL, 0)) k->failed = 1;
+            memset(&k->ep[i], 0, sizeof k->ep[i]);
+        }
+        if (k->failed) return EIO;
+    }
     return 0;
 done:
     if (added) axis_device_remove_peer(&c->dev, i);
@@ -150,9 +164,20 @@ static int live_init(conf *cf) {
         parse_hex(key, cf->priv, 32) || inet_pton(AF_INET, ip, &v4) != 1) return -1;
     axis_wipe(key, sizeof key);
     cf->table_off = cf->dup = cf->naddr = 1;
+    cf->kernel = getenv("AXIS_MESH_USER") ? PATH_USER : PATH_AUTO;
     cf->port = 42100;
 #ifdef __APPLE__
-    if (getenv("AXIS_OUTBOUND")) cf->port = 0;
+    if (getenv("AXIS_OUTBOUND")) {
+        // KIF needs a nonzero port. Ask the OS for an ephemeral source port
+        // so an outbound session can coexist with a listening gateway.
+        struct sockaddr_in a = { .sin_family = AF_INET };
+        socklen_t n = sizeof a;
+        int fd = socket(AF_INET, SOCK_DGRAM, 0);
+        if (fd < 0 || bind(fd, (struct sockaddr *)&a, n) || getsockname(fd, (struct sockaddr *)&a, &n))
+            return -1;
+        close(fd);
+        cf->port = ntohs(a.sin_port);
+    }
     pthread_t watcher;
     if (pthread_create(&watcher, NULL, watch_parent, NULL)) return -1;
     pthread_detach(watcher);

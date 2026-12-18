@@ -60,6 +60,7 @@ void serve(const Policy *, int, const char *, const char *, const SigningKey *, 
 void wan(const Policy *p, int local, const char *priv, const SigningKey *key, const uint8_t *digest,
          int relay_only);
 void install(const Card *c, int index, const char *endpoint, int reset);
+extern char **mesh_argv;
 void start_tunnel(const Card *, const char *);
 int running(void);
 int64_t millis(void);

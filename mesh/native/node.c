@@ -20,18 +20,28 @@ static Link links[LIMIT];
 static int64_t refresh;
 
 int tunnel_fd(int i) { return links[i].fd; }
+static struct sockaddr_in tunnel;
+
+static void inject(Link *l, const uint8_t *data, size_t n) {
+    sendto(l->fd, data, n, 0, (const struct sockaddr *)&tunnel, sizeof tunnel);
+}
 void node_init(void) {
+    tunnel.sin_family = AF_INET;
+    tunnel.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    tunnel.sin_port = htons(42100);
     for (int i = 0; i < network->count; i++) {
         Link *l = links + i;
         l->active = -1;
         l->fd = -1;
         if (i == local_id)
             continue;
-        struct sockaddr_in dst = {
-            .sin_family = AF_INET, .sin_port = htons(42100), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+        // Data lanes can use different source ports. A connected UDP
+        // socket would discard them before Mesh could forward ciphertext.
+        struct sockaddr_in dst = tunnel;
+        dst.sin_port = 0;
         int fd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
         socklen_t len = sizeof dst;
-        CHECK(fd >= 0 && !connect(fd, (struct sockaddr *)&dst, len) &&
+        CHECK(fd >= 0 && !bind(fd, (struct sockaddr *)&dst, len) &&
                   !getsockname(fd, (struct sockaddr *)&dst, &len),
               "cannot open tunnel bridge");
         l->fd = fd;
@@ -69,11 +79,17 @@ void outgoing(int i) {
     Link *l = links + i;
     for (int j = 0; j < 64; j++) {
         uint8_t b[32 + 2049];
-        ssize_t n = recv(l->fd, b + 32, 2049, 0);
+        struct sockaddr_in from;
+        socklen_t size = sizeof from;
+        ssize_t n = recvfrom(l->fd, b + 32, 2049, 0, (struct sockaddr *)&from, &size);
         if (n <= 0)
             return;
-        if (n > 2048)
-            continue;
+        if (n > 2048 || from.sin_addr.s_addr != tunnel.sin_addr.s_addr) continue;
+        if (from.sin_port != tunnel.sin_port) {
+            uint32_t index;
+            if (axis_peek_index(b + 32, n, &index) || !b[32 + 15] || b[32 + 15] >= AXIS_LANES)
+                continue;
+        }
         if (l->active >= 0)
             send_udp(l->active, &l->paths[l->active].endpoint, b + 32, n);
         else if (streams->peer >= 0) {
@@ -167,7 +183,7 @@ void node_frame(Stream *s, uint8_t *b, size_t n) {
         } else if (l->active < 0)
             printf("%s available via relay\n", network->nodes[i].ip);
     } else if (*b == 'F' && l->known && n > 33 && n <= 2081)
-        send(l->fd, b + 33, n - 33, 0);
+        inject(l, b + 33, n - 33);
     else if (!relay && l->known && ((*b == 'E' && n == 39) || (*b == 'V' && n == 51)))
         advertise(i, *b == 'V', b + 33);
 }
@@ -322,7 +338,7 @@ void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
             if (n == 36 && !memcmp(b, "AXP3", 4))
                 answer(i, f, p, b + 4);
             else if (b[0] >= 1 && b[0] <= 6)
-                send(links[i].fd, b, n, 0);
+                inject(links + i, b, n);
         }
     }
 }

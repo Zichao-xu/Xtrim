@@ -18,7 +18,7 @@ for os in darwin linux windows; do
       ext=.exe
       unzip -q "axis-tun-$os-$arch.zip" -d "$stage"
       mv "$stage/axis-tun-$os-$arch" "$dir"
-      for file in axis.sys axis.inf axis.cat install.ps1 uninstall.ps1 README.md; do
+      for file in wintun.dll LICENSE-Wintun.txt axis.sys axis.inf axis.cat install.ps1 uninstall.ps1 README.md; do
         test -s "$dir/$file"
       done
     else

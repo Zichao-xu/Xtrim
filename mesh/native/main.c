@@ -227,6 +227,7 @@ static void up(const char *device, const char *dir, int server, int relay_only) 
         verify(&b);
     } else
         CHECK(errno == ENOENT && dir, "first start requires a trusted network directory");
+    if (saved && getenv("AXIS_MESH_RECONNECT")) dir = NULL;
     if (dir) {
         bundle(dir, &next);
         if (saved) {
@@ -299,7 +300,14 @@ int main(int argc, char **argv) {
     const char *base = strrchr(argv[0], '/');
     if (!strcmp(base ? base + 1 : argv[0], "axis-tun"))
         return axis_tun_main(argc, argv);
+    mesh_argv = argv;
     if (argc >= 3 && !strcmp(argv[1], "--home")) {
+        static char absolute[PATH_MAX];
+        if (argv[2][0] != '/') {
+            char cwd[PATH_MAX];
+            CHECK(getcwd(cwd, sizeof cwd) && snprintf(absolute, sizeof absolute, "%s/%s", cwd, argv[2]) < PATH_MAX, "invalid home");
+            argv[2] = absolute;
+        }
         home = argv[2];
         argc -= 2;
         argv += 2;

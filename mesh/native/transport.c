@@ -104,7 +104,15 @@ static void attach(Stream *s, int fd, int f, Addr *addr) {
         s->fail = 1;
         return;
     }
-    if (local_id >= 0) {
+    // E047 authenticates HELLO against the signed roster before responding.
+    // Peer storage is already bounded and allocated by axis_device_init.
+    if (local_id < 0) {
+        for (int i = 0; i < network->count; i++)
+            if (!axis_device_add_peer(&s->dev, members[i].key, psk[i], NULL)) {
+                s->fail = 1;
+                return;
+            }
+    } else {
         s->remote = axis_device_add_peer(&s->dev, hub_public, psk[network->count], &path);
         if (!s->remote) {
             s->fail = 1;
@@ -119,12 +127,6 @@ static int receive_packet(Stream *s, uint8_t *wire, size_t n) {
     int type = axis_msg_type(wire, n);
     axis_out out;
     if (type != AXIS_MSG_DATA) {
-        // Defer peer setup until the initiator returns its confirmation.
-        if (local_id < 0 && type == AXIS_MSG_CONF && !s->dev.npeers) {
-            for (int i = 0; i < network->count; i++)
-                if (!axis_device_add_peer(&s->dev, members[i].key, psk[i], NULL))
-                    return 0;
-        }
         int rc;
         axis_dpeer *peer = axis_device_control(&s->dev, ns(), 0, wire, n, &path, &out, &rc);
         if (rc != AXIS_HS_OK && rc != AXIS_HS_EREPLAY)
