@@ -1,7 +1,7 @@
 # AXIS Mesh
 
 The [native Linux preview](native/README.md) ships one static program per
-architecture for LAN discovery, direct UDP and AXIS v3 relay over TCP.
+architecture for LAN discovery, direct UDP and AXIS E047 relay over TCP.
 Run `make mesh` at the AXIS repository root.
 This experimental profile uses ML-DSA-44 credentials and mandatory pair
 keys. Re-enroll the entire group in fresh homes. Earlier native and
@@ -36,7 +36,7 @@ changed the handshake timestamps unexpectedly. Retests passed and the
 cause remains open. Field performance is still unknown.
 
 - [x] [Review all 44 checklist items](AUDIT.md) against AXIS and CustHub source and record reuse opportunities and gaps.
-- [ ] Repeat the [three-node baseline](lab/baseline.txt) on v3. Add C, replace its prefix and revoke it while A and B keep one TCP connection and both handshake timestamps.
+- [ ] Repeat the [three-node baseline](lab/baseline.txt) on E047. Add C, replace its prefix and revoke it while A and B keep one TCP connection and both handshake timestamps.
 - [ ] Repeat the [shared-interface test](lab/shared.txt) with a signed native policy. Add C, change its prefixes in place, revoke it and readmit it without interrupting A–B.
 - [ ] Validate provider behavior on real routers and independent networks.
 

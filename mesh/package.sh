@@ -5,9 +5,10 @@ cd "$(dirname "$0")"
 axis=$(cd .. && pwd)
 out=${1:-native/build/pq/packages}
 mkdir -p "$out"
-grep -q '^#define AXIS_PROTOCOL_VERSION 3 ' "$axis/core/include/axis/dataplane.h" &&
+grep -q '^#define AXIS_PROTOCOL_VERSION 247 ' "$axis/core/include/axis/dataplane.h" &&
+grep -q '^#define AXIS_KIF_VERSION 247 ' "$axis/platform/kernel/axis_kif.h" &&
 grep -q 'AXIS_MESH_ENGINE' "$axis/core/tools/axis-tun.c" || {
-    echo 'Expected the AXIS v3 core in this checkout' >&2; exit 1;
+    echo 'Expected the AXIS E047 core (wire 247, KIF 247) in this checkout' >&2; exit 1;
 }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

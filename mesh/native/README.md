@@ -1,7 +1,7 @@
 # AXIS Mesh Linux PQ preview
 
 Use fresh homes and issue new cards and a new signed network. All members
-and the hub must upgrade together. Mesh format 4 requires AXIS wire v3.
+and the hub must upgrade together. Mesh format 4 requires AXIS E047 (wire 247).
 
 One package supports trusted IPv4 LAN discovery and a self-hosted
 hub with IPv4/IPv6 direct UDP paths and encrypted TCP relay fallback.
@@ -12,7 +12,7 @@ DERP, idle tests or peer relays.
 
 Extract the archive for your architecture to a protected directory.
 Keep the two symlinks. The single static executable runs Mesh by default
-and the managed AXIS v3 tunnel engine when invoked as axis-tun.
+and the managed AXIS E047 tunnel engine when invoked as axis-tun.
 Linux needs root for startup, TUN, procfs, a shell and iproute2.
 No Python, pip, OpenSSH, external crypto library or database is required.
 
@@ -88,7 +88,7 @@ Use `join wan --relay-only` to disable direct UDP. Otherwise, optional
 `--stun IPv4:PORT` flags query up to four trusted observers. This shares
 your UDP address with them. Reports are diagnostic only. The hub sees
 member addresses and traffic timing. AXIS encrypts tunnel traffic end
-to end. The hub channel uses AXIS v3 over TCP
+to end. The hub channel uses AXIS E047 over TCP
 with ephemeral ML-KEM-768 and a required pair secret. ML-DSA-44 signs the public cards, the
 administrator policy and both login proofs bound to AXIS CONF.
 
@@ -106,7 +106,7 @@ all encrypted rows. Provision offline on a trusted machine. A compromised
 issuer can impersonate members. The hub receives only its own row.
 
 Each node derives separate tunnel and probe keys from its pair secrets
-and the signed policy digest. AXIS v3 uses the tunnel key in its PSK slot.
+and the signed policy digest. AXIS E047 uses the tunnel key in its PSK slot.
 UDP discovery and path checks use HMAC-SHA3-256. These keys rotate on a
 new policy. They are separate from the session traffic keys. No large
 signature travels in a UDP probe. This profile is experimental.
