@@ -1,16 +1,7 @@
 import SwiftUI
 
-// AXIS 子页（VPN 板块的第一个出口，实验性）。
-// AXIS 是内核态驱动的自研隧道协议：网络服务以子进程运行内置的 axis-tun，数据面可选内核态（macOS 内核扩展，
-// DataPath = kernel）或用户态后备。
-// 地址、路由、DNS、IPv6 与出站拦截仍由 Xtrim 管，和 WireGuard 一样；守护、暂停也同样生效。
-// 与 WireGuard 不互通，需要 AXIS 服务端。AXIS 配置和 WireGuard 配置都在「配置」页，按内容自动识别。
-//
-// AXIS 专属的内容按主视觉卡的结构就位，不另起一块：
-//   标题旁：「实验性」标签（悬停说明协议与服务端要求）
-//   状态下：axis-tun 版本 · 协议 · 当前配置
-//   主操作左：用户态 / 内核态 开关
-//   卡片底部：每条路径一个小标签（状态、延迟）；内核态不可用时的原因
+// Mesh uses the signed local roster and owns its routes. Standalone profiles
+// retain the kernel/userspace selector and their independent engine updates.
 struct AXISView: View {
     @EnvironmentObject var client: DaemonClient
 
@@ -20,7 +11,7 @@ struct AXISView: View {
             exit: .axis,
             heroBadge: AnyView(badge),
             heroInfo: AnyView(info.environmentObject(client)),
-            heroTrailing: AnyView(dataPathPicker.environmentObject(client)),
+            heroTrailing: AnyView(controls.environmentObject(client)),
             heroFooter: footerVisible ? AnyView(footer.environmentObject(client)) : nil
         )
         .task {
@@ -66,7 +57,10 @@ struct AXISView: View {
         if let v = client.status?.axis_protocol_version, client.status?.tunnel_backend == "axis" {
             parts.append(Text("协议 \(v)"))
         }
-        if let profile = client.activeAXISProfile {
+        if axis.usingMesh, let pair = axis.mesh {
+            parts.append(Text(verbatim: "AXIS Mesh " + pair.version))
+            parts.append(Text(verbatim: pair.local))
+        } else if let profile = client.activeAXISProfile {
             parts.append(Text("配置 ") + Text(verbatim: profile).foregroundStyle(.primary).fontWeight(.medium))
         } else {
             parts.append(Text("还没有选用 AXIS 配置：在「配置」页导入并切换"))
@@ -75,6 +69,23 @@ struct AXISView: View {
     }
 
     // MARK: - 主操作左边：数据面开关
+
+    @ViewBuilder private var controls: some View {
+        if let axis = client.axis, axis.mesh != nil {
+            Picker("连接方式", selection: Binding(
+                get: { axis.route ?? "home" },
+                set: { mode in Task { await client.setAXISRoute(mode) } }
+            )) {
+                Text("仅组网").tag("home")
+                Text("网关出口").tag("exit")
+                if axis.profile_ready == true { Text("配置文件").tag("profile") }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .disabled(client.switchingAXISDataPath || client.switchingExit != nil)
+        } else {
+            dataPathPicker
+        }
+    }
 
     private var dataPathPicker: some View {
         Picker("数据面", selection: Binding(
@@ -100,10 +111,22 @@ struct AXISView: View {
 
     // MARK: - 卡片底部
 
-    private var footerVisible: Bool { client.axis?.update != nil || !(livePaths ?? []).isEmpty || kernelNote != nil }
+    private var footerVisible: Bool { client.axis?.mesh != nil || client.axis?.update != nil || !(livePaths ?? []).isEmpty || kernelNote != nil }
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: WgSpace.s) {
+            if client.axis?.usingMesh == true, client.axis?.mesh != nil {
+                Group {
+                    if client.axis?.route == "exit" {
+                        Text("通过网关访问 IPv4 网络，IPv6 和 DNS 保持原设置")
+                    } else {
+                        Text("访问组网设备和家庭局域网，其他流量保持直连")
+                    }
+                }
+                .font(.system(size: WgType.footnote)).foregroundStyle(.secondary)
+            } else if client.axis?.mesh != nil {
+                dataPathPicker
+            }
             if let update = client.axis?.update {
                 let busy = client.checkingEngine || ["checking", "downloading"].contains(update.state)
                 HStack(spacing: WgSpace.s) {
@@ -115,7 +138,8 @@ struct AXISView: View {
                     }
                     VStack(alignment: .leading, spacing: WgSpace.xs) {
                         HStack(spacing: WgSpace.xs) {
-                            Text("AXIS 引擎")
+                            if client.axis?.usingMesh == true { Text("配置文件引擎") }
+                            else { Text("AXIS 引擎") }
                             Text(verbatim: update.current).font(WgInk.mono(.footnote, .regular))
                             if let next = update.pending ?? update.latest, next != update.current {
                                 Image(systemName: "arrow.right")
@@ -133,7 +157,7 @@ struct AXISView: View {
                 .font(.system(size: WgType.footnote))
             }
             if client.axis?.needs_pairing == true {
-                Text("请在配置页导入已配对的 AXIS v8 配置")
+                Text("请在配置页导入已配对的 AXIS 配置")
                     .font(.system(size: WgType.footnote)).foregroundStyle(WgInk.warn)
             }
             if !(livePaths ?? []).isEmpty || kernelNote != nil { pathFooter }
@@ -207,7 +231,7 @@ struct AXISView: View {
 
     /// 内核态选不了时说明原因（内核扩展未加载、axis-tun 太旧）。
     private var kernelNote: String? {
-        guard let axis = client.axis, axis.kernel_available == false, let note = axis.kernel_note, !note.isEmpty else { return nil }
+        guard let axis = client.axis, !axis.usingMesh, axis.kernel_available == false, let note = axis.kernel_note, !note.isEmpty else { return nil }
         return String(localized: "内核态不可用：\(note)", bundle: .wgLocalized)
     }
 }

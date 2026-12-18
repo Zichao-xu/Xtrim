@@ -552,6 +552,7 @@ func (s *Server) handleAXIS(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		// POST {"data_path":"kernel"|"userspace"}：切换数据面，AXIS 连着时立即重连
 		var req struct {
+			Route       string `json:"route"`
 			CheckUpdate bool   `json:"check_update"`
 			DataPath    string `json:"data_path"`
 		}
@@ -561,6 +562,11 @@ func (s *Server) handleAXIS(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.CheckUpdate {
 			if err := s.eng.CheckAXISUpdate(r.Context()); err != nil {
+				writeError(w, err)
+				return
+			}
+		} else if req.Route != "" {
+			if err := s.eng.SetAXISRoute(req.Route); err != nil {
 				writeError(w, err)
 				return
 			}

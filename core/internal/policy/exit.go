@@ -88,13 +88,31 @@ func (e *Engine) SetAXISDataPath(mode string) error {
 	if !ok {
 		return errors.New("这份网络服务不支持 AXIS 出口")
 	}
+	return e.changeAXIS(mode, func() string { return p.AXISInfo().DataPath }, p.SetAXISDataPath)
+}
+
+func (e *Engine) SetAXISRoute(mode string) error {
+	p, ok := e.tun.(interface {
+		AXISInfo() tunnel.AXISInfo
+		SetAXISRoute(string) error
+	})
+	if !ok {
+		return errors.New("这份网络服务不支持 AXIS 出口")
+	}
+	return e.changeAXIS(mode, func() string { return p.AXISInfo().Route }, p.SetAXISRoute)
+}
+
+func (e *Engine) changeAXIS(mode string, current func() string, apply func(string) error) error {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
 	if e.shuttingDown {
 		return ErrShuttingDown
 	}
-	before := p.AXISInfo().DataPath
-	if err := p.SetAXISDataPath(mode); err != nil {
+	if e.serviceMaintenance {
+		return ErrServiceMaintenance
+	}
+	before := current()
+	if err := apply(mode); err != nil {
 		return err
 	}
 	if before == mode {
@@ -112,7 +130,7 @@ func (e *Engine) SetAXISDataPath(mode string) error {
 	if err != nil && before != "" {
 		// 新数据面连不上：退回原来的并重连，不让 AXIS 一直断着等守护重试
 		e.Logf("AXIS 改用%s失败，退回%s: %v", dataPathName(mode), dataPathName(before), err)
-		if rerr := p.SetAXISDataPath(before); rerr == nil {
+		if rerr := apply(before); rerr == nil {
 			_ = e.tun.Disconnect(tunnel.AXISService)
 			if cerr := e.tun.Connect(tunnel.AXISService); cerr == nil {
 				e.lastAutoUp, e.healthFailures, e.autoFailures, e.nextAutoAttempt = time.Now(), 0, 0, time.Time{}
@@ -129,6 +147,14 @@ func (e *Engine) SetAXISDataPath(mode string) error {
 }
 
 func dataPathName(mode string) string {
+	switch mode {
+	case "home":
+		return "Mesh"
+	case "exit":
+		return "Mesh IPv4"
+	case "profile":
+		return "AXIS Profile"
+	}
 	if mode == tunnel.AXISDataPathKernel {
 		return "内核态"
 	}

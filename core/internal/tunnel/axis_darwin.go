@@ -25,6 +25,9 @@ const axisStartTimeout = 10 * time.Second
 
 // AXISInfo 报告 AXIS 出口能不能用。
 type AXISInfo struct {
+	Mesh         *MeshPair            `json:"mesh,omitempty"`
+	Route        string               `json:"route,omitempty"`
+	ProfileReady bool                 `json:"profile_ready"`
 	Update       *engineupdate.Status `json:"update,omitempty"`
 	NeedsPairing bool                 `json:"needs_pairing,omitempty"`
 	// Bundled 这份 daemon 带了 axis-tun。
@@ -45,6 +48,7 @@ type AXISInfo struct {
 
 // AXISSettings 是 AXIS 出口的设置，单独持久化（与 tunnel-ipv6.json 并列）。
 type AXISSettings struct {
+	Route    string `json:"route,omitempty"`
 	DataPath string `json:"data_path"`
 }
 
@@ -62,8 +66,14 @@ func (m *darwinManager) SetAXISSettingsPath(path string) {
 	s := AXISSettings{DataPath: AXISDataPathUserspace}
 	if data, err := os.ReadFile(path); err == nil {
 		var saved AXISSettings
-		if json.Unmarshal(data, &saved) == nil && saved.DataPath == AXISDataPathKernel {
-			s.DataPath = AXISDataPathKernel
+		if json.Unmarshal(data, &saved) == nil {
+			if saved.DataPath == AXISDataPathKernel {
+				s.DataPath = saved.DataPath
+			}
+			switch saved.Route {
+			case "profile", "home", "exit":
+				s.Route = saved.Route
+			}
 		}
 	}
 	m.infoMu.Lock()
@@ -90,22 +100,25 @@ func (m *darwinManager) SetAXISDataPath(mode string) error {
 	default:
 		return fmt.Errorf("未知的 AXIS 数据面: %s", mode)
 	}
+	return m.saveAXISSettings(func(s *AXISSettings) { s.DataPath = mode })
+}
+
+func (m *darwinManager) saveAXISSettings(change func(*AXISSettings)) error {
 	m.infoMu.Lock()
-	path := m.axisSettingsPath
-	m.axisSettings.DataPath = mode
-	m.infoMu.Unlock()
-	if path == "" {
-		return nil
+	defer m.infoMu.Unlock()
+	next := m.axisSettings
+	change(&next)
+	if path := m.axisSettingsPath; path != "" {
+		data, _ := json.Marshal(next)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			return err
+		}
+		if err := writePrivateFile(path, append(data, '\n')); err != nil {
+			return err
+		}
 	}
-	data, _ := json.Marshal(AXISSettings{DataPath: mode})
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	m.axisSettings = next
+	return nil
 }
 
 // axisKernelMinVersion：协议与驱动接口均为 247 的首个版本。
@@ -170,12 +183,33 @@ func (m *darwinManager) AXISInfo() AXISInfo {
 			info.Active = name
 		}
 	}
+	info.ProfileReady = info.Configured && !info.NeedsPairing
+	info.Mesh = m.meshPair()
+	m.infoMu.Lock()
+	info.Route = m.axisSettings.Route
+	m.infoMu.Unlock()
+	if info.Route == "" || (info.Route == "profile" && !info.ProfileReady) {
+		info.Route = "profile"
+		if info.Mesh != nil && !info.ProfileReady {
+			info.Route = "home"
+		}
+	}
+	if info.Route != "profile" {
+		info.Configured = info.Mesh != nil
+		info.NeedsPairing = false
+	}
 	return info
 }
 
 func (m *darwinManager) AXISReady() error {
 	if len(axisEmbedded()) == 0 {
 		return errors.New("这份网络服务没有内置 axis-tun")
+	}
+	if i := m.AXISInfo(); i.Route != "profile" {
+		if i.Mesh == nil {
+			return errMesh
+		}
+		return nil
 	}
 	_, _, _, err := m.loadAXISProfile(AXISService)
 	return err
@@ -209,6 +243,12 @@ func (m *darwinManager) loadAXISProfile(service string) (string, *config.Profile
 func (m *darwinManager) connectAXIS(service string) error {
 	if len(axisEmbedded()) == 0 {
 		return errors.New("这份网络服务没有内置 axis-tun，不能连接 AXIS")
+	}
+	if i := m.AXISInfo(); i.Route != "profile" {
+		if i.Mesh == nil {
+			return errMesh
+		}
+		return m.connectMesh(i)
 	}
 	_, profile, ap, err := m.loadAXISProfile(service)
 	if err != nil {
@@ -348,18 +388,22 @@ func (m *darwinManager) CheckAXISUpdate(ctx context.Context) error {
 // installAXISBinary 只在内容不同时重写。目录在 root 服务下是 root 专属的，
 // 只安装内置版本或 AXIS 签名验证通过的版本。
 func (m *darwinManager) installAXISBinary(data []byte) (string, error) {
+	return installTool(m.axisDir, "axis-tun", data)
+}
+
+func installTool(dir, name string, data []byte) (string, error) {
 	if len(data) == 0 {
 		return "", errors.New("这份网络服务没有内置 axis-tun")
 	}
-	if err := os.MkdirAll(m.axisDir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0755); err != nil {
 		return "", err
 	}
-	path := filepath.Join(m.axisDir, "axis-tun")
+	path := filepath.Join(dir, name)
 	want := sha256.Sum256(data)
 	if cur, err := os.ReadFile(path); err == nil && sha256.Sum256(cur) == want {
 		return path, nil
 	}
-	f, err := os.CreateTemp(m.axisDir, ".axis-tun-")
+	f, err := os.CreateTemp(dir, ".axis-tun-")
 	if err != nil {
 		return "", err
 	}

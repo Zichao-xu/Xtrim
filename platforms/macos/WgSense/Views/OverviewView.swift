@@ -25,6 +25,9 @@ struct OverviewView: View {
             }
 
             hero
+            if exit == .axis, let pair = client.axis?.mesh {
+                AXISPeers(pair: pair)
+            }
 
             // 链路、流量、隧道、覆盖都是正在使用的出口的实时状态；查看的不是它时不显示，免得张冠李戴
             if isInUse {
@@ -182,7 +185,7 @@ struct OverviewView: View {
         let s = client.status
         let up = client.isTunnelUp
         let service = exit == .axis
-            ? (client.axis?.active ?? (client.axis?.configured == true ? "default" : "—"))
+            ? (client.axis?.usingMesh == true ? "AXIS Mesh" : client.axis?.active ?? (client.axis?.configured == true ? "default" : "—"))
             : ((s?.service.isEmpty == false) ? s!.service : "—")
         let detail: Text
         if up, let s {

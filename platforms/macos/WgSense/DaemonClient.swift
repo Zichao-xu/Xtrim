@@ -826,7 +826,7 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         if name == ProfileKind.axis.activeCopyName || ProfileKind.detect(content) == .axis {
             // Keep legacy key-only profiles from replacing a paired profile, even offline.
             guard ProfileKind.hasPairing(content) else {
-                throw DaemonAPIError.response(String(localized: "请在配置页导入已配对的 AXIS v8 配置", bundle: .wgLocalized))
+                throw DaemonAPIError.response(String(localized: "请在配置页导入已配对的 AXIS 配置", bundle: .wgLocalized))
             }
             do {
                 try await controlAPI.importProfile(name: name, content: content)
@@ -1174,6 +1174,19 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     @Published private(set) var switchingAXISDataPath = false
 
     /// 切换 AXIS 数据面（内核态 / 用户态）。AXIS 正连着时网络服务会重连，隧道断开几秒。
+    func setAXISRoute(_ route: String) async {
+        guard !switchingAXISDataPath, switchingExit == nil, axis?.route != route else { return }
+        switchingAXISDataPath = true
+        defer { switchingAXISDataPath = false }
+        do {
+            axis = try await controlAPI.setAXISRoute(route)
+        } catch {
+            alertMsg = daemonConnectionMessage(error)
+        }
+        await fetchAXIS()
+        await fetchStatus()
+    }
+
     func setAXISDataPath(_ mode: String) async {
         guard !switchingAXISDataPath, axis?.data_path != mode else { return }
         switchingAXISDataPath = true
@@ -1292,7 +1305,7 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             }
             await fetchAXIS()
             if axis?.needs_pairing == true {
-                alertMsg = String(localized: "请在配置页导入已配对的 AXIS v8 配置", bundle: .wgLocalized)
+                alertMsg = String(localized: "请在配置页导入已配对的 AXIS 配置", bundle: .wgLocalized)
                 await restoreWireGuardIfNeeded(wasUp: tunnelWasUp)
                 return
             }

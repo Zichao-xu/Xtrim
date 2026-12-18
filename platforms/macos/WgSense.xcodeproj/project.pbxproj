@@ -71,6 +71,7 @@
 		A7708D45E8B5D47CDEAFB91E /* OtherViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E57ED7DA686D5363F4DCFBE /* OtherViews.swift */; };
 		A8DCD778C92DDABC7C2E0EDC /* TraceGlobeMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C046E4DEBAEF95C9B37569D /* TraceGlobeMesh.swift */; };
 		A9184D24FC36095D400742E2 /* MihomoAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4527B6C1A63B6D3C0730C4D /* MihomoAPI.swift */; };
+		A978231DCCF00C4B26CB9DF6 /* AXISPeers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9A7F8E02B4EC3C237468DFA /* AXISPeers.swift */; };
 		A9FC1E8C8EA90AE0F05953B2 /* WgLinkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 805B104167A8BA3A2EF94FBF /* WgLinkMonitor.swift */; };
 		AB32F2537C17D1C30D08C651 /* WgExitSwitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9C547D124A3E54EF8D6D1F /* WgExitSwitch.swift */; };
 		AD1CF9C11928FE18C9831B31 /* PPCustomRuleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 840FF9EAB81A5780AC273FE6 /* PPCustomRuleViews.swift */; };
@@ -192,6 +193,7 @@
 		A24F5FEF465654A8DDFCA386 /* TraceGeo.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = TraceGeo.bin; sourceTree = "<group>"; };
 		A49C3F1D162FD1D0653822E6 /* MihomoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MihomoView.swift; sourceTree = "<group>"; };
 		A6F32A96612A010AB2B369F7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A9A7F8E02B4EC3C237468DFA /* AXISPeers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AXISPeers.swift; sourceTree = "<group>"; };
 		B02611306A3F020AE12A7424 /* TraceRadiation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceRadiation.swift; sourceTree = "<group>"; };
 		B2FDC1F4BFF26310453EA1A3 /* TraceFPS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceFPS.swift; sourceTree = "<group>"; };
 		B327C41F92B977872F228B46 /* WgSurfaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WgSurfaces.swift; sourceTree = "<group>"; };
@@ -311,6 +313,7 @@
 		7B4DD8305A92693258E523D8 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				A9A7F8E02B4EC3C237468DFA /* AXISPeers.swift */,
 				0FE2911E4887222343DC9FFE /* AXISView.swift */,
 				FC9D8CA878E2D28E60A12CD0 /* GatewayManagerView.swift */,
 				EA034BB1EC7512467D785C99 /* MainView.swift */,
@@ -577,6 +580,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A978231DCCF00C4B26CB9DF6 /* AXISPeers.swift in Sources */,
 				18DBC2F9F0B23D345B84239A /* AXISView.swift in Sources */,
 				C1A6BB7E478069C20ABF1DE8 /* CustomRuleEditor.swift in Sources */,
 				5788738D511517DE2321E8E8 /* DaemonAPIClient.swift in Sources */,
@@ -685,7 +689,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 51;
+				CURRENT_PROJECT_VERSION = 52;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WgSenseWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -694,7 +698,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 51;
+				MARKETING_VERSION = 52;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wgsense.macos.widget;
 				PRODUCT_NAME = WgSenseWidget;
 				SDKROOT = macosx;
@@ -769,7 +773,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 51;
+				CURRENT_PROJECT_VERSION = 52;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Xtrim;
@@ -780,7 +784,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 51;
+				MARKETING_VERSION = 52;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wgsense.macos;
 				PRODUCT_MODULE_NAME = WgSense;
 				PRODUCT_NAME = Xtrim;
@@ -796,7 +800,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 51;
+				CURRENT_PROJECT_VERSION = 52;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WgSenseWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -805,7 +809,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 51;
+				MARKETING_VERSION = 52;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wgsense.macos.widget;
 				PRODUCT_NAME = WgSenseWidget;
 				SDKROOT = macosx;
@@ -887,7 +891,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 51;
+				CURRENT_PROJECT_VERSION = 52;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Xtrim;
@@ -898,7 +902,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 51;
+				MARKETING_VERSION = 52;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wgsense.macos;
 				PRODUCT_MODULE_NAME = WgSense;
 				PRODUCT_NAME = Xtrim;

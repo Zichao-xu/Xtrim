@@ -38,6 +38,10 @@ const axisTailLines = 12
 // startAXIS 启动 axis-tun -f conf，等它报出接口名（UAPI 套接字此时已就绪）。
 // 子进程在 timeout 内没有就绪或提前退出都算失败，错误里带上它最后的输出。
 func startAXIS(bin, conf, uapiDir string, timeout time.Duration, logf func(string, ...any)) (*axisProc, error) {
+	return launchAXIS(exec.Command(bin, "-f", conf), false, uapiDir, timeout, logf)
+}
+
+func launchAXIS(cmd *exec.Cmd, mesh bool, uapiDir string, timeout time.Duration, logf func(string, ...any)) (*axisProc, error) {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
@@ -45,7 +49,7 @@ func startAXIS(bin, conf, uapiDir string, timeout time.Duration, logf func(strin
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(bin, "-f", conf)
+
 	cmd.Stdout, cmd.Stderr = w, w
 	// 自成进程组：终端里的 Ctrl-C 只发给 daemon，由 daemon 按顺序拆隧道再停它。
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -64,6 +68,7 @@ func startAXIS(bin, conf, uapiDir string, timeout time.Duration, logf func(strin
 		sc := bufio.NewScanner(r)
 		sc.Buffer(make([]byte, 64*1024), 64*1024)
 		sent := false
+		var device string
 		for sc.Scan() {
 			line := strings.TrimRight(sc.Text(), "\r")
 			if line == "" {
@@ -73,7 +78,11 @@ func startAXIS(bin, conf, uapiDir string, timeout time.Duration, logf func(strin
 			logf("AXIS: %s", line)
 			if !sent {
 				if iface, ok := parseAXISReadyLine(line); ok {
-					ready <- iface
+					device = iface
+				}
+				// Mesh prints its interface before the authenticated peer and routes exist.
+				if device != "" && (!mesh || strings.HasPrefix(line, "Signed peer ")) {
+					ready <- device
 					sent = true
 				}
 			}
@@ -233,7 +242,7 @@ func stopStaleAXIS(pidFile string, logf func(string, ...any)) {
 		return
 	}
 	out, err := exec.Command("/bin/ps", "-p", strconv.Itoa(pid), "-o", "args=").Output()
-	if err != nil || !strings.Contains(string(out), "axis-tun") {
+	if err != nil || (!strings.Contains(string(out), "axis-tun") && !strings.Contains(string(out), "/axis-mesh connect")) {
 		return
 	}
 	if logf != nil {

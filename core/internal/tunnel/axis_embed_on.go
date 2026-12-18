@@ -18,3 +18,12 @@ var axisVersion string
 
 func axisEmbedded() []byte        { return axisBinary }
 func axisEmbeddedVersion() string { return strings.TrimSpace(axisVersion) }
+
+//go:embed axisbin/axis
+var meshCLI []byte
+
+//go:embed axisbin/axis-mesh
+var meshEngine []byte
+
+//go:embed axisbin/MESH_VERSION
+var meshVersion string

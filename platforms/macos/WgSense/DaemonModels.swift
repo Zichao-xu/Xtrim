@@ -297,7 +297,17 @@ struct AXISEngineUpdate: Codable, Equatable {
     var state: String
 }
 
+struct AXISMeshPair: Codable, Equatable {
+    var local: String
+    var peer: String
+    var version: String
+}
+
 struct AXISStatus: Codable, Equatable {
+    var mesh: AXISMeshPair?
+    var route: String?
+    var profile_ready: Bool?
+    var usingMesh: Bool { route == "home" || route == "exit" }
     var update: AXISEngineUpdate?
     var needs_pairing: Bool?
     var bundled: Bool

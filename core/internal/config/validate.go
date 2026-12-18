@@ -31,7 +31,7 @@ func validate(p *Profile, checkKey func(what, key string) error, axis bool) erro
 	// Hex lengths of v8 pq_identity and pin || pq_pair. axis-tun verifies signatures.
 	if axis {
 		if p.Interface.PrivateKey != "" || !pqHex(p.Interface.PQIdentity, 15040) {
-			return errors.New("请导入已配对的 AXIS v8 配置（需要 PQIdentity 和 PQPeer），旧私钥无法直接使用")
+			return errors.New("请导入已配对的 AXIS 配置（需要 PQIdentity 和 PQPeer），旧私钥无法直接使用")
 		}
 		if len(p.Peers) > 16 {
 			return errors.New("AXIS 最多支持 16 个对端")

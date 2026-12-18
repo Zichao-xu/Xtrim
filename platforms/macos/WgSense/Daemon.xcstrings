@@ -30130,7 +30130,7 @@
       }
     },
     "请导入已配对的 AXIS v8 配置（需要 PQIdentity 和 PQPeer），旧私钥无法直接使用" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "ar" : {
@@ -30365,6 +30365,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重複的 PQPeer"
+          }
+        }
+      }
+    },
+    "无法连接 AXIS 组网，请检查配对和网关" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذر الاتصال بشبكة AXIS. تحقق من الاقتران والبوابة."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cannot connect to AXIS Mesh. Check pairing and the gateway."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اتصال به AXIS Mesh ممکن نیست. جفت‌سازی و دروازه را بررسی کنید."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS Mesh に接続できません。ペアリングとゲートウェイを確認してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS Mesh에 연결할 수 없습니다. 페어링과 게이트웨이를 확인하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось подключиться к AXIS Mesh. Проверьте сопряжение и шлюз."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS Mesh bağlantısı kurulamadı. Eşleştirmeyi ve ağ geçidini kontrol edin."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể kết nối AXIS Mesh. Kiểm tra ghép đôi và cổng mạng."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法連線至 AXIS 組網，請檢查配對和閘道"
+          }
+        }
+      }
+    },
+    "请导入已配对的 AXIS 配置（需要 PQIdentity 和 PQPeer），旧私钥无法直接使用" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استورد ملف AXIS المقترن مع PQIdentity وPQPeer. لا يمكن استخدام المفتاح القديم"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import a paired AXIS profile with PQIdentity and PQPeer. Legacy private keys cannot be reused."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نمایه جفت‌شده AXIS با PQIdentity و PQPeer را وارد کنید. کلید قبلی قابل استفاده نیست"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PQIdentity と PQPeer を含む AXIS ペア設定を読み込んでください。旧秘密鍵は使えません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PQIdentity와 PQPeer가 있는 AXIS 페어링 프로필을 가져오세요. 이전 개인 키는 사용할 수 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортируйте парный профиль AXIS с PQIdentity и PQPeer. Старый ключ не подходит"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PQIdentity ve PQPeer içeren eşlenmiş AXIS profilini içe aktarın. Eski anahtar kullanılamaz"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhập cấu hình AXIS đã ghép đôi có PQIdentity và PQPeer. Không dùng được khóa cũ"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請匯入含 PQIdentity 和 PQPeer 的已配對 AXIS 設定檔，不能直接使用舊私鑰"
           }
         }
       }
