@@ -7,9 +7,9 @@
 #
 # 用法：fetch-axis.sh <core 目录>；成功时输出一行 "axis_embed"，供调用方加构建标签。
 set -euo pipefail
-VERSION="${AXIS_VERSION:-v11}"
+VERSION="${AXIS_VERSION:-v13}"
 ASSET=axis-tun-darwin-arm64
-SUM="${AXIS_SHA256:-6264161fd86c0cadab1f085e57911d14503ca205febfca39429a40e2df3cf704}"
+SUM="${AXIS_SHA256:-76021b963317af8b2918063184f32da2af95c141c52c03bcb09020ac1d3ac883}"
 BASE="https://github.com/Zichao-xu/AXIS/releases/download/$VERSION"
 CORE="${1:?core 目录}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -39,10 +39,10 @@ mkdir -p "$OUT"
 install -m 0755 "$FILE" "$OUT/$ASSET"
 echo "$VERSION" > "$OUT/VERSION"
 # Mesh owns its signed roster and routes. Pin the complete release before extracting either tool.
-MESH_VERSION=v11
+MESH_VERSION=v13
 ZIP="$HERE/axis/$MESH_VERSION/axis-darwin-arm64.zip"
 mkdir -p "$(dirname "$ZIP")"
-MESH_SUM=3c54f395bae89de1060c5ba24ceb55ff718d036ad6f4f23c5b7a053a14ff7c08
+MESH_SUM=6d9baf82a79c49d1c119d995837c8d72971e89453e58e5d18227f9ca5de51f8d
 if [ ! -f "$ZIP" ] || [ "$(sum "$ZIP")" != "$MESH_SUM" ]; then
     curl -fsSL --retry 3 -m 180 -o "$ZIP.part" "https://github.com/Zichao-xu/AXIS/releases/download/$MESH_VERSION/axis-darwin-arm64.zip"
     mv "$ZIP.part" "$ZIP"

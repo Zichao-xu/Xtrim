@@ -8485,6 +8485,64 @@
     "IP" : {
       "shouldTranslate" : false
     },
+    "IPv4 和系统 DNS 通过出口节点，IPv6 保持直连" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمر IPv4 وDNS النظام عبر عقدة الخروج، ويبقى IPv6 مباشرًا."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 and system DNS use the exit node. IPv6 stays direct."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 و DNS سیستم از گره خروجی عبور می‌کنند. IPv6 مستقیم است."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 とシステム DNS は出口ノード経由、IPv6 は直接接続です"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 및 시스템 DNS는 출구 노드를 사용하고 IPv6는 직접 연결됩니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 и системный DNS через выходной узел, IPv6 напрямую."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 ve sistem DNS’i çıkış düğümünü kullanır. IPv6 doğrudan bağlanır."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 và DNS hệ thống qua nút thoát. IPv6 kết nối trực tiếp."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 和系統 DNS 透過出口節點，IPv6 保持直連"
+          }
+        }
+      }
+    },
     "IPv6" : {
       "shouldTranslate" : false
     },
@@ -20625,6 +20683,64 @@
         }
       }
     },
+    "使用此出口" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استخدام عقدة الخروج هذه"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use this exit"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استفاده از این خروجی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この出口を使う"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 출구 사용"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать этот выход"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu çıkışı kullan"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng nút thoát này"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用此出口"
+          }
+        }
+      }
+    },
     "例如：192.168.200.5 或 192.168.200.5:53317" : {
       "localizations" : {
         "ar" : {
@@ -26941,6 +27057,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "出口在線（%@），不干預；出口一中斷立即接管"
+          }
+        }
+      }
+    },
+    "出口节点" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عقد الخروج"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit nodes"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "گره‌های خروجی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出口ノード"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "출구 노드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выходные узлы"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çıkış düğümleri"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nút thoát"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出口節點"
           }
         }
       }
@@ -45746,6 +45920,64 @@
         }
       }
     },
+    "尚未握手" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم تتم المصافحة بعد"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No handshake yet"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هنوز دست‌دهی انجام نشده"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハンドシェイク待ち"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 핸드셰이크 없음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рукопожатия ещё не было"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz el sıkışma yok"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa bắt tay"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未交握"
+          }
+        }
+      }
+    },
     "尚未追踪" : {
       "localizations" : {
         "ar" : {
@@ -52865,6 +53097,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所有磁貼已添加"
+          }
+        }
+      }
+    },
+    "所选出口已不可用，请重新选择" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عقدة الخروج غير متاحة. اختر عقدة أخرى."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected exit is unavailable. Choose another."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خروجی انتخابی در دسترس نیست. دوباره انتخاب کنید."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだ出口が利用できません。選び直してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택한 출구를 사용할 수 없습니다. 다시 선택하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранный выход недоступен. Выберите другой."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seçilen çıkış kullanılamıyor. Başka bir çıkış seçin."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nút thoát đã chọn không khả dụng. Hãy chọn lại."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所選出口已無法使用，請重新選擇"
           }
         }
       }
@@ -93407,6 +93697,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "存取組網裝置和家庭區域網路，其他流量保持直連"
+          }
+        }
+      }
+    },
+    "访问组网设备，其他流量保持直连" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الوصول إلى أجهزة الشبكة. تبقى حركة المرور الأخرى مباشرة."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reach Mesh devices. Other traffic stays direct."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "دسترسی به دستگاه‌های مش. ترافیک دیگر مستقیم است."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メッシュ端末に接続し、他の通信は直接接続します"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메시 기기에 연결하고 다른 트래픽은 직접 전송합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к устройствам Mesh. Остальной трафик идёт напрямую."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ağ cihazlarına erişin. Diğer trafik doğrudan gider."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Truy cập thiết bị Mesh. Lưu lượng khác đi trực tiếp."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存取組網裝置，其他流量保持直連"
           }
         }
       }

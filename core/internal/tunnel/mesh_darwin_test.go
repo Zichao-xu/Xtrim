@@ -1,22 +1,63 @@
 package tunnel
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func TestMeshRoster(t *testing.T) {
-	const h = "Signed members (availability not checked)\n"
-	pair := parseMeshPair(h + "10.1.2.1  peer\n10.1.2.2  self\n")
-	if pair == nil || pair.Peer != "10.1.2.1" || pair.Local != "10.1.2.2" {
-		t.Fatal(pair)
+	r := MeshRoster{Format: 5, Network: strings.Repeat("a", 64)}
+	for i := 1; i <= 100; i++ {
+		r.Members = append(r.Members, MeshMember{ID: fmt.Sprintf("%064x", i), IP: fmt.Sprintf("10.1.2.%d", i), Name: "repeated", Exit: i <= 50, Self: i == 100})
 	}
-	for _, bad := range []string{"", "10.1.2.1 peer\n10.1.2.1 self", "10.1.2.2 peer\n10.1.2.1 peer", "10.0.0.1 self\n8.8.8.8 peer", "10.1.2.1 peer\n10.1.2.2 self\n10.1.2.3 peer"} {
-		if parseMeshPair(h+bad) != nil {
-			t.Fatal(bad)
+	parse := func() *MeshRoster { b, _ := json.Marshal(r); return parseRoster(b) }
+	a := parse()
+	if a == nil || a.Local != "10.1.2.100" || len(a.Members) != 100 {
+		t.Fatal(a)
+	}
+	for i, n := range a.Members {
+		selected, ok := a.selection(n.Route)
+		if ok != (i < 50) || (ok && selected.ID != n.ID) {
+			t.Fatal(i)
 		}
+	}
+	route := a.Members[0].Route
+	r.Members[0], r.Members[60] = r.Members[60], r.Members[0]
+	b := parse()
+	target, ok := b.selection(route)
+	if !ok || target.ID != a.Members[0].ID {
+		t.Fatal("selection changed")
+	}
+	b.observe("listen_port=1\nlocal_public_key=x\npublic_key=" + target.ID + "\nlast_handshake_time_sec=10\nrx_bytes=45\npublic_key=" + b.Members[1].ID + "\ntx_bytes=12\n")
+	if target.Handshake != 10 || target.Rx != 45 || target.Tx != 0 || b.Members[1].Tx != 12 {
+		t.Fatal("cross-peer data")
+	}
+	r.Members[60].Exit = false
+	if _, ok := parse().selection(route); ok {
+		t.Fatal("revoked exit")
+	}
+	r.Members[60].Exit = true
+	r.Network = strings.Repeat("b", 64)
+	if _, ok := parse().selection(route); ok {
+		t.Fatal("foreign network")
+	}
+	r.Members[1].IP = r.Members[2].IP
+	if parse() != nil {
+		t.Fatal("duplicate address")
+	}
+	r.Members[1].IP = "8.8.8.8"
+	if parse() != nil {
+		t.Fatal("public address")
+	}
+	r.Format = 4
+	r.Members = []MeshMember{a.Members[0], a.Members[99]}
+	if _, ok := parse().selection("exit"); !ok {
+		t.Fatal("legacy pair")
 	}
 }
 func TestRoutePreservesDataPath(t *testing.T) {

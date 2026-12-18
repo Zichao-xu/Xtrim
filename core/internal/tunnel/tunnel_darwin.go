@@ -56,15 +56,17 @@ type darwinManager struct {
 	logf             func(string, ...any)
 
 	// 以下供 Coverage 展示，状态接口会并发读取。
-	infoMu       sync.Mutex
-	ipv6Settings IPv6Settings
-	fullTunnel   bool
-	ipv6Addr     string // 隧道 IPv6 地址
-	ipv6Derived  bool   // 按约定推出（不是配置里写的）
-	endpointIPs  []string
-	localNet     string
-	dnsServers   []string
-	dnsService   string
+	infoMu        sync.Mutex
+	meshActive    *axisProc
+	meshEffective string
+	ipv6Settings  IPv6Settings
+	fullTunnel    bool
+	ipv6Addr      string // 隧道 IPv6 地址
+	ipv6Derived   bool   // 按约定推出（不是配置里写的）
+	endpointIPs   []string
+	localNet      string
+	dnsServers    []string
+	dnsService    string
 }
 
 type routeEntry struct {
@@ -617,6 +619,7 @@ func (m *darwinManager) cleanup() {
 	}
 	_ = os.Remove(m.axisConfPath())
 	m.setInfo(func() {
+		m.meshActive, m.meshEffective = nil, ""
 		m.fullTunnel, m.ipv6Addr, m.ipv6Derived = false, "", false
 		m.endpointIPs, m.localNet, m.dnsServers, m.dnsService = nil, "", nil, ""
 	})

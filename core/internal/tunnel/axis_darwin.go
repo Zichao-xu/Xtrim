@@ -25,7 +25,7 @@ const axisStartTimeout = 10 * time.Second
 
 // AXISInfo 报告 AXIS 出口能不能用。
 type AXISInfo struct {
-	Mesh         *MeshPair            `json:"mesh,omitempty"`
+	Mesh         *MeshRoster          `json:"mesh,omitempty"`
 	Route        string               `json:"route,omitempty"`
 	ProfileReady bool                 `json:"profile_ready"`
 	Update       *engineupdate.Status `json:"update,omitempty"`
@@ -70,8 +70,7 @@ func (m *darwinManager) SetAXISSettingsPath(path string) {
 			if saved.DataPath == AXISDataPathKernel {
 				s.DataPath = saved.DataPath
 			}
-			switch saved.Route {
-			case "profile", "home", "exit":
+			if saved.Route == "profile" || saved.Route == "home" || saved.Route == "exit" || strings.HasPrefix(saved.Route, "exit:") {
 				s.Route = saved.Route
 			}
 		}
@@ -184,7 +183,7 @@ func (m *darwinManager) AXISInfo() AXISInfo {
 		}
 	}
 	info.ProfileReady = info.Configured && !info.NeedsPairing
-	info.Mesh = m.meshPair()
+	info.Mesh = m.meshRoster()
 	m.infoMu.Lock()
 	info.Route = m.axisSettings.Route
 	m.infoMu.Unlock()
@@ -195,7 +194,7 @@ func (m *darwinManager) AXISInfo() AXISInfo {
 		}
 	}
 	if info.Route != "profile" {
-		info.Configured = info.Mesh != nil
+		_, info.Configured = info.Mesh.selection(info.Route)
 		info.NeedsPairing = false
 	}
 	return info
@@ -206,7 +205,7 @@ func (m *darwinManager) AXISReady() error {
 		return errors.New("这份网络服务没有内置 axis-tun")
 	}
 	if i := m.AXISInfo(); i.Route != "profile" {
-		if i.Mesh == nil {
+		if !i.Configured {
 			return errMesh
 		}
 		return nil
@@ -245,7 +244,7 @@ func (m *darwinManager) connectAXIS(service string) error {
 		return errors.New("这份网络服务没有内置 axis-tun，不能连接 AXIS")
 	}
 	if i := m.AXISInfo(); i.Route != "profile" {
-		if i.Mesh == nil {
+		if !i.Configured {
 			return errMesh
 		}
 		return m.connectMesh(i)

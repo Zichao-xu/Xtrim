@@ -297,17 +297,56 @@ struct AXISEngineUpdate: Codable, Equatable {
     var state: String
 }
 
-struct AXISMeshPair: Codable, Equatable {
+struct AXISMember: Codable, Equatable, Identifiable {
+    let id: String
+    let ip: String
+    let name: String
+    let isLocal: Bool
+    let exit: Bool
+    var route: String?
+    var paths: [AXISPath]?
+    var handshake: Int?
+    var rx: UInt64?
+    var tx: UInt64?
+    enum CodingKeys: String, CodingKey {
+        case id, ip, name, exit, route, paths, handshake, rx, tx
+        case isLocal = "self"
+    }
+    var title: String {
+        if isLocal { return String(localized: "本机", bundle: .wgLocalized) }
+        if !name.isEmpty { return name }
+        return exit ? String(localized: "出口节点", bundle: .wgLocalized) : ip
+    }
+    func matches(_ query: String) -> Bool {
+        query.isEmpty || [name, title, ip].contains { $0.localizedCaseInsensitiveContains(query) }
+    }
+}
+
+struct AXISRoster: Codable, Equatable {
     var local: String
     var peer: String
     var version: String
+    var members: [AXISMember]?
+    var effective: String?
+
+    var devices: [AXISMember] {
+        if let members { return members }
+        // Compatibility with a running v52 daemon until its upgrade.
+        return [AXISMember(id: local, ip: local, name: "", isLocal: true, exit: false),
+                AXISMember(id: peer, ip: peer, name: "", isLocal: false, exit: true, route: "exit")]
+    }
+    var exits: [AXISMember] {
+        devices.filter { !$0.isLocal && $0.exit && $0.route != nil }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
 }
 
 struct AXISStatus: Codable, Equatable {
-    var mesh: AXISMeshPair?
+    var mesh: AXISRoster?
     var route: String?
     var profile_ready: Bool?
-    var usingMesh: Bool { route == "home" || route == "exit" }
+    var usingMesh: Bool { route == "home" || usesExit }
+    var usesExit: Bool { route == "exit" || route?.hasPrefix("exit:") == true }
+    var chosen: AXISMember? { mesh?.exits.first { $0.route == route } }
     var update: AXISEngineUpdate?
     var needs_pairing: Bool?
     var bundled: Bool

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/wgsense/core/internal/gatewayproxy"
@@ -118,7 +119,7 @@ func (e *Engine) changeAXIS(mode string, current func() string, apply func(strin
 	if before == mode {
 		return nil
 	}
-	e.Logf("AXIS 数据面: %s → %s", before, mode)
+	e.Logf("AXIS 数据面: %s → %s", dataPathName(before), dataPathName(mode))
 	if e.exitLocked() != ExitAXIS {
 		return nil
 	}
@@ -147,6 +148,9 @@ func (e *Engine) changeAXIS(mode string, current func() string, apply func(strin
 }
 
 func dataPathName(mode string) string {
+	if strings.HasPrefix(mode, "exit:") {
+		return "Mesh IPv4"
+	}
 	switch mode {
 	case "home":
 		return "Mesh"

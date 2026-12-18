@@ -37,7 +37,7 @@
 | 想做的事 | Xtrim 提供的入口 |
 | --- | --- |
 | 在几种出口之间切换 | 「VPN」板块提供 WireGuard、AXIS、mihomo 三个出口，同一时间只启用一个，点一下即切换。AXIS 为实验性出口，见下一行。 |
-| 试用自研隧道 AXIS（实验性） | 「VPN → AXIS」可识别已用 [AXIS v11](https://github.com/Zichao-xu/AXIS/blob/v11/mesh/native/README.md#link-a-mac-and-openwrt) 配对的 Mac 和 OpenWrt 网关。选择「仅组网」或「网关出口」后切换到 AXIS。在组网设备中可搜索、复制 IP、查看握手与流量、测试延迟。网关出口接管 IPv4，IPv6 与 DNS 设置不变。独立 AXIS 配置仍可在「配置」页导入，支持用户态、内核态和独立引擎更新。 |
+| 试用自研隧道 AXIS（实验性） | 「VPN → AXIS」识别 [AXIS v13 签名组网](https://github.com/Zichao-xu/AXIS/blob/v13/mesh/native/README.md#direct-groups-and-exit-selection) 和已有双设备配对。按名称或 IP 搜索设备，查看握手和流量、复制地址或测试延迟。可仅组网，也可以选一个出口接管 IPv4 默认路由与系统 DNS。IPv6 保持原线路。独立配置仍支持用户态、内核态和独立引擎更新。 |
 | 在外连接家里或自己的服务器 | 导入 WireGuard `.conf`，管理多份配置，查看握手、流量和连接状态。你需要已有的 WireGuard 服务端配置。 |
 | 不装第三方客户端也能走代理 | 内置自建 mihomo 内核，以 TUN 模式接管本机流量。配置可通过 SSH 从路由器上的 mihomo 同步，同时沿用路由器上已选的节点。 |
 | 出口掉线时不泄露流量 | 「纯良」在出口在线时休眠（所选出口不在、但网关在做 fake-ip 透明代理时也休眠）；没有可用出口或切换间隙时接管，只放行国内、局域网与放行名单，其余一律拒绝。另有「国内模式」可单独开启。 |
@@ -199,7 +199,7 @@ xtrim mihomo sync                 # 从路由器同步 mihomo 配置
 - 后台控制接口只监听本机 `127.0.0.1:8765`，**目前没有调用者认证**。本机其他进程或用户可能调用它；回环地址不构成权限隔离，不建议把当前版本用于不可信的多人共用环境。
 - Apple Developer ID 签名与公证、真实冷重启和网络切换的完整验收仍待完成。连接恢复机制已加入测试，但不能据此保证每种网络都能自动恢复。
 
-当前版本的变化与验证范围见 [v52 发布说明](docs/releases/v52.md)。
+当前版本的变化与验证范围见 [v53 发布说明](docs/releases/v53.md)。
 
 ## 开发与贡献
 

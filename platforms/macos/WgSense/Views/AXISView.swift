@@ -71,17 +71,9 @@ struct AXISView: View {
     // MARK: - 主操作左边：数据面开关
 
     @ViewBuilder private var controls: some View {
-        if let axis = client.axis, axis.mesh != nil {
-            Picker("连接方式", selection: Binding(
-                get: { axis.route ?? "home" },
-                set: { mode in Task { await client.setAXISRoute(mode) } }
-            )) {
-                Text("仅组网").tag("home")
-                Text("网关出口").tag("exit")
-                if axis.profile_ready == true { Text("配置文件").tag("profile") }
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .disabled(client.switchingAXISDataPath || client.switchingExit != nil)
+        if let axis = client.axis, let roster = axis.mesh {
+            AXISRoutePicker(axis: axis, roster: roster)
+                .disabled(client.switchingAXISDataPath || client.switchingExit != nil)
         } else {
             dataPathPicker
         }
@@ -117,10 +109,14 @@ struct AXISView: View {
         VStack(alignment: .leading, spacing: WgSpace.s) {
             if client.axis?.usingMesh == true, client.axis?.mesh != nil {
                 Group {
-                    if client.axis?.route == "exit" {
+                    if client.axis?.usesExit == true, client.axis?.chosen == nil {
+                        Text("所选出口已不可用，请重新选择")
+                    } else if client.axis?.usesExit == true, client.axis?.mesh?.members != nil {
+                        Text("IPv4 和系统 DNS 通过出口节点，IPv6 保持直连")
+                    } else if client.axis?.usesExit == true {
                         Text("通过网关访问 IPv4 网络，IPv6 和 DNS 保持原设置")
                     } else {
-                        Text("访问组网设备和家庭局域网，其他流量保持直连")
+                        Text("访问组网设备，其他流量保持直连")
                     }
                 }
                 .font(.system(size: WgType.footnote)).foregroundStyle(.secondary)
@@ -183,7 +179,7 @@ struct AXISView: View {
     private var pathFooter: some View {
         HStack(alignment: .center, spacing: WgSpace.s) {
             ForEach(Array((livePaths ?? []).enumerated()), id: \.offset) { _, path in
-                pathChip(path)
+                Self.pathChip(path)
             }
             Spacer(minLength: WgSpace.m)
             if let note = kernelNote {
@@ -198,11 +194,12 @@ struct AXISView: View {
 
     private var livePaths: [AXISPath]? {
         guard client.status?.tunnel_backend == "axis", client.isTunnelUp else { return nil }
+        if client.axis?.usingMesh == true, client.axis?.mesh?.members != nil { return nil }
         return client.status?.axis_paths
     }
 
     /// 一条路径：状态点 + 地址 + 延迟（单路径时 AXIS 不测延迟，就不显示）。
-    private func pathChip(_ path: AXISPath) -> some View {
+    static func pathChip(_ path: AXISPath) -> some View {
         HStack(spacing: WgSpace.xs) {
             Circle()
                 .fill(path.state == "up" ? Color.green : (path.state == "down" ? WgInk.warn : Color.secondary))
@@ -221,7 +218,7 @@ struct AXISView: View {
         .help(pathStateTitle(path.state))
     }
 
-    private func pathStateTitle(_ state: String) -> String {
+    private static func pathStateTitle(_ state: String) -> String {
         switch state {
         case "up": return String(localized: "路径可用", bundle: .wgLocalized)
         case "down": return String(localized: "路径不通", bundle: .wgLocalized)
