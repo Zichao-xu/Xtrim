@@ -12,6 +12,9 @@ func Serialize(p *Profile) string {
 	var b strings.Builder
 
 	b.WriteString("[Interface]\n")
+	if p.Interface.PQIdentity != "" {
+		b.WriteString("PQIdentity = " + p.Interface.PQIdentity + "\n")
+	}
 	if p.Interface.PrivateKey != "" {
 		b.WriteString("PrivateKey = " + p.Interface.PrivateKey + "\n")
 	}
@@ -30,6 +33,9 @@ func Serialize(p *Profile) string {
 
 	for _, peer := range p.Peers {
 		b.WriteString("\n[Peer]\n")
+		if peer.PQPeer != "" {
+			b.WriteString("PQPeer = " + peer.PQPeer + "\n")
+		}
 		if peer.PublicKey != "" {
 			b.WriteString("PublicKey = " + peer.PublicKey + "\n")
 		}

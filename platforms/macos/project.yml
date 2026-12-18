@@ -43,7 +43,7 @@ targets:
           mkdir -p "$out_dir" "$packaging_out"
           # 内置代理内核（自建 mihomo）：编好就以 mihomo_embed 标签嵌进 daemon，拿不到则不带
           mihomo_tags="$("$SRCROOT/vendor/build-mihomo.sh" "$core_dir" | tail -n 1)"
-          # AXIS 出口（实验性）：按固定版本 + sha256 拉取 axis-tun，以 axis_embed 标签嵌进 daemon，拿不到则不带
+          # AXIS 出口（实验性）：按固定版本 + sha256 拉取 axis-tun，以 axis_embed 标签嵌进 daemon，校验失败则停止构建
           axis_tags="$("$SRCROOT/vendor/fetch-axis.sh" "$core_dir" | tail -n 1)"
           go_tags="$(echo $mihomo_tags $axis_tags | tr ' ' ',')"
           (cd "$core_dir" && /usr/bin/env go build -trimpath ${go_tags:+-tags "$go_tags"} -o "$out_dir/wgsense-daemon" ./cmd/wgsense-daemon)
@@ -70,8 +70,8 @@ targets:
         # 对外品牌名 Xtrim（包名、进程名、菜单名）；模块名与标识沿用 WgSense，内部代码和服务不受影响。
         PRODUCT_NAME: Xtrim
         PRODUCT_MODULE_NAME: WgSense
-        MARKETING_VERSION: "50"
-        CURRENT_PROJECT_VERSION: "50"
+        MARKETING_VERSION: "51"
+        CURRENT_PROJECT_VERSION: "51"
         MACOSX_DEPLOYMENT_TARGET: "14.0"
         INFOPLIST_KEY_CFBundleDisplayName: Xtrim
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -94,8 +94,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wgsense.macos.widget
         PRODUCT_NAME: WgSenseWidget
-        MARKETING_VERSION: "50"
-        CURRENT_PROJECT_VERSION: "50"
+        MARKETING_VERSION: "51"
+        CURRENT_PROJECT_VERSION: "51"
         MACOSX_DEPLOYMENT_TARGET: "14.0"
         INFOPLIST_FILE: WgSenseWidget/Info.plist
         GENERATE_INFOPLIST_FILE: NO

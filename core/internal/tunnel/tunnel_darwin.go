@@ -31,6 +31,7 @@ import (
 	"golang.zx2c4.com/wireguard/tun"
 
 	"github.com/wgsense/core/internal/config"
+	"github.com/wgsense/core/internal/engineupdate"
 )
 
 type darwinManager struct {
@@ -46,10 +47,11 @@ type darwinManager struct {
 	bindWatch        *bindWatchdog // 发包地址失效时重建 UDP bind，见 rebind_darwin.go
 	ipv6             *ipv6Switch   // 全局隧道的公网 IPv6，见 ipv6_darwin.go
 	stateHook        func()        // 隧道建立/拆除后回调（出站拦截跟随隧道状态）
-	axis             *axisProc     // AXIS 数据面：axis-tun 子进程，见 axis.go；与 dev 二选一
-	axisDir          string        // 释放 axis-tun 与生成配置的目录（root 运行时为 root 专属目录）
-	axisSettings     AXISSettings  // 数据面等设置，见 axis_darwin.go；读写持 infoMu
-	axisKernel       bool          // 在跑的 axis-tun 走内核态（网卡是内核扩展的 axisN）
+	updates          *engineupdate.Manager
+	axis             *axisProc    // AXIS 数据面：axis-tun 子进程，见 axis.go；与 dev 二选一
+	axisDir          string       // 释放 axis-tun 与生成配置的目录（root 运行时为 root 专属目录）
+	axisSettings     AXISSettings // 数据面等设置，见 axis_darwin.go；读写持 infoMu
+	axisKernel       bool         // 在跑的 axis-tun 走内核态（网卡是内核扩展的 axisN）
 	axisSettingsPath string
 	logf             func(string, ...any)
 
@@ -483,7 +485,7 @@ func (m *darwinManager) SaveProfile(name, content string) error {
 	if err := os.MkdirAll(m.configDir, 0755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+	if err := writePrivateFile(path, []byte(content)); err != nil {
 		return err
 	}
 	return matchDirOwner(path, m.configDir)

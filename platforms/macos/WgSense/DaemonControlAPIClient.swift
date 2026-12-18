@@ -66,6 +66,10 @@ struct DaemonControlAPIClient {
         try await api.decode(AXISStatus.self, path: "api/axis")
     }
 
+    func checkAXISUpdate() async throws -> AXISStatus {
+        try await api.decode(AXISStatus.self, path: "api/axis", method: "POST", body: ["check_update": true], timeout: 135)
+    }
+
     func setAXISDataPath(_ mode: String) async throws -> AXISStatus {
         try await api.decode(AXISStatus.self, path: "api/axis", method: "POST", body: ["data_path": mode], timeout: 60)
     }

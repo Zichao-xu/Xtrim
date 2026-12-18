@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,6 +63,14 @@ func (e *Engine) tunnelService() string {
 }
 
 func (e *Engine) tunnelTitle() string { return exitName(e.exitLocked()) }
+
+func (e *Engine) CheckAXISUpdate(ctx context.Context) error {
+	u, ok := e.tun.(interface{ CheckAXISUpdate(context.Context) error })
+	if !ok {
+		return errors.New("这份网络服务不支持 AXIS 更新")
+	}
+	return u.CheckAXISUpdate(ctx)
+}
 
 // AXISInfo 报告 AXIS 出口的状态；平台不支持时 ok=false。
 func (e *Engine) AXISInfo() (tunnel.AXISInfo, bool) {

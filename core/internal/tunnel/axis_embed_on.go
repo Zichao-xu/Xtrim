@@ -8,7 +8,7 @@ import (
 )
 
 // 构建脚本（platforms/macos/vendor/fetch-axis.sh）按固定版本 + sha256 拉取 axis-tun 放到 axisbin/，
-// 再以 axis_embed 标签编译 daemon。root 只执行自己释放到 root 专属目录的这一份。
+// 再以 axis_embed 标签编译 daemon。此版本是独立更新前的基线。
 //
 //go:embed axisbin/axis-tun-darwin-arm64
 var axisBinary []byte

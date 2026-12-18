@@ -13,8 +13,8 @@ const (
 	testPub  = "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg="
 )
 
-const testAXISConf = `[Interface]
-PrivateKey = ` + testPriv + `
+var testAXISConf = `[Interface]
+PQIdentity = ` + strings.Repeat("a", 15040) + `
 Address = 10.0.0.2/32, fd00::2/128
 DNS = 10.0.0.1
 MTU = 1400
@@ -26,6 +26,7 @@ Workers = 0
 Duplicate = off   # 不发重复包
 
 [Peer]
+PQPeer = ` + strings.Repeat("b", 19560) + `
 PublicKey = ` + testPub + `
 Endpoint = vpn.example.net:51830, 198.51.100.7:51830
 Endpoint = [2001:db8::1]:51830
@@ -62,7 +63,7 @@ func TestBuildAXISConfLeavesRoutingToXtrim(t *testing.T) {
 	p.Peers[0].AllowedIPs = ensureAllowedIPv6(p.Peers[0].AllowedIPs)
 	conf := buildAXISConf(p, ap, [][]string{{"203.0.113.9:51830", "198.51.100.7:51830"}}, AXISDataPathUserspace)
 	for _, want := range []string{
-		"PrivateKey = " + testPriv,
+		"PQIdentity = " + p.Interface.PQIdentity, "PQPeer = " + p.Peers[0].PQPeer,
 		"ListenPort = 51830",
 		"Table = off",
 		"Lanes = 2", "Workers = 0", "Duplicate = off",
@@ -82,7 +83,7 @@ func TestBuildAXISConfLeavesRoutingToXtrim(t *testing.T) {
 		}
 	}
 	// 生成的每一行都是 axis-tun 的 load_conf 认识的键
-	allowed := map[string]bool{"PrivateKey": true, "ListenPort": true, "Table": true, "Lanes": true, "Workers": true,
+	allowed := map[string]bool{"PQIdentity": true, "PQPeer": true, "ListenPort": true, "Table": true, "Lanes": true, "Workers": true,
 		"Duplicate": true, "PublicKey": true, "PresharedKey": true, "Endpoint": true, "AllowedIPs": true, "PersistentKeepalive": true}
 	for _, line := range strings.Split(conf, "\n") {
 		line = strings.TrimSpace(line)
@@ -113,7 +114,7 @@ func TestIsAXISService(t *testing.T) {
 // axis-tun 的 UAPI get=1 回复（取自 axis-tun.c uapi_get 的格式）。
 const testAXISUAPI = `listen_port=51830
 public_key=c53201039adba14be71f886da1d8dbebbd3a42cbc8b11b758007989a9a8f0e38
-protocol_version=2
+protocol_version=247
 endpoint=203.0.113.9:51830
 last_handshake_time_sec=1765700000
 last_handshake_time_nsec=12
@@ -132,7 +133,7 @@ path_rtt_usec=0
 
 func TestParseUAPIStatsAXIS(t *testing.T) {
 	st := parseUAPIStats(testAXISUAPI)
-	if st.LastHandshakeUnix != 1765700000 || st.PeerTxBytes != 1000 || st.PeerRxBytes != 2000 || st.ProtocolVersion != 2 {
+	if st.LastHandshakeUnix != 1765700000 || st.PeerTxBytes != 1000 || st.PeerRxBytes != 2000 || st.ProtocolVersion != 247 {
 		t.Fatalf("stats = %+v", st)
 	}
 	if len(st.Paths) != 2 || st.Paths[0] != (PathStat{"203.0.113.9:51830", "up", 31250}) ||
@@ -196,6 +197,10 @@ func TestForeignAXISTunnels(t *testing.T) {
   321 /usr/local/sbin/axis-tun -k /usr/local/etc/axis/a.key -K PUB@host:51830=10.0.0.1/32 -a 10.0.0.2 -P 10.0.0.1
   400 /Library/Application Support/WgSense/axis/axis-tun -f /Library/Application Support/WgSense/axis/axis0.conf
   401 axis-tun show utun6
+  404 axis-tun init home
+  405 axis-tun pair home card output
+  406 axis-tun pq-import home card output
+  407 axis-tun fingerprint card
   402 /usr/bin/vim axis-tun.c
   403 /bin/sh /tmp/x/axis-tun -f /dev/null
 `

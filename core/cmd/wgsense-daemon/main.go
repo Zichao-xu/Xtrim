@@ -257,13 +257,16 @@ func main() {
 	}
 	if d, ok := tun.(interface{ SetAXISDir(string) }); ok {
 		axisDir := filepath.Join(rtDir, "axis")
-		if os.Geteuid() == 0 && *managed {
+		if os.Geteuid() == 0 {
 			axisDir = tunnel.AXISRootDir
 		}
 		d.SetAXISDir(axisDir)
 	}
 	if a, ok := tun.(interface{ SetAXISSettingsPath(string) }); ok {
 		a.SetAXISSettingsPath(filepath.Join(rtDir, "axis.json"))
+	}
+	if u, ok := tun.(interface{ StartAXISUpdates(context.Context) }); ok {
+		u.StartAXISUpdates(ctx)
 	}
 	eng.SetExitStore(filepath.Join(rtDir, "exit.json"))
 	if mihomoMgr.Bundled() {

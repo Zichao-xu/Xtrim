@@ -62,7 +62,7 @@ struct AXISView: View {
         }
         guard axis.bundled else { return [Text("这份网络服务没有内置 axis-tun，AXIS 出口不可用")] }
         var parts: [Text] = []
-        if let version = axis.version, !version.isEmpty { parts.append(Text(verbatim: "axis-tun \(version)")) }
+        if axis.update == nil, let version = axis.version, !version.isEmpty { parts.append(Text(verbatim: "axis-tun \(version)")) }
         if let v = client.status?.axis_protocol_version, client.status?.tunnel_backend == "axis" {
             parts.append(Text("协议 \(v)"))
         }
@@ -100,9 +100,63 @@ struct AXISView: View {
 
     // MARK: - 卡片底部
 
-    private var footerVisible: Bool { !(livePaths ?? []).isEmpty || kernelNote != nil }
+    private var footerVisible: Bool { client.axis?.update != nil || !(livePaths ?? []).isEmpty || kernelNote != nil }
 
     private var footer: some View {
+        VStack(alignment: .leading, spacing: WgSpace.s) {
+            if let update = client.axis?.update {
+                let busy = client.checkingEngine || ["checking", "downloading"].contains(update.state)
+                HStack(spacing: WgSpace.s) {
+                    if busy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading, spacing: WgSpace.xs) {
+                        HStack(spacing: WgSpace.xs) {
+                            Text("AXIS 引擎")
+                            Text(verbatim: update.current).font(WgInk.mono(.footnote, .regular))
+                            if let next = update.pending ?? update.latest, next != update.current {
+                                Image(systemName: "arrow.right")
+                                Text(verbatim: next).font(WgInk.mono(.footnote, .regular))
+                            }
+                        }
+                        updateMessage(update, busy: busy)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: WgSpace.s)
+                    Button("检查更新") { Task { await client.checkAXISUpdate() } }
+                        .disabled(busy)
+                }
+                .font(.system(size: WgType.footnote))
+            }
+            if client.axis?.needs_pairing == true {
+                Text("请在配置页导入已配对的 AXIS v8 配置")
+                    .font(.system(size: WgType.footnote)).foregroundStyle(WgInk.warn)
+            }
+            if !(livePaths ?? []).isEmpty || kernelNote != nil { pathFooter }
+        }
+    }
+
+    private func updateMessage(_ value: AXISEngineUpdate, busy: Bool) -> Text {
+        if value.state == "downloading" { return Text("正在下载并验证更新") }
+        if busy { return Text("正在检查更新") }
+        switch value.state {
+        case "invalid": return Text("验证失败，已保留当前版本")
+        case "storage": return Text("无法保存更新，请检查磁盘空间")
+        case "incompatible": return Text("新版需要适配，请先检查客户端和驱动")
+        case "rollback": return Text("新版启动失败，已回退")
+        case "offline", "stale": return Text("无法检查 AXIS 更新，请稍后重试")
+        case "ready": return Text("已验证，下次连接时更新")
+        case "installed": return Text("更新成功")
+        case "current": return Text("已是最新版本")
+        default: return Text("每天自动检查预览版更新")
+        }
+    }
+
+    private var pathFooter: some View {
         HStack(alignment: .center, spacing: WgSpace.s) {
             ForEach(Array((livePaths ?? []).enumerated()), id: \.offset) { _, path in
                 pathChip(path)

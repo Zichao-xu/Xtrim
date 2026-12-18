@@ -823,6 +823,18 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
     /// 先直接写文件（daemon 离线也能成功），写不进去时交给 daemon，两边都失败才算失败。
     private func storeProfile(_ name: String, content: String) async throws {
+        if name == ProfileKind.axis.activeCopyName || ProfileKind.detect(content) == .axis {
+            // Keep legacy key-only profiles from replacing a paired profile, even offline.
+            guard ProfileKind.hasPairing(content) else {
+                throw DaemonAPIError.response(String(localized: "请在配置页导入已配对的 AXIS v8 配置", bundle: .wgLocalized))
+            }
+            do {
+                try await controlAPI.importProfile(name: name, content: content)
+            } catch is URLError {
+                try profileStore.saveProfile(name, content: content)
+            }
+            return
+        }
         do {
             try profileStore.saveProfile(name, content: content)
         } catch {
@@ -1178,6 +1190,19 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         await fetchStatus()
     }
 
+    @Published private(set) var checkingEngine = false
+
+    func checkAXISUpdate() async {
+        guard !checkingEngine else { return }
+        checkingEngine = true
+        defer { checkingEngine = false }
+        do {
+            axis = try await controlAPI.checkAXISUpdate()
+        } catch {
+            alertMsg = String(localized: "无法检查 AXIS 更新，请稍后重试", bundle: .wgLocalized)
+        }
+    }
+
     func fetchAXIS() async {
         do {
             let next = try await controlAPI.axis()
@@ -1266,6 +1291,11 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
                 guard await upgradeServiceForExit() else { return }
             }
             await fetchAXIS()
+            if axis?.needs_pairing == true {
+                alertMsg = String(localized: "请在配置页导入已配对的 AXIS v8 配置", bundle: .wgLocalized)
+                await restoreWireGuardIfNeeded(wasUp: tunnelWasUp)
+                return
+            }
             if axis?.configured != true {
                 alertMsg = String(localized: "切换到 AXIS 需要一份 AXIS 配置：请在配置页导入并切换到一份 AXIS 配置（按内容自动识别）", bundle: .wgLocalized)
                 await restoreWireGuardIfNeeded(wasUp: tunnelWasUp)

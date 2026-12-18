@@ -4,6 +4,7 @@ package config
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"os"
 	"strconv"
@@ -47,12 +48,27 @@ func Parse(r io.Reader, name string) (*Profile, error) {
 		val := strings.TrimSpace(parts[1])
 		switch section {
 		case "interface":
-			applyInterface(&p.Interface, key, val)
+			if key == "pqidentity" {
+				if p.Interface.PQIdentity != "" {
+					return nil, fmt.Errorf("重复的 PQIdentity")
+				}
+				p.Interface.PQIdentity = val
+			} else {
+				applyInterface(&p.Interface, key, val)
+			}
 		case "peer":
 			if len(p.Peers) == 0 {
 				p.Peers = append(p.Peers, PeerConfig{})
 			}
-			applyPeer(&p.Peers[len(p.Peers)-1], key, val)
+			peer := &p.Peers[len(p.Peers)-1]
+			if key == "pqpeer" {
+				if peer.PQPeer != "" {
+					return nil, fmt.Errorf("重复的 PQPeer")
+				}
+				peer.PQPeer = val
+			} else {
+				applyPeer(peer, key, val)
+			}
 		}
 	}
 	return p, scanner.Err()

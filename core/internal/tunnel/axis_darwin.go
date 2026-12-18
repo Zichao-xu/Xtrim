@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/wgsense/core/internal/config"
+	"github.com/wgsense/core/internal/engineupdate"
 )
 
 // axisStartTimeout：axis-tun 建 utun、开 UAPI 套接字通常在 1 秒内。
@@ -24,6 +25,8 @@ const axisStartTimeout = 10 * time.Second
 
 // AXISInfo 报告 AXIS 出口能不能用。
 type AXISInfo struct {
+	Update       *engineupdate.Status `json:"update,omitempty"`
+	NeedsPairing bool                 `json:"needs_pairing,omitempty"`
 	// Bundled 这份 daemon 带了 axis-tun。
 	Bundled bool   `json:"bundled"`
 	Version string `json:"version,omitempty"`
@@ -105,8 +108,8 @@ func (m *darwinManager) SetAXISDataPath(mode string) error {
 	return os.Rename(tmp, path)
 }
 
-// axisKernelMinVersion：从这一版起 axis-tun 在内核数据面上也开 UAPI 套接字，Xtrim 靠它判断握手、读状态。
-const axisKernelMinVersion = 5
+// axisKernelMinVersion：协议与驱动接口均为 247 的首个版本。
+const axisKernelMinVersion = 8
 
 var kextCheck struct {
 	sync.Mutex
@@ -143,9 +146,15 @@ func (m *darwinManager) axisProfileDir() string { return filepath.Join(m.configD
 
 func (m *darwinManager) AXISInfo() AXISInfo {
 	info := AXISInfo{Bundled: len(axisEmbedded()) > 0, Version: axisEmbeddedVersion(), Profiles: []string{}, DataPath: m.axisDataPath()}
+	if m.updates != nil {
+		s := m.updates.Status()
+		info.Update = &s
+		info.Version = s.Current
+	}
 	info.KernelAvailable, info.KernelNote = axisKernelAvailable()
 	active, err := os.ReadFile(filepath.Join(m.axisProfileDir(), "default.conf"))
 	info.Configured = err == nil
+	info.NeedsPairing = info.Configured && config.ValidateAXISContent(string(active)) != nil
 	entries, _ := os.ReadDir(m.configDir)
 	for _, e := range entries {
 		name, ok := strings.CutSuffix(e.Name(), ".conf")
@@ -270,10 +279,7 @@ func (m *darwinManager) routeAXISEndpoints(ap axisProfile, gw string) ([][]strin
 
 // startAXIS 释放 axis-tun、写配置（0600，含私钥）、起子进程，并记下 pid 供下次启动清理残留。
 func (m *darwinManager) startAXIS(profile *config.Profile, ap axisProfile, endpoints [][]string) error {
-	bin, err := m.installAXISBinary()
-	if err != nil {
-		return fmt.Errorf("释放 axis-tun: %w", err)
-	}
+
 	conf := m.axisConfPath()
 	dataPath := m.axisDataPath()
 	if dataPath == AXISDataPathKernel {
@@ -284,23 +290,64 @@ func (m *darwinManager) startAXIS(profile *config.Profile, ap axisProfile, endpo
 	if err := writePrivateFile(conf, []byte(buildAXISConf(profile, ap, endpoints, dataPath))); err != nil {
 		return fmt.Errorf("写 AXIS 配置: %w", err)
 	}
-	m.logf("启动 AXIS（%s，%d 个 peer，%s）", axisEmbeddedVersion(), len(profile.Peers), map[string]string{
-		AXISDataPathKernel: "内核态", AXISDataPathUserspace: "用户态"}[dataPath])
-	proc, err := startAXIS(bin, conf, AXISUAPIDir, axisStartTimeout, m.logf)
-	if err != nil {
-		return err
+	launch := func(version string, data []byte) error {
+		bin, err := m.installAXISBinary(data)
+		if err != nil {
+			return err
+		}
+		m.logf("启动 AXIS（%s，%d 个 peer，%s）", version, len(profile.Peers), map[string]string{
+			AXISDataPathKernel: "内核态", AXISDataPathUserspace: "用户态"}[dataPath])
+		proc, err := startAXIS(bin, conf, AXISUAPIDir, axisStartTimeout, m.logf)
+		if err != nil {
+			return err
+		}
+		ipc, err := proc.uapiGet()
+		if err != nil || parseUAPIStats(ipc).ProtocolVersion != 247 {
+			proc.stop(5 * time.Second)
+			return errors.New("AXIS 状态检查失败，请确认引擎和驱动都支持协议 247")
+		}
+		m.axis = proc
+		m.axisKernel = dataPath == AXISDataPathKernel
+		m.tunName = proc.iface
+		_ = os.WriteFile(m.axisPidPath(), []byte(strconv.Itoa(proc.pid())+"\n"), 0644)
+		return nil
 	}
-	m.axis = proc
-	m.axisKernel = dataPath == AXISDataPathKernel
-	m.tunName = proc.iface
-	_ = os.WriteFile(m.axisPidPath(), []byte(strconv.Itoa(proc.pid())+"\n"), 0644)
+	if m.updates != nil {
+		return m.updates.Start(axisEmbedded(), launch)
+	}
+	return launch(axisEmbeddedVersion(), axisEmbedded())
+}
+
+func (m *darwinManager) StartAXISUpdates(ctx context.Context) {
+	if len(axisEmbedded()) == 0 {
+		return
+	}
+	m.updates = engineupdate.New(m.axisDir, axisEmbeddedVersion())
+	go func() {
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		for {
+			m.updates.Check(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+}
+
+func (m *darwinManager) CheckAXISUpdate(ctx context.Context) error {
+	if m.updates == nil {
+		return errors.New("请先更新网络服务")
+	}
+	m.updates.Check(ctx)
 	return nil
 }
 
 // installAXISBinary 只在内容不同时重写。目录在 root 服务下是 root 专属的，
-// root 执行的永远是这份 daemon 自带的副本。
-func (m *darwinManager) installAXISBinary() (string, error) {
-	data := axisEmbedded()
+// 只安装内置版本或 AXIS 签名验证通过的版本。
+func (m *darwinManager) installAXISBinary(data []byte) (string, error) {
 	if len(data) == 0 {
 		return "", errors.New("这份网络服务没有内置 axis-tun")
 	}
@@ -312,8 +359,20 @@ func (m *darwinManager) installAXISBinary() (string, error) {
 	if cur, err := os.ReadFile(path); err == nil && sha256.Sum256(cur) == want {
 		return path, nil
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0755); err != nil {
+	f, err := os.CreateTemp(m.axisDir, ".axis-tun-")
+	if err != nil {
+		return "", err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Chmod(0755)
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		return "", err
 	}
 	return path, os.Rename(tmp, path)
@@ -323,12 +382,12 @@ func writePrivateFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	_ = os.Remove(tmp)
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, err := os.CreateTemp(filepath.Dir(path), ".profile-")
 	if err != nil {
 		return err
 	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
 	if _, err := f.Write(data); err != nil {
 		f.Close()
 		return err

@@ -47,7 +47,8 @@ jobs:
         working-directory: core
         run: |
           go vet ./...
-          go test -race ./...
+          ../platforms/macos/vendor/fetch-axis.sh "$PWD"
+          go test -race -tags axis_embed ./...
 
       - name: Build macOS app
         working-directory: platforms/macos

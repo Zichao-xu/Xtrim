@@ -6691,16 +6691,22 @@
     },
     "AXIS 已切换到「%@」" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم تبديل AXIS إلى «%@»"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "AXIS switched to “%@”"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AXIS 已切換至「%@」"
+            "value" : "AXIS به «%@» تغییر کرد"
           }
         },
         "ja" : {
@@ -6721,18 +6727,6 @@
             "value" : "AXIS: выбран режим «%@»"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AXIS به «%@» تغییر کرد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تم تبديل AXIS إلى «%@»"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6744,21 +6738,33 @@
             "state" : "translated",
             "value" : "AXIS đã chuyển sang “%@”"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 已切換至「%@」"
+          }
         }
       }
     },
     "AXIS 已改为内核态" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتقل AXIS إلى وضع النواة"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "AXIS switched to kernel mode"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AXIS 已切換至核心模式"
+            "value" : "AXIS به حالت هسته تغییر کرد"
           }
         },
         "ja" : {
@@ -6779,18 +6785,6 @@
             "value" : "AXIS перешёл в режим ядра"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AXIS به حالت هسته تغییر کرد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "انتقل AXIS إلى وضع النواة"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6802,21 +6796,33 @@
             "state" : "translated",
             "value" : "AXIS đã chuyển sang chế độ nhân"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 已切換至核心模式"
+          }
         }
       }
     },
     "AXIS 已改为用户态" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتقل AXIS إلى وضع المستخدم"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "AXIS switched to user mode"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AXIS 已切換至使用者模式"
+            "value" : "AXIS به حالت کاربر تغییر کرد"
           }
         },
         "ja" : {
@@ -6837,18 +6843,6 @@
             "value" : "AXIS перешёл в пользовательский режим"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AXIS به حالت کاربر تغییر کرد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "انتقل AXIS إلى وضع المستخدم"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6860,21 +6854,91 @@
             "state" : "translated",
             "value" : "AXIS đã chuyển sang chế độ người dùng"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 已切換至使用者模式"
+          }
+        }
+      }
+    },
+    "AXIS 引擎" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محرك AXIS"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS engine"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "موتور AXIS"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS エンジン"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 엔진"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Движок AXIS"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS motoru"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bộ máy AXIS"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 引擎"
+          }
         }
       }
     },
     "AXIS 的线上协议仍可能变化；需要 AXIS 服务端，与 WireGuard 不互通" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قد يتغير بروتوكول الاتصال الخاص بـ AXIS. يتطلب خادم AXIS ولا يتوافق مع WireGuard."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The AXIS wire protocol may still change. It requires an AXIS server and is incompatible with WireGuard."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AXIS 的網路傳輸協定仍可能變更，需使用 AXIS 伺服器，與 WireGuard 不相容。"
+            "value" : "پروتکل ارتباطی AXIS هنوز ممکن است تغییر کند. به سرور AXIS نیاز دارد و با WireGuard سازگار نیست."
           }
         },
         "ja" : {
@@ -6895,18 +6959,6 @@
             "value" : "Сетевой протокол AXIS ещё может измениться. Требуется сервер AXIS, совместимости с WireGuard нет."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پروتکل ارتباطی AXIS هنوز ممکن است تغییر کند. به سرور AXIS نیاز دارد و با WireGuard سازگار نیست."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "قد يتغير بروتوكول الاتصال الخاص بـ AXIS. يتطلب خادم AXIS ولا يتوافق مع WireGuard."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6917,6 +6969,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Giao thức truyền của AXIS vẫn có thể thay đổi. Cần máy chủ AXIS và không tương thích với WireGuard."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 的網路傳輸協定仍可能變更，需使用 AXIS 伺服器，與 WireGuard 不相容。"
           }
         }
       }
@@ -10619,16 +10677,22 @@
     },
     "WireGuard 与 AXIS 配置放在一起，按内容自动识别；各出口当前使用的标为「使用中」" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تظهر إعدادات WireGuard وAXIS في قائمة واحدة، ويُحدَّد نوعها تلقائيًا من محتواها. يُوسم الإعداد النشط لكل مخرج بـ«قيد الاستخدام»."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "WireGuard and AXIS configs are listed together and detected by content. Each exit’s active config is marked “In Use”."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WireGuard 與 AXIS 設定集中顯示，依內容自動辨識。各出口目前使用的設定標示為「使用中」。"
+            "value" : "پیکربندی‌های WireGuard و AXIS در یک فهرست‌اند و از روی محتوا تشخیص داده می‌شوند. پیکربندی فعال هر خروجی با «در حال استفاده» مشخص است."
           }
         },
         "ja" : {
@@ -10649,18 +10713,6 @@
             "value" : "Конфигурации WireGuard и AXIS в одном списке. Тип определяется по содержимому. Текущая конфигурация каждого выхода помечена «Используется»."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پیکربندی‌های WireGuard و AXIS در یک فهرست‌اند و از روی محتوا تشخیص داده می‌شوند. پیکربندی فعال هر خروجی با «در حال استفاده» مشخص است."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تظهر إعدادات WireGuard وAXIS في قائمة واحدة، ويُحدَّد نوعها تلقائيًا من محتواها. يُوسم الإعداد النشط لكل مخرج بـ«قيد الاستخدام»."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10671,6 +10723,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cấu hình WireGuard và AXIS nằm chung danh sách và được tự nhận dạng theo nội dung. Cấu hình đang dùng của mỗi lối ra được đánh dấu “Đang dùng”."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WireGuard 與 AXIS 設定集中顯示，依內容自動辨識。各出口目前使用的設定標示為「使用中」。"
           }
         }
       }
@@ -15423,16 +15481,22 @@
     },
     "下次连接 AXIS 时生效" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسري عند الاتصال التالي بـ AXIS"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Applies on the next AXIS connection"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下次連線至 AXIS 時生效"
+            "value" : "در اتصال بعدی AXIS اعمال می‌شود"
           }
         },
         "ja" : {
@@ -15453,18 +15517,6 @@
             "value" : "Вступит в силу при следующем подключении AXIS"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "در اتصال بعدی AXIS اعمال می‌شود"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يسري عند الاتصال التالي بـ AXIS"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15475,6 +15527,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Áp dụng ở lần kết nối AXIS tiếp theo"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下次連線至 AXIS 時生效"
           }
         }
       }
@@ -25598,16 +25656,22 @@
     },
     "内核态" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وضع النواة"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kernel Mode"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "核心模式"
+            "value" : "حالت هسته"
           }
         },
         "ja" : {
@@ -25628,18 +25692,6 @@
             "value" : "Режим ядра"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "حالت هسته"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "وضع النواة"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25651,21 +25703,33 @@
             "state" : "translated",
             "value" : "Chế độ nhân"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "核心模式"
+          }
         }
       }
     },
     "内核态不可用：%@" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وضع النواة غير متاح: %@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kernel mode unavailable: %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "核心模式無法使用：%@"
+            "value" : "حالت هسته در دسترس نیست: %@"
           }
         },
         "ja" : {
@@ -25686,18 +25750,6 @@
             "value" : "Режим ядра недоступен: %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "حالت هسته در دسترس نیست: %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "وضع النواة غير متاح: %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25709,21 +25761,33 @@
             "state" : "translated",
             "value" : "Chế độ nhân không khả dụng: %@"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "核心模式無法使用：%@"
+          }
         }
       }
     },
     "内核态：数据面走 AXIS 内核扩展；用户态：axis-tun 自己收发（后备）。AXIS 连着时切换会重连。" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وضع النواة: تمر البيانات عبر امتداد نواة AXIS. وضع المستخدم: يرسل axis-tun البيانات ويستقبلها مباشرةً (خيار احتياطي). يؤدي تبديل الوضع أثناء اتصال AXIS إلى إعادة الاتصال."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kernel mode: data plane uses the AXIS kernel extension. User mode: axis-tun sends and receives directly (fallback). Switching modes reconnects AXIS if connected."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "核心模式：資料平面經由 AXIS 核心延伸功能。使用者模式：由 axis-tun 直接收發（備援）。AXIS 連線中切換模式會重新連線。"
+            "value" : "حالت هسته: مسیر داده از افزونهٔ هستهٔ AXIS می‌گذرد. حالت کاربر: axis-tun مستقیماً داده را می‌فرستد و می‌گیرد (جایگزین). تغییر حالت هنگام اتصال AXIS باعث اتصال دوباره می‌شود."
           }
         },
         "ja" : {
@@ -25744,18 +25808,6 @@
             "value" : "Режим ядра: плоскость данных работает через расширение ядра AXIS. В пользовательском режиме axis-tun сам принимает и отправляет пакеты (резервный вариант). При смене режима активное соединение AXIS будет установлено заново."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "حالت هسته: مسیر داده از افزونهٔ هستهٔ AXIS می‌گذرد. حالت کاربر: axis-tun مستقیماً داده را می‌فرستد و می‌گیرد (جایگزین). تغییر حالت هنگام اتصال AXIS باعث اتصال دوباره می‌شود."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "وضع النواة: تمر البيانات عبر امتداد نواة AXIS. وضع المستخدم: يرسل axis-tun البيانات ويستقبلها مباشرةً (خيار احتياطي). يؤدي تبديل الوضع أثناء اتصال AXIS إلى إعادة الاتصال."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25766,6 +25818,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chế độ nhân: mặt phẳng dữ liệu đi qua phần mở rộng nhân AXIS. Chế độ người dùng: axis-tun tự gửi và nhận dữ liệu (dự phòng). Đổi chế độ khi AXIS đang kết nối sẽ kết nối lại."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "核心模式：資料平面經由 AXIS 核心延伸功能。使用者模式：由 axis-tun 直接收發（備援）。AXIS 連線中切換模式會重新連線。"
           }
         }
       }
@@ -27189,16 +27247,22 @@
     },
     "切到 AXIS 出口后生效" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسري بعد التبديل إلى مخرج AXIS"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Applies after switching to the AXIS exit"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切換至 AXIS 出口後生效"
+            "value" : "پس از تغییر به خروجی AXIS اعمال می‌شود"
           }
         },
         "ja" : {
@@ -27219,18 +27283,6 @@
             "value" : "Вступит в силу после переключения на выход AXIS"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پس از تغییر به خروجی AXIS اعمال می‌شود"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يسري بعد التبديل إلى مخرج AXIS"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27241,6 +27293,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Áp dụng sau khi chuyển sang lối ra AXIS"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至 AXIS 出口後生效"
           }
         }
       }
@@ -27427,16 +27485,22 @@
     },
     "切换 AXIS 数据面失败：%@" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر تبديل مستوى بيانات AXIS: %@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t switch the AXIS data plane: %@"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法切換 AXIS 資料平面：%@"
+            "value" : "تغییر مسیر دادهٔ AXIS ناموفق بود: %@"
           }
         },
         "ja" : {
@@ -27457,18 +27521,6 @@
             "value" : "Не удалось переключить плоскость данных AXIS: %@"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تغییر مسیر دادهٔ AXIS ناموفق بود: %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تعذّر تبديل مستوى بيانات AXIS: %@"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27479,6 +27531,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không thể chuyển mặt phẳng dữ liệu AXIS: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法切換 AXIS 資料平面：%@"
           }
         }
       }
@@ -27911,16 +27969,22 @@
     },
     "切换到 AXIS 需要一份 AXIS 配置：请在配置页导入并切换到一份 AXIS 配置（按内容自动识别）" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يتطلب التبديل إلى AXIS إعدادًا خاصًا به. استورده واختره في صفحة «الإعدادات» (يُكتشف نوعه تلقائيًا من محتواه)."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switching to AXIS requires an AXIS config. Import and select one under Configs (auto-detected by content)."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切換至 AXIS 需要 AXIS 設定。請在「設定」頁面匯入並選用一份 AXIS 設定（依內容自動辨識）。"
+            "value" : "برای تغییر به AXIS به پیکربندی AXIS نیاز است. در بخش «پیکربندی‌ها» آن را وارد و انتخاب کنید (تشخیص خودکار از روی محتوا)."
           }
         },
         "ja" : {
@@ -27941,18 +28005,6 @@
             "value" : "Для перехода на AXIS нужна конфигурация AXIS. Импортируйте и выберите её в разделе «Конфигурации» (тип определяется по содержимому)."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "برای تغییر به AXIS به پیکربندی AXIS نیاز است. در بخش «پیکربندی‌ها» آن را وارد و انتخاب کنید (تشخیص خودکار از روی محتوا)."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يتطلب التبديل إلى AXIS إعدادًا خاصًا به. استورده واختره في صفحة «الإعدادات» (يُكتشف نوعه تلقائيًا من محتواه)."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27963,6 +28015,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cần cấu hình AXIS để chuyển sang AXIS. Nhập và chọn cấu hình trong trang Cấu hình (tự nhận dạng theo nội dung)."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至 AXIS 需要 AXIS 設定。請在「設定」頁面匯入並選用一份 AXIS 設定（依內容自動辨識）。"
           }
         }
       }
@@ -28028,16 +28086,22 @@
     },
     "切换到 AXIS（实验性）：先在配置页导入并切换到一份 AXIS 配置" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التبديل إلى AXIS (تجريبي): استورد إعداد AXIS واختره أولًا في صفحة «الإعدادات»."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switch to AXIS (experimental): first import and select an AXIS config under Configs."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切換至 AXIS（實驗性）：請先在「設定」頁面匯入並選用一份 AXIS 設定。"
+            "value" : "تغییر به AXIS (آزمایشی): ابتدا در بخش «پیکربندی‌ها» یک پیکربندی AXIS را وارد و انتخاب کنید."
           }
         },
         "ja" : {
@@ -28058,18 +28122,6 @@
             "value" : "Переход на AXIS (экспериментально): сначала импортируйте и выберите конфигурацию AXIS в разделе «Конфигурации»."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تغییر به AXIS (آزمایشی): ابتدا در بخش «پیکربندی‌ها» یک پیکربندی AXIS را وارد و انتخاب کنید."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "التبديل إلى AXIS (تجريبي): استورد إعداد AXIS واختره أولًا في صفحة «الإعدادات»."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28080,6 +28132,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuyển sang AXIS (thử nghiệm): trước tiên, nhập và chọn cấu hình AXIS trong trang Cấu hình."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至 AXIS（實驗性）：請先在「設定」頁面匯入並選用一份 AXIS 設定。"
           }
         }
       }
@@ -31168,16 +31226,22 @@
     },
     "协议 %lld" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "البروتوكول %lld"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Protocol %lld"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "協定 %lld"
+            "value" : "پروتکل %lld"
           }
         },
         "ja" : {
@@ -31198,18 +31262,6 @@
             "value" : "Протокол %lld"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پروتکل %lld"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "البروتوكول %lld"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31220,6 +31272,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Giao thức %lld"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "協定 %lld"
           }
         }
       }
@@ -44833,16 +44891,22 @@
     },
     "导入配置（WireGuard 或 AXIS，自动识别）" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استيراد إعداد (اكتشاف تلقائي لـ WireGuard أو AXIS)"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Import Config (WireGuard or AXIS, auto-detected)"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "匯入設定（自動辨識 WireGuard 或 AXIS）"
+            "value" : "وارد کردن پیکربندی (تشخیص خودکار WireGuard یا AXIS)"
           }
         },
         "ja" : {
@@ -44863,18 +44927,6 @@
             "value" : "Импорт конфигурации (WireGuard или AXIS, автоопределение)"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "وارد کردن پیکربندی (تشخیص خودکار WireGuard یا AXIS)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "استيراد إعداد (اكتشاف تلقائي لـ WireGuard أو AXIS)"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -44885,6 +44937,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nhập cấu hình (tự nhận dạng WireGuard hoặc AXIS)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入設定（自動辨識 WireGuard 或 AXIS）"
           }
         }
       }
@@ -47856,6 +47914,64 @@
         }
       }
     },
+    "已是最新版本" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أحدث إصدار مثبّت"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to date"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "به‌روز است"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最新です"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최신 버전입니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установлена последняя версия"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncel"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã cập nhật"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已是最新版本"
+          }
+        }
+      }
+    },
     "已暂停" : {
       "localizations" : {
         "ar" : {
@@ -48282,16 +48398,22 @@
     },
     "已重连 AXIS" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُعيد الاتصال بـ AXIS"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "AXIS reconnected"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已重新連線至 AXIS"
+            "value" : "اتصال AXIS دوباره برقرار شد"
           }
         },
         "ja" : {
@@ -48312,18 +48434,6 @@
             "value" : "Соединение AXIS восстановлено"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اتصال AXIS دوباره برقرار شد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أُعيد الاتصال بـ AXIS"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48334,6 +48444,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đã kết nối lại với AXIS"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已重新連線至 AXIS"
+          }
+        }
+      }
+    },
+    "已验证，下次连接时更新" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم التحقق. سيُحدّث عند الاتصال التالي"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verified. Updates on next connection."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تأیید شد، در اتصال بعدی به‌روز می‌شود"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検証済み。次回の接続時に更新します"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검증 완료. 다음 연결 시 업데이트합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверено. Обновится при следующем подключении"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doğrulandı. Sonraki bağlantıda güncellenecek"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã xác minh. Sẽ cập nhật khi kết nối lại"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已驗證，下次連線時更新"
           }
         }
       }
@@ -58538,16 +58712,22 @@
     },
     "数据面" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مستوى البيانات"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Data Plane"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "資料平面"
+            "value" : "مسیر داده"
           }
         },
         "ja" : {
@@ -58568,18 +58748,6 @@
             "value" : "Плоскость данных"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مسیر داده"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مستوى البيانات"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58590,6 +58758,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mặt phẳng dữ liệu"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "資料平面"
           }
         }
       }
@@ -59693,6 +59867,122 @@
         }
       }
     },
+    "新版启动失败，已回退" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذر التشغيل. تمت استعادة الإصدار السابق"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startup failed. Previous version restored."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "راه‌اندازی ناموفق بود، نسخه قبلی بازیابی شد"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起動に失敗し、以前の版に戻しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시작 실패로 이전 버전을 복원했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запуск не удался. Восстановлена предыдущая версия"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başlatılamadı. Önceki sürüm geri yüklendi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khởi động thất bại. Đã khôi phục bản trước"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版啟動失敗，已回復舊版"
+          }
+        }
+      }
+    },
+    "新版需要适配，请先检查客户端和驱动" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحديث غير متوافق. تحقق من العميل وبرنامج التشغيل"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incompatible update. Check the client and driver."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نسخه ناسازگار است. کارخواه و راه‌انداز را بررسی کنید"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "互換性がありません。クライアントとドライバを確認してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호환되지 않습니다. 클라이언트와 드라이버를 확인하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет совместимости. Проверьте клиент и драйвер"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uyumsuz güncelleme. İstemciyi ve sürücüyü denetleyin"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản cập nhật không tương thích. Kiểm tra ứng dụng và trình điều khiển"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版不相容，請檢查用戶端與驅動程式"
+          }
+        }
+      }
+    },
     "新的顺序与当前规则不一致，请刷新后重试" : {
       "localizations" : {
         "ar" : {
@@ -60169,6 +60459,64 @@
         }
       }
     },
+    "无法保存更新，请检查磁盘空间" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذر حفظ التحديث. تحقق من مساحة القرص"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cannot save update. Check disk space."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ذخیره نشد. فضای دیسک را بررسی کنید"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存できません。空き容量を確認してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장할 수 없습니다. 디스크 공간을 확인하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить обновление. Проверьте место на диске"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaydedilemedi. Disk alanını kontrol edin"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không lưu được. Kiểm tra dung lượng đĩa"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法儲存更新，請檢查磁碟空間"
+          }
+        }
+      }
+    },
     "无法启动 traceroute：%@" : {
       "localizations" : {
         "ar" : {
@@ -60281,6 +60629,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法校驗背景服務檔案：%@"
+          }
+        }
+      }
+    },
+    "无法检查 AXIS 更新，请稍后重试" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذر التحقق من تحديثات AXIS. أعد المحاولة لاحقًا"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t check for AXIS updates. Try again later."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بررسی به‌روزرسانی AXIS ممکن نیست. بعداً تلاش کنید"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS の更新を確認できません。後で再試行してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 업데이트 확인 실패. 나중에 다시 시도하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось проверить обновления AXIS. Повторите позже"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS güncellemeleri denetlenemedi. Daha sonra tekrar deneyin"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể kiểm tra cập nhật AXIS. Hãy thử lại sau"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法檢查 AXIS 更新，請稍後再試"
           }
         }
       }
@@ -64129,6 +64535,64 @@
         }
       }
     },
+    "更新成功" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم التحديث"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updated successfully"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "به‌روز شد"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 완료"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновлено"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncellendi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cập nhật thành công"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新成功"
+          }
+        }
+      }
+    },
     "更新缓存" : {
       "localizations" : {
         "ar" : {
@@ -65398,16 +65862,22 @@
     },
     "未使用" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "غير مستخدم"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not in Use"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未使用"
+            "value" : "غیرفعال"
           }
         },
         "ja" : {
@@ -65428,18 +65898,6 @@
             "value" : "Не используется"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "غیرفعال"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "غير مستخدم"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -65450,6 +65908,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không dùng"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未使用"
           }
         }
       }
@@ -70759,6 +71223,64 @@
         }
       }
     },
+    "正在下载并验证更新" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ تنزيل التحديث والتحقق منه"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading and verifying update"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "در حال دریافت و تأیید به‌روزرسانی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新をダウンロードして検証中"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 다운로드 및 검증 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка и проверка обновления"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncelleme indiriliyor ve doğrulanıyor"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang tải và xác minh bản cập nhật"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下載並驗證更新"
+          }
+        }
+      }
+    },
     "正在从 op 拉取配置" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -72599,6 +73121,64 @@
         }
       }
     },
+    "正在检查更新" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ التحقق من التحديثات"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking for updates"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "در حال بررسی به‌روزرسانی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新を確認中"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 확인 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка обновлений"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncellemeler denetleniyor"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang kiểm tra cập nhật"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在檢查更新"
+          }
+        }
+      }
+    },
     "正在检测公网出口" : {
       "localizations" : {
         "ar" : {
@@ -73368,6 +73948,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每週"
+          }
+        }
+      }
+    },
+    "每天自动检查预览版更新" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التحقق يوميًا من الإصدارات التجريبية"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checks for preview updates daily"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بررسی روزانه نسخه‌های پیش‌نمایش"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレビュー版の更新を毎日確認"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "매일 미리 보기 업데이트 확인"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ежедневная проверка предварительных версий"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önizleme güncellemeleri her gün denetlenir"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tự kiểm tra bản xem trước hằng ngày"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每天自動檢查預覽版更新"
           }
         }
       }
@@ -79334,16 +79972,22 @@
     },
     "用户态" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وضع المستخدم"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "User Mode"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用者模式"
+            "value" : "حالت کاربر"
           }
         },
         "ja" : {
@@ -79364,18 +80008,6 @@
             "value" : "Пользовательский режим"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "حالت کاربر"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "وضع المستخدم"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79386,6 +80018,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chế độ người dùng"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用者模式"
           }
         }
       }
@@ -92846,6 +93484,64 @@
         }
       }
     },
+    "请在配置页导入已配对的 AXIS v8 配置" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استورد ملف AXIS v8 المقترن من صفحة الملفات"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import a paired AXIS v8 profile in Profiles"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نمایه جفت‌شده AXIS v8 را در نمایه‌ها وارد کنید"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロファイルでペアリング済みの AXIS v8 設定を読み込んでください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로필에서 페어링된 AXIS v8 프로필을 가져오세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортируйте сопряжённый профиль AXIS v8 в разделе профилей"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profillerden eşleştirilmiş AXIS v8 profilini içe aktarın"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhập cấu hình AXIS v8 đã ghép đôi trong mục cấu hình"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請在設定檔頁匯入已配對的 AXIS v8 設定檔"
+          }
+        }
+      }
+    },
     "请等待 30-60 秒后刷新" : {
       "localizations" : {
         "ar" : {
@@ -95547,16 +96243,22 @@
     },
     "路径不通" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المسار غير متاح"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Path Unreachable"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路徑不通"
+            "value" : "مسیر در دسترس نیست"
           }
         },
         "ja" : {
@@ -95577,18 +96279,6 @@
             "value" : "Маршрут недоступен"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مسیر در دسترس نیست"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "المسار غير متاح"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -95600,21 +96290,33 @@
             "state" : "translated",
             "value" : "Đường truyền không thông"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路徑不通"
+          }
         }
       }
     },
     "路径可用" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المسار متاح"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Path Available"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "路徑可用"
+            "value" : "مسیر در دسترس است"
           }
         },
         "ja" : {
@@ -95635,18 +96337,6 @@
             "value" : "Маршрут доступен"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مسیر در دسترس است"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "المسار متاح"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -95658,21 +96348,33 @@
             "state" : "translated",
             "value" : "Đường truyền khả dụng"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路徑可用"
+          }
         }
       }
     },
     "路径探测中" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ فحص المسار"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Probing Path"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在探測路徑"
+            "value" : "در حال بررسی مسیر"
           }
         },
         "ja" : {
@@ -95693,18 +96395,6 @@
             "value" : "Проверка маршрута"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "در حال بررسی مسیر"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "جارٍ فحص المسار"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -95715,6 +96405,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đang dò đường truyền"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在探測路徑"
           }
         }
       }
@@ -97010,16 +97706,22 @@
     },
     "运行中的网络服务还不支持 AXIS；切换到 AXIS 时会先更新网络服务" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خدمة الشبكة قيد التشغيل لا تدعم AXIS بعد. ستُحدَّث الخدمة قبل التبديل إلى AXIS."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The running network service doesn’t yet support AXIS. It will update before switching to AXIS."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前執行的網路服務尚不支援 AXIS。切換至 AXIS 時會先更新網路服務。"
+            "value" : "سرویس شبکهٔ در حال اجرا هنوز از AXIS پشتیبانی نمی‌کند. پیش از تغییر به AXIS، سرویس به‌روزرسانی می‌شود."
           }
         },
         "ja" : {
@@ -97040,18 +97742,6 @@
             "value" : "Запущенная сетевая служба пока не поддерживает AXIS. Перед переходом на AXIS служба обновится."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "سرویس شبکهٔ در حال اجرا هنوز از AXIS پشتیبانی نمی‌کند. پیش از تغییر به AXIS، سرویس به‌روزرسانی می‌شود."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "خدمة الشبكة قيد التشغيل لا تدعم AXIS بعد. ستُحدَّث الخدمة قبل التبديل إلى AXIS."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -97062,6 +97752,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dịch vụ mạng đang chạy chưa hỗ trợ AXIS. Dịch vụ sẽ được cập nhật trước khi chuyển sang AXIS."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前執行的網路服務尚不支援 AXIS。切換至 AXIS 時會先更新網路服務。"
           }
         }
       }
@@ -97184,16 +97880,22 @@
     },
     "运行中的网络服务还不支持切换数据面" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خدمة الشبكة قيد التشغيل لا تدعم تبديل مستوى البيانات بعد"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The running network service doesn’t yet support data plane switching"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前執行的網路服務尚不支援切換資料平面"
+            "value" : "سرویس شبکهٔ در حال اجرا هنوز از تغییر مسیر داده پشتیبانی نمی‌کند"
           }
         },
         "ja" : {
@@ -97214,18 +97916,6 @@
             "value" : "Запущенная сетевая служба пока не поддерживает переключение плоскости данных"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "سرویس شبکهٔ در حال اجرا هنوز از تغییر مسیر داده پشتیبانی نمی‌کند"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "خدمة الشبكة قيد التشغيل لا تدعم تبديل مستوى البيانات بعد"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -97236,6 +97926,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dịch vụ mạng đang chạy chưa hỗ trợ chuyển mặt phẳng dữ liệu"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前執行的網路服務尚不支援切換資料平面"
           }
         }
       }
@@ -98371,16 +99067,22 @@
     },
     "还没有选用 AXIS 配置：在「配置」页导入并切换" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُحدَّد إعداد AXIS بعد. استورده واختره في صفحة «الإعدادات»."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No AXIS config selected. Import and select one under “Configs”."
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "尚未選用 AXIS 設定。請在「設定」頁面匯入並選用。"
+            "value" : "هنوز پیکربندی AXIS انتخاب نشده است. آن را در بخش «پیکربندی‌ها» وارد و انتخاب کنید."
           }
         },
         "ja" : {
@@ -98401,18 +99103,6 @@
             "value" : "Конфигурация AXIS не выбрана. Импортируйте и выберите её в разделе «Конфигурации»."
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "هنوز پیکربندی AXIS انتخاب نشده است. آن را در بخش «پیکربندی‌ها» وارد و انتخاب کنید."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لم يُحدَّد إعداد AXIS بعد. استورده واختره في صفحة «الإعدادات»."
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -98423,6 +99113,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chưa chọn cấu hình AXIS. Nhập và chọn cấu hình trong trang “Cấu hình”."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未選用 AXIS 設定。請在「設定」頁面匯入並選用。"
           }
         }
       }
@@ -101599,16 +102295,22 @@
     },
     "选择配置文件" : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختيار ملف الإعداد"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose Config File"
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選擇設定檔"
+            "value" : "انتخاب فایل پیکربندی"
           }
         },
         "ja" : {
@@ -101629,18 +102331,6 @@
             "value" : "Выбрать файл конфигурации"
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "انتخاب فایل پیکربندی"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اختيار ملف الإعداد"
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -101651,6 +102341,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chọn tệp cấu hình"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇設定檔"
           }
         }
       }
@@ -102419,16 +103115,22 @@
     },
     "配置 " : {
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعداد "
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Config "
           }
         },
-        "zh-Hant" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定 "
+            "value" : "پیکربندی "
           }
         },
         "ja" : {
@@ -102449,18 +103151,6 @@
             "value" : "Конфигурация "
           }
         },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پیکربندی "
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "إعداد "
-          }
-        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -102471,6 +103161,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cấu hình "
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定 "
           }
         }
       }
@@ -107437,6 +108133,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "香港"
+          }
+        }
+      }
+    },
+    "验证失败，已保留当前版本" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فشل التحقق. تم الاحتفاظ بالإصدار الحالي"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verification failed. Current version retained."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تأیید ناموفق بود، نسخه فعلی حفظ شد"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検証失敗。現在の版を保持しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검증 실패. 현재 버전을 유지합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка не пройдена. Сохранена текущая версия"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doğrulama başarısız. Mevcut sürüm korundu"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xác minh thất bại. Đã giữ bản hiện tại"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "驗證失敗，已保留目前版本"
           }
         }
       }

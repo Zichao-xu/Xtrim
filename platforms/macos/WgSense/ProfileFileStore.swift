@@ -26,7 +26,14 @@ struct ProfileFileStore {
     func saveProfile(_ name: String, content: String) throws {
         // AXIS 配置名带 axis/ 前缀，存在子目录里
         try FileManager.default.createDirectory(at: profileURL(name).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try content.write(to: profileURL(name), atomically: true, encoding: .utf8)
+        let target = profileURL(name)
+        let temporary = target.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        guard FileManager.default.createFile(atPath: temporary.path, contents: Data(content.utf8),
+                                             attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        guard rename(temporary.path, target.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 
     func deleteProfile(_ name: String) throws {

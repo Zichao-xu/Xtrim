@@ -290,7 +290,16 @@ struct AXISPath: Codable, Equatable, Hashable {
 }
 
 /// AXIS 出口状态（/api/axis）：是否内置 axis-tun、有哪些 AXIS 配置、选用的是哪份。
+struct AXISEngineUpdate: Codable, Equatable {
+    var current: String
+    var latest: String?
+    var pending: String?
+    var state: String
+}
+
 struct AXISStatus: Codable, Equatable {
+    var update: AXISEngineUpdate?
+    var needs_pairing: Bool?
     var bundled: Bool
     var version: String?
     var profiles: [String]
