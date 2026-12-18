@@ -209,36 +209,45 @@ struct AXISPeers: View {
             }
             HStack(alignment: .top, spacing: WgSpace.m) {
                 if let selected {
-                    ScrollViewReader { reader in
-                        ScrollView {
-                            LazyVStack(spacing: WgSpace.xs) {
-                                ForEach(list) { node in
-                                    row(node, selected: selected.id == node.id, chosen: chosen == node.id)
-                                        .contextMenu {
-                                            PeerActions(roster: pair, node: node, ping: {
-                                                selection = node.id
-                                                result = nil
-                                                probe(node)
-                                            }, canPing: connected && probing == nil)
-                                            .environmentObject(client)
-                                        }
-                                        .id(node.id)
+                    // 没有溢出的内层滚动区也会截住经过这里的滚轮事件。
+                    let rows = ForEach(list) { node in
+                        row(node, selected: selected.id == node.id, chosen: chosen == node.id)
+                            .contextMenu {
+                                PeerActions(roster: pair, node: node, ping: {
+                                    selection = node.id
+                                    result = nil
+                                    probe(node)
+                                }, canPing: connected && probing == nil)
+                                .environmentObject(client)
+                            }
+                            .id(node.id)
+                    }
+                    ViewThatFits(in: .vertical) {
+                        // 长名单保留懒加载，避免为了测高创建全部设备行。
+                        if list.count <= 5 { VStack(spacing: WgSpace.xs) { rows } }
+                        ScrollViewReader { reader in
+                            ScrollView {
+                                LazyVStack(spacing: WgSpace.xs) {
+                                    rows
                                 }
                             }
+                            .onChange(of: saved) { _, _ in
+                                reader.scrollTo(list.first?.id ?? selected.id, anchor: .top)
+                            }
+                            .onAppear { reader.scrollTo(selected.id, anchor: .center) }
+                            .onChange(of: chosen) { _, next in
+                                if let next { reader.scrollTo(next, anchor: .center) }
+                            }
                         }
-                        .onChange(of: saved) { _, _ in
-                            selection = selected.id
-                            reader.scrollTo(list.first?.id ?? selected.id, anchor: .top)
-                        }
-                        .onAppear { reader.scrollTo(selected.id, anchor: .center) }
-                        .onChange(of: chosen) { _, next in
-                            selection = nil
-                            if let next { reader.scrollTo(next, anchor: .center) }
-                        }
-                    }.frame(maxWidth: .infinity)
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .onChange(of: chosen) { _, _ in selection = nil }
+                    .onChange(of: saved) { _, _ in selection = selected.id }
                     Divider()
-                    ScrollView { detail(selected).frame(maxWidth: .infinity, alignment: .leading) }
-                        .frame(maxWidth: .infinity).id(selected.id)
+                    let info = detail(selected).frame(maxWidth: .infinity, alignment: .leading)
+                    ViewThatFits(in: .vertical) {
+                        info
+                        ScrollView { info }
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).id(selected.id)
                 } else {
                     Text("没有匹配的设备").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
