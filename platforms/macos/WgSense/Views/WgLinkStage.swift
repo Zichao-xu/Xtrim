@@ -9,6 +9,7 @@ enum WgHUDFocus: String, CaseIterable { case all, receive, send
 struct WgLinkStage: View {
     var phase: WgLinkPhase
     @ObservedObject var monitor: WgLinkMonitor
+    var axisMode = false
     var frozenAt: Date?
     var frozenEntrance: Date?
     var frozenReduceMotion: Bool?
@@ -33,6 +34,12 @@ struct WgLinkStage: View {
     @State private var pinnedSample: Date?
     private var displayedFocus: WgHUDFocus { frozenSelection ?? focus }
 
+    private var telemetry: WgLinkSnapshot {
+        var snapshot = monitor.snapshot
+        if axisMode && snapshot.paths == nil { snapshot.paths = WgLinkPaths([]) }
+        return snapshot
+    }
+
     private var events: [Date?] { let s = monitor.snapshot; return [s.handshakeEvent, s.rebindEvent, s.alarmEvent, s.activityEvent, s.recoveryEvent, s.linkEvent, s.dataEvent] }
 
     var body: some View {
@@ -47,8 +54,13 @@ struct WgLinkStage: View {
         .accessibilityElement(children: .contain)
         .task(id: phase) {
             guard frozenAt == nil else { return }
+            guard !reduceMotion else { entrance = nil; return }
             entrance = Date()
-            if !reduceMotion && frozenAt == nil { displayClock.play() }
+            displayClock.play()
+            // A hidden window can miss every display-link callback during entrance.
+            try? await Task.sleep(for: .seconds(WgHUDMotion.duration))
+            guard !Task.isCancelled else { return }
+            entrance = nil
         }
         .onChange(of: events) { _, _ in if !reduceMotion && frozenAt == nil { displayClock.play() } }
         .onChange(of: CGPoint(x: monitor.snapshot.rxLevel, y: monitor.snapshot.txLevel)) { old, _ in previousLevels = old }
@@ -176,12 +188,12 @@ struct WgLinkStage: View {
             let offset = frozenPointer.map { CGPoint(x: max(-1, min(1, ($0.x / size.width - 0.5) * 2)), y: max(-1, min(1, ($0.y / size.height - 0.5) * 2))) } ?? pointerOffset(at: now)
             ZStack {
                 // Equatable boundary retains text, grid and historical data across animation ticks.
-                WgHUDStaticLayer(phase: phase, snapshot: monitor.snapshot, dark: scheme == .dark,
+                WgHUDStaticLayer(phase: phase, snapshot: telemetry, dark: scheme == .dark,
                                  inspection: inspection, pinned: pinnedSample != nil,
                                  ground: .clear).equatable()
                 Canvas { context, canvasSize in
                     let start = CACurrentMediaTime()
-                    WgLinkComposition(size: canvasSize, phase: phase, now: now, s: monitor.snapshot,
+                    WgLinkComposition(size: canvasSize, phase: phase, now: now, s: telemetry,
                                       dark: scheme == .dark, reduceMotion: reduceMotion,
                                       entrance: frozenEntrance ?? entrance,
                                       pointer: reduceMotion ? .zero : offset,
@@ -190,19 +202,24 @@ struct WgLinkStage: View {
                                       inspection: inspection, pinned: pinnedSample != nil).drawMotion(in: &context)
                     onFrame?(Date(), CACurrentMediaTime() - start)
                 }
-                WgHUDStaticLayer(phase: phase, snapshot: monitor.snapshot, dark: scheme == .dark,
+                WgHUDStaticLayer(phase: phase, snapshot: telemetry, dark: scheme == .dark,
                                  inspection: nil, pinned: false, labelsOnly: true).equatable()
             }
         }
     }
 
     private var accessibilitySummary: String {
-        let s = monitor.snapshot
+        let s = telemetry
         let title = WgLinkComposition.status(phase: phase, snapshot: s)
         guard phase == .linked else { return title }
         let rates = s.trafficAvailable
             ? String(localized: "，最近 30 秒平均接收 \(WgFormat.speed(s.rxRate))，发送 \(WgFormat.speed(s.txRate))", bundle: .wgLocalized)
             : String(localized: "，等待流量采样", bundle: .wgLocalized)
+        if let paths = s.paths {
+            let age = s.handshakeAge.map { WgFormat.age($0) } ?? "—"
+            return [title + rates, String(localized: "握手", bundle: .wgLocalized) + " " + age,
+                    String(localized: "可用路径", bundle: .wgLocalized) + " " + paths.summary].joined(separator: " · ")
+        }
         return title + rates + String(localized: "，距上次握手 \(s.handshakeAge.map { String(localized: "\($0) 秒", bundle: .wgLocalized) } ?? String(localized: "未知", bundle: .wgLocalized))，本次观测最近一小时重绑 \(s.rebindsLastHour) 次", bundle: .wgLocalized)
     }
 }
@@ -255,6 +272,10 @@ private struct WgLinkComposition {
     private var linked: Bool { phase == .linked }
     private var alarm: WgLinkAlarm? { linked ? s.alarm : nil }
     private var accent: Color { alarm == .transmitStall ? red : (alarm == .unstable ? amber : ink) }
+    private var pathSummary: String? {
+        guard let paths = s.paths else { return nil }
+        return String(localized: "可用路径", bundle: .wgLocalized) + " " + (linked ? paths.summary : "—")
+    }
     private var rebindCount: String { s.rebindsLastHour > 99 ? "99+" : "\(s.rebindsLastHour)" }
     private var compact: Bool { size.width < 600 }
     private var railX: CGFloat { compact ? size.width : size.width - 218 }
@@ -315,7 +336,7 @@ private struct WgLinkComposition {
     private func header(_ g: inout GraphicsContext) {
         polygon(&g, [CGPoint(x: 20, y: 20), CGPoint(x: 28, y: 20), CGPoint(x: 32, y: 28), CGPoint(x: 24, y: 28)], ink)
         text(&g, String(localized: "链路舞台", bundle: .wgLocalized), 42, 24, 13, ink, weight: .semibold)
-        if size.width >= 680 { text(&g, "W G S E N S E   /   T E L E M E T R Y", 116, 24, 8, ink.opacity(0.42), mono: true) }
+        if size.width >= 680 { text(&g, s.paths == nil ? "W G S E N S E   /   T E L E M E T R Y" : "A X I S   /   T E L E M E T R Y", 116, 24, 8, ink.opacity(0.42), mono: true) }
         let title = Self.status(phase: phase, snapshot: s)
         text(&g, title, size.width - 20, 24, 11, accent.opacity(linked ? 1 : 0.68), anchor: .trailing)
     }
@@ -390,7 +411,7 @@ private struct WgLinkComposition {
             stroke(&base, [(c.x - 32, c.y + 64), (c.x + 35, c.y - 64)], accent, 3)
         }
         events(&base)
-        rebindMarks(&g)
+        pathMarks(&g)
     }
 
     func fixedAnnotations(_ g: inout GraphicsContext) {
@@ -398,7 +419,7 @@ private struct WgLinkComposition {
         text(&g, String(localized: "发送", bundle: .wgLocalized), railX - 35, 221, 10, ink.opacity(0.66), anchor: .trailing)
         let x = railX - 95, y: CGFloat = 84
         stroke(&g, [(x - 7, y - 18), (x - 7, y + 31), (x + 64, y + 31)], ink.opacity(0.18))
-        text(&g, String(localized: "自愈记录", bundle: .wgLocalized), x + 59, y - 11, 8, ink.opacity(0.62), anchor: .trailing)
+        text(&g, s.paths != nil ? String(localized: "可用路径", bundle: .wgLocalized) : String(localized: "自愈记录", bundle: .wgLocalized), x + 59, y - 11, 8, ink.opacity(0.62), anchor: .trailing)
         // 相位说明位于安全的固定区域，永远不压住数据图例。
         let note: String
         switch phase {
@@ -411,10 +432,23 @@ private struct WgLinkComposition {
         text(&g, note, 34, 244, 9, alarmLanded ? accent : ink.opacity(0.46))
     }
 
-    private func rebindMarks(_ g: inout GraphicsContext) {
+    private func pathMarks(_ g: inout GraphicsContext) {
         guard entryFrame >= 8 || reduceMotion else { return }
         let x = railX - 95, y: CGFloat = 84
         // Animated marks only; their label and rule stay on the retained text layer.
+        if let paths = s.paths {
+            guard linked, paths.total > 0 else {
+                text(&g, "—", x + 59, y + 12, 12, ink.opacity(0.5), anchor: .trailing)
+                return
+            }
+            for i in 0..<paths.marks {
+                let px = x + 54 - CGFloat(i % 6) * 10
+                let py = y + CGFloat(i / 6) * 17
+                let up = i < paths.filled
+                stroke(&g, [(px, py + 10), (px + 4, py)], ink.opacity(up ? 0.9 : 0.28), up ? 2.6 : 1)
+            }
+            return
+        }
         for i in 0..<12 {
             let origin = CGPoint(x: x + CGFloat(i % 6) * 10, y: y + CGFloat(i / 6) * 18)
             let isFilled = i < min(s.rebindsLastHour, 12)
@@ -478,7 +512,7 @@ private struct WgLinkComposition {
             meter(&g, right, 319, level: available ? s.txLevel : 0, color: alarm == .transmitStall ? red : ink.opacity(0.55), end: size.width - 22)
             text(&g, String(localized: "握手", bundle: .wgLocalized), left, 340, 10, ink.opacity(0.55))
             text(&g, linked ? (s.handshakeAge.map { $0 >= 86400 ? String(localized: "超过一天", bundle: .wgLocalized) : WgFormat.age($0) } ?? String(localized: "未采集", bundle: .wgLocalized)) : "—", left + 38, 340, 11, ink, mono: true)
-            text(&g, String(localized: "重绑 \(rebindCount) 次 · 本次观测近 1 小时", bundle: .wgLocalized), size.width - 22, 340, 9, ink.opacity(0.55), anchor: .trailing)
+            text(&g, pathSummary ?? String(localized: "重绑 \(rebindCount) 次 · 本次观测近 1 小时", bundle: .wgLocalized), size.width - 22, 340, 9, ink.opacity(0.55), anchor: .trailing)
             stroke(&g, [(22, 354), (size.width - 22, 354)], ink.opacity(0.13))
         } else {
             let x = railX + 22
@@ -492,7 +526,7 @@ private struct WgLinkComposition {
             stroke(&g, [(x, 218), (size.width - 22, 218)], ink.opacity(0.13))
             text(&g, String(localized: "握手", bundle: .wgLocalized), x, 237, 10, ink.opacity(0.55))
             text(&g, linked ? (s.handshakeAge.map { $0 >= 86400 ? String(localized: "超过一天", bundle: .wgLocalized) : WgFormat.age($0) } ?? String(localized: "未采集", bundle: .wgLocalized)) : "—", x + 37, 237, 11, ink, mono: true)
-            text(&g, String(localized: "\(rebindCount) 次重绑", bundle: .wgLocalized), size.width - 22, 237, 10, s.rebindsLastHour > 0 ? accent : ink.opacity(0.55), anchor: .trailing)
+            text(&g, pathSummary ?? String(localized: "\(rebindCount) 次重绑", bundle: .wgLocalized), size.width - 22, 237, 10, s.rebindsLastHour > 0 ? accent : ink.opacity(0.55), anchor: .trailing)
         }
     }
 

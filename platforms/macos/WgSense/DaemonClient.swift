@@ -334,9 +334,14 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         do {
             let next = try await controlAPI.status()
             if status != next { status = next }
-            await followPanelBackend()
+            // The daemon omits zero counters. Only a successful AXIS sample establishes zero.
+            let sampled = next.tunnel_backend == "axis" && next.state == "Connected"
+            let fallback: UInt64? = sampled ? 0 : nil
+            let paths = WgLinkPaths(sampled ? next.axis_paths?.map(\.state) ?? [] : [])
             linkMonitor.ingest(handshake: next.last_handshake, handshakeAge: next.last_handshake_age_seconds,
-                               tx: next.peer_tx_bytes, rx: next.peer_rx_bytes, rebinds: next.bind_rebinds, tunnelUp: isTunnelUp)
+                               tx: next.peer_tx_bytes ?? fallback, rx: next.peer_rx_bytes ?? fallback,
+                               rebinds: nil, tunnelUp: sampled, paths: paths)
+            await followPanelBackend()
             let wantVPN = next.desired_vpn_enabled ?? (next.state == "Connected")
             if desiredVPNEnabled != wantVPN { desiredVPNEnabled = wantVPN }
             noticeLegacyGatewayIfNeeded(next.gateway)

@@ -20,8 +20,23 @@ struct WgLinkSample: Equatable {
     var available: Bool
 }
 
+struct WgLinkPaths: Equatable {
+    let up: Int
+    let total: Int
+
+    init(_ states: [String]) {
+        up = states.filter { $0 == "up" }.count
+        total = states.count
+    }
+
+    var summary: String { total == 0 ? "—" : "\(up)/\(total)" }
+    var marks: Int { min(12, total) }
+    var filled: Int { total == 0 ? 0 : up * marks / total }
+}
+
 /// A bounded, read-only picture of daemon observations for the HUD renderer.
 struct WgLinkSnapshot: Equatable {
+    var paths: WgLinkPaths?
     var handshakeEvent: Date?
     var rebindEvent: Date?
     /// Retained for existing renderers; only a suspected transmit stall sets this date.
@@ -87,12 +102,13 @@ final class WgLinkMonitor: ObservableObject {
     private var staleWakeUp: DispatchWorkItem?
 
     func ingest(handshake: String?, handshakeAge: Int?, tx: UInt64?, rx: UInt64?, rebinds: Int?,
-                tunnelUp: Bool, at now: Date = Date()) {
+                tunnelUp: Bool, paths: WgLinkPaths? = nil, at now: Date = Date()) {
         // An older response must not rewind counters or bring expired data back to life.
         if let lastObservationAt, now < lastObservationAt { return }
         lastObservationAt = now
         scheduleDataExpiry(observedAt: now)
         var next = snapshot
+        next.paths = paths
         let wasAvailable = next.trafficAvailable
         var intervalSample: WgLinkSample?
 
@@ -266,6 +282,7 @@ final class WgLinkMonitor: ObservableObject {
         next.txLevel = 0
         next.freshness = 0
         next.handshakeAge = nil
+        if next.paths != nil { next.paths = WgLinkPaths([]) }
         next.trafficAvailable = false
         next.lastDataAt = nil
         if clearHistory { next.history.removeAll() }

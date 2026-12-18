@@ -17,6 +17,18 @@ struct MonitorRegression {
                            rebinds: rebinds, tunnelUp: up, at: time(offset))
         }
 
+        let paths = WgLinkPaths(["up", "probing", "down", "up"])
+        check(paths.summary == "2/4" && paths.filled == 2, "only up paths are available")
+        check(WgLinkPaths([]).summary == "—", "missing path data stays unknown")
+        let many = WgLinkPaths(Array(repeating: "up", count: 50) + Array(repeating: "down", count: 50))
+        check(many.summary == "50/100" && many.marks == 12 && many.filled == 6, "large path sets scale to the dial")
+        let axis = WgLinkMonitor()
+        axis.ingest(handshake: nil, handshakeAge: nil, tx: 0, rx: 0, rebinds: nil, tunnelUp: true, paths: paths, at: time(0))
+        axis.ingest(handshake: nil, handshakeAge: nil, tx: 320, rx: 0, rebinds: nil, tunnelUp: true, paths: paths, at: time(2))
+        check(axis.snapshot.paths == paths && axis.snapshot.trafficAvailable && axis.snapshot.txRate == 160 && axis.snapshot.rxRate == 0, "one-way traffic is measurable")
+        axis.markUnavailable(at: time(3))
+        check(axis.snapshot.paths?.summary == "—" && !axis.snapshot.trafficAvailable, "expire path and traffic observations together")
+
         // Unknown data is different from an observed, quiet connection.
         let basic = WgLinkMonitor()
         check(!basic.snapshot.trafficAvailable, "new monitor starts with unknown traffic")

@@ -24,14 +24,14 @@ struct OverviewView: View {
             }
 
             hero
+            // Keep the stage above the roster, including a neutral preview before exit selection.
+            if isInUse || client.currentExit == .none { linkStage }
             if exit == .axis, let pair = client.axis?.mesh {
                 AXISPeers(pair: pair)
             }
 
             // 链路、流量、隧道、覆盖都是正在使用的出口的实时状态；查看的不是它时不显示，免得张冠李戴
             if isInUse {
-                linkStage
-
                 LazyVGrid(
                     columns: [GridItem(.flexible(), spacing: WgSpace.m), GridItem(.flexible(), spacing: WgSpace.m)],
                     spacing: WgSpace.m
@@ -151,14 +151,14 @@ struct OverviewView: View {
     /// 事件驱动 HUD：收发构成、握手刻度与最近 30 秒遥测轨迹。
     private var linkStage: some View {
         let phase: WgLinkPhase
-        switch client.vpnPresentation.phase {
+        switch isInUse ? client.vpnPresentation.phase : .idle {
         case .connected: phase = .linked
         case .home: phase = .home
         case .connecting, .retrying: phase = .connecting
         case .idle, .disconnecting: phase = .idle
         case .offline, .setupFailed: phase = .offline
         }
-        return WgLinkStage(phase: phase, monitor: client.linkMonitor)
+        return WgLinkStage(phase: phase, monitor: client.linkMonitor, axisMode: true)
             .wgInteractiveSurface(cornerRadius: WgDesign.cardRadius)
     }
 

@@ -288,6 +288,7 @@ struct AXISMember: Codable, Equatable, Identifiable {
 }
 
 struct AXISRoster: Codable, Equatable {
+    var network: String?
     var local: String
     var peer: String
     var version: String

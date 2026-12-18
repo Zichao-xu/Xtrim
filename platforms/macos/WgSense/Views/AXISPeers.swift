@@ -1,10 +1,105 @@
 import SwiftUI
 
+// Legacy daemons provide only addresses. Never use a reusable IP as a pin identity.
+private struct PeerPins {
+    static let key = "axis.pinnedMembers"
+    let network: String?
+    let ids: Set<String>
+
+    init(_ roster: AXISRoster, _ value: String) {
+        network = roster.network
+        ids = Set(value.split(separator: ",").map(String.init))
+    }
+
+    func key(for node: AXISMember) -> String? {
+        guard let network, !network.isEmpty else { return nil }
+        return network + ":" + node.id
+    }
+
+    func contains(_ node: AXISMember) -> Bool {
+        key(for: node).map(ids.contains) ?? false
+    }
+
+    func toggling(_ key: String) -> String {
+        ids.symmetricDifference([key]).sorted().joined(separator: ",")
+    }
+
+    func ordered(_ nodes: [AXISMember]) -> [AXISMember] {
+        nodes.sorted { contains($0) && !contains($1) }
+    }
+}
+
+private struct PeerActions: View {
+    @EnvironmentObject var client: DaemonClient
+    @AppStorage(PeerPins.key) private var saved = ""
+    let roster: AXISRoster
+    let node: AXISMember
+    var ping: (() -> Void)?
+    var canPing = false
+    var dismissPicker: (() -> Void)?
+
+    var body: some View {
+        let pins = PeerPins(roster, saved)
+        if !node.name.isEmpty {
+            Button { client.copyPeerValue(node.name) } label: {
+                Label("复制设备名称", systemImage: "textformat")
+                Text(verbatim: node.name)
+            }
+        }
+        Button { client.copyPeerValue(node.ip) } label: {
+            Label("复制 IPv4", systemImage: "doc.on.doc")
+            Text(verbatim: node.ip)
+        }
+        if !node.isLocal {
+            Divider()
+            if let ping {
+                Button(action: ping) { Label("Ping", systemImage: "waveform.path.ecg") }
+                    .disabled(!canPing)
+            }
+            if let route = node.route, node.exit {
+                let active = client.axis?.route == route
+                Button {
+                    dismissPicker?()
+                    client.choosePeer(node, route: route, stop: active)
+                } label: {
+                    if active { Label("仅组网", systemImage: "stop.circle") }
+                    else { Label("使用此出口", systemImage: "play.circle") }
+                }.disabled(client.switchingAXISDataPath || client.switchingExit != nil)
+            }
+        }
+        if let key = pins.key(for: node) {
+            Divider()
+            Button { saved = PeerPins(roster, saved).toggling(key) } label: {
+                if pins.contains(node) { Label("取消置顶", systemImage: "pin.slash") }
+                else { Label("置顶设备", systemImage: "pin") }
+            }
+        }
+    }
+}
+
+private extension DaemonClient {
+    func copyPeerValue(_ value: String) {
+        NSPasteboard.general.clearContents()
+        if NSPasteboard.general.setString(value, forType: .string) {
+            showInAppToast(title: String(localized: "已复制", bundle: .wgLocalized), detail: value, symbol: "doc.on.doc")
+        }
+    }
+
+    func choosePeer(_ node: AXISMember, route: String, stop: Bool) {
+        Task {
+            guard axis?.mesh?.exits.contains(where: { $0.id == node.id && $0.route == route }) == true,
+                  !stop || axis?.route == route else { return }
+            await setAXISRoute(stop ? "home" : route)
+        }
+    }
+}
+
 struct AXISRoutePicker: View {
     @EnvironmentObject var client: DaemonClient
     let axis: AXISStatus
     let roster: AXISRoster
     @State private var open = false
+    @AppStorage(PeerPins.key) private var saved = ""
     @State private var query = ""
 
     var body: some View {
@@ -31,13 +126,20 @@ struct AXISRoutePicker: View {
                     Text(verbatim: String(roster.exits.count)).foregroundStyle(.secondary)
                 }
                 TextField("搜索设备或 IP", text: $query).textFieldStyle(.roundedBorder)
-                let matches = roster.exits.filter { $0.matches(query) }
+                let pins = PeerPins(roster, saved)
+                let matches = pins.ordered(roster.exits.filter { $0.matches(query) })
                 if matches.isEmpty { Text("没有匹配的设备").foregroundStyle(.secondary) }
                 else {
                     ScrollView {
                         LazyVStack(spacing: WgSpace.xs) {
                             ForEach(matches) { node in
-                                if let route = node.route { choice(route, title: node.title, ip: node.ip) }
+                                if let route = node.route {
+                                    choice(route, title: node.title, ip: node.ip, pinned: pins.contains(node))
+                                        .contextMenu {
+                                            PeerActions(roster: roster, node: node, dismissPicker: { open = false })
+                                                .environmentObject(client)
+                                        }
+                                }
                             }
                         }
                     }.frame(height: WgType.body * CGFloat(min(matches.count, 7)) * 3.2)
@@ -49,7 +151,7 @@ struct AXISRoutePicker: View {
         }
     }
 
-    private func choice(_ route: String, title: String, ip: String? = nil) -> some View {
+    private func choice(_ route: String, title: String, ip: String? = nil, pinned: Bool = false) -> some View {
         Button {
             open = false
             Task { await client.setAXISRoute(route) }
@@ -60,6 +162,7 @@ struct AXISRoutePicker: View {
                     if let ip { Text(verbatim: ip).font(WgInk.mono(.footnote, .regular)).foregroundStyle(.secondary) }
                 }
                 Spacer()
+                if pinned { Image(systemName: "pin.fill").foregroundStyle(.secondary) }
                 if axis.route == route { Image(systemName: "checkmark") }
             }.wgPadding(.xs).contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -69,8 +172,10 @@ struct AXISRoutePicker: View {
 struct AXISPeers: View {
     @EnvironmentObject var client: DaemonClient
     let pair: AXISRoster
+    @AppStorage(PeerPins.key) private var saved = ""
     @State private var query = ""
     @State private var exitsOnly = false
+    @State private var hovered: String?
     @State private var selection: String?
     @State private var probing: String?
     @State private var result: String?
@@ -84,7 +189,7 @@ struct AXISPeers: View {
             if $0.isLocal != $1.isLocal { return $0.isLocal }
             return $0.title.localizedStandardCompare($1.title) == .orderedAscending
         }
-        return rows.filter { $0.matches(query) }
+        return PeerPins(pair, saved).ordered(rows.filter { $0.matches(query) })
     }
 
     var body: some View {
@@ -109,9 +214,21 @@ struct AXISPeers: View {
                             LazyVStack(spacing: WgSpace.xs) {
                                 ForEach(list) { node in
                                     row(node, selected: selected.id == node.id, chosen: chosen == node.id)
+                                        .contextMenu {
+                                            PeerActions(roster: pair, node: node, ping: {
+                                                selection = node.id
+                                                result = nil
+                                                probe(node)
+                                            }, canPing: connected && probing == nil)
+                                            .environmentObject(client)
+                                        }
                                         .id(node.id)
                                 }
                             }
+                        }
+                        .onChange(of: saved) { _, _ in
+                            selection = selected.id
+                            reader.scrollTo(list.first?.id ?? selected.id, anchor: .top)
                         }
                         .onAppear { reader.scrollTo(selected.id, anchor: .center) }
                         .onChange(of: chosen) { _, next in
@@ -136,6 +253,28 @@ struct AXISPeers: View {
     }
 
     private func row(_ node: AXISMember, selected: Bool, chosen: Bool) -> some View {
+        HStack(spacing: WgSpace.xs) {
+            rowLabel(node, selected: selected, chosen: chosen)
+            if exitsOnly, let route = node.route {
+                Button { client.choosePeer(node, route: route, stop: chosen) } label: {
+                    Image(systemName: chosen ? "stop.circle.fill" : "play.circle.fill")
+                        .font(.system(size: WgType.title))
+                }
+                .buttonStyle(.plain)
+                .help(chosen ? Text("仅组网") : Text("使用此出口"))
+                .accessibilityLabel(chosen ? Text("仅组网") : Text("使用此出口"))
+                .disabled(client.switchingAXISDataPath || client.switchingExit != nil)
+                .opacity(hovered == node.id || chosen || selected ? 1 : 0.45)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { hovered = node.id }
+            else if hovered == node.id { hovered = nil }
+        }
+    }
+
+    private func rowLabel(_ node: AXISMember, selected: Bool, chosen: Bool) -> some View {
         Button { selection = node.id } label: {
             HStack(spacing: WgSpace.s) {
                 WgCircleBadge(symbol: node.isLocal ? "laptopcomputer" : node.exit ? "globe" : "desktopcomputer",
@@ -145,8 +284,11 @@ struct AXISPeers: View {
                     Text(verbatim: node.ip).font(WgInk.mono(.footnote, .regular)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: WgSpace.s)
+                if PeerPins(pair, saved).contains(node) {
+                    Image(systemName: "pin.fill").foregroundStyle(.secondary).help("置顶设备")
+                }
                 if chosen { Image(systemName: "checkmark").help("出口节点") }
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                if !exitsOnly { Image(systemName: "chevron.right").foregroundStyle(.secondary) }
             }
             .wgPadding(.s)
             .background(selected ? WgInk.field : .clear, in: RoundedRectangle(cornerRadius: WgRadius.s))
@@ -166,9 +308,7 @@ struct AXISPeers: View {
             HStack(spacing: WgSpace.s) {
                 Text(verbatim: node.ip).font(WgInk.mono(.body, .medium)).textSelection(.enabled)
                 Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(node.ip, forType: .string)
-                    client.showInAppToast(title: String(localized: "已复制", bundle: .wgLocalized), detail: node.ip, symbol: "doc.on.doc")
+                    client.copyPeerValue(node.ip)
                 } label: { Image(systemName: "doc.on.doc") }
                 .buttonStyle(.plain).help("复制 IP 地址")
             }
@@ -188,7 +328,7 @@ struct AXISPeers: View {
             if let route = node.route {
                 let chosen = route == client.axis?.route
                 Button {
-                    Task { await client.setAXISRoute(chosen ? "home" : route) }
+                    client.choosePeer(node, route: route, stop: chosen)
                 } label: {
                     if chosen { Text("仅组网") } else { Text("使用此出口") }
                 }.disabled(client.switchingAXISDataPath || client.switchingExit != nil)
