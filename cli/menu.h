@@ -57,7 +57,7 @@ static const Action menu[] = {
     {'S',
      "Sign Mesh network",
      "mesh sign",
-     "!",
+     "!T",
      {"Private Mesh directory (optional)", "Output directory", "First member card", "Second member card",
       "Another member card (optional)", "Hub card (optional)", "Membership version (optional)", NULL}},
     {'C', "Verify Mesh network", "mesh verify", "", {"Signed network directory", NULL}},

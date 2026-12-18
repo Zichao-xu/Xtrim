@@ -9,7 +9,6 @@ typedef struct {
 } Vault;
 static void password(char *s, size_t cap, const char *prompt) {
     int tty = isatty(0);
-    if (tty) fputs(prompt, stderr);
 #ifdef _WIN32
     HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
     DWORD mode;
@@ -24,6 +23,7 @@ static void password(char *s, size_t cap, const char *prompt) {
         CHECK(!tcsetattr(0, TCSAFLUSH, &hidden), "cannot disable terminal echo");
     }
 #endif
+    if (tty) fputs(prompt, stderr);
     char *line = fgets(s, cap, stdin);
 #ifdef _WIN32
     if (tty) SetConsoleMode(h, mode);

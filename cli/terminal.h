@@ -270,8 +270,10 @@ static void action(const Action *m, int json, char *iface, Peer *p) {
         rc = run(v);
         signal(SIGINT, stop_ui);
         enter_screen();
-        if (rc == 130)
+        if (rc == 130) {
+            strcpy(out, "Interrupted.");
             rc = 0;
+        }
     } else
         rc = child(v, out, OUTPUT + 1, 1, -1);
     if (!quitting)
