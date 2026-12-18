@@ -41,6 +41,10 @@ def stage(folder, cpu, tree, manifest):
     for name in NOTICES:
         files["notices/" + name] = doc / "notices" / name
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        # Historical archives predate the optional gateway and ICE libraries.
+        if "axis-mesh/source/deps.sh" in archive.getnames():
+            for name in ("libjuice", "miniupnpc"):
+                files["notices/" + name] = doc / "notices" / name
         for name, dest in files.items():
             member = archive.getmember("axis-mesh/" + name)
             if not member.isfile() or not member.size:

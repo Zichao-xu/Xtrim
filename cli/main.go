@@ -39,6 +39,10 @@ const help = heading + `Post-quantum IP tunnel and Mesh
   axis connect [--exit-v4]              Connect a linked Mac (IPv6 stays local)
   axis connect [NETWORK] [--lan DEVICE] [--via IPv4]
                [--seed MEMBER_IP@ADDRESS] [--assist ADDRESS]
+               [--tcp] [--ice-net CIDR] [--turn-file ABSOLUTE_PATH]
+               [--via-member MEMBER_IP | --share-relay] [--idle-test]
+               [--mapping METHOD --gateway IPv4 --lease SECONDS]
+  axis connect NETWORK --watch          Reload a direct group on SIGHUP
   axis connect --exit-node ID_OR_IP    Use a signed group exit on macOS
   axis peers [--json]                   List signed members
   axis version | help

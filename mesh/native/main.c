@@ -217,8 +217,59 @@ static void sign_cards(int n, char **args) {
 Options options;
 static int enroll, enroll_exit, observers;
 
+static void persist(Bundle *bundle) {
+    char tmp[] = ".network-XXXXXX";
+    int out = mkstemp(tmp);
+    size_t size = policy_size(&bundle->p) + sizeof bundle->sig;
+    CHECK(out >= 0 && write(out, encoded(bundle), size) == (ssize_t)size && !fsync(out) && !close(out) &&
+              !rename(tmp, "network"),
+          "cannot persist network");
+    int home = open(".", O_RDONLY | O_DIRECTORY);
+    CHECK(home >= 0 && !fsync(home), "cannot sync network");
+    close(home);
+}
+
+static Bundle b, next;
+static const char *watched;
+static int current;
+static const SigningKey *signer;
+void refresh_members(void) {
+    int dir = open(watched, O_RDONLY | O_DIRECTORY);
+    int fd = dir < 0 ? -1 : openat(dir, "members.pq", O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    if (dir >= 0) close(dir);
+    struct stat st;
+    int valid = fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size == sizeof next &&
+                read(fd, &next, sizeof next) == sizeof next;
+    if (fd >= 0) close(fd);
+    Policy *p = &next.p;
+    if (!valid || !group(p) || memcmp(p->admin, b.p.admin, sizeof p->admin) ||
+        axis_dsa_verify(next.sig, (uint8_t *)p, sizeof *p, purpose_policy(p), b.p.admin)) {
+        puts("Ignored unsigned or foreign roster");
+        return;
+    }
+    validate(p);
+    if (version(p->version) <= version(b.p.version)) {
+        puts("Ignored stale roster");
+        return;
+    }
+    Card *self = b.p.nodes + current;
+    int me = -1;
+    for (int i = 0; i < p->count; i++)
+        if (!strcmp(self->key, p->nodes[i].key) && !memcmp(&self->auth, &p->nodes[i].auth, sizeof self->auth))
+            me = i;
+    persist(&next);
+    CHECK(me >= 0, "membership withdrawn");
+    uint8_t hash[32];
+    axis_sha3(hash, (uint8_t *)p, sizeof *p);
+    unlock(p, me, signer, hash);
+    apply_members(&b.p, current, p, me);
+    axis_wipe(psk, sizeof psk);
+    b = next;
+    current = me;
+    printf("Applied signed roster %s\n", p->version);
+}
 static void up(const char *dir, int server) {
-    static Bundle b, next;
+    watched = dir;
     Policy *p = &b.p;
     struct stat st;
     int saved = !lstat("network", &st);
@@ -245,6 +296,12 @@ static void up(const char *dir, int server) {
     CHECK(!options.selected || group(p), "use --exit-v4 for a legacy pair");
     CHECK(!options.relay_only || ((p->hub || options.nseed) && !observers && !options.iface && !options.assist),
           "relay-only requires a relay and cannot use discovery");
+    CHECK(!options.turn || options.ice, "--turn-file requires --ice-net");
+    CHECK(!(options.member || options.share || options.tcp || options.ice) || (options.dynamic && !options.relay_only),
+          "peer paths require a seed with UDP enabled");
+    CHECK(!options.share || (!options.member && !options.assist), "choose one relay role");
+    CHECK(options.mapping ? (options.gateway && options.lease) : (!options.gateway && !options.lease),
+          "mapping requires --gateway IPv4 and --lease seconds");
     CHECK(!options.check_udp || (options.dynamic && !options.relay_only),
           "UDP diagnostics require a seed or listener and UDP enabled");
     CHECK(!options.filter_ip || (options.check_udp && (server || options.assist)),
@@ -273,18 +330,12 @@ static void up(const char *dir, int server) {
     axis_sha3(digest, encoded(&b), policy_size(p));
     if (me >= 0)
         unlock(p, me, &k, digest);
-    if (dir) {
-        char tmp[] = ".network-XXXXXX";
-        int out = mkstemp(tmp);
-        size_t size = policy_size(p) + sizeof b.sig;
-        CHECK(out >= 0 && write(out, encoded(&b), size) == (ssize_t)size && !fsync(out) && !close(out) &&
-                  !rename(tmp, "network"),
-              "cannot persist network");
-        int home = open(".", O_RDONLY | O_DIRECTORY);
-        CHECK(home >= 0 && !fsync(home), "cannot sync network");
-        close(home);
-    }
+    if (dir) persist(&b);
     CHECK(me >= 0, "identity is not in this signed network");
+    CHECK(!options.watch || (watched && group(p) && !options.iface && !options.dynamic && !options.selected),
+          "--watch requires a direct signed map directory without exit routing");
+    current = me;
+    signer = &k;
     if (!enroll)
         run_mesh(p, server ? -1 : me, priv, &k, digest);
     axis_wipe(&k, sizeof k);
@@ -314,6 +365,9 @@ int main(int argc, char **argv) {
              "[--home "
              "DIR] sign OUTPUT CARD CARD... [--version N] [--map FILE]\n  axis-mesh verify NETWORK\n  axis-mesh enroll NETWORK");
         puts("  axis connect [NETWORK] [--via IPv4] [--lan DEVICE] [--seed MEMBER_IP@ADDRESS] [--assist ADDRESS]");
+        puts("  --tcp | --ice-net CIDR [--turn-file ABSOLUTE_PATH] | --idle-test");
+        puts("  --mapping auto|pcp|pmp|upnp --gateway IPv4 --lease SECONDS");
+        puts("  --share-relay | --via-member MEMBER_IP | --watch (direct map, reload on SIGHUP)");
         puts("  Optional: --relay-only or --stun IPv4:PORT, --check-udp [--filter-ip SECOND_LOCAL_IPV4]\n  axis peers [--json]");
 #ifdef __APPLE__
         puts("  --exit-node ID_OR_IP or with --via: --subnet PRIVATE_CIDR or --exit-v4");
@@ -352,7 +406,9 @@ int main(int argc, char **argv) {
     int server = !strcmp(argv[1], "hub");
     const char *dir = NULL;
     int lock = openat(root, "lock", O_CREAT | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0600);
-    CHECK(lock >= 0 && !flock(lock, LOCK_EX | LOCK_NB), "home already in use");
+    int card_only = argc == 3 && !strcmp(argv[1], "init") &&
+                    !faccessat(root, "node.pq", R_OK, 0);
+    CHECK(lock >= 0 && (card_only || !flock(lock, LOCK_EX | LOCK_NB)), "home already in use");
     // Resolve command-line paths before entering the private state directory.
     static char paths[SLOTS + 6][PATH_MAX];
     CHECK(argc <= SLOTS + 8, "too many arguments");
@@ -372,6 +428,10 @@ int main(int argc, char **argv) {
         }
         if (connect_cmd && argv[i][0] == '-') {
             const char *a = argv[i];
+            if (!strcmp(a, "--watch")) { options.watch = 1; continue; }
+            if (!strcmp(a, "--share-relay")) { options.share = 1; continue; }
+            if (!strcmp(a, "--tcp")) { options.tcp = 1; continue; }
+            if (!strcmp(a, "--idle-test")) { options.idle = options.check_udp = 1; continue; }
             if (!strcmp(a, "--relay-only")) { options.relay_only = 1; continue; }
 #ifdef __APPLE__
             if (!strcmp(a, "--exit-v4")) { options.exit_v4 = 1; continue; }
@@ -387,6 +447,21 @@ int main(int argc, char **argv) {
             } else if (!strcmp(a, "--lan") && !options.iface) options.iface = arg;
             else if (!strcmp(a, "--seed") && options.nseed < SLOTS) options.seeds[options.nseed++] = arg;
             else if (!strcmp(a, "--assist") && !options.assist) options.assist = arg;
+            else if (!strcmp(a, "--ice-net") && !options.ice) options.ice = arg;
+            else if (!strcmp(a, "--turn-file") && !options.turn && arg[0] == '/') options.turn = arg;
+            else if (!strcmp(a, "--via-member") && !options.member) options.member = arg;
+            else if (!strcmp(a, "--mapping") && !options.mapping) {
+                CHECK(!strcmp(arg,"pcp") || !strcmp(arg,"pmp") || !strcmp(arg,"upnp") || !strcmp(arg,"auto"),
+                      "expected pcp, pmp, upnp or auto");
+                options.mapping = arg;
+                options.check_udp = 1;
+            } else if (!strcmp(a, "--gateway") && !options.gateway) options.gateway = arg;
+            else if (!strcmp(a, "--lease") && !options.lease) {
+                char *end;
+                long sec = strtol(arg, &end, 10);
+                CHECK(!*end && sec > 0 && sec <= INT32_MAX, "invalid lease");
+                options.lease = sec;
+            }
             else if (!strcmp(a, "--stun")) { stun_add(arg); observers++; }
 #ifdef __APPLE__
             else if (!strcmp(a, "--subnet") && !options.subnet) options.subnet = arg;

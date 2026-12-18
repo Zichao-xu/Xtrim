@@ -16,6 +16,14 @@ static int listener[2] = {-1, -1};
 int slots, upstream;
 static struct { Addr addr; int id; } seeds[SLOTS + FAMILIES];
 static int nseeds;
+int inner_seed = -1;
+static Addr overlay(int i) {
+    Addr a = {0};
+    a.v4.sin_family = AF_INET;
+    a.v4.sin_port = htons(HUB_PORT);
+    CHECK(inet_pton(AF_INET, network->nodes[i].ip, ipbytes(&a)) == 1, "invalid member address");
+    return a;
+}
 static int64_t retry_at;
 
 int lookup(const uint8_t *key) {
@@ -92,7 +100,7 @@ static void drop(Stream *s) {
     close(s->fd);
     axis_wipe(s, sizeof *s);
     if (outbound) {
-        retry_at = now + 2000;
+        retry_at = now + (options.member && upstream != inner_seed ? 0 : 2000);
         puts("Seed unavailable, retrying");
     }
 }
@@ -317,7 +325,7 @@ static void incoming(int f) {
             break;
         if (n == 0 || n > 2048)
             continue;
-        if (n == 32 && listener[f] >= 0) hub_udp(f, &a, b, n);
+        if ((n == 32 || n == 33) && listener[f] >= 0) hub_udp(f, &a, b, n);
         if (local_id >= 0)
             node_udp(f, &a, b, n);
     }
@@ -367,6 +375,13 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
     if (server) memcpy(listen_at, hubs, sizeof hubs);
     else {
         seed_addresses();
+        if (options.member) {
+            for (int i = 0; i < p->count; i++)
+                if (i != local && !strcmp(p->nodes[i].ip, options.member)) inner_seed = i;
+            CHECK(inner_seed >= 0 && nseeds < SLOTS + FAMILIES, "expected another signed member");
+            seeds[nseeds].addr = overlay(inner_seed);
+            seeds[nseeds++].id = inner_seed;
+        }
         if (options.assist) {
             Addr a = address(options.assist);
             listen_at[a.sa.sa_family == AF_INET6] = a;
@@ -376,7 +391,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         CHECK(*options.iface && strlen(options.iface) < IFNAMSIZ, "invalid LAN interface");
     if (dynamic || options.iface)
         for (int i = 0; i < p->count; i++) unhex(members[i].key, p->nodes[i].key);
-    slots = dynamic ? 1 + ((server || options.assist) ? CONNECTIONS : 0) : 0;
+    slots = dynamic ? 1 + ((server || options.assist || options.share) ? CONNECTIONS : 0) : 0;
     if (dynamic) {
         streams = calloc(slots, sizeof *streams);
         CHECK(streams, "cannot allocate AXIS queues");
@@ -410,6 +425,10 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         randombytes(instance, 16);
         if (dynamic) node_init();
         routes(p, local, priv, dynamic ? bridge_endpoint : NULL);
+        if (options.share) {
+            listener[0] = bound(0, SOCK_STREAM, overlay(local));
+            CHECK(listener[0] >= 0, "cannot listen on member address");
+        }
     }
     while (running()) {
         now = millis();
@@ -423,6 +442,10 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
             Stream *s = streams + i;
             if (s->active && (s->fail || now >= s->deadline))
                 drop(s);
+            if (s->active && s->due && now >= s->due) {
+                send_udp(0, &s->idle_addr, s->delayed, 32);
+                s->due = 0;
+            }
             int flags = POLLIN;
             if (s->queued)
                 flags |= POLLOUT;
@@ -463,4 +486,5 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
                 if (pf[slots + 4 + i].revents & POLLIN)
                     outgoing(i);
     }
+    if (!server && dynamic) node_close();
 }

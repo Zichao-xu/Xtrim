@@ -16,7 +16,7 @@ void decode(uint8_t *out, const char *in, size_t n) {
         out[i] = 16 * (strchr(h, in[2 * i]) - h) + (strchr(h, in[2 * i + 1]) - h);
 }
 void unhex(uint8_t *out, const char *in) { decode(out, in, 32); }
-static int input(const char *path, int secret) {
+int input(const char *path, int secret) {
     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     struct stat st;
     CHECK(fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode), "cannot open input file");

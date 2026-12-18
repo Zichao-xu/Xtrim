@@ -74,6 +74,10 @@ static void login(Stream *s, uint8_t *b, size_t n) {
         s->fail = 1;
         return;
     }
+    if (options.share && strcmp(inet_ntoa(s->address.v4.sin_addr), network->nodes[id].ip)) {
+        s->fail = 1;
+        return;
+    }
     Stream *old = online(id);
     if (old)
         old->fail = 1;
@@ -101,6 +105,22 @@ static void login(Stream *s, uint8_t *b, size_t n) {
 void hub_frame(Stream *s, uint8_t *b, size_t n) {
     if (s->peer < 0) {
         login(s, b, n);
+        return;
+    }
+    if (*b == 'M' && n == 7) {
+        if (options.check_udp && (b[5] || b[6])) {
+            memcpy(s->mapped, b + 1, 6);
+            s->mapped_until = now + 3000;
+        }
+        return;
+    }
+    if (*b == 'W' && n == 33) {
+        Stream *dst = online(lookup(b + 1));
+        if (dst && dst->mapped_until > now && now >= dst->refresh_after) {
+            dst->refresh_after = now + 3000;
+            dst->mapped_until = 0;
+            queue(dst, 'W', NULL, 0);
+        }
         return;
     }
     if (*b == 'K' && n == 1) {
@@ -136,15 +156,17 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
             memcpy(endpoint, members[s->peer].key, 32);
             memcpy(endpoint + 32, ipbytes(&o->address), len);
             memcpy(endpoint + 32 + len, port(&o->address), 2);
+            int mapped = !f && s->mapped_until > now && !memcmp(s->mapped, endpoint + 32, 4);
+            if (mapped) memcpy(endpoint + 36, s->mapped + 4, 2);
             if (local_id >= 0) advertise(s->peer, f, endpoint + 32, 0);
             for (int j = 0; j < network->count; j++) {
                 Stream *to = online(j);
                 if (to && to != s)
-                    queue(to, f ? 'V' : 'E', endpoint, 34 + len);
+                    queue(to, f ? 'V' : mapped ? 'M' : 'E', endpoint, 34 + len);
             }
             return;
         }
-    } else if ((*b == 'F' && n > 33 && n <= 2081) || (*b == 'X' && n > 106 && n <= 3805)) {
+    } else if ((*b == 'F' && n > 33 && n <= 2081) || (*b == 'X' && n > 61 && n <= 1085)) {
         int id = lookup(b + 1);
         if (id >= 0 && id == local_id && *b == 'F') {
             deliver(s->peer, b + 33, n - 33);
@@ -153,12 +175,30 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
         Stream *dst = online(id);
         if (dst && dst != s) {
             memcpy(b + 1, members[s->peer].key, 32);
+            if (*b == 'X') {
+                memset(b + 33, 0, 4);
+                if (!s->f) memcpy(b + 33, ipbytes(&s->address), 4);
+            }
             queue(dst, b[0], b + 1, n - 1);
         }
     } else
         s->fail = 1;
 }
 void hub_udp(int f, Addr *addr, uint8_t *b, size_t n) {
+    if (!f && n == 33 && options.check_udp && (*b == 5 || *b == 15)) {
+        for (int i = 1; i < slots; i++) {
+            Stream *s = streams + i;
+            if (!s->active || s->peer < 0 || s->due || !same_ip(addr, &s->address) ||
+                !s->issued || axis_ct_compare(b + 1, s->obs[0].token, 32)) continue;
+            uint8_t ack[32];
+            filter_tag(ack, s->peer, b + 1, 2);
+            filter_tag(s->delayed, s->peer, b + 1, *b);
+            s->idle_addr = *addr;
+            s->due = now + 1000 * *b;
+            send_udp(0, addr, ack, sizeof ack);
+            return;
+        }
+    }
     if (n != 32 || !valid_address(addr) || !*port(addr))
         return;
     for (int i = 1; i < slots; i++) {

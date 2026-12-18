@@ -8,7 +8,7 @@ from pathlib import Path
 
 from mvp import exercise
 
-if not __debug__ or len(sys.argv) != 2:
+if not __debug__ or sys.argv[2:] not in ([], ["--live"]) or len(sys.argv) < 2:
     raise SystemExit("Run python3 lab/three.py PATH_TO_AXIS_MESH")
 axis = Path(sys.argv[1]).resolve(strict=True)
 prefix = f"mesh{os.getpid()}"
@@ -98,4 +98,6 @@ with ExitStack() as stack:
         cmd(*ip, "link", "set", dev, "up")
         for family in ("-4", "-6"):
             assert not cmd(*ip, family, "route", "show", "default")
+    if sys.argv[2:]:
+        from live import exercise
     exercise(axis, tmp, interfaces, ips, ns, cmd, launch, stop, ping)

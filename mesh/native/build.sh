@@ -17,8 +17,9 @@ compile() {
         -I"$axis/platform/kernel" -I"$axis/platform/linux/kmod" "$@"
 }
 compile -DAXIS_MESH_ENGINE -Dmain=axis_tun_main -c "$core/tools/axis-tun.c" -o "$out/tun.o"
+. ./deps.sh
 compile -DAXIS_MESH_ENGINE -s -static -pthread -Wl,--gc-sections -o "$out/axis-mesh" \
-    main.c keys.c lan.c hubkey.c transport.c hub.c node.c stun.c \
+    main.c keys.c lan.c hubkey.c transport.c hub.c node.c stun.c mapping.c candidates.c ice_path.c \
     "$out/tun.o" "$core"/src/*.c "$core/src/pq_asm.S" "$@"
 ln -sf axis-mesh "$out/axis-tun"
 ln -sf axis-mesh "$out/mesh"

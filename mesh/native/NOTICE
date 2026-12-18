@@ -4,3 +4,8 @@ The executable links the AXIS core and managed tunnel tool. See notices/
 for AXIS (MIT), mldsa-native, mlkem-native, musl and AES assembly
 source licenses. The OpenSSL and BoringSSL notices cover assembly used
 by AXIS. No libssl, libcrypto, OpenSSH or TLS runtime is linked.
+
+libjuice (MPL-2.0) and miniupnpc (BSD-3-Clause) are linked as unmodified
+C sources. See notices/libjuice and notices/miniupnpc. Source archives:
+https://github.com/paullouisageneau/libjuice/tree/9924b454794e00237192c799b7d07d9c7b00af2e
+https://github.com/miniupnp/miniupnp/tree/e1db7c47295d38b2b416c892779dae9afa434016/miniupnpc

@@ -17,13 +17,16 @@
 #include <sys/wait.h>
 #include <time.h>
 
-static volatile sig_atomic_t stopping;
+static volatile sig_atomic_t stopping, reload;
 char **mesh_argv;
 static int retry, userspace;
 static char executable[PATH_MAX];
 static pid_t engine = -1;
 static char device[IFNAMSIZ];
-static void stop(int sig) { stopping = 1; }
+static void stop(int sig) {
+    if (sig == SIGHUP && options.watch) reload = 1;
+    else stopping = 1;
+}
 static int alive(void) {
     if (engine <= 0)
         return 0;
@@ -195,6 +198,7 @@ static void configure_peer(const Card *c, int index, const char *endpoint, int r
         snprintf(msg, sizeof msg, "peer=2\n%s - -\n\n", c->key);
         CHECK(request(device, msg, NULL), "cannot retire old peer session");
     }
+    if (!cidr) return;
     char secret[65];
     hex(secret, psk[index], 32);
     snprintf(msg, sizeof msg, "peer=2\n%s %s %s:%s\n\n", c->key, endpoint, cidr, secret);
@@ -202,19 +206,61 @@ static void configure_peer(const Card *c, int index, const char *endpoint, int r
     CHECK(request(device, msg, NULL), "cannot install signed peer");
     axis_wipe(msg, sizeof msg);
 }
-static void add_route(const char *cidr) {
+static void network_change(const char *operation, const char *cidr, int local) {
     pid_t child = fork();
     if (!child) {
 #ifdef __APPLE__
-        execl("/sbin/route", "route", "-n", "add", "-net", cidr, "-interface", device, (char *)0);
+        if (local)
+            execl("/sbin/ifconfig", "ifconfig", device, "inet", cidr,
+                  !strcmp(operation, "add") ? "alias" : "-alias", (char *)0);
+        else execl("/sbin/route", "route", "-n", operation, "-net", cidr, "-interface", device, (char *)0);
 #else
-        execlp("ip", "ip", "route", "add", cidr, "dev", device, "proto", "static", (char *)0);
+        if (local) execlp("ip", "ip", "address", operation, cidr, "dev", device, (char *)0);
+        else execlp("ip", "ip", "route", operation, cidr, "dev", device, "proto", "static", (char *)0);
 #endif
         _exit(127);
     }
     int status;
     CHECK(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status),
-          "cannot install peer route");
+          "cannot change peer route");
+}
+static void add_route(const char *cidr) { network_change("add", cidr, 0); }
+
+static int retained(const Policy *a, int i, const Policy *b) {
+    for (int j = 0; j < b->count; j++)
+        if (!strcmp(a->nodes[i].key, b->nodes[j].key) &&
+            !memcmp(&a->nodes[i].auth, &b->nodes[j].auth, sizeof(Public)) &&
+            !strcmp(a->info[i].endpoint, b->info[j].endpoint)) return j;
+    return -1;
+}
+// Identity, not roster order, owns a live slot. Remove revoked peers
+// before allowing a new key to claim their former address.
+void apply_members(const Policy *old, int me, const Policy *next, int self) {
+    char host[24], endpoint[32];
+    for (int i = 0; i < old->count; i++) {
+        if (i == me) continue;
+        int j = retained(old, i, next);
+        if (j < 0) configure_peer(old->nodes + i, i, "-", 1, NULL);
+        if (j < 0 || strcmp(old->nodes[i].ip, next->nodes[j].ip)) {
+            snprintf(host, sizeof host, "%s/32", old->nodes[i].ip);
+            network_change("delete", host, 0);
+        }
+    }
+    if (strcmp(old->nodes[me].ip, next->nodes[self].ip)) {
+        // Linux drops device routes when the last local address disappears.
+        snprintf(host, sizeof host, "%s/32", next->nodes[self].ip);
+        network_change("add", host, 1);
+        snprintf(host, sizeof host, "%s/32", old->nodes[me].ip);
+        network_change("delete", host, 1);
+    }
+    for (int j = 0; j < next->count; j++) {
+        if (j == self) continue;
+        int i = retained(next, j, old);
+        snprintf(host, sizeof host, "%s/32", next->nodes[j].ip);
+        snprintf(endpoint, sizeof endpoint, "%s:42100", next->info[j].endpoint);
+        configure_peer(next->nodes + j, j, i < 0 && *endpoint != '-' ? endpoint : "-", 0, host);
+        if (i < 0 || strcmp(old->nodes[i].ip, next->nodes[j].ip)) add_route(host);
+    }
 }
 
 void install(const Card *c, int index, const char *endpoint, const char *allowed) {
@@ -397,6 +443,10 @@ void start_tunnel(const Card *self, const char *priv) {
 int running(void) {
     if (stopping)
         return 0;
+    if (reload) {
+        reload = 0;
+        refresh_members();
+    }
     if (engine < 0 || alive()) return 1;
     CHECK(retry, "AXIS tunnel exited unexpectedly");
     return 0;

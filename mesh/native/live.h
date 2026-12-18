@@ -49,10 +49,14 @@ static int live_edit(tun_ctx *c, const uint8_t pub[32], axis_endpoint *ep, char 
         if (!p) goto done;
         i = (int)(p - c->dev.peers);
         added = 1;
-    } else if (ep || psk) goto done; // never replace authenticated paths via a prefix edit
+    } else if (ep) goto done; // never replace authenticated paths via a prefix edit
     if (c->driver && i >= AXIS_KIF_PEERS) { err = ENOSPC; goto done; }
     err = live_table(c, i, text, &next);
     if (err) goto done;
+    if (!added && text && !axis_device_configure(&c->dev, pub, psk, NULL, 1)) {
+        err = EINVAL;
+        goto done;
+    }
     if (!text) {
         // All reference jobs drained before taking smu. No key can be held.
         if (axis_device_remove_peer(&c->dev, i)) { g_stop = 1; err = EBUSY; goto done; }
@@ -70,12 +74,12 @@ static int live_edit(tun_ctx *c, const uint8_t pub[32], axis_endpoint *ep, char 
         k->npeers = c->npeers;
         // Publish routes now. The existing no-key counter triggers a handshake
         // on demand, after discovery or the relay has established a path.
+        if (!added) memset(&k->ep[i], 0, sizeof k->ep[i]);
         km_sync(k, i, now_ns());
-        if (!added) {
+        if (!text) {
             // Retire keys and prefixes synchronously before a slot can be reused.
             axis_kif_peer empty = { .peer = (uint32_t)i };
             if (k->cmd(k, AXIS_KIF_SET_PEER, &empty, sizeof empty, NULL, 0)) k->failed = 1;
-            memset(&k->ep[i], 0, sizeof k->ep[i]);
         }
         if (k->failed) return EIO;
     }

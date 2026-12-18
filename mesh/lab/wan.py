@@ -1,6 +1,7 @@
 """Two NATs, an isolated transit router and a self-hosted relay."""
 
 import os
+from sessions import session_stamps
 import subprocess as sp
 import sys
 import tempfile
@@ -146,14 +147,14 @@ def start(n, restore=False):
             else ()
         ),
         *(
-            ("--ice-net", "192.0.2.1/32", "--turn-file", root / "turn.json")
+            ("--ice-net", "192.0.2.1/32", "--turn-file", root / "turn.credentials")
             if turn and n != "h"
             else ()
         ),
-        *(("--check-udp",) if diagnostic or idle or hairpin else ()),
+        *(("--check-udp",) if diagnostic or idle or hairpin or mapping else ()),
         *(("--idle-test",) if idle and n != "h" else ()),
         *(("--filter-ip", "198.51.100.1") if diagnostic and n == "h" else ()),
-        *(("--via", "10.77.0.3") if member and n in "ab" else ()),
+        *(("--via-member", "10.77.0.3") if member and n in "ab" else ()),
         *(("--share-relay",) if member and n == "c" else ()),
         *(("--derp", "https://192.0.2.1:8443") if derp and n != "h" else ()),
         *(("--relay-only",) if reverse and n != "h" else ()),
@@ -162,6 +163,7 @@ def start(n, restore=False):
             (
                 "--mapping",
                 "upnp" if mapping == "igd1" else mapping,
+                "--gateway", "10.0.1.1",
                 "--lease",
                 "120" if recovery else "12",
             )
@@ -212,38 +214,6 @@ def latest(n):
     )
 
 
-def session_stamps():
-    import json
-    import socket
-
-    pairs = []
-    for n in "ab":
-        with socket.socket(socket.AF_UNIX) as sock:
-            sock.settimeout(2)
-            sock.connect(str(root / (n + "-run") / "axis0.sock"))
-            sock.sendall(b"get=1\n\n")
-            data = b""
-            while not data.endswith(b"\n\n"):
-                part = sock.recv(4096)
-                assert part
-                data += part
-            peer = "b" if n == "a" else "a"
-            key = json.loads((root / (peer + ".json")).read_text())["key"]
-            stanza = (
-                data.decode()
-                .split("\npublic_key=" + key + "\n", 1)[1]
-                .split("\npublic_key=", 1)[0]
-            )
-            values = dict(row.split("=", 1) for row in stanza.splitlines() if row)
-            stamp = (
-                int(values["last_handshake_time_sec"]),
-                int(values["last_handshake_time_nsec"]),
-            )
-            assert stamp[0]
-            pairs.append(stamp)
-    return pairs
-
-
 def mesh_port(n):
     rows = cmd(*inside(n, "ss", "-H", "-u", "-a", "-n", "-p")).splitlines()
     ports = [row.split()[3].split(":")[-1] for row in rows
@@ -258,7 +228,7 @@ def progress(label):
     wait(lambda: len(stream.read_text().splitlines()) >= before + 12, 5)
     assert client.poll() is None and server.poll() is None
     if label != "UDP blocked at startup":
-        current = session_stamps()
+        current = session_stamps(root)
         assert stamps == current, (label, stamps, current)
     print(label, "TCP stable", flush=True)
 
@@ -732,19 +702,17 @@ with ExitStack() as stack:
     if derp:
         launch("h", "derp.out", os.environ["DERP_FIXTURE"], cert, key)
     if turn:
-        (root / "turn.json").write_text(
-            json.dumps(
-                {
-                    "host": "192.0.2.1",
-                    "port": 5349,
-                    "username": "fixture",
-                    "password": password,
-                }
-            )
-        )
+        (root / "turn.credentials").write_text(f"192.0.2.1 3478 fixture {password}\n")
+        # Only TURN control is reachable from clients. Relayed packets
+        # stay on the server. Host-to-relay checks cannot win this test.
+        nft("h", "add", "table", "ip", "allocations")
+        nft("h", "add", "chain", "ip", "allocations", "input",
+            "{ type filter hook input priority filter; policy accept; }")
+        nft("h", "add", "rule", "ip", "allocations", "input", "iifname", "!=", "lo",
+            "udp", "dport", "49152-65535", "drop")
         config = root / "turn.conf"
         config.write_text(
-            f"listening-ip=192.0.2.1\nrelay-ip=192.0.2.1\nrealm=fixture\nlt-cred-mech\nuser=fixture:{password}\ncert={cert}\npkey={key}\nno-cli\nno-dtls\nno-udp\nno-tcp\nno-tcp-relay\npidfile={root}/turn.pid\nlog-file=stdout\nuserdb={root}/turn.db\n"
+            f"listening-ip=192.0.2.1\nrelay-ip=192.0.2.1\nrealm=fixture\nlt-cred-mech\nuser=fixture:{password}\ncert={cert}\npkey={key}\nno-cli\nno-dtls\nno-tls\nverbose\nno-tcp\nno-tcp-relay\npidfile={root}/turn.pid\nlog-file=stdout\nuserdb={root}/turn.db\n"
         )
         launch("h", "turn.out", os.environ["TURNSERVER"], "-c", config)
     pub = root / "hub.pem"
@@ -824,12 +792,14 @@ with ExitStack() as stack:
     a = start("a")
     b = start("b")
     wait(lambda: state("direct" if tcp else "relay"))
+    if turn:
+        assert "ALLOCATE processed, success" not in (root / "turn.out").read_text()
     server = launch("b", "server.log", sys.executable, traffic, "server")
     wait(lambda: "ready" in (root / "server.log").read_text())
     stream = root / "stream"
     client = launch("a", "stream", sys.executable, traffic, "client", *(["--rekey"] if rekey else []))
     progress("UDP blocked at startup")
-    stamps = session_stamps()
+    stamps = session_stamps(root)
     if os.getenv("AXIS_MESH_PROFILE"):
         print("Launch to 12 TCP echoes (ms)", round(1000 * (time.monotonic() - started)))
         for name, proc in (("hub", hub), ("node A", a), ("node B", b)):
@@ -847,7 +817,7 @@ with ExitStack() as stack:
         if rekey:
             # Exceed both the 120 s rekey and the 180 s hard key lifetime.
             time.sleep(185)
-            renewed = session_stamps()
+            renewed = session_stamps(root)
             assert all(new > old for old, new in zip(stamps, renewed))
             stamps = renewed
             progress("Relay past key expiry")
@@ -988,6 +958,8 @@ with ExitStack() as stack:
                 )
             )
             progress("native direct with ICE released")
+            wait(lambda: (root / "turn.out").read_text().count("lifetime=0") >= 2)
+            print("TURN server confirmed both releases")
             stop(client)
             sys.exit(0)
         progress("ICE pair")
@@ -1002,8 +974,8 @@ with ExitStack() as stack:
             ip("a", "link", "set", first, "down")
             wait(
                 lambda: all(
-                    "ICE received ciphertext host to host via " + other
-                    in (root / (n + ".log")).read_text()
+                    any("ICE received ciphertext host to " + kind + " via " + other
+                        in (root / (n + ".log")).read_text() for kind in ("host", "prflx"))
                     for n in "ab"
                 ),
                 25,
@@ -1182,6 +1154,9 @@ with ExitStack() as stack:
         assert "dnat" in nft(
             "r", "list", "chain", "inet", "filter", "prerouting_miniupnpd"
         )
+        if mapping in ("upnp", "igd1"):
+            version = "1" if mapping == "igd1" else "2"
+            assert "IGD WANIPConnection v" + version in (root / "a.log").read_text(), (root / "a.log").read_text()
         if mapping == "auto":
             log = (root / "a.log").read_text()
             assert (
@@ -1193,12 +1168,14 @@ with ExitStack() as stack:
         progress(mapping)
         if recovery:
             nft("r", "flush", "chain", "inet", "filter", "prerouting_miniupnpd")
+            # Existing conntrack entries still apply DNAT after deleting the rule.
+            cmd(*inside("r", prefix / "usr/sbin/conntrack", "-D", "-p", "udp", "-s", "198.51.100.2"))
             wait(lambda: "mapped path withdrawn" in (root / "b.log").read_text(), 20)
             wait(lambda: "Refreshing lease" in (root / "a.log").read_text(), 15)
             wait(
                 lambda: (
                     state("direct")
-                    and "hub confirmed mapping"
+                    and "mapped direct"
                     in (root / "b.log").read_text().split("mapped path withdrawn")[-1]
                     and "dnat"
                     in nft(
@@ -1209,7 +1186,9 @@ with ExitStack() as stack:
             )
             progress("Mapping cleared, withdrawn and revalidated")
         elif mapping == "pcp":
-            wait(lambda: (root / "a.log").read_text().count("lease obtained") >= 2, 16)
+            import re
+            life = int(re.search(r"pcp lease obtained \((\d+) s", (root / "a.log").read_text())[1])
+            wait(lambda: (root / "a.log").read_text().count("lease obtained") >= 2, life * 0.75)
             progress("renewed PCP")
         stop(client)
         stop(a)

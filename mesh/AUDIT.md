@@ -2,7 +2,7 @@
 
 ## Per-item status
 
-Native Mesh has **18 of 40 implementation checks**
+Native Mesh has **33 of 40 native implementation checks**
 and **4 of 4 defensive reviews** complete. The [milestones](README.md#project-milestones)
 are counted separately. The [Python results](https://github.com/Zichao-xu/AXIS-mesh/blob/2e8cfc9/AUDIT.md#historical-python-results) are retained for comparison.
 
@@ -16,24 +16,24 @@ describe individual isolated runs. The field target remains unverified.
 | Public IPv4 | unverified | Requires two public IPv4 hosts. The lab used isolated networks. |
 | IPv6 | implemented | WAN `--v6` carried the stream on IPv6 alone. The lab checked IPv6 packet counters. |
 | Local network | implemented | The LAN lab verified bidirectional traffic on all three pairs, restart and address change. |
-| Multiple interfaces, addresses, and uplinks | partial | Dual-stack selection works. Independent uplink enumeration and interface failover remain open. |
-| UPnP IGD v1/v2 | missing | No native IGD provider for either version. |
-| NAT-PMP | missing | No native NAT-PMP client. |
-| PCP | missing | No native PCP client. |
-| Mapping lease management | missing | Gateway lease renewal and removal need a mapping provider. |
-| Mapping failure and recovery | missing | Gateway mapping withdrawal and recovery remain untested. |
-| Mapping verification through nested NAT | missing | No native gateway mapping to verify beyond the outer NAT. |
+| Multiple interfaces, addresses, and uplinks | implemented | WAN `--multi` disabled the selected interface. Both peers received AXIS traffic on the other interface and kept the TCP session after seed shutdown. |
+| UPnP IGD v1/v2 | implemented | WAN `--igd1` and `--upnp` checked WANIPConnection versions 1 and 2, gateway DNAT and external peer traffic. |
+| NAT-PMP | implemented | WAN `--pmp` verified a gateway-assigned endpoint with the other peer. |
+| PCP | implemented | WAN `--pcp` used a nonce-bound MAP request and the returned endpoint and lifetime. |
+| Mapping lease management | implemented | WAN `--pcp` renewed before expiration. Explicit mapping cases checked DNAT removal after shutdown. |
+| Mapping failure and recovery | implemented | WAN `--recovery` deleted both the rule and connection tracking state, then verified withdrawal, renewal and external traffic. |
+| Mapping verification through nested NAT | implemented | WAN `--nested` retained the working relay and rejected the inner gateway address despite a valid inner rule. |
 | STUN | implemented | [STUN](native/stun.c) and [direct traffic](native/node.c) share the IPv4 UDP socket. WAN `--dual` checked the report. |
 | Multiple observers | implemented | WAN `--dual` used two isolated observer networks. Three replies differed and one was missing. |
 | NAT mapping behavior | implemented | WAN `--dual` varied destination IP and port separately and verified both changes. |
 | NAT filtering behavior | implemented | WAN `--diagnostics` held the mapping fixed and tested the original source, a different port and a different IP. Both clients detected the two independent changes. |
 | Hairpinning | implemented | WAN `--hairpin` verified the shared external address, both translated forwarding directions and a live TCP flow after hub shutdown. |
-| CGNAT and nested NAT | unverified | The dual NAT lab does not establish carrier NAT or identify nested layers. |
+| CGNAT and nested NAT | implemented | WAN `--pcp` and `--nested` compared gateway and external addresses. A mismatch suggests another translation layer. It cannot establish carrier ownership. |
 | UDP reachability | implemented | WAN `--diagnostics` distinguished unseen outbound packets, blocked return and confirmed round trips. The same TCP flow then used authenticated direct UDP. |
-| NAT mapping lifetime | missing | No idle lifetime measurement or keepalive adaptation. |
+| NAT mapping lifetime | implemented | WAN `--idle` observed a return at 5 s and none at 15 s with a 9 s timeout. The surviving interval set a 2.5 s probe period. |
 | UDP hole punching | implemented | Default WAN run switched from blocked UDP to direct traffic between two NATs. |
-| TCP simultaneous open | missing | Outbound hub TCP does not exercise simultaneous open. |
-| ICE candidate gathering and connectivity checks | missing | No native ICE provider. |
+| TCP simultaneous open | implemented | WAN `--tcp` counted SYNs, checked the authenticated connection at both ends and kept the stream after hub shutdown. |
+| ICE candidate gathering and connectivity checks | implemented | WAN `--ice` exchanged restricted UDP candidates, verified the selected pair and delivered tunnel traffic without the seed. |
 | Peer-reflexive candidate discovery | implemented | WAN `--reflexive` verified the new source port. Only that port carried AXIS data. |
 | IPv4 and IPv6 racing | implemented | WAN `--dual` used IPv4 while IPv6 stalled, then switched to IPv6 and back. |
 | NAT port allocation prediction | partial | [Offline replay](research/README.md) only. No measured increase in direct sessions. |
@@ -44,7 +44,7 @@ describe individual isolated runs. The field target remains unverified.
 | ALG abuse | reviewed | [Defensive review](research/README.md#protocol-helpers) covers helper assignment and mitigations. |
 | NAT Slipstreaming | reviewed | [Defensive review](research/README.md#nat-slipstreaming) covers advisory scope and mitigation checks. |
 | Netfilter connection tracking and expectations | reviewed | [Defensive review](research/README.md#netfilter-expectations) records helper policy and isolated checks. |
-| NAT keepalive | partial | Keepalives exist. Idle survival and hourly byte and packet costs remain unmeasured. |
+| NAT keepalive | implemented | WAN `--idle` paused application traffic for 6.5 s and checked the same session. The client counts sent path checks and extrapolates hourly payload cost. |
 | Endpoint roaming | implemented | WAN `--roam` authenticated the new gateway address while TCP stayed active. |
 | Connection migration | implemented | WAN `--dual` checked the live stream and both handshake timestamps on family changes. |
 | Dynamic re-punching | implemented | The default WAN run blocked direct UDP, verified relay fallback and restored direct traffic. |
@@ -52,8 +52,8 @@ describe individual isolated runs. The field target remains unverified.
 | Multipath racing | implemented | WAN `--dual` measured the switch to IPv6 within 3.67 s under IPv4 delay. |
 | Path quality measurement | implemented | [Path selection](native/node.c) tracks smoothed RTT, probe loss and consecutive misses. The dual-stack test replaced delayed and blocked paths. |
 | Relay-to-direct migration | implemented | The default WAN run measured a 30.51 ms maximum transition gap and 12 of 12 ping replies. |
-| TURN | missing | No native TURN allocation or transport. |
+| TURN | implemented | WAN `--turn` used authenticated UDP allocations at both ends. Direct host-to-relay traffic was blocked. |
 | DERP-style relay | missing | The dedicated AXIS hub does not implement DERP. |
-| Trusted member relay | missing | No consenting member relay after seed loss. |
+| Trusted member relay | implemented | WAN `--member` blocked A–B UDP and stopped the hub. Both ends received ciphertext via C, listening only on its signed tunnel address. |
 | Reverse tunnel | implemented | WAN `--reverse` carried the bidirectional stream using outbound TCP only. |
-| Temporary relay and automatic release | partial | Traffic returns to direct UDP. The hub connection stays up and allocation release is unverified. |
+| Temporary relay and automatic release | implemented | WAN `--turn` checked no allocation before demand, then confirmed two zero-lifetime refreshes at coturn after native direct recovery. |

@@ -29,6 +29,7 @@ for os in darwin linux windows; do
       mkdir -p "$dir/lib/axis-mesh"
       install -m 755 "mesh-darwin-$arch" "$dir/lib/axis-mesh/axis-mesh"
       cp "$src/../mesh/native/link.sh" "$src/../mesh/native/README.md" "$dir/lib/axis-mesh/"
+      cp -R "$src/../mesh/native/notices" "$src/../mesh/native/NOTICE" "$dir/lib/axis-mesh/"
     fi
     if [[ "$os" == linux ]]; then
       mkdir "$dir/lib"

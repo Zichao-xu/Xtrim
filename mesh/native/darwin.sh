@@ -15,6 +15,7 @@ compile() {
         -I"$core/arch/aarch64" -I"$core/arch/x86_64" -I../../platform/kernel -I../../platform/linux/kmod "$@"
 }
 compile -Dmain=axis_tun_main -c "$core/tools/axis-tun.c" -o "$out/tun.o"
-compile -Wl,-dead_strip -o "$out/axis-mesh" main.c keys.c lan.c hubkey.c transport.c hub.c node.c stun.c exit_dns.c -framework SystemConfiguration -framework CoreFoundation \
+. ./deps.sh
+compile -Wl,-dead_strip -o "$out/axis-mesh" main.c keys.c lan.c hubkey.c transport.c hub.c node.c stun.c mapping.c candidates.c ice_path.c exit_dns.c -framework SystemConfiguration -framework CoreFoundation \
     "$out/tun.o" "$core"/src/*.c "$core/src/pq_asm.S" "$@"
 cp link.sh "$out/"

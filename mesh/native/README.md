@@ -276,6 +276,55 @@ A verified direct endpoint matching the observed external IPv4 address
 is reported as shared. Confirm hairpinning with gateway counters. The
 shared address alone cannot distinguish NAT topologies.
 
+## Additional paths
+
+Use updated clients and a shared, updated seed for coordinated checks.
+These options are opt-in. The tunnel still authenticates all data.
+
+- On both endpoints, `--tcp` tries IPv4 simultaneous open using the
+  source address observed by the seed. This works with compatible,
+  port-preserving NATs. It opens no listening port.
+- `--ice-net 10.8.0.0/16` selects local and remote IPv4 host candidates
+  for ICE. Choose a narrow, trusted range. The seed passes encrypted
+  offers. Each peer checks the selected tuple and a pair-key challenge.
+- To use TURN, set `--ice-net` to the allowed relay range and add
+  `--turn-file /absolute/path` on each endpoint. Use a private file
+  owned by the running user (0600) containing one line of four fields
+  `SERVER_IPV4 PORT USER PASSWORD`. Use a trusted UDP TURN server with
+  long-term credentials. This option uses relay candidates in place of
+  host candidates. A verified native direct path releases the allocation.
+  An unacknowledged release may leave it alive until server expiry.
+- A third member can use `--share-relay` to accept authenticated streams
+  at its signed tunnel address. The other members add `--via-member MEMBER_IP`
+  for backup after losing the original seed. They need working direct
+  paths to the volunteer. A volunteer does not need a public listener.
+- `--idle-test` uses a disposable UDP socket and a listener running
+  `--check-udp`. The 5 s and 15 s samples bound observed return
+  reachability. Live IPv4 checks use half a surviving interval. The
+  hourly estimate covers transmitted path checks and replies only.
+- `--mapping auto --gateway GATEWAY_IPV4 --lease SECONDS` explicitly
+  requests an inbound UDP mapping on a trusted router. The seed must
+  enable `--check-udp`. Auto tries PCP, NAT-PMP, then UPnP. Select
+  `pcp`, `pmp` or `upnp` to use only one method. An external peer
+  must authenticate the mapped path. A gateway address mismatch can
+  indicate upstream NAT. It cannot identify the carrier. Normal shutdown
+  requests removal. After a crash the gateway controls expiry.
+
+## Live direct membership
+
+Start `axis connect NETWORK --watch` with a signed format 5 direct map
+and no exit or discovery options. Sign a higher version with the same
+administrator. To change a host address, issue a fresh card with
+`init` in the same member home and update the map. Distribute the new
+bundle to each member, atomically replace the directory or its symlink
+and send SIGHUP to each Mesh process. The administrator can stay offline
+between edits. Invalid signatures and stale versions are ignored.
+Removal of the local identity stops its tunnel. Unchanged identities
+keep established sessions and use new pair secrets for future handshakes.
+Keep edits within the running engine's capacity. Restart when crossing
+the 16-remote-peer kernel limit. This preview supports host routes and
+does not support swapping two occupied addresses in a single update.
+
 ## Enrollment and trust
 
 Start a new group with fresh homes on every host. Keep existing keys and
@@ -302,5 +351,7 @@ signature travels in a UDP probe. This profile is experimental.
 ## Build
 
 Run `make mesh` at the AXIS repository root with Zig 0.15.2, shasum and tar.
+The first build also needs curl to fetch pinned C sources for libjuice and
+miniupnpc. The build verifies their SHA-256 digests before extraction.
 Both archives and SHA256SUMS are in mesh/native/build/pq/packages.
 The build uses the core from the same checkout. See source/NOTICE for licenses.
