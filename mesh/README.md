@@ -23,18 +23,18 @@ development tests and offline analysis.
 
 ## Project milestones
 
-**46/48 checked** for native Mesh. **2 open**.
+**48/48 checked** for native Mesh. **0 open**.
 
 | Scope | Checked | Open |
 | --- | ---: | ---: |
 | Project milestones | 4 | 0 |
-| Native implementation | 38 | 2 |
+| Native implementation | 40 | 0 |
 | Defensive reviews | 4 | 0 |
 
 The [per-item audit](AUDIT.md#per-item-status) records the evidence and remaining
 work. The [Linux arm64 VM runs](../docs/HANDOFF.md) cover live signed edits
 with both data paths and 22 WAN cases. The [field checks](research/README.md#native-measurements) cover
-public IPv4 and STUN on two routers. Section E counts completed
+public IPv4, STUN, two carrier access networks and Wi-Fi to cellular handoff. Section E counts completed
 measurements. Its experiments are excluded from release binaries.
 
 - [x] [Review all 44 checklist items](AUDIT.md) against AXIS and CustHub source and record reuse opportunities and gaps.
@@ -88,7 +88,7 @@ tracks [defensive reviews](research/README.md) separately from runtime features.
 - [x] **NAT port allocation prediction.** Measure prediction accuracy and additional direct connections against the standard traversal baseline.
 - [x] **Multiple candidate ports.** Measure additional successes and packet cost under a fixed per-peer probe budget.
 - [x] **Birthday-paradox hole punching.** Measure incremental success and cost for this method separately from other multiport probes.
-- [ ] **CGNAT port allocation research.** Measure repeatability across authorized carrier test networks and record when prediction is ineffective.
+- [x] **CGNAT port allocation research.** Measure repeatability across authorized carrier test networks and record when prediction is ineffective.
 
 ### F. Defensive research
 
@@ -103,7 +103,7 @@ tracks [defensive reviews](research/README.md) separately from runtime features.
 - [x] **Endpoint roaming.** Change the peer's external address or port and authenticate its new endpoint.
 - [x] **Connection migration.** Move a live flow to another validated path while preserving the AXIS session and peer identity.
 - [x] **Dynamic re-punching.** Invalidate an active direct path and verify that peers initiate fresh traversal checks automatically.
-- [ ] **Session recovery after a network change.** Switch a peer between Wi-Fi and cellular. Measure interruption and verify that the same inner flow resumes.
+- [x] **Session recovery after a network change.** Switch a peer between Wi-Fi and cellular. Measure interruption and verify that the same inner flow resumes.
 - [x] **Multipath racing.** Run candidate checks concurrently, select a verified path, and measure switching under changing link conditions.
 - [x] **Path quality measurement.** Measure RTT, loss, and stability and verify that a degraded path can be replaced.
 - [x] **Relay-to-direct migration.** Move a live flow from a relay to a verified direct path and measure interruption and packet loss.

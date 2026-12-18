@@ -2,7 +2,7 @@
 
 ## Per-item status
 
-Native Mesh has **38 of 40 native implementation checks**
+Native Mesh has **40 of 40 native implementation checks**
 and **4 of 4 defensive reviews** complete. The [milestones](README.md#project-milestones)
 are counted separately. The [Python results](https://github.com/Zichao-xu/AXIS-mesh/blob/2e8cfc9/AUDIT.md#historical-python-results) are retained for comparison.
 
@@ -39,7 +39,7 @@ include [field and controlled trials](research/README.md#native-measurements). T
 | NAT port allocation prediction | implemented | Native lab measurement only. Equal-step prediction gained 1,000 sequential sessions and one shared session per 1,000 trials. |
 | Multiple candidate ports | implemented | Native lab measurement only. Eight guesses gained 221 shared sessions in 1,000 trials, including 442 reply datagrams. |
 | Birthday-paradox hole punching | implemented | Native lab measurement only. Eight extra sessions in 10,000 independent random trials at 160,016 datagrams. |
-| CGNAT port allocation research | partial | Stable across four destinations by port in 16 groups on one carrier access network. A second carrier network is outstanding. |
+| CGNAT port allocation research | implemented | [Carrier measurements](research/README.md#native-measurements) found 16 stable groups on one link and 24 changing groups on cellular. Equal-step prediction added no matches. |
 | ICMP and pwnat | reviewed | [Defensive review](research/README.md#icmp-and-pwnat) covers assumptions, filtering and exposure. |
 | ALG abuse | reviewed | [Defensive review](research/README.md#protocol-helpers) covers helper assignment and mitigations. |
 | NAT Slipstreaming | reviewed | [Defensive review](research/README.md#nat-slipstreaming) covers advisory scope and mitigation checks. |
@@ -48,7 +48,7 @@ include [field and controlled trials](research/README.md#native-measurements). T
 | Endpoint roaming | implemented | WAN `--roam` authenticated the new gateway address while TCP stayed active. |
 | Connection migration | implemented | WAN `--dual` checked the live stream and both handshake timestamps on family changes. |
 | Dynamic re-punching | implemented | The default WAN run blocked direct UDP, verified relay fallback and restored direct traffic. |
-| Session recovery after a network change | partial | Gateway roaming passed. A Wi-Fi to cellular transition still needs field evidence. |
+| Session recovery after a network change | implemented | [Field handoff](research/README.md#field-handoff) kept the same inner TCP connection over Wi-Fi, USB cellular and Wi-Fi again. The single-initiator run installed one key per side. |
 | Multipath racing | implemented | WAN `--dual` measured the switch to IPv6 within 3.67 s under IPv4 delay. |
 | Path quality measurement | implemented | [Path selection](native/node.c) tracks smoothed RTT, probe loss and consecutive misses. The dual-stack test replaced delayed and blocked paths. |
 | Relay-to-direct migration | implemented | The default WAN run measured a 30.51 ms maximum transition gap and 12 of 12 ping replies. |

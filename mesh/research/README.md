@@ -35,9 +35,27 @@ One shared-address carrier link sent 64 markers to two public observers.
 All 16 complete groups preserved the observed source port as the destination
 port changed four times on one observer. Prediction added no matches.
 A private-network control delivered 56 of 64 markers with ten complete
-groups, also stable. The observers are separate destinations, not two
-carrier access networks. This does not test changing observer IP within a
-group, inbound filtering or allocation across carriers.
+groups, also stable.
+
+On a separate cellular access network, compare only marked test datagrams
+seen at both the phone's cellular interface and the public receiver.
+Each block used eight fresh sockets, each sending to four destination ports
+on one observer. Of ten blocks across two observers, three had complete
+ordered captures on both sides. Seven incomplete blocks were excluded,
+including entire blocks missing a single packet. Capture omissions do
+not establish network loss.
+
+Across those 24 complete groups (16 and 8 per observer), the phone used
+one private source address and port per group on the cellular side.
+Each group reached the public receiver with four distinct source ports.
+All 96 ports changed upstream of the phone. The same behavior occurred
+in both complete blocks at the first observer. Neither reuse nor equal-step
+prediction matched the fourth port. The fixed link already succeeded with
+reuse. These two access networks do not establish a fleet success rate,
+the number of subscribers per public address or behavior across all carriers.
+Replay the [relative labels](carrier.csv) with
+`python3 research/allocation.py --observations research/carrier.csv` from
+the Mesh directory. Each group starts at zero. No raw endpoints are stored.
 
 The [native lab](../lab/README.md#field-and-allocation-checks) runs the first
 coordinated probe in both directions. It simulates a stable side and a
@@ -63,6 +81,32 @@ On the shared fixture reuse, prediction and window cost 2,000, 2,002 and
 Gains overlap and cannot be added. This compares one coordinated round,
 without subsequent reflexive checks, loss or relay fallback. No speculative
 probing ships. These results cannot predict field success.
+
+## Field handoff
+
+A macOS peer and an isolated Linux arm64 router peer ran the native E047
+userspace tunnel with disposable credentials. The test adapter selected
+the outer UDP socket per interface. It passed encrypted packets over local
+Wi-Fi, then a phone's USB cellular connection to the public interface,
+then Wi-Fi again. The wired management route stayed in place. Both
+paths were reachable before the switch. The fixture tests session recovery
+with an explicit path change, not automatic link selection or radio setup.
+
+Each run used one TCP connection, 100 numbered 512-byte echoes and a
+45 ms pause between echoes. Switch after echoes 25 and 65. Measure the
+time between the last verified echo before the switch and the first
+after it, including the pause and network round trip.
+
+| Run | Wi-Fi to cellular | Cellular to Wi-Fi | Correct echoes |
+|---|---:|---:|---:|
+| Both peers initiated at startup | 116.36 ms | 104.33 ms | 100/100 |
+| Only the client initiated | 119.97 ms | 549.05 ms | 100/100 |
+
+The first run installed two keys per side. In the second, the server
+learned its endpoint from the client. Both ends installed one key each,
+and the only handshake packets were before the first switch. The largest
+second-run echo gap was 549.05 ms. These are individual observations.
+Kernel-mode handoff and other platforms were not tested here.
 
 ## Defensive review
 
