@@ -384,10 +384,12 @@ void exit_dns(const char *address, const char *device);
 
 // Keep the outer UDP path on its original gateway while the two /1 routes exist.
 // A directly attached endpoint already has a more specific on-link route.
-static char undo[128];
+static char undo[SLOTS][128];
+static int pins;
 static void unpin(void) {
-    if (*undo && system(undo))
-        fprintf(stderr, "AXIS Mesh: check the endpoint host route\n");
+    while (pins)
+        if (system(undo[--pins]))
+            fprintf(stderr, "AXIS Mesh: check the endpoint host route\n");
 }
 static void pin(const char *via) {
     char cmd[128], line[256], gateway[16] = "";
@@ -407,8 +409,8 @@ static void pin(const char *via) {
     CHECK(inet_pton(AF_INET, gateway, &ip) == 1, "expected an IPv4 gateway");
     snprintf(cmd, sizeof cmd, "/sbin/route -n add -host %s %s", via, gateway);
     CHECK(!system(cmd), "cannot reserve endpoint route");
-    snprintf(undo, sizeof undo, "/sbin/route -n delete -host %s %s", via, gateway);
-    atexit(unpin);
+    snprintf(undo[pins], sizeof undo[0], "/sbin/route -n delete -host %s %s", via, gateway);
+    if (!pins++) atexit(unpin);
 }
 static void check_subnet(const char *s, const Policy *p, const char *via) {
     char addr[16], bits[3], extra;
@@ -474,4 +476,50 @@ void connect_pair(const Policy *p, int me, char *priv, const char *via, const ch
     printf("Signed peer %s via %s. Send traffic to initiate.\n", peer->ip, via ? via : "inbound UDP");
     while (running())
         poll(NULL, 0, 500);
+}
+
+// Direct groups install every signed host before the optional default route.
+// Endpoints are transport hints only. Only the selected identity may own /1s.
+void connect_group(const Policy *p, int me, char *priv, const char *selected) {
+    int gateway = -1;
+    if (selected) {
+        for (int i = 0; i < p->count; i++)
+            if (!strcmp(p->nodes[i].key, selected) || !strcmp(p->nodes[i].ip, selected))
+                gateway = i;
+        CHECK(gateway >= 0 && gateway != me && !strcmp(p->info[gateway].role, "exit"),
+              "select another signed exit with axis peers");
+    }
+    CHECK(!geteuid(), "connect requires root");
+#ifdef __APPLE__
+    outbound = !strcmp(p->info[me].endpoint, "-");
+#endif
+    start_tunnel(p->nodes + me, priv);
+    axis_wipe(priv, 65);
+    for (int j = 0; j <= p->count; j++) {
+        int i = j == p->count ? gateway : j;
+        if (i < 0 || i == me || (i == gateway && j != p->count)) continue;
+        CHECK(!stopping && alive(), "group startup interrupted");
+        char endpoint[32] = "-", host[24];
+        if (strcmp(p->info[i].endpoint, "-"))
+            snprintf(endpoint, sizeof endpoint, "%s:42100", p->info[i].endpoint);
+        snprintf(host, sizeof host, "%s/32", p->nodes[i].ip);
+        configure_peer(&p->nodes[i], i, endpoint, 0,
+                       i == gateway ? "0.0.0.0/1,128.0.0.0/1" : host);
+        add_route(host);
+    }
+    axis_wipe(psk, sizeof psk);
+#ifdef __APPLE__
+    if (gateway >= 0) {
+        const char *ip = p->nodes[gateway].ip;
+        for (int i = 0; i < p->count; i++)
+            if (i != me && strcmp(p->info[i].endpoint, "-")) pin(p->info[i].endpoint);
+        exit_dns(ip, device);
+        CHECK(!stopping && alive(), "exit startup interrupted");
+        add_route("0.0.0.0/1");
+        add_route("128.0.0.0/1");
+        printf("Routing IPv4 and system DNS via %s. IPv6 stays local.\n", ip);
+    }
+#endif
+    printf("Signed peer routes ready: %d members.\n", p->count);
+    while (running()) poll(NULL, 0, 500);
 }

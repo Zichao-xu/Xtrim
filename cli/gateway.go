@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"net"
 	"os"
 	"strings"
@@ -30,6 +31,15 @@ func gatewayArgs(data string, local []net.Addr) ([]string, error) {
 }
 
 func linkedArgs(args []string) ([]string, error) {
+	// A direct roster supplies its own endpoints. The engine verifies the
+	// complete signature before accepting any route.
+	if f, err := os.Open("/var/lib/axis-mesh-pq/network"); err == nil {
+		defer f.Close()
+		var header [8]byte
+		if _, err := io.ReadFull(f, header[:]); err == nil && string(header[:]) == "AXISPQ5\x00" {
+			return args, nil
+		}
+	}
 	data, err := os.ReadFile("/var/lib/axis-mesh-pq/gateway")
 	if os.IsNotExist(err) {
 		return args, nil

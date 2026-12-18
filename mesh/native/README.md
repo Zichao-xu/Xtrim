@@ -1,7 +1,7 @@
 # AXIS Mesh PQ preview
 
-Use fresh homes and issue new cards and a new signed network. All members
-and the hub must upgrade together. Mesh format 4 requires AXIS E047 (wire 247).
+Mesh formats 4 and 5 require AXIS E047 (wire 247). For multi-exit groups
+see [direct groups](#direct-groups-and-exit-selection).
 
 One package supports trusted IPv4 LAN discovery and a self-hosted
 hub with IPv4/IPv6 direct UDP paths and encrypted TCP relay fallback.
@@ -67,6 +67,69 @@ remain stopped. No device-name service is included.
 
 Use `axis peers` for the signed roster and
 `sudo axis show INTERFACE` for live handshake and byte counters on macOS.
+
+## Direct groups and exit selection
+
+Use a signed direct map for 2–100 devices, including any number of exit
+candidates. A client uses at most one exit. Format 4 pairs, discovery and
+hub networks remain compatible with their existing limits. Format 5
+requires updated direct clients and a trusted administrator. Upgrade
+gateways first. Keep the same administrator and increment the signed
+version when migrating an existing pair.
+
+Create each device's card locally. For example, on a Mac run
+`sudo axis mesh init 10.77.0.3 > client.card`. On each OpenWrt gateway use
+`axis gateway card 10.77.0.1 > first.card` with a unique private address.
+Transfer public cards to the administrator over an authenticated channel.
+Verify ownership before signing. Keep private homes on their own devices.
+
+Create a UTF-8 text file named `direct.map`, one row per card. Columns
+are tunnel IP, short name (one token, up to 63 bytes), reachable IPv4
+endpoint or dash for passive, and role. Replace documentation addresses.
+Endpoints must be distinct. Forward UDP 42100 to each listening device.
+
+```text
+10.77.0.1 east 192.0.2.1 exit
+10.77.0.2 west 192.0.2.2 exit
+10.77.0.3 laptop - peer
+```
+
+On the administrator:
+
+```sh
+sudo axis mesh sign network first.card second.card client.card --map direct.map --version 2
+sudo axis mesh verify network
+```
+
+Transfer only the resulting network directory securely. Verify the
+administrator fingerprint independently on every recipient before first
+enrollment. All members are trusted for peer traffic and can use every
+listed exit. An exit can observe and control forwarded traffic and DNS.
+
+On each OpenWrt exit, stop any previous managed gateway with
+`axis gateway off` before replacing membership. Run
+`axis gateway group /path/to/network`. This enables boot and WAN forwarding
+for the signed group. The managed group zone does not enable LAN forwarding.
+Existing custom zones retain their own policies. Other Linux members can use
+`sudo axis mesh connect /path/to/network` with a reachable endpoint or an
+inbound connection from a peer. Generic Linux systems need their own
+forwarding and DNS service to act as exits.
+
+On the Mac, stop the old connection before enrollment:
+
+```sh
+sudo axis mesh enroll /path/to/network
+axis peers
+axis connect --exit-node 10.77.0.1
+```
+
+Stop with Ctrl-C and reconnect with a different signed ID or tunnel IP.
+Run `axis connect` without an exit for member routes only. Use
+`axis peers --json` for identities, names and authorization. The roster
+does not imply reachability. Two passive devices cannot initiate to each
+other. This direct mode does not provide automatic rendezvous, failover,
+subnet advertisements, IPv6 egress or a kill switch. Reissue and distribute
+a higher version to all members for changes. Do not reuse an old bundle.
 
 ## Create a group
 

@@ -1,7 +1,8 @@
 # Exit selection beyond a pair
 
-Design target, not a claim of current support. Today direct connect requires
-two signed members. The group roster has a separate 17-member limit.
+Format 5 implements signed direct groups. The remaining design targets
+include dynamic discovery and seamless transitions. Format 4 keeps its
+two-member direct and 17-member discovery limits.
 
 ## Ownership
 

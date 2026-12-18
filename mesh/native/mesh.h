@@ -17,7 +17,7 @@
             exit(1);                                                                                    \
         }                                                                                               \
     } while (0)
-enum { LIMIT = 17, SLOTS = LIMIT + 1 };
+enum { LIMIT = 17, LEGACY = LIMIT + 1, SLOTS = 100 };
 typedef struct {
     uint8_t pk[AXIS_DSA_PK], kem[AXIS_MLKEM_PK_LEN];
 } Public;
@@ -29,11 +29,15 @@ typedef struct {
     uint8_t ct[AXIS_MLKEM_CT_LEN], encrypted[SLOTS][32], tag[16];
 } Box;
 typedef struct {
+    char name[64], endpoint[16], role[5];
+} MemberInfo;
+typedef struct {
     char magic[8], version[21];
     uint8_t count, hub;
     Card nodes[SLOTS];
     uint8_t admin[AXIS_DSA_PK];
     Box boxes[SLOTS];
+    MemberInfo info[SLOTS];
 } Policy;
 typedef struct {
     uint8_t seed[32], sk[AXIS_DSA_SK], kem[AXIS_MLKEM_SK_LEN];
@@ -60,3 +64,4 @@ void start_tunnel(const Card *, const char *);
 int running(void);
 int64_t millis(void);
 void connect_pair(const Policy *, int, char *, const char *, const char *, int);
+void connect_group(const Policy *, int, char *, const char *);

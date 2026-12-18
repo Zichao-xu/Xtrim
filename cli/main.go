@@ -38,7 +38,8 @@ const help = heading + `Post-quantum IP tunnel and Mesh
   axis link SSH_DESTINATION             Link Mac to a trusted OpenWrt router
   axis connect [--exit-v4]              Connect a linked Mac (IPv6 stays local)
   axis connect [NETWORK] [--via IPv4]  Connect a signed pair
-  axis peers                            List signed members
+  axis connect --exit-node ID_OR_IP    Use a signed group exit on macOS
+  axis peers [--json]                   List signed members
   axis version | help
 
 Init creates FILE.pub. Compare card fingerprints before pairing.

@@ -76,9 +76,11 @@ static void card(Card *c, const char *path, int hub) {
     c->auth = proof.auth;
     CHECK(!axis_dsa_verify(proof.sig, c, sizeof *c, purpose(hub), c->auth.pk), "invalid card signature");
 }
+#include "roster.h"
 static int total(const Policy *p) { return p->count + p->hub; }
 static void validate(const Policy *p) {
-    CHECK(!memcmp(p->magic, "AXISPQ4", 8) && p->count >= 2 && p->count <= LIMIT && p->hub <= 1 &&
+    CHECK((group(p) ? (!p->hub && p->count <= SLOTS) :
+           (!memcmp(p->magic, "AXISPQ4", 8) && p->count <= LIMIT && p->hub <= 1)) && p->count >= 2 &&
               !p->version[20] && version(p->version) > 0,
           "invalid PQ membership");
     for (int i = 0; i < total(p); i++) {
@@ -100,12 +102,14 @@ static void validate(const Policy *p) {
                   "duplicate address or key");
         }
     }
+    if (group(p))
+        for (int i = 0; i < p->count; i++) check_info(p, i);
 }
 // Each recipient gets an independently encapsulated AES key used exactly
 // once. The signature covers every box and the complete recipient roster.
 typedef uint8_t Row[SLOTS][32];
 static void provision(Policy *p) {
-    Row rows[SLOTS] = {0};
+    static Row rows[SLOTS];
     for (int i = 0; i < total(p); i++)
         for (int j = 0; j < i; j++) {
             randombytes(rows[i][j], 32);
@@ -118,7 +122,7 @@ static void provision(Policy *p) {
         CHECK(!axis_mlkem_encaps(b->ct, secret, p->nodes[i].auth.kem) && !axis_aead_init(&a, secret),
               "cannot wrap peer keys");
         axis_aead_seal(&a, 0, (const uint8_t *)p->nodes[i].key, 64, (uint8_t *)b->encrypted,
-                       (uint8_t *)rows[i], sizeof(Row), b->tag);
+                       (uint8_t *)rows[i], row_bytes(p), b->tag);
         axis_aead_wipe(&a);
         axis_wipe(secret, 32);
     }
@@ -131,7 +135,7 @@ static void unlock(const Policy *p, int me, const SigningKey *k, const uint8_t d
     Row row;
     CHECK(!axis_mlkem_decaps(secret, b->ct, k->kem) && !axis_aead_init(&a, secret) &&
               !axis_aead_open(&a, 0, (const uint8_t *)p->nodes[me].key, 64, (uint8_t *)row,
-                              (const uint8_t *)b->encrypted, sizeof row, b->tag),
+                              (const uint8_t *)b->encrypted, row_bytes(p), b->tag),
           "cannot open signed peer keys");
     axis_aead_wipe(&a);
     axis_wipe(secret, 32);
@@ -142,8 +146,8 @@ static void unlock(const Policy *p, int me, const SigningKey *k, const uint8_t d
         }
     axis_wipe(row, sizeof row);
 }
-static void verify(const Bundle *b) {
-    CHECK(!axis_dsa_verify(b->sig, &b->p, sizeof b->p, POLICY, b->p.admin),
+static void verify(Bundle *b) {
+    CHECK(!axis_dsa_verify(b->sig, encoded(b), policy_size(&b->p), purpose_policy(&b->p), b->p.admin),
           "invalid membership signature");
     validate(&b->p);
 }
@@ -152,7 +156,7 @@ static void bundle(const char *dir, Bundle *b) {
     CHECK(here >= 0 && !chdir(dir), "cannot open network directory");
     uint8_t admin[AXIS_DSA_PK];
     read_exact("admin.pub", admin, sizeof admin, 0);
-    read_exact("members.pq", b, sizeof *b, 0);
+    read_bundle("members.pq", b, 0);
     CHECK(!memcmp(admin, b->p.admin, sizeof admin), "administrator mismatch");
     verify(b);
     CHECK(!fchdir(here), "cannot restore working directory");
@@ -170,20 +174,28 @@ static void sign_cards(int n, char **args) {
     Policy *p = &b.p;
     strcpy(p->magic, "AXISPQ4");
     strcpy(p->version, "1");
-    const char *hub = NULL;
+    const char *hub = NULL, *map = NULL;
     for (int i = 1; i < n; i++) {
         if (!strcmp(args[i], "--hub")) {
             CHECK(++i < n && !hub, "expected one hub card");
             hub = args[i];
+        } else if (!strcmp(args[i], "--map")) {
+            CHECK(++i < n && !map, "expected a direct map");
+            map = args[i];
         } else if (!strcmp(args[i], "--version")) {
             CHECK(++i < n, "missing version");
             snprintf(p->version, sizeof p->version, "%" PRId64, version(args[i]));
         } else {
-            CHECK(p->count < LIMIT, "too many cards");
+            CHECK(p->count < SLOTS, "too many cards");
             card(p->nodes + p->count++, args[i], 0);
         }
     }
     qsort(p->nodes, p->count, sizeof(Card), compare);
+    if (map) {
+        CHECK(!hub, "direct groups cannot include a hub");
+        strcpy(p->magic, "AXISPQ5");
+        read_map(p, map);
+    } else CHECK(p->count <= LIMIT, "too many cards without --map");
     if (hub) {
         p->hub = 1;
         card(p->nodes + p->count, hub, 1);
@@ -193,17 +205,17 @@ static void sign_cards(int n, char **args) {
     credentials("admin.pq", &k, 1);
     memcpy(p->admin, k.auth.pk, sizeof p->admin);
     provision(p);
-    CHECK(!axis_dsa_sign(b.sig, p, sizeof *p, POLICY, k.sk), "cannot sign membership");
+    CHECK(!axis_dsa_sign(b.sig, encoded(&b), policy_size(p), purpose_policy(p), k.sk), "cannot sign membership");
     axis_wipe(&k, sizeof k);
     verify(&b);
     CHECK(!mkdir(args[0], 0700) && !chdir(args[0]), "choose a new output directory");
     save_exact("admin.pub", p->admin, sizeof p->admin);
-    save_exact("members.pq", &b, sizeof b);
+    save_exact("members.pq", encoded(&b), policy_size(p) + sizeof b.sig);
     fingerprint(p);
     printf("Signed %d nodes with ML-DSA-44. Transfer the bundle over a trusted channel.\n", p->count);
 }
-static const char *via, *subnet;
-static int direct, enroll, exit_v4;
+static const char *via, *subnet, *selected;
+static int direct, enroll, enroll_exit, exit_v4;
 
 static void up(const char *device, const char *dir, int server, int relay_only) {
     static Bundle b, next;
@@ -211,7 +223,7 @@ static void up(const char *device, const char *dir, int server, int relay_only) 
     struct stat st;
     int saved = !lstat("network", &st);
     if (saved) {
-        read_exact("network", &b, sizeof b, 1);
+        read_bundle("network", &b, 1);
         verify(&b);
     } else
         CHECK(errno == ENOENT && dir, "first start requires a trusted network directory");
@@ -225,8 +237,9 @@ static void up(const char *device, const char *dir, int server, int relay_only) 
         b = next;
     }
     CHECK((device == NULL) == p->hub, "use up for LAN and join or hub for WAN");
+    CHECK(!group(p) || direct, "use connect for direct groups");
     if (direct)
-        CHECK(p->count == 2 && !p->hub, "connect requires a signed two-member network without a hub");
+        CHECK(group(p) || (p->count == 2 && !p->hub), "connect requires a pair or a signed direct map");
     SigningKey k;
     credentials(server ? "hub.pq" : "node.pq", &k, 0);
     char priv[65], pub[65];
@@ -240,13 +253,16 @@ static void up(const char *device, const char *dir, int server, int relay_only) 
             !memcmp(&k.auth, &p->nodes[i].auth, sizeof k.auth))
             me = i;
     CHECK(me >= 0 || (!server && saved), "identity is not in this signed network");
-    axis_sha3(digest, (const uint8_t *)p, sizeof *p);
+    if (enroll_exit)
+        CHECK(group(p) && me >= 0 && !strcmp(p->info[me].role, "exit"), "local member is not a signed exit");
+    axis_sha3(digest, encoded(&b), policy_size(p));
     if (me >= 0)
         unlock(p, me, &k, digest);
     if (dir) {
         char tmp[] = ".network-XXXXXX";
         int out = mkstemp(tmp);
-        CHECK(out >= 0 && write(out, &b, sizeof b) == sizeof b && !fsync(out) && !close(out) &&
+        size_t size = policy_size(p) + sizeof b.sig;
+        CHECK(out >= 0 && write(out, encoded(&b), size) == (ssize_t)size && !fsync(out) && !close(out) &&
                   !rename(tmp, "network"),
               "cannot persist network");
         int home = open(".", O_RDONLY | O_DIRECTORY);
@@ -256,8 +272,13 @@ static void up(const char *device, const char *dir, int server, int relay_only) 
     CHECK(me >= 0, "identity is not in this signed network");
     if (direct) {
         axis_wipe(&k, sizeof k);
-        if (!enroll)
+        if (!enroll && group(p)) {
+            CHECK(!via && !subnet && !exit_v4, "use --exit-node with a signed direct map");
+            connect_group(p, me, priv, selected);
+        } else if (!enroll) {
+            CHECK(!selected, "use --exit-v4 for a legacy pair");
             connect_pair(p, me, priv, via, subnet, exit_v4);
+        }
         return;
     }
 #ifdef __linux__
@@ -286,9 +307,10 @@ int main(int argc, char **argv) {
     if (argc < 2 || !strcmp(argv[1], "--help")) {
         puts("AXIS Mesh | Post-quantum preview\n  axis-mesh [--home DIR] init PRIVATE_IP\n  axis-mesh "
              "[--home "
-             "DIR] sign OUTPUT CARD CARD... [--version N]\n  axis-mesh verify NETWORK\n  axis-mesh enroll NETWORK");
-        puts("  axis connect [NETWORK] [--via IPv4]\n  axis peers");
+             "DIR] sign OUTPUT CARD CARD... [--version N] [--map FILE]\n  axis-mesh verify NETWORK\n  axis-mesh enroll NETWORK");
+        puts("  axis connect [NETWORK] [--via IPv4]\n  axis peers [--json]");
 #ifdef __APPLE__
+        puts("  Direct group: axis connect [--exit-node ID_OR_IP]");
         puts("  With --via add [--subnet PRIVATE_CIDR] [--exit-v4] (IPv6 stays local)");
 #else
         puts("  axis-mesh [--home DIR] up DEVICE [NETWORK]");
@@ -311,21 +333,19 @@ int main(int argc, char **argv) {
     int root = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     CHECK(root >= 0 && !fstat(root, &st) && st.st_uid == geteuid() && !(st.st_mode & 077),
           "use a private home owned by this user (0700)");
-    if (!strcmp(argv[1], "peers") && argc == 2) {
+    if (!strcmp(argv[1], "peers") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "--json")))) {
         static Bundle b;
         CHECK(!fchdir(root), "cannot enter private home");
-        read_exact("network", &b, sizeof b, 1);
+        read_bundle("network", &b, 1);
         verify(&b);
         SigningKey k;
         credentials("node.pq", &k, 0);
-        puts("Signed members (availability not checked)");
-        for (int i = 0; i < b.p.count; i++)
-            printf("%s  %s\n", b.p.nodes[i].ip,
-                   memcmp(&k.auth, &b.p.nodes[i].auth, sizeof k.auth) ? "peer" : "self");
+        roster(&b.p, &k, argc == 3);
         axis_wipe(&k, sizeof k);
         return 0;
     }
-    enroll = !strcmp(argv[1], "enroll");
+    enroll_exit = !strcmp(argv[1], "enroll-exit");
+    enroll = enroll_exit || !strcmp(argv[1], "enroll");
     direct = enroll || !strcmp(argv[1], "connect");
 #ifdef __APPLE__
     CHECK(direct || !strcmp(argv[1], "init") || !strcmp(argv[1], "sign"), "use connect on macOS");
@@ -333,9 +353,9 @@ int main(int argc, char **argv) {
     int lock = openat(root, "lock", O_CREAT | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0600);
     CHECK(lock >= 0 && !flock(lock, LOCK_EX | LOCK_NB), "home already in use");
     // Resolve command-line paths before entering the private state directory.
-    static char paths[LIMIT + 5][PATH_MAX];
+    static char paths[SLOTS + 6][PATH_MAX];
     int observers = 0;
-    CHECK(argc <= LIMIT + 7, "too many arguments");
+    CHECK(argc <= SLOTS + 8, "too many arguments");
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[1], "join") && !strcmp(argv[i], "--stun")) {
             CHECK(++i < argc, "missing STUN observer");
@@ -351,7 +371,7 @@ int main(int argc, char **argv) {
         if (((!strcmp(argv[1], "join") || !strcmp(argv[1], "hub")) && strcmp(argv[i], "--relay-only")) ||
             (direct && i == 2 && argv[i][0] != '-') ||
             (!strcmp(argv[1], "up") && i == 3) ||
-            (!strcmp(argv[1], "sign") && strcmp(argv[i], "--version") && strcmp(argv[i], "--hub") &&
+            (!strcmp(argv[1], "sign") && strcmp(argv[i], "--version") && strcmp(argv[i], "--hub") && strcmp(argv[i], "--map") &&
              (i == 2 || strcmp(argv[i - 1], "--version")))) {
             if (argv[i][0] != '/') {
                 char cwd[PATH_MAX];
@@ -383,6 +403,8 @@ int main(int argc, char **argv) {
 #ifdef __APPLE__
             else if (!strcmp(argv[i], "--subnet") && !subnet && i + 1 < argc)
                 subnet = argv[++i];
+            else if (!strcmp(argv[i], "--exit-node") && !selected && i + 1 < argc)
+                selected = argv[++i];
             else if (!strcmp(argv[i], "--exit-v4") && !exit_v4)
                 exit_v4 = 1;
 #endif

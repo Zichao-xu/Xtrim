@@ -4,7 +4,7 @@
 #pragma once
 
 static int live_table(tun_ctx *c, int index, const char *replacement, axis_aip *next) {
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < TUN_PEERS; i++) {
         const char *text = i == index ? replacement : c->aips[i];
         if (!text) continue;
         char buf[512], *save;
@@ -18,12 +18,17 @@ static int live_table(tun_ctx *c, int index, const char *replacement, axis_aip *
         }
         if (!n) return EINVAL;
     }
+    // Install the exit last. Only exact member hosts may override it.
+    // The table becomes immutable until tunnel teardown.
+    int exit = replacement && !strcmp(replacement, "0.0.0.0/1,128.0.0.0/1");
     // Never let a withdrawal expose a more specific route to another owner.
     for (size_t i = 0; i < next->n; i++) {
         axis_aip_entry *a = &next->e[i];
         if (!a->bits) return EINVAL;
         for (size_t j = i + 1; j < next->n; j++) {
             axis_aip_entry *b = &next->e[j]; // sorted longest first
+            if (exit && !a->v6 && !b->v6 && a->bits == 32 && b->bits == 1 &&
+                b->peer == &c->dev.peers[index]) continue;
             unsigned bytes = b->bits / 8, bits = b->bits % 8;
             if (a->v6 == b->v6 && !memcmp(a->addr, b->addr, bytes) &&
                 (!bits || !((a->addr[bytes] ^ b->addr[bytes]) >> (8 - bits)))) return EEXIST;
@@ -118,7 +123,10 @@ static int live_request(tun_ctx *c, int fd, char *line) {
     }
     pthread_rwlock_wrlock(&c->membership);
     pthread_mutex_lock(&c->smu);
-    int err = live_edit(c, pub, endpoint, strcmp(text, "-") ? text : NULL, psk);
+    int frozen = 0;
+    for (int i = 0; i < c->npeers; i++)
+        if (c->aips[i] && !strcmp(c->aips[i], "0.0.0.0/1,128.0.0.0/1")) frozen = 1;
+    int err = frozen ? EBUSY : live_edit(c, pub, endpoint, strcmp(text, "-") ? text : NULL, psk);
     axis_wipe(secret, sizeof secret);
     pthread_mutex_unlock(&c->smu);
     pthread_rwlock_unlock(&c->membership);
