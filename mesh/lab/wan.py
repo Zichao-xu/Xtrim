@@ -21,7 +21,6 @@ multi = extra == ["--multi"]
 hairpin = extra == ["--hairpin"]
 idle = extra == ["--idle"]
 member = extra == ["--member"]
-derp = extra == ["--derp"]
 turn = extra == ["--turn"]
 ice = extra == ["--ice"] or turn or multi
 routed = extra == ["--routed"] or (ice and not turn)
@@ -43,7 +42,6 @@ if not __debug__ or (
         reverse
         or hairpin
         or idle
-        or derp
         or member
         or ice
         or roam
@@ -136,7 +134,7 @@ def start(n, restore=False):
         'mount --bind "$1" /run/axis; shift; exec "$@"',
         "mesh",
         root / (n + "-run"),
-        *((os.environ["DERP_CLIENT"], "mesh") if derp and n != "h" else (reference if n in ref_nodes else app,)),
+        reference if n in ref_nodes else app,
         "--home",
         root / n,
         "hub" if n == "h" else "join",
@@ -156,7 +154,6 @@ def start(n, restore=False):
         *(("--filter-ip", "198.51.100.1") if diagnostic and n == "h" else ()),
         *(("--via-member", "10.77.0.3") if member and n in "ab" else ()),
         *(("--share-relay",) if member and n == "c" else ()),
-        *(("--derp", "https://192.0.2.1:8443") if derp and n != "h" else ()),
         *(("--relay-only",) if reverse and n != "h" else ()),
         *(("--tcp",) if tcp and n != "h" else ()),
         *(
@@ -673,7 +670,7 @@ with ExitStack() as stack:
             config,
             *(("-1",) if mapping == "igd1" else ()),
         )
-    if turn or derp:
+    if turn:
         import json
         import secrets
 
@@ -699,9 +696,6 @@ with ExitStack() as stack:
             cert,
         )
         os.environ["SSL_CERT_FILE"] = str(cert)
-    if derp:
-        relay_server = launch("h", "derp.out", os.environ["DERP_FIXTURE"], cert, key)
-    if turn:
         (root / "turn.credentials").write_text(f"192.0.2.1 3478 fixture {password}\n")
         # Only TURN control is reachable from clients. Relayed packets
         # stay on the server. Host-to-relay checks cannot win this test.
@@ -900,23 +894,6 @@ with ExitStack() as stack:
                 for n in "ab"
             )
         )
-        stop(client)
-        sys.exit(0)
-    if derp:
-        wait(
-            lambda: all(
-                "DERP path verified" in (root / (n + ".log")).read_text() for n in "ab"
-            ),
-            25,
-        )
-        stop(relay_server)
-        wait(lambda: all("DERP disconnected" in (root / (n + ".log")).read_text() for n in "ab"))
-        progress("DERP outage with hub available")
-        launch("h", "derp-restart.out", os.environ["DERP_FIXTURE"], cert, key)
-        wait(lambda: all((root / (n + ".log")).read_text().count("DERP path verified") >= 2 for n in "ab"), 30)
-        stop(hub)
-        time.sleep(2)
-        progress("DERP with UDP blocked and hub offline")
         stop(client)
         sys.exit(0)
     if tcp:

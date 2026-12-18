@@ -77,8 +77,6 @@ def add_client(folder, cpu, tree):
                 raise ValueError(f"Wrong target for {tool} on {cpu}")
             (private / tool).write_bytes(binary)
             (private / tool).chmod(0o755)
-        if name + "/LICENSE-DERP" in z.namelist():
-            (doc / "LICENSE-DERP").write_bytes(z.read(name + "/LICENSE-DERP"))
         for file in ("LICENSE", "LICENSE-mldsa-native", "TERMINAL.md", "axis.conf.example"):
             (doc / file).write_bytes(z.read(name + "/" + file))
     (private / "axis-mesh").symlink_to("../axis-mesh/axis-mesh")

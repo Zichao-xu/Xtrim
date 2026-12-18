@@ -70,7 +70,6 @@ void candidate_start(int i, const uint8_t *boot) {
     if (memcmp(remote[i].boot, boot, 16)) {
         release(i);
         ice_close(i);
-        derp_reset(i);
         remote[i].received = 0;
         memcpy(remote[i].boot, boot, 16);
     }
@@ -90,8 +89,7 @@ void candidate_receive(int i, uint8_t *b, size_t n) {
     axis_aead_wipe(&a);
     if (err) return;
     remote[i].received = seq;
-    if (n == 33 && *data == 'D') derp_bind(i, data + 1);
-    else ice_receive(i, data, n);
+    ice_receive(i, data, n);
     if (options.tcp && n == 35 && data[0] == 'T') {
         Direct *p = tcp[i];
         if (!p || p->connecting) return;
@@ -147,13 +145,12 @@ static int pump(int i, Direct *p) {
 }
 void candidate_tick(int i, int direct) {
     Direct *p = tcp[i];
-    derp_check(i, direct);
     ice_tick(i, direct || (p && p->ready));
     if (p && ((!p->ready && now >= p->expires) || !pump(i, p))) release(i);
 }
 int candidate_send(int i, uint8_t *b, size_t n) {
     Direct *p = tcp[i];
-    if (!p || !p->ready || p->end + n + 2 > sizeof p->output) return ice_send(i, b, n) || derp_send(i, b, n);
+    if (!p || !p->ready || p->end + n + 2 > sizeof p->output) return ice_send(i, b, n);
     p->output[p->end++] = n >> 8;
     p->output[p->end++] = n;
     memcpy(p->output + p->end, b, n);
@@ -161,6 +158,5 @@ int candidate_send(int i, uint8_t *b, size_t n) {
     return 1;
 }
 void candidate_close(void) {
-    derp_close();
     for (int i = 0; i < network->count; i++) { release(i); ice_close(i); }
 }

@@ -32,6 +32,11 @@ with tempfile.TemporaryDirectory(prefix="axis pair ") as tmp:
     run("pubkey", bad, reject=True)
     assert run("genkey", d / "key") == run("pubkey", d / "key")
     run("init", a, reject=True)
+    secret = d / "secret"
+    run("genpsk", secret)
+    saved = secret.read_bytes()
+    run("genpsk", secret, reject=True)
+    assert saved == secret.read_bytes() and len(saved.strip()) == 64
     assert all(f.stat().st_mode & 0o077 == 0 for f in d.iterdir())
     pin = run("fingerprint", bc)
     assert len(pin) == 64 and pin != kb

@@ -23,12 +23,14 @@ development tests and offline analysis.
 
 ## Project milestones
 
-**48/48 checked** for native Mesh. **0 open**.
+**47/47 checked** for native Mesh. **0 open**.
+Historical item 45 was retired. The existing trusted member relay is
+counted once. The original audit covered 44 technical items.
 
 | Scope | Checked | Open |
 | --- | ---: | ---: |
 | Project milestones | 4 | 0 |
-| Native implementation | 40 | 0 |
+| Native implementation | 39 | 0 |
 | Defensive reviews | 4 | 0 |
 
 The [per-item audit](AUDIT.md#per-item-status) records the evidence and remaining
@@ -111,7 +113,6 @@ tracks [defensive reviews](research/README.md) separately from runtime features.
 ### H. Fallback connectivity
 
 - [x] **TURN.** Carry AXIS ciphertext through TURN when direct connectivity is unavailable.
-- [x] **DERP-style relay.** Carry AXIS ciphertext over a compatible relay path when direct UDP is blocked and relay transport is reachable.
 - [x] **Trusted member relay.** Route through a consenting member after the initial seed goes offline, including when the member has no public listener.
 - [x] **Reverse tunnel.** Establish a path through an authorized outbound connection and verify bidirectional AXIS traffic.
 - [x] **Temporary relay and automatic release.** Acquire a relay on demand, switch to verified direct connectivity, and release the relay allocation.

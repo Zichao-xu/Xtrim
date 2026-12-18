@@ -20,7 +20,7 @@ packages before creating the tag and syncing all six repositories.
 
 Use arm64 (aarch64) or amd64 (x86_64) to match the device. The ARM router
 target is aarch64_cortex-a53. OpenWrt uses the small native Mesh client
-without the Go terminal. All packages retain the axis-mesh alias. No Python
+without the terminal. All packages retain the axis-mesh alias. No Python
 runtime is required. Linux needs TUN, procfs, a shell and iproute2 (iproute
 on RPM, ip-full on OpenWrt). Use `axis mesh --home /etc/axis-mesh-pq` before
 each OpenWrt subcommand for persistent state. Check /run and TUN on the
@@ -100,7 +100,7 @@ release tag, wire version, driver interface and SHA-256 digest with the
 repository RSA key. The first line including LF is the signed message.
 The second line is its base64 RSA PKCS#1 v1.5 SHA-256 signature.
 
-Hosts can embed the [Go update client](../app/engineupdate) and a baseline
+Hosts can embed the [C update client](../app/engineupdate) and a baseline
 engine. Give the client a private, service-owned directory. Check on startup
 and periodically. Start the staged binary at a connection boundary and
 confirm readiness and status before accepting it. Failed startup retries

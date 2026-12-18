@@ -10,7 +10,7 @@ AXIS Mesh keeps peers connected for [AXIS](..). It decides who may connect and f
 
 - The AXIS core owns the session: authentication, replay protection, denial-of-service defenses, and moving traffic between paths without a new handshake. A path carries traffic only after the peer has authenticated on it.
 - Mesh supplies candidates and chooses among validated paths by reachability, latency, loss, and stability. It never sees plaintext and never bypasses the core's checks.
-- A relay is a path that forwards ciphertext. TURN, a DERP-style relay, a consenting member, and a reverse tunnel differ only in how the path is obtained.
+- A relay is a path that forwards ciphertext. TURN, a consenting member and a reverse tunnel differ only in how the path is obtained.
 - A new technique joins as a provider behind the common candidate interface, within a per-peer probe budget. It does not add a new kind of path or a new session state.
 
 ## Membership

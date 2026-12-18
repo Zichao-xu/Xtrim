@@ -331,7 +331,7 @@ void node_frame(Stream *s, uint8_t *b, size_t n) {
             memcpy(addr + len, port(&s->address), 2);
             advertise(i, s->f, addr, 0);
         }
-    } else if (*b == 'X' && l->known && (options.tcp || options.ice || options.derp))
+    } else if (*b == 'X' && l->known && (options.tcp || options.ice))
         candidate_receive(i, b + 33, n - 33);
     else if (*b == 'F' && l->known && n > 33 && n <= 2081) {
         static int reported;
@@ -375,7 +375,6 @@ void node_tick(void) {
     if (streams->active && upstream == inner_seed && links[upstream].active < 0) streams->fail = 1;
     measure();
     mapping_tick();
-    derp_tick();
     if (!relay)
         stun_tick();
     if (streams->active && streams->peer >= 0 && now >= refresh) {

@@ -2,7 +2,7 @@
 
 ## Per-item status
 
-Native Mesh has **40 of 40 native implementation checks**
+Native Mesh has **39 of 39 native implementation checks**
 and **4 of 4 defensive reviews** complete. The [milestones](README.md#project-milestones)
 are counted separately. The [Python results](https://github.com/Zichao-xu/AXIS-mesh/blob/2e8cfc9/AUDIT.md#historical-python-results) are retained for comparison.
 
@@ -53,7 +53,6 @@ include [field and controlled trials](research/README.md#native-measurements). T
 | Path quality measurement | implemented | [Path selection](native/node.c) tracks smoothed RTT, probe loss and consecutive misses. The dual-stack test replaced delayed and blocked paths. |
 | Relay-to-direct migration | implemented | The default WAN run measured a 30.51 ms maximum transition gap and 12 of 12 ping replies. |
 | TURN | implemented | WAN `--turn` used authenticated UDP allocations at both ends. Direct host-to-relay traffic was blocked. |
-| DERP-style relay | implemented | Full CLI with WAN `--derp` passed through a TLS DERP server with UDP blocked and the hub stopped. |
 | Trusted member relay | implemented | WAN `--member` blocked A–B UDP and stopped the hub. Both ends received ciphertext via C, listening only on its signed tunnel address. |
 | Reverse tunnel | implemented | WAN `--reverse` carried the bidirectional stream using outbound TCP only. |
 | Temporary relay and automatic release | implemented | WAN `--turn` checked no allocation before demand, then confirmed two zero-lifetime refreshes at coturn after native direct recovery. |

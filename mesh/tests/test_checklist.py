@@ -20,24 +20,24 @@ class Checklist(unittest.TestCase):
         before, after = readme.split("## Implementation checklist")
         milestones = re.findall(r"^- \[([ x])\]", before, re.MULTILINE)
         self.assertEqual(len(milestones), 4)
-        self.assertEqual(len(rows), 44)
+        self.assertEqual(len(rows), 43)
         done = list(rows.values()).count("implemented")
         reviews = list(rows.values()).count("reviewed")
         for label, count, total in (
             ("Project milestones", milestones.count("x"), 4),
-            ("Native implementation", done, 40),
+            ("Native implementation", done, 39),
             ("Defensive reviews", reviews, 4),
         ):
             self.assertIn(f"| {label} | {count} | {total-count} |", before)
         self.assertIn(f"**{readme.count('- [ ]')} open**", before)
-        self.assertIn(f"**{done} of 40 native implementation checks**", audit)
+        self.assertIn(f"**{done} of 39 native implementation checks**", audit)
         self.assertIn(f"**{reviews} of 4 defensive reviews**", audit)
         items = re.findall(r"^- \[([ x])\] \*\*(.*?)\.\*\*", after, re.MULTILINE)
-        self.assertEqual(len(items), 44)
+        self.assertEqual(len(items), 43)
         for mark, title in items:
             name = re.sub(r"\[(.*?)\]\(.*?\)", r"\1", title)
             self.assertEqual(
                 mark == "x", rows.pop(name) in {"implemented", "reviewed"}, name
             )
         self.assertFalse(rows)
-        self.assertIn(f"**{readme.count('- [x]')}/48 checked**", before)
+        self.assertIn(f"**{readme.count('- [x]')}/47 checked**", before)

@@ -1,0 +1,464 @@
+// The terminal owns presentation and process control. The sibling engine
+// owns credentials, pairing, validation and all tunnel operations.
+#define _GNU_SOURCE
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <iphlpapi.h>
+#include <bcrypt.h>
+#include <io.h>
+#include <process.h>
+#include <conio.h>
+#define strtok_r strtok_s
+#define strcasecmp _stricmp
+#define PLATFORM "windows"
+#define SUFFIX ".exe"
+#else
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/ioctl.h>
+#include <sys/wait.h>
+#include <ifaddrs.h>
+#include <netdb.h>
+#include <termios.h>
+#include <dirent.h>
+#include <poll.h>
+#ifdef __APPLE__
+#include <sys/random.h>
+#include <mach-o/dyld.h>
+#define PLATFORM "darwin"
+#else
+#define PLATFORM "linux"
+#endif
+#define SUFFIX ""
+#endif
+#include <stdint.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdarg.h>
+#include <ctype.h>
+#include <limits.h>
+#include <time.h>
+#include <signal.h>
+#include <errno.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include "help.h"
+#ifndef VERSION
+#define VERSION "dev"
+#endif
+#if defined(__aarch64__) || defined(_M_ARM64)
+#define CPU "arm64"
+#else
+#define CPU "amd64"
+#endif
+#define eq(a, b) (strcmp((a), (b)) == 0)
+#define lenof(a) (sizeof(a) / sizeof *(a))
+#define args(...) ((char *[]){__VA_ARGS__, NULL})
+static char self[4096], engine[4100], mesh[4140];
+static int error(const char *msg) {
+    fprintf(stderr, "AXIS: %s\n", msg);
+    return 1;
+}
+static int bad(void) { return error("invalid arguments, run axis help"); }
+static void *resize(void *old, size_t n) {
+    void *p = realloc(old, n);
+    if (!p) {
+        perror("allocation");
+        exit(1);
+    }
+    return p;
+}
+static char *copy(const char *s) { return strcpy(resize(NULL, strlen(s) + 1), s); }
+static int name_ok(const char *s) {
+    return *s && (isalnum((unsigned char)*s) || *s == '_') &&
+           strlen(s) == strspn(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-");
+}
+static int hexstr(const char *s) { return *s && strlen(s) == strspn(s, "0123456789abcdef"); }
+static char *trim(char *s) {
+    s += strspn(s, " \t\r\n");
+    size_t n = strlen(s);
+    while (n && isspace((unsigned char)s[n - 1]))
+        s[--n] = 0;
+    return s;
+}
+static void quote(const char *s) {
+    putchar('"');
+    for (; *s; s++) {
+        unsigned char c = *s;
+        if (c == '"' || c == '\\')
+            putchar('\\');
+        if (c < 32 || c >= 127)
+            printf("\\u%04x", c);
+        else
+            putchar(c);
+    }
+    putchar('"');
+}
+static int paths_init(void) {
+#ifdef _WIN32
+    DWORD n = GetModuleFileNameA(NULL, self, sizeof self);
+    if (!n || n >= sizeof self)
+        return 1;
+    char *slash = strrchr(self, '\\');
+#else
+    char path[sizeof self];
+#ifdef __APPLE__
+    uint32_t size = sizeof path;
+    if (_NSGetExecutablePath(path, &size))
+        return 1;
+#else
+    ssize_t n = readlink("/proc/self/exe", path, sizeof path - 1);
+    if (n < 1 || (size_t)n >= sizeof path - 1)
+        return 1;
+    path[n] = 0;
+#endif
+    if (!realpath(path, self))
+        return 1;
+    char *slash = strrchr(self, '/');
+#endif
+    if (!slash)
+        return 1;
+    int prefix = (int)(slash - self + 1);
+    if (snprintf(engine, sizeof engine, "%.*saxis-tun" SUFFIX, prefix, self) >= (int)sizeof engine)
+        return 1;
+    snprintf(mesh, sizeof mesh, "%.*slib/axis-mesh/axis-mesh", prefix, self);
+    if (access(mesh, 0))
+        snprintf(mesh, sizeof mesh, "%.*saxis-mesh", prefix, self);
+    return 0;
+}
+#ifdef _WIN32
+// Quote argv for the Windows CRT, without invoking a command shell.
+static char *winarg(const char *a) {
+    char *out = resize(NULL, strlen(a) * 2 + 3), *p = out;
+    *p++ = '"';
+    for (;;) {
+        size_t n = strspn(a, "\\");
+        a += n;
+        if (!*a || *a == '"')
+            n *= 2;
+        while (n--)
+            *p++ = '\\';
+        if (!*a)
+            break;
+        if (*a == '"')
+            *p++ = '\\';
+        *p++ = *a++;
+    }
+    *p++ = '"';
+    *p = 0;
+    return out;
+}
+#endif
+// Drain beyond the limit so verbose children never block on the pipe.
+static int child(char **v, char *out, size_t cap, int merge, int input) {
+    if (out)
+        out[0] = 0;
+    fflush(NULL);
+    int pipefd[2], rc = 1;
+#ifdef _WIN32
+    (void)input;
+    int save1 = -1, save2 = -1;
+    if (out) {
+        if (_pipe(pipefd, 8192, _O_BINARY | _O_NOINHERIT))
+            return 1;
+        save1 = _dup(1);
+        save2 = _dup(2);
+        _dup2(pipefd[1], 1);
+        if (merge)
+            _dup2(pipefd[1], 2);
+    }
+    int n = 0;
+    while (v[n])
+        n++;
+    char **q = resize(NULL, (n + 1) * sizeof(*q));
+    for (int i = 0; i < n; i++)
+        q[i] = winarg(v[i]);
+    q[n] = NULL;
+    intptr_t pid = _spawnvp(_P_NOWAIT, v[0], (const char *const *)q);
+    for (int i = 0; i < n; i++)
+        free(q[i]);
+    free(q);
+    if (out) {
+        _dup2(save1, 1);
+        _dup2(save2, 2);
+        close(save1);
+        close(save2);
+    }
+#else
+    if (out && pipe(pipefd))
+        return 1;
+    pid_t pid = fork();
+    if (!pid) {
+        signal(SIGINT, SIG_DFL);
+        if (input >= 0 && dup2(input, 0) < 0)
+            _exit(126);
+        if (out) {
+            close(pipefd[0]);
+            if (dup2(pipefd[1], 1) < 0 || (merge && dup2(pipefd[1], 2) < 0))
+                _exit(126);
+            close(pipefd[1]);
+        }
+        execvp(v[0], v);
+        perror(v[0]);
+        _exit(127);
+    }
+#endif
+    if (out) {
+        close(pipefd[1]);
+        size_t used = 0;
+        int truncated = 0;
+        char buf[4096];
+        for (;;) {
+            int got = read(pipefd[0], buf, sizeof buf);
+            if (got < 0 && errno == EINTR)
+                continue;
+            if (got <= 0)
+                break;
+            size_t take = (size_t)got < cap - 1 - used ? (size_t)got : cap - 1 - used;
+            if (take < (size_t)got)
+                truncated = 1;
+            memcpy(out + used, buf, take);
+            used += take;
+        }
+        close(pipefd[0]);
+        out[used] = 0;
+        if (truncated) {
+            const char note[] = "\n[Output truncated]\n";
+            if (merge && cap >= sizeof note)
+                memcpy(out + cap - sizeof note, note, sizeof note);
+            else
+                out[0] = 0;
+        }
+    }
+    if (pid < 0)
+        return 1;
+#ifdef _WIN32
+    return _cwait(&rc, pid, 0) < 0 ? 1 : rc;
+#else
+    while (waitpid(pid, &rc, 0) < 0)
+        if (errno != EINTR)
+            return 1;
+    return WIFEXITED(rc) ? WEXITSTATUS(rc) : 128 + WTERMSIG(rc);
+#endif
+}
+static int run(char **v) { return child(v, NULL, 0, 0, -1); }
+static int foreground(char **v) {
+#ifdef _WIN32
+    return run(v);
+#else
+    signal(SIGPIPE, SIG_DFL);
+    execvp(v[0], v);
+    perror(v[0]);
+    return 1;
+#endif
+}
+static int numeric(const char *s, unsigned max) {
+    if (!*s || s[strspn(s, "0123456789")])
+        return 0;
+    errno = 0;
+    unsigned long v = strtoul(s, NULL, 10);
+    return !errno && v <= max;
+}
+static int endpoint(const char *s, char *host, char *service) {
+    const char *p = strrchr(s, ':');
+    if (!p || strlen(s) > 255 || !numeric(p + 1, 65535) || !atoi(p + 1))
+        return 0;
+    snprintf(service, 6, "%u", (unsigned)atoi(p + 1));
+    if (*s == '[') {
+        if (p - s < 3 || p[-1] != ']')
+            return 0;
+        s++;
+        p--;
+    } else if (memchr(s, ':', p - s))
+        return 0;
+    size_t n = p - s;
+    if (!n || strspn(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.:-") < n)
+        return 0;
+    memcpy(host, s, n);
+    host[n] = 0;
+    return 1;
+}
+#include "profile.h"
+#include "status.h"
+#include "terminal.h"
+#ifdef __APPLE__
+#include "gateway.h"
+#endif
+static int service(char *cmd, char *name) {
+    if (!name_ok(name) || strlen(name) > 240)
+        return bad();
+    char unit[270];
+    const char *verb = eq(cmd, "up") ? "start" : eq(cmd, "down") ? "stop" : cmd;
+#ifdef _WIN32
+    snprintf(unit, sizeof unit, "AxisTunnel$%s", name);
+    if (eq(cmd, "logs") || eq(cmd, "restart")) {
+        char script[512];
+        snprintf(script, sizeof script,
+                 eq(cmd, "logs") ? "Get-Content -Tail 80 -LiteralPath (Join-Path $env:ProgramData "
+                                   "'AXIS\\%s.log') -ErrorAction Stop"
+                                 : "Restart-Service -Name 'AxisTunnel$%s' -ErrorAction Stop",
+                 name);
+        return run(args("powershell.exe", "-NoProfile", "-Command", script));
+    }
+    return run(args("sc.exe", (char *)verb, unit));
+#else
+    if (!strcasestr(name, "axis"))
+        return bad();
+#ifdef __APPLE__
+    (void)verb;
+    snprintf(unit, sizeof unit, "system/%s", name);
+    if (eq(cmd, "logs"))
+        return run(args("/usr/bin/log", "show", "--last", "10m", "--predicate", "process == \"axis-tun\""));
+    if (eq(cmd, "down"))
+        return run(args("launchctl", "kill", "SIGTERM", unit));
+    if (eq(cmd, "restart"))
+        return run(args("launchctl", "kickstart", "-k", unit));
+    return run(args("launchctl", "kickstart", unit));
+#else
+    if (eq(name, "axis") && !access("/etc/init.d/axis", X_OK))
+        return eq(cmd, "logs") ? run(args("logread", "-e", "axis-tun"))
+                               : run(args("/etc/init.d/axis", (char *)verb));
+    snprintf(unit, sizeof unit, "%s.service", name);
+    if (eq(cmd, "logs"))
+        return run(args("journalctl", "--no-pager", "-n", "80", "-u", unit));
+    return run(args("systemctl", (char *)verb, unit));
+#endif
+#endif
+}
+static int cli(int n, char **v) {
+    if (n && (eq(*v, "mesh") || eq(*v, "connect") || eq(*v, "peers") || eq(*v, "link"))) {
+#ifdef _WIN32
+        return error("Mesh requires Linux or macOS");
+#else
+        if (access(mesh, X_OK))
+            return error("install the AXIS bundle with Mesh support");
+#ifdef __APPLE__
+        if (eq(*v, "link"))
+            return n == 2 ? link_gateway(v[1]) : bad();
+        if (!eq(*v, "mesh") && geteuid()) {
+            v[-1] = self;
+            char **a = resize(NULL, (n + 3) * sizeof *a);
+            a[0] = "/usr/bin/sudo";
+            memcpy(a + 1, v - 1, (n + 2) * sizeof *a);
+            return foreground(a);
+        }
+        if (eq(*v, "connect") && (n == 1 || (n == 2 && eq(v[1], "--exit-v4"))))
+            return linked(n, v);
+#else
+        if (eq(*v, "link"))
+            return bad();
+#endif
+        if (eq(*v, "mesh")) {
+            v++;
+            n--;
+        }
+        if (!n || (n == 1 && (eq(*v, "--help") || eq(*v, "help")))) {
+            char text[65536];
+            int rc = child(args(mesh, "--help"), text, sizeof text, 0, -1);
+            char *p = text, *q;
+            while ((q = strstr(p, "axis-mesh "))) {
+                *q = 0;
+                printf("%saxis mesh ", p);
+                p = q + 10;
+            }
+            fputs(p, stdout);
+            return rc;
+        }
+        v[-1] = mesh;
+        return foreground(v - 1);
+#endif
+    }
+    int json = 0, color = !getenv("NO_COLOR"), k = 0;
+    for (int i = 0; i < n; i++)
+        if (eq(v[i], "--json"))
+            json = 1;
+        else if (eq(v[i], "--no-color"))
+            color = 0;
+        else
+            v[k++] = v[i];
+    n = k;
+    v[n] = NULL;
+    if (!n && !json && isatty(0) && isatty(1))
+        return dashboard("", color);
+    char *cmd = n ? *v : "status", *key = NULL;
+    if (n) {
+        n--;
+        v++;
+    }
+    if (eq(cmd, "peer") && n) {
+        if (eq(*v, "list")) {
+            cmd = "status";
+            n--;
+            v++;
+        } else if (eq(*v, "show") && n >= 2 && *v[1]) {
+            cmd = "show";
+            key = v[1];
+            n -= 2;
+            v += 2;
+        }
+    }
+    if (eq(cmd, "status") && n && eq(v[n - 1], "--verbose")) {
+        cmd = "show";
+        n--;
+    }
+    if (eq(cmd, "status") && n && eq(v[0], "--verbose")) {
+        cmd = "show";
+        n--;
+        v++;
+    }
+    if (eq(cmd, "status") || eq(cmd, "show") || eq(cmd, "paths") || eq(cmd, "doctor") || eq(cmd, "ip") ||
+        (!json && (eq(cmd, "watch") || eq(cmd, "netcheck") || eq(cmd, "tui")))) {
+        if (n > 1 || (n && !name_ok(*v)))
+            return bad();
+        char *name = n ? *v : "";
+        return eq(cmd, "tui") ? dashboard(name, color) : report(cmd, name, key, json);
+    }
+    if (json)
+        return bad();
+    if (eq(cmd, "help") || eq(cmd, "-h") || eq(cmd, "--help")) {
+        puts(help);
+        return 0;
+    }
+    if (eq(cmd, "version") || eq(cmd, "--version")) {
+        printf("AXIS %s (%s/%s)\n", VERSION, PLATFORM, CPU);
+        return 0;
+    }
+    if (eq(cmd, "ping") && n == 1) {
+        unsigned char buf[16];
+        int six = inet_pton(AF_INET6, *v, buf) == 1;
+        if (!six && inet_pton(AF_INET, *v, buf) != 1)
+            return bad();
+#ifdef _WIN32
+        return run(args("ping", "-n", "3", *v));
+#else
+        return run(args(six && eq(PLATFORM, "darwin") ? "ping6" : "ping", "-c", "3", *v));
+#endif
+    }
+    if (eq(cmd, "up") && n == 2 && eq(*v, "-f")) {
+        if (run(args(engine, "check", v[1])))
+            return error("use a paired profile and matching engine");
+        return foreground(args(engine, "-f", v[1]));
+    }
+    if (eq(cmd, "up") || eq(cmd, "down") || eq(cmd, "logs") || eq(cmd, "restart"))
+        return n > 1 ? bad() : service(cmd, n ? *v : "axis");
+    return profile(cmd, n, v);
+}
+int main(int argc, char **argv) {
+#ifdef _WIN32
+    WSADATA w;
+    if (WSAStartup(MAKEWORD(2, 2), &w))
+        return 1;
+#else
+    umask(077);
+    signal(SIGPIPE, SIG_IGN);
+#endif
+    if (paths_init())
+        return error("cannot locate client");
+    return cli(argc - 1, argv + 1);
+}

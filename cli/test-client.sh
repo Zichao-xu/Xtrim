@@ -3,6 +3,10 @@
 set -euo pipefail
 client=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
+if [[ -x "$client/lib/axis-mesh/axis-mesh" ]]; then
+  usage=$("$client/axis" mesh)
+  [[ "$usage" == *--via-member* && "$usage" == *--share-relay* && "$usage" != *--derp* ]]
+fi
 if [[ $(uname -s) == Linux ]]; then
   mesh="$client/lib/axis-mesh/axis-mesh"
   (cd mesh && python3 -m unittest discover -s tests)

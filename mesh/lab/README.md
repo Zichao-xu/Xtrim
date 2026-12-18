@@ -60,8 +60,3 @@ For allocation observations only, compile `observe-allocation.c` with
 a native C compiler. Supply the approved observer IPv4, first of four
 reserved high ports and a nonzero hex marker. Filter captures by that marker
 and destination. Keep only complete ordered quartets and anonymize labels.
-
-For `wan.py --derp`, set `DERP_CLIENT` to the absolute Linux CLI path
-beside its bundled Mesh installation. Set `DERP_FIXTURE` to the absolute
-path of the test server built from `derp_fixture.go` in a temporary Go
-module with `tailscale.com/derp/derpserver@v1.90.9`.

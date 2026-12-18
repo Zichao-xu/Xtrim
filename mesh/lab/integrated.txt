@@ -15,10 +15,6 @@ hub offline TCP stable
 hub back TCP stable
 412 echoes, largest gap ms 1685.12
 
-derp
-UDP blocked at startup TCP stable
-DERP with UDP blocked and hub offline TCP stable
-
 diagnostics
 UDP blocked at startup TCP stable
 UDP return blocked TCP stable

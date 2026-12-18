@@ -4,24 +4,24 @@ AXIS E047 uses ML-DSA-44 for signed identity cards, ML-KEM-768 for pairing and s
 
 From an extracted AXIS package, run `./axis` on macOS or Linux and `.\axis.exe` on Windows. Press **m** for actions and **q** on the dashboard to quit. Use `axis version` to check the build. Keep both executables together. Windows driver instructions are in the bundled README.
 
-## Linux Mesh
+## Linux and macOS Mesh
 
 Run `axis mesh` for usage. In the [Mesh guide](../mesh/native/README.md),
-replace `./axis-mesh` with `./axis mesh` when using the Linux ZIP.
+replace `./axis-mesh` with `./axis mesh` when using the bundled CLI.
 The dashboard menu includes member and hub cards, signing, verification,
-one Connect Mesh action and the optional hub. Use `axis connect` for
+one Connect Mesh action and the optional hub. In Connect Mesh, leave the member relay field blank for the default, enter a trusted member IP for backup or enter `share` to volunteer. Use `axis connect` for
 [direct addresses, LAN discovery and member seeds](../mesh/native/README.md#connect-members). Enter one card path at a time,
 then submit an empty answer to finish the list. Verify the administrator
 key independently before joining. Keep the private engine under `lib`.
 
 ## Build from source
 
-Use `make` at the repository root for the local bundle. For a standalone client without Mesh, build the application separately. The Go toolchain and terminal dependencies stay out of the tunnel, drivers and protocol library.
+Use `make` at the repository root for the local bundle. For a standalone client without Mesh, build the application separately. The terminal is C and uses the existing engine for identity and pairing operations. Cross builds use Zig as the C compiler.
 
 ```sh
 make -C core build/axis-tun
 cd app
-go build -trimpath -ldflags="-s -w" -o ../core/build/axis .
+sh build.sh ../core/build/axis
 cd ../core/build
 ./axis help
 ./axis
@@ -85,6 +85,6 @@ For an installed service use `axis up|down|restart|logs [SERVICE]`. The default 
 
 ## Verification
 
-Run `go test -race ./...` and `go vet ./...` here. From the repository root run `python3 app/pairing_test.py core/build/axis` for offline checks. Use `sudo python3 app/smoke.py core/build/axis` on macOS or `sudo bash app/traffic.sh core/build/axis` in a disposable Linux VM. Both need a sibling axis-tun. The macOS test exercises real terminal input and restoration. The Linux test sends traffic in two isolated network namespaces.
+Run `sh test.sh` here. On macOS this includes the signed engine updater. From the repository root run `python3 app/pairing_test.py core/build/axis` for offline checks. Use `sudo python3 app/smoke.py core/build/axis` on macOS or `sudo bash app/traffic.sh core/build/axis` in a disposable Linux VM. Both need a sibling axis-tun. The macOS test exercises real terminal input and restoration. The Linux test sends traffic in two isolated network namespaces.
 
 Run `sudo python3 app/actions_test.py core/build/axis` on an isolated Mac or disposable Linux systemd VM. It exercises the menu with a controlling terminal and temporary profiles. The Linux run creates and removes a temporary service.
