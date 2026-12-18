@@ -94,6 +94,8 @@ def package(cpu, tree, out, keys, version, router=False):
                maintainer="AXIS Packages <86253726+Zichao-xu@users.noreply.github.com>",
                description="AXIS Mesh for OpenWrt" if router else "AXIS terminal client and Mesh", license="MIT",
                contents=contents, section="net", priority="optional", ipk=dict(arch=arch))
+    if router:
+        cfg["scripts"] = dict(postinstall=str(ROOT / "openwrt/postinst"))
     if keys:
         cfg["rpm"] = dict(signature=dict(key_file=str(keys / "rpm.asc")))
         cfg["apk"] = dict(signature=dict(key_file=str(keys / "axis.rsa"), key_name="axis.rsa.pub"))
@@ -114,6 +116,7 @@ def package(cpu, tree, out, keys, version, router=False):
     args = [arg for k, v in info.items() for arg in ("--info", f"{k}:{v}")]
     apk = os.getenv("APK", "apk")
     subprocess.run([apk, "mkpkg", "--compat", "3.0.0", "--files", tree,
+                    "--script", f"post-upgrade:{ROOT / 'openwrt/postinst'}",
                     "--output", target, *args], check=True)
     if keys:
         subprocess.run([apk, "adbsign", "--allow-untrusted", "--sign-key",

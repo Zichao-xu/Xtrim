@@ -380,6 +380,8 @@ void serve(const Policy *p, int local, const char *iface, const char *priv, cons
 #endif
 
 #ifdef __APPLE__
+void exit_dns(const char *address, const char *device);
+
 // Keep the outer UDP path on its original gateway while the two /1 routes exist.
 // A directly attached endpoint already has a more specific on-link route.
 static char undo[128];
@@ -462,10 +464,11 @@ void connect_pair(const Policy *p, int me, char *priv, const char *via, const ch
     if (subnet)
         add_route(subnet);
     if (exit_v4) {
-        fprintf(stderr, "Routing IPv4 via peer. IPv6 and more specific routes stay local.\n");
         pin(via);
+        exit_dns(peer->ip, device);
         add_route("0.0.0.0/1");
         add_route("128.0.0.0/1");
+        printf("Routing IPv4 and system DNS via %s. IPv6 and more specific routes stay local.\n", peer->ip);
     }
 #endif
     printf("Signed peer %s via %s. Send traffic to initiate.\n", peer->ip, via ? via : "inbound UDP");

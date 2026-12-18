@@ -50,8 +50,22 @@ and automatic relay fallback are outside this direct preview.
 
 For an IPv4 exit, run `axis connect --exit-v4` instead. This trusts the peer
 for all IPv4 source addresses and installs two /1 routes until disconnect.
-IPv6, more specific routes and system DNS settings stay unchanged. This is
-not a leak prevention feature. Use `axis peers` for the signed roster and
+Upgrade the gateway first. The macOS client checks the signed peer's DNS
+service through the tunnel before installing the default routes. If the
+check fails, the connection exits. The system gets a temporary default
+resolver for the duration of the exit session. Ordinary connections leave
+DNS alone. IPv6 and more specific routes remain local. Scoped resolvers,
+applications with private DNS and direct DNS traffic can bypass system
+preferences. This mode does not guarantee leak prevention.
+
+The managed OpenWrt service uses the existing dnsmasq executable as a
+separate, uncached forwarder on axis0 (TCP and UDP 42153) to the router's
+resolver at 127.0.0.1:53. Keep that resolver operational. Custom zones must
+allow this port from trusted tunnel peers. No WAN DNS listener is needed.
+The upgrade hook refreshes running managed services. Stopped gateways
+remain stopped. No device-name service is included.
+
+Use `axis peers` for the signed roster and
 `sudo axis show INTERFACE` for live handshake and byte counters on macOS.
 
 ## Create a group

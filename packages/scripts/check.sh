@@ -18,12 +18,14 @@ for cpu in amd64 arm64; do
         case "$f" in
             *.deb) dpkg-deb -x "$f" "$d"; dep=$(dpkg-deb -f "$f" Depends); test "$dep" = iproute2 ;;
             *.ipk) "$tar" xOf "$f" ./data.tar.gz | "$tar" xf - -C "$d"
+                "$tar" xOf "$f" ./control.tar.gz | "$tar" xOf - ./postinst | grep -F "axis-mesh running"
                 "$tar" xOf "$f" ./control.tar.gz | "$tar" xOf - ./control | grep -x 'Depends: ip-full' ;;
             openwrt/*.apk)
                 apk=${APK:-apk}
                 # A disposable dependency stub tests the install layout without network access.
                 "$apk" mkpkg --compat 3.0.0 -I name:ip-full -I version:1.0-r0 -I arch:"$router" -o "$d/ip.apk"
                 "$apk" --no-network --root "$d" --arch "$router" --initdb --allow-untrusted add --force-non-repository "$d/ip.apk" "$f"
+                "$apk" adbdump --allow-untrusted "$f" | grep -F "post-upgrade:"
                 "$apk" adbdump --allow-untrusted "$f" | grep -x '    - ip-full' ;;
             *.rpm) "$tar" xf "$f" -C "$d"; strings "$f" | grep -x iproute ;;
             *) "$tar" xf "$f" -C "$d"; grep -x 'depend = iproute2' "$d/.PKGINFO" ;;

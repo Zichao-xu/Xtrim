@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # GitHub Ubuntu runner. Repackage the verified Linux release files without rebuilding them.
 set -euo pipefail
+bash "$(dirname "$0")/test-exit-dns.sh"
 tag=${1:?provide a version tag}
 src=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)

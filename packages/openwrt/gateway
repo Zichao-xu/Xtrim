@@ -8,19 +8,23 @@ service=/etc/init.d/axis-mesh
 die() { echo "AXIS: $*" >&2; exit 1; }
 case "${1:-}" in
     card) exec "$mesh" --home "$home" init 10.203.77.1 ;;
-    enable|off) ;;
+    enable|off|upgrade-dns) ;;
     *) die 'use axis gateway card, enable or off' ;;
 esac
 [ -z "$(uci changes firewall)" ] || die 'pending firewall changes'
 command -v fw4 >/dev/null || die 'requires OpenWrt fw4'
 # Own only named sections created by this command.
-sections='axispq_in axispq_zone axispq_ping axispq_lan axispq_wan'
+sections='axispq_in axispq_zone axispq_ping axispq_lan axispq_wan axispq_dns'
 for key in $sections; do
     if uci -q get "firewall.$key" >/dev/null; then
         [ -f "$home/managed" ] || die "reserved section in use: $key"
     fi
 done
-if [ "$1" = enable ]; then
+if [ "$1" = upgrade-dns ]; then
+    [ -f "$home/managed" ] || exit 0
+    [ "$(uci -q get firewall.axispq_zone.name || true)" = axispq ] || exit 0
+    uci -q get firewall.axispq_dns >/dev/null && exit 0
+elif [ "$1" = enable ]; then
     [ -f "$home/node.pq" ] || die 'request a card first'
     tmp=$(mktemp -d "$home/import.XXXXXX")
     trap 'rm -rf "$tmp"' EXIT
@@ -54,7 +58,22 @@ rollback() {
     fw4 reload || true
 }
 trap 'rollback; exit 1' HUP INT TERM
+dns_rule() {
+    uci batch <<'RULES'
+set firewall.axispq_dns=rule
+set firewall.axispq_dns.name='AXIS exit DNS'
+set firewall.axispq_dns.src='axispq'
+set firewall.axispq_dns.family='ipv4'
+set firewall.axispq_dns.proto='tcp udp'
+set firewall.axispq_dns.dest_port='42153'
+set firewall.axispq_dns.target='ACCEPT'
+RULES
+}
 configure() {
+    if [ "$1" = upgrade-dns ]; then
+        dns_rule
+        return $?
+    fi
     for key in $sections; do
         uci -q delete "firewall.$key" || true
     done
@@ -86,6 +105,7 @@ set firewall.axispq_ping.src_ip='10.203.77.2'
 set firewall.axispq_ping.proto='icmp'
 set firewall.axispq_ping.target='ACCEPT'
 RULES
+    dns_rule || return 1
     for zone in lan wan; do
         uci batch <<RULES || return 1
 set firewall.axispq_$zone=rule
@@ -119,7 +139,7 @@ if [ "$1" = enable ]; then
         die 'cannot start gateway'
     fi
     printf '%s\n' "$hints"
-else
+elif [ "$1" = off ]; then
     rm -f "$home/managed"
 fi
 rm -f "$backup"
