@@ -1,4 +1,4 @@
-// Linux opt-in, local administrator only. Mesh owns OS routes (Table=off).
+// Mesh opt-in, local administrator only. Mesh owns OS routes (Table=off).
 // Each request names one peer. An existing peer retains its keys and paths
 // on prefix replacement. A removed peer loses all key slots.
 #pragma once
@@ -71,9 +71,15 @@ done:
 // Only the root-owned Mesh process issues peer operations. The UAPI
 // loop buffers the complete, bounded request before taking any locks.
 static int live_request(tun_ctx *c, int fd, char *line) {
+#ifdef __APPLE__
+    uid_t uid;
+    gid_t gid;
+    if (getpeereid(fd, &uid, &gid) || uid) return EPERM;
+#else
     struct ucred cred;
     socklen_t len = sizeof cred;
     if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) || cred.uid) return EPERM;
+#endif
     char *host, *text;
     uint8_t pub[32];
     if (!(host = strchr(line, ' ')) || host - line != 64 || parse_hex(line, pub, 32)) return EINVAL;
@@ -121,6 +127,14 @@ static int live_request(tun_ctx *c, int fd, char *line) {
 
 // The private engine receives a node seed and an IPv4 host over its
 // inherited pipe. No configuration parser or raw-key flags are exposed.
+#ifdef __APPLE__
+// Darwin has no PR_SET_PDEATHSIG. Close the utun even after a supervisor crash.
+static void *watch_parent(void *unused) {
+    while (getppid() != 1)
+        sleep(1);
+    _exit(1);
+}
+#endif
 static int live_init(conf *cf) {
     char key[65], ip[16];
     struct in_addr v4;
@@ -129,6 +143,12 @@ static int live_init(conf *cf) {
     axis_wipe(key, sizeof key);
     cf->table_off = cf->dup = cf->naddr = 1;
     cf->port = 42100;
+#ifdef __APPLE__
+    if (getenv("AXIS_OUTBOUND")) cf->port = 0;
+    pthread_t watcher;
+    if (pthread_create(&watcher, NULL, watch_parent, NULL)) return -1;
+    pthread_detach(watcher);
+#endif
     snprintf(cf->addr[0], sizeof cf->addr[0], "%s/32", ip);
     return 0;
 }

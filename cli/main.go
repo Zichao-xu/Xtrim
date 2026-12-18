@@ -34,7 +34,11 @@ const help = heading + `Post-quantum IP tunnel and Mesh
   axis pair FILE PEER.pub PAIR
   axis peer add FILE PEER.pub PAIR CIDR [HOST:PORT]
   axis peer remove FILE PUBLIC_KEY
-  axis mesh [ARGS...]                   Linux network membership and discovery
+  axis mesh [ARGS...]                   Signed network membership (Linux, macOS)
+  axis link SSH_DESTINATION             Link Mac to a trusted OpenWrt router
+  axis connect [--exit-v4]              Connect a linked Mac (IPv6 stays local)
+  axis connect [NETWORK] [--via IPv4]  Connect a signed pair
+  axis peers                            List signed members
   axis version | help
 
 Init creates FILE.pub. Compare card fingerprints before pairing.
@@ -50,8 +54,16 @@ func run(bin string, args ...string) error {
 	c.Stderr = os.Stderr
 	return c.Run()
 }
+func clientPath() (string, error) {
+	path, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(path)
+}
+
 func enginePath() (string, error) {
-	exe, e := os.Executable()
+	exe, e := clientPath()
 	if e != nil {
 		return "", e
 	}
@@ -83,11 +95,39 @@ func main() {
 	}
 }
 func cli(args []string) error {
-	if len(args) > 0 && args[0] == "mesh" {
-		if runtime.GOOS != "linux" {
-			return errors.New("Mesh currently requires Linux")
+	if len(args) > 0 && runtime.GOOS == "darwin" {
+		switch args[0] {
+		case "link":
+			exe, err := clientPath()
+			if err != nil {
+				return err
+			}
+			return foreground("/bin/bash", append([]string{filepath.Join(filepath.Dir(exe), "lib", "axis-mesh", "link.sh")}, args[1:]...))
+		case "connect", "peers":
+			if os.Geteuid() != 0 {
+				exe, err := clientPath()
+				if err != nil {
+					return err
+				}
+				return foreground("/usr/bin/sudo", append([]string{exe}, args...))
+			}
+			if args[0] == "connect" && (len(args) == 1 || len(args) == 2 && args[1] == "--exit-v4") {
+				var err error
+				args, err = linkedArgs(args)
+				if err != nil {
+					return err
+				}
+			}
 		}
-		exe, err := os.Executable()
+	}
+	if len(args) > 0 && (args[0] == "connect" || args[0] == "peers") {
+		args = append([]string{"mesh"}, args...)
+	}
+	if len(args) > 0 && args[0] == "mesh" {
+		if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+			return errors.New("Mesh requires Linux or macOS")
+		}
+		exe, err := clientPath()
 		if err != nil {
 			return err
 		}
@@ -97,7 +137,7 @@ func cli(args []string) error {
 			bin = filepath.Join(dir, "axis-mesh")
 		}
 		if _, err := os.Stat(bin); err != nil {
-			return errors.New("install the Linux AXIS bundle with Mesh support")
+			return errors.New("install the AXIS bundle with Mesh support")
 		}
 		if len(args) == 1 || (len(args) == 2 && (args[1] == "--help" || args[1] == "help")) {
 			help, err := exec.Command(bin, "--help").Output()

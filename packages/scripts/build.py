@@ -150,9 +150,12 @@ def main():
             stage(args.mesh, cpu, tree, args.manifest or args.mesh / "SHA256SUMS")
             router = Path(tmp) / (cpu + "-router")
             shutil.copytree(tree, router, symlinks=True)
-            launcher = router / "usr/bin/axis"
-            launcher.write_text('#!/bin/sh\nif [ "$1" = mesh ]; then shift; fi\nexec /usr/lib/axis-mesh/axis-mesh "$@"\n')
-            launcher.chmod(0o755)
+            for script, path in (("axis", "usr/bin/axis"), ("axis.init", "etc/init.d/axis-mesh"),
+                                 ("gateway", "usr/lib/axis-mesh/gateway")):
+                dest = router / path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / "openwrt" / script, dest)
+                dest.chmod(0o755)
             package(cpu, router, out, args.keys, version, router=True)
             add_client(args.axis or args.mesh, cpu, tree)
             package(cpu, tree, out, args.keys, version)

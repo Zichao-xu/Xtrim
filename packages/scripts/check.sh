@@ -34,6 +34,10 @@ for cpu in amd64 arm64; do
         test -x "$d/usr/bin/axis"
         if [[ $f == openwrt/* ]]; then
             test ! -e "$d/usr/lib/axis"
+            for script in "$d/etc/init.d/axis-mesh" "$d/usr/lib/axis-mesh/gateway" "$d/usr/bin/axis"; do
+                test -x "$script"
+                sh -n "$script"
+            done
             grep -Fq 'exec /usr/lib/axis-mesh/axis-mesh' "$d/usr/bin/axis"
         else
             test "$d/usr/bin/axis" -ef "$d/usr/lib/axis/axis"

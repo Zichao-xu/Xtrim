@@ -1,4 +1,4 @@
-# AXIS Mesh Linux PQ preview
+# AXIS Mesh PQ preview
 
 Use fresh homes and issue new cards and a new signed network. All members
 and the hub must upgrade together. Mesh format 4 requires AXIS E047 (wire 247).
@@ -15,6 +15,44 @@ Keep the two symlinks. The single static executable runs Mesh by default
 and the managed AXIS E047 tunnel engine when invoked as axis-tun.
 Linux needs root for startup, TUN, procfs, a shell and iproute2.
 No Python, pip, OpenSSH, external crypto library or database is required.
+
+## Link a Mac and OpenWrt
+
+Install the matching macOS ZIP and OpenWrt `axis` package. Keep the entire
+ZIP together. Use a trusted router with a verified SSH host key, root SSH
+access, fw4, standard lan/wan zones, WAN masquerading and an unused axis0.
+The two-member preview reserves 10.203.77.1 and 10.203.77.2. Check that
+they are free. Use a fresh default Mesh home on each device.
+
+On the Mac, replace ROUTER with the SSH destination you already trust.
+
+```sh
+axis link ROUTER
+axis peers
+axis connect
+```
+
+Link runs once. It creates keys locally on each device, signs a two-member
+network on the Mac, and sends the signed membership over SSH. It enables
+the router service at boot and opens IPv4 UDP 42100. A new firewall zone
+permits ping and forwarding from the signed client to LAN and WAN.
+An existing firewall.axis zone covering axis0 retains its policies, which
+may grant broader access. Only link devices you trust with that access.
+On the router, `axis gateway off` stops the service and removes managed
+firewall settings. It retains the enrollment for reuse.
+
+Connect runs in the foreground. On the home subnet it uses the local router
+address. Elsewhere it uses the WAN IPv4 recorded at link time and routes
+the home subnet after a successful ping. Stop with Ctrl-C. Reconnect
+after moving networks. Run link again to refresh a changed WAN address.
+Overlapping home and remote networks, upstream NAT without a port forward,
+and automatic relay fallback are outside this direct preview.
+
+For an IPv4 exit, run `axis connect --exit-v4` instead. This trusts the peer
+for all IPv4 source addresses and installs two /1 routes until disconnect.
+IPv6, more specific routes and system DNS settings stay unchanged. This is
+not a leak prevention feature. Use `axis peers` for the signed roster and
+`sudo axis show INTERFACE` for live handshake and byte counters on macOS.
 
 ## Create a group
 

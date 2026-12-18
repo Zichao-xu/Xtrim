@@ -59,3 +59,4 @@ void install(const Card *c, int index, const char *endpoint, int reset);
 void start_tunnel(const Card *, const char *);
 int running(void);
 int64_t millis(void);
+void connect_pair(const Policy *, int, char *, const char *, const char *, int);

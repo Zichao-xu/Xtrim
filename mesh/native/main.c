@@ -202,6 +202,9 @@ static void sign_cards(int n, char **args) {
     fingerprint(p);
     printf("Signed %d nodes with ML-DSA-44. Transfer the bundle over a trusted channel.\n", p->count);
 }
+static const char *via, *subnet;
+static int direct, enroll, exit_v4;
+
 static void up(const char *device, const char *dir, int server, int relay_only) {
     static Bundle b, next;
     Policy *p = &b.p;
@@ -222,6 +225,8 @@ static void up(const char *device, const char *dir, int server, int relay_only) 
         b = next;
     }
     CHECK((device == NULL) == p->hub, "use up for LAN and join or hub for WAN");
+    if (direct)
+        CHECK(p->count == 2 && !p->hub, "connect requires a signed two-member network without a hub");
     SigningKey k;
     credentials(server ? "hub.pq" : "node.pq", &k, 0);
     char priv[65], pub[65];
@@ -249,12 +254,22 @@ static void up(const char *device, const char *dir, int server, int relay_only) 
         close(home);
     }
     CHECK(me >= 0, "identity is not in this signed network");
+    if (direct) {
+        axis_wipe(&k, sizeof k);
+        if (!enroll)
+            connect_pair(p, me, priv, via, subnet, exit_v4);
+        return;
+    }
+#ifdef __linux__
     if (server)
         memcpy(hub_private, k.seed, 32);
     if (!device)
         wan(p, server ? -1 : me, priv, &k, digest, relay_only);
     else
         serve(p, me, device, priv, &k, digest);
+#else
+    CHECK(0, "use connect on macOS");
+#endif
 }
 int main(int argc, char **argv) {
     const char *home = "/var/lib/axis-mesh-pq";
@@ -271,11 +286,16 @@ int main(int argc, char **argv) {
     if (argc < 2 || !strcmp(argv[1], "--help")) {
         puts("AXIS Mesh | Post-quantum preview\n  axis-mesh [--home DIR] init PRIVATE_IP\n  axis-mesh "
              "[--home "
-             "DIR] sign OUTPUT CARD CARD... [--version N]\n  axis-mesh verify NETWORK\n  axis-mesh "
-             "[--home DIR] up DEVICE [NETWORK]");
+             "DIR] sign OUTPUT CARD CARD... [--version N]\n  axis-mesh verify NETWORK\n  axis-mesh enroll NETWORK");
+        puts("  axis connect [NETWORK] [--via IPv4]\n  axis peers");
+#ifdef __APPLE__
+        puts("  With --via add [--subnet PRIVATE_CIDR] [--exit-v4] (IPv6 stays local)");
+#else
+        puts("  axis-mesh [--home DIR] up DEVICE [NETWORK]");
         puts("  hub-init IP[,IP] | sign OUTPUT CARD CARD... --hub HUB_CARD | hub [NETWORK] | join "
              "[NETWORK] "
              "[--relay-only | --stun IPv4:PORT ...]");
+#endif
         return argc < 2 ? 2 : 0;
     }
     if (!strcmp(argv[1], "verify") && argc == 3) {
@@ -291,6 +311,25 @@ int main(int argc, char **argv) {
     int root = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     CHECK(root >= 0 && !fstat(root, &st) && st.st_uid == geteuid() && !(st.st_mode & 077),
           "use a private home owned by this user (0700)");
+    if (!strcmp(argv[1], "peers") && argc == 2) {
+        static Bundle b;
+        CHECK(!fchdir(root), "cannot enter private home");
+        read_exact("network", &b, sizeof b, 1);
+        verify(&b);
+        SigningKey k;
+        credentials("node.pq", &k, 0);
+        puts("Signed members (availability not checked)");
+        for (int i = 0; i < b.p.count; i++)
+            printf("%s  %s\n", b.p.nodes[i].ip,
+                   memcmp(&k.auth, &b.p.nodes[i].auth, sizeof k.auth) ? "peer" : "self");
+        axis_wipe(&k, sizeof k);
+        return 0;
+    }
+    enroll = !strcmp(argv[1], "enroll");
+    direct = enroll || !strcmp(argv[1], "connect");
+#ifdef __APPLE__
+    CHECK(direct || !strcmp(argv[1], "init") || !strcmp(argv[1], "sign"), "use connect on macOS");
+#endif
     int lock = openat(root, "lock", O_CREAT | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0600);
     CHECK(lock >= 0 && !flock(lock, LOCK_EX | LOCK_NB), "home already in use");
     // Resolve command-line paths before entering the private state directory.
@@ -300,7 +339,9 @@ int main(int argc, char **argv) {
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[1], "join") && !strcmp(argv[i], "--stun")) {
             CHECK(++i < argc, "missing STUN observer");
+#ifdef __linux__
             stun_add(argv[i]);
+#endif
             observers++;
             continue;
         }
@@ -308,6 +349,7 @@ int main(int argc, char **argv) {
             CHECK(!strcmp(argv[1], "join") && !strcmp(argv[i], "--relay-only"),
                   "unsupported WAN option");
         if (((!strcmp(argv[1], "join") || !strcmp(argv[1], "hub")) && strcmp(argv[i], "--relay-only")) ||
+            (direct && i == 2 && argv[i][0] != '-') ||
             (!strcmp(argv[1], "up") && i == 3) ||
             (!strcmp(argv[1], "sign") && strcmp(argv[i], "--version") && strcmp(argv[i], "--hub") &&
              (i == 2 || strcmp(argv[i - 1], "--version")))) {
@@ -326,7 +368,31 @@ int main(int argc, char **argv) {
               errno == ENOENT && access("hub-v2.key", F_OK) < 0 && errno == ENOENT &&
               access("network.db", F_OK) < 0 && errno == ENOENT,
           "use a new private home for PQ enrollment");
-    if (!strcmp(argv[1], "init") && argc == 3) {
+    if (direct) {
+        const char *dir = NULL;
+        for (int i = 2; i < argc; i++) {
+            if (i == 2 && argv[i][0] != '-')
+                dir = argv[i];
+            else if (!strcmp(argv[i], "--via") && !via && i + 1 < argc) {
+                via = argv[++i];
+                Addr a = {0};
+                a.v4.sin_family = AF_INET;
+                CHECK(inet_pton(AF_INET, via, &a.v4.sin_addr) == 1 && valid_address(&a),
+                      "expected reachable IPv4 address");
+            }
+#ifdef __APPLE__
+            else if (!strcmp(argv[i], "--subnet") && !subnet && i + 1 < argc)
+                subnet = argv[++i];
+            else if (!strcmp(argv[i], "--exit-v4") && !exit_v4)
+                exit_v4 = 1;
+#endif
+            else
+                CHECK(0, "invalid connect arguments");
+        }
+        CHECK(!enroll || (argc == 3 && dir), "enroll requires a signed directory");
+        CHECK(via || (!subnet && !exit_v4), "gateway routes require --via");
+        up("", dir, 0, 0);
+    } else if (!strcmp(argv[1], "init") && argc == 3) {
         issue(argv[2], 0);
     } else if (!strcmp(argv[1], "sign") && argc >= 5)
         sign_cards(argc - 2, argv + 2);

@@ -1,18 +1,18 @@
 #define _GNU_SOURCE
 #include "mesh.h"
-#ifndef __linux__
-void serve(const Policy *p, int local, const char *iface, const char *priv, const SigningKey *key,
-           const uint8_t *digest) {
-    CHECK(0, "LAN interfaces require Linux");
-}
-#else
 #include <dirent.h>
 #include <ifaddrs.h>
 #include <limits.h>
 #include <net/if.h>
 #include <poll.h>
 #include <signal.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#define PREFIX "utun"
+#else
 #include <sys/prctl.h>
+#define PREFIX "axis"
+#endif
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -42,12 +42,16 @@ static void cleanup(void) {
 }
 static int request(const char *dev, const char *msg, const char *expected) {
     struct sockaddr_un a = {.sun_family = AF_UNIX};
-    snprintf(a.sun_path, sizeof a.sun_path, "/run/axis/%s.sock", dev);
-    int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    snprintf(a.sun_path, sizeof a.sun_path, "/var/run/axis/%s.sock", dev);
+    int s = socket(AF_UNIX, SOCK_STREAM, 0);
     if (s < 0)
         return 0;
     struct timeval tv = {.tv_sec = 2};
+#ifdef __APPLE__
+    pid_t cred;
+#else
     struct ucred cred;
+#endif
     socklen_t size = sizeof cred;
     char reply[32768];
     size_t n = 0;
@@ -55,7 +59,11 @@ static int request(const char *dev, const char *msg, const char *expected) {
     if (setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv) ||
         setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv) ||
         connect(s, (struct sockaddr *)&a, sizeof a) ||
+#ifdef __APPLE__
+        getsockopt(s, SOL_LOCAL, LOCAL_PEERPID, &cred, &size) || cred != engine)
+#else
         getsockopt(s, SOL_SOCKET, SO_PEERCRED, &cred, &size) || cred.pid != engine)
+#endif
         goto done;
     if (send(s, msg, strlen(msg), MSG_NOSIGNAL) != (ssize_t)strlen(msg))
         goto done;
@@ -75,15 +83,15 @@ done:
     return ok;
 }
 static int find_device(const char *pub) {
-    DIR *dir = opendir("/run/axis");
+    DIR *dir = opendir("/var/run/axis");
     if (!dir)
         return 0;
     char expected[128];
-    snprintf(expected, sizeof expected, "listen_port=42100\nlocal_public_key=%s\n", pub);
+    snprintf(expected, sizeof expected, "local_public_key=%s\n", pub);
     struct dirent *e;
     while ((e = readdir(dir))) {
         char *s = e->d_name;
-        if (strncmp(s, "axis", 4))
+        if (strncmp(s, PREFIX, 4))
             continue;
         size_t n = 4 + strspn(s + 4, "0123456789");
         if (n <= 4 || n >= sizeof device || strcmp(s + n, ".sock"))
@@ -98,14 +106,22 @@ static int find_device(const char *pub) {
     closedir(dir);
     return 0;
 }
+#ifdef __APPLE__
+static int outbound;
+#endif
 static void launch(const Card *self, const char *priv) {
     char exe[PATH_MAX];
+#ifdef __APPLE__
+    uint32_t size = sizeof exe;
+    CHECK(!_NSGetExecutablePath(exe, &size), "cannot locate AXIS Mesh");
+#else
     ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
     CHECK(n > 0 && n < (ssize_t)sizeof exe - 1, "cannot locate AXIS Mesh");
     exe[n] = 0;
     char *base = strrchr(exe, '/') + 1;
     CHECK((size_t)(base - exe) + sizeof "axis-tun" <= sizeof exe, "path too long");
     strcpy(base, "axis-tun");
+#endif
     int fds[2];
     CHECK(!pipe(fds), "cannot prepare configuration pipe");
     int fd = fds[1];
@@ -116,7 +132,15 @@ static void launch(const Card *self, const char *priv) {
     pid_t parent = getpid();
     engine = fork();
     if (engine == 0) {
-        if (prctl(PR_SET_PDEATHSIG, SIGTERM) || getppid() != parent)
+#ifdef __linux__
+        if (prctl(PR_SET_PDEATHSIG, SIGTERM))
+            _exit(1);
+#endif
+#ifdef __APPLE__
+        if (outbound && setenv("AXIS_OUTBOUND", "1", 1))
+            _exit(1);
+#endif
+        if (getppid() != parent)
             _exit(1);
         if (dup2(fds[0], STDIN_FILENO) < 0)
             _exit(1);
@@ -136,9 +160,8 @@ static void launch(const Card *self, const char *priv) {
     CHECK(found, "cannot start matching managed axis-tun beside axis-mesh");
     printf("Started %s at %s/32\n", device, self->ip);
 }
-void install(const Card *c, int index, const char *endpoint, int reset) {
-    char msg[256], cidr[24];
-    snprintf(cidr, sizeof cidr, "%s/32", c->ip);
+static void configure_peer(const Card *c, int index, const char *endpoint, int reset, const char *cidr) {
+    char msg[256];
     if (reset) {
         snprintf(msg, sizeof msg, "peer=2\n%s - -\n\n", c->key);
         CHECK(request(device, msg, NULL), "cannot retire old peer session");
@@ -149,16 +172,29 @@ void install(const Card *c, int index, const char *endpoint, int reset) {
     axis_wipe(secret, sizeof secret);
     CHECK(request(device, msg, NULL), "cannot install signed peer");
     axis_wipe(msg, sizeof msg);
-    if (reset)
-        return;
+}
+static void add_route(const char *cidr) {
     pid_t child = fork();
     if (!child) {
+#ifdef __APPLE__
+        execl("/sbin/route", "route", "-n", "add", "-net", cidr, "-interface", device, (char *)0);
+#else
         execlp("ip", "ip", "route", "add", cidr, "dev", device, "proto", "static", (char *)0);
+#endif
         _exit(127);
     }
     int status;
     CHECK(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status),
           "cannot install peer route");
+}
+
+#ifdef __linux__
+void install(const Card *c, int index, const char *endpoint, int reset) {
+    char cidr[24];
+    snprintf(cidr, sizeof cidr, "%s/32", c->ip);
+    configure_peer(c, index, endpoint, reset, cidr);
+    if (!reset)
+        add_route(cidr);
 }
 
 // AXISLAN4: fixed byte arrays avoid alignment and host byte order on the wire.
@@ -299,9 +335,11 @@ static int exchange(const Policy *p, int local, const char *iface, const Signing
         poll(NULL, 0, (int)remaining);
     return count;
 }
+#endif
 void start_tunnel(const Card *self, const char *priv) {
     setbuf(stdout, NULL);
     signal(SIGINT, stop);
+    signal(SIGHUP, stop);
     signal(SIGTERM, stop);
     atexit(cleanup);
     if (self)
@@ -313,6 +351,7 @@ int running(void) {
     CHECK(engine < 0 || alive(), "AXIS tunnel exited unexpectedly");
     return 1;
 }
+#ifdef __linux__
 void serve(const Policy *p, int local, const char *iface, const char *priv, const SigningKey *key,
            const uint8_t *digest) {
 
@@ -339,3 +378,97 @@ void serve(const Policy *p, int local, const char *iface, const char *priv, cons
     CHECK(stopping, "AXIS tunnel exited unexpectedly");
 }
 #endif
+
+#ifdef __APPLE__
+// Keep the outer UDP path on its original gateway while the two /1 routes exist.
+// A directly attached endpoint already has a more specific on-link route.
+static char undo[128];
+static void unpin(void) {
+    if (*undo && system(undo))
+        fprintf(stderr, "AXIS Mesh: check the endpoint host route\n");
+}
+static void pin(const char *via) {
+    char cmd[128], line[256], gateway[16] = "";
+    snprintf(cmd, sizeof cmd, "/sbin/route -n get %s", via);
+    FILE *f = popen(cmd, "r");
+    CHECK(f, "cannot inspect endpoint route");
+    int routed = 0;
+    while (fgets(line, sizeof line, f)) {
+        if (strstr(line, "GATEWAY"))
+            routed = 1;
+        sscanf(line, " gateway: %15s", gateway);
+    }
+    CHECK(!pclose(f), "no endpoint route");
+    if (!routed)
+        return;
+    struct in_addr ip;
+    CHECK(inet_pton(AF_INET, gateway, &ip) == 1, "expected an IPv4 gateway");
+    snprintf(cmd, sizeof cmd, "/sbin/route -n add -host %s %s", via, gateway);
+    CHECK(!system(cmd), "cannot reserve endpoint route");
+    snprintf(undo, sizeof undo, "/sbin/route -n delete -host %s %s", via, gateway);
+    atexit(unpin);
+}
+static void check_subnet(const char *s, const Policy *p, const char *via) {
+    char addr[16], bits[3], extra;
+    struct in_addr ip;
+    CHECK(sscanf(s, "%15[0-9.]/%2[0-9]%c", addr, bits, &extra) == 2 &&
+              inet_pton(AF_INET, addr, &ip) == 1, "invalid IPv4 subnet");
+    int n = atoi(bits);
+    uint32_t a = ntohl(ip.s_addr);
+    CHECK(n <= 32 && bits[0] != '0' && ((n >= 8 && a >> 24 == 10) ||
+              (n >= 12 && a >> 20 == 0xac1) || (n >= 16 && a >> 16 == 0xc0a8)),
+          "use a private subnet");
+    uint32_t mask = UINT32_MAX << (32 - n);
+    CHECK((a & mask) == a, "use the subnet base address");
+    for (int i = 0; i <= 2; i++)
+        CHECK((ntohl(inet_addr(i == 2 ? via : p->nodes[i].ip)) & mask) != a,
+              "subnet overlaps a member or the tunnel endpoint");
+}
+#endif
+
+void connect_pair(const Policy *p, int me, char *priv, const char *via, const char *subnet, int exit_v4) {
+    const Card *peer = &p->nodes[1 - me];
+    char endpoint[32] = "-", host[24], allowed[64];
+    CHECK(!geteuid(), "connect requires root");
+    if (via) {
+        CHECK(strcmp(via, peer->ip) && strcmp(via, p->nodes[me].ip), "endpoint overlaps membership");
+        snprintf(endpoint, sizeof endpoint, "%s:42100", via);
+    }
+    snprintf(host, sizeof host, "%s/32", peer->ip);
+    snprintf(allowed, sizeof allowed, "%s", host);
+#ifdef __APPLE__
+    outbound = via != NULL;
+    if (subnet) {
+        check_subnet(subnet, p, via);
+        snprintf(allowed, sizeof allowed, "%s,%s", host, subnet);
+    }
+    if (exit_v4)
+        strcpy(allowed, "0.0.0.0/1,128.0.0.0/1");
+#endif
+    start_tunnel(p->nodes + me, priv);
+    axis_wipe(priv, 65);
+    configure_peer(peer, 1 - me, endpoint, 0, allowed);
+    axis_wipe(psk, sizeof psk);
+    add_route(host);
+#ifdef __APPLE__
+    if (via) {
+        char cmd[128];
+        snprintf(cmd, sizeof cmd, "/sbin/ping -n -q -c 3 -o -W 1000 %s >/dev/null", peer->ip);
+        int ok = !system(cmd);
+        CHECK(ok || (!exit_v4 && !subnet), "gateway did not respond, routes unchanged");
+        if (ok)
+            printf("Connected to %s\n", peer->ip);
+    }
+    if (subnet)
+        add_route(subnet);
+    if (exit_v4) {
+        fprintf(stderr, "Routing IPv4 via peer. IPv6 and more specific routes stay local.\n");
+        pin(via);
+        add_route("0.0.0.0/1");
+        add_route("128.0.0.0/1");
+    }
+#endif
+    printf("Signed peer %s via %s. Send traffic to initiate.\n", peer->ip, via ? via : "inbound UDP");
+    while (running())
+        poll(NULL, 0, 500);
+}

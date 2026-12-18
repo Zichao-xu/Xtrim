@@ -25,6 +25,11 @@ for os in darwin linux windows; do
       mkdir "$dir"
       install -m 755 "axis-tun-$os-$arch" "$dir/axis-tun"
     fi
+    if [[ "$os" == darwin ]]; then
+      mkdir -p "$dir/lib/axis-mesh"
+      install -m 755 "mesh-darwin-$arch" "$dir/lib/axis-mesh/axis-mesh"
+      cp "$src/../mesh/native/link.sh" "$src/../mesh/native/README.md" "$dir/lib/axis-mesh/"
+    fi
     if [[ "$os" == linux ]]; then
       mkdir "$dir/lib"
       mesh="$src/../mesh/native/build/pq/packages"
