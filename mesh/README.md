@@ -23,7 +23,8 @@ development tests and offline analysis.
 
 ## Project milestones
 
-**47/47 checked** for native Mesh. **0 open**.
+Historical native checklist · **47/47 checked** · **0 open**. Track the [automatic Mesh
+preview](native/MANAGED.md#coverage) separately.
 Historical item 45 was retired. The existing trusted member relay is
 counted once. The original audit covered 44 technical items.
 
@@ -138,7 +139,7 @@ Cover each of these conditions in a reproducible lab matrix. Repeat representati
 
 For each method, record success rate, setup latency at P50/P95/P99, probe count and bytes, CPU and memory use, connection maintenance cost, relay dependence, failure reasons, and security boundaries. Keep case-level results and use the applicable passing cases as regression tests.
 
-The field target is **99% direct connectivity for sessions that require NAT traversal**. The initial test window is 10 seconds. A success requires bidirectional AXIS traffic on a direct path. Relay-only and failed sessions stay in the denominator. Publish sample counts and outcomes by network pair, and report native direct paths and overall connectivity separately.
+Set a field target after measuring the attainable rate by network type. Record the observation window for each trial. A success requires bidirectional AXIS traffic on a direct path. Relay-only and failed sessions stay in the denominator. Publish sample counts and outcomes by network pair, and report native direct paths and overall connectivity separately.
 
 ## References
 

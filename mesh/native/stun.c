@@ -1,39 +1,132 @@
 #include "transport.h"
+#ifndef _WIN32
+#include <netdb.h>
+#endif
 
 // Optional IPv4 Binding observations, isolated from authenticated route selection.
 typedef struct {
     Addr server;
-    uint8_t request[20];
+    uint8_t request[20 + 4 + 32];
+    int peer;
     uint8_t mapping[6]; // XOR-MAPPED-ADDRESS, fixed IPv4 XOR mask
     int received;
 } Observer;
 static Observer observers[4];
-static int count, attempt;
+static int count, attempt, configured;
 static int64_t next;
+static int started_pair, transient;
 
-void stun_add(const char *spec) {
+static int parse_service(const char *spec, Addr *out) {
     char host[INET_ADDRSTRLEN];
     const char *sep = strchr(spec, ':');
-    CHECK(sep && sep > spec && (size_t)(sep - spec) < sizeof host && sep[1] &&
-              strspn(sep + 1, "0123456789") == strlen(sep + 1),
-          "use an IPv4 STUN server and port");
+    if (!(sep && sep > spec && (size_t)(sep - spec) < sizeof host && sep[1] &&
+              strspn(sep + 1, "0123456789") == strlen(sep + 1))) return 0;
     memcpy(host, spec, sep - spec);
     host[sep - spec] = 0;
     long portnum = strtol(sep + 1, NULL, 10);
     Addr a = {0};
     a.v4.sin_family = AF_INET;
-    CHECK(portnum > 0 && portnum <= 65535 && inet_pton(AF_INET, host, &a.v4.sin_addr) == 1 &&
-              valid_address(&a),
-          "invalid STUN address");
+    if (!(portnum > 0 && portnum <= 65535 && inet_pton(AF_INET, host, &a.v4.sin_addr) == 1 &&
+              valid_address(&a))) return 0;
     *port(&a) = htons(portnum);
+    *out = a;
+    return 1;
+}
+static void add_observer(Addr a) {
     for (int i = 0; i < count; i++)
         if (equal(&a, &observers[i].server))
             return;
     CHECK(count < 4, "use at most four STUN observers");
-    observers[count++].server = a;
+    observers[count++] = (Observer){.server = a};
+    configured = count;
 }
+void stun_add(const char *spec) {
+    Addr a;
+    CHECK(parse_service(spec, &a), "invalid STUN address");
+    add_observer(a);
+}
+
+// Two independent providers suffice to tolerate a single outage.
+// Resolve once at startup, never inside the transport polling loop.
+enum { PROVIDERS = 2 };
+static Addr brokers[PROVIDERS], discovery[4];
+static int initialized, nbrokers, nservers;
+static int services(Addr *out, int cap, const char *list, int preset) {
+    if (!list || !*list) return 0;
+    int n = 0;
+    while (*list && n < cap) {
+        size_t len = strcspn(list, ",");
+        char spec[256];
+        if (!len || len >= sizeof spec) break;
+        memcpy(spec, list, len);
+        spec[len] = 0;
+        list += len;
+        if (*list) list++;
+        Addr a;
+        if (!parse_service(spec, &a)) {
+            char *sep = strrchr(spec, ':');
+            if (!sep || sep == spec || !sep[1] || strspn(sep+1, "0123456789") != strlen(sep+1)) continue;
+            *sep++ = 0;
+            long portnum = strtol(sep, NULL, 10);
+            if (portnum < 1 || portnum > 65535) continue;
+            struct addrinfo hint = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM}, *res;
+            if (getaddrinfo(spec, NULL, &hint, &res)) continue;
+            a = (Addr){.v4 = *(struct sockaddr_in *)res->ai_addr};
+            freeaddrinfo(res);
+            *port(&a) = htons(portnum);
+        }
+        if (!valid_address(&a) || (preset && !public_ipv4(&a))) continue;
+        int i = 0;
+        while (i < n && !equal(&out[i], &a)) i++;
+        if (i == n) out[n++] = a;
+    }
+    return n;
+}
+void discovery_init(void) {
+    if (initialized) return;
+    initialized = 1;
+    int enabled = !access("allow-internet", F_OK);
+    if (enabled) {
+        char consent[3];
+        read_exact("allow-internet", consent, 3, 1);
+        CHECK(!memcmp(consent, "yes", 3), "invalid local internet consent");
+    }
+    const char *stun = getenv("AXIS_INVITE_STUN"), *mqtt = getenv("AXIS_HINT_MQTT");
+    if (enabled && !stun) nservers = services(discovery, sizeof discovery / sizeof *discovery,
+        "stun.cloudflare.com:3478,stun.l.google.com:19302,"
+        "stun.miwifi.com:3478,stun.chat.bilibili.com:3478", 1);
+    else nservers = services(discovery, 4, stun, 0);
+    if (enabled && !mqtt) nbrokers = services(brokers, PROVIDERS,
+        "test.mosquitto.org:1883,broker.emqx.io:1883", 1);
+    else nbrokers = services(brokers, PROVIDERS, mqtt, 0);
+    if (enabled || stun || mqtt)
+        fprintf(stderr, "Discovery endpoints: %d STUN, %d encrypted address channels\n", nservers, nbrokers);
+}
+#include "signal_path.h"
 static unsigned word(const uint8_t *b) { return (b[0] << 8) | b[1]; }
 int stun_receive(Addr *a, const uint8_t *b, size_t n) {
+    // Member-only Binding requests carry a pair tag in a padding attribute.
+    // Never expose an open responder. Require the verified outer tuple too.
+    if (options.automatic && n == sizeof observers[0].request &&
+        !memcmp(b, (uint8_t[]){0,1,0,36,0x21,0x12,0xa4,0x42}, 8) &&
+        !memcmp(b + 20, (uint8_t[]){0,0x26,0,32}, 4)) {
+        for (int i = 0; i < network->count; i++) {
+            Addr seen;
+            if (i == local_id || !observed_peer(i, 0, &seen) || !equal(a, &seen) ||
+                !valid_tag(b + 24, i, b, 24)) continue;
+            uint8_t r[32] = {1,1,0,12};
+            memcpy(r + 4, b + 4, 16);
+            r[21] = 32;
+            r[23] = 8;
+            r[25] = 1;
+            memcpy(r + 26, port(a), 2);
+            memcpy(r + 28, ipbytes(a), 4);
+            for (int j = 0; j < 6; j++) r[26+j] ^= b[j < 2 ? 4+j : 2+j];
+            send_udp(0, a, r, sizeof r);
+            break;
+        }
+        return 1;
+    }
     if (!attempt || n < 20 || word(b) != 0x101)
         return 0;
     for (int i = 0; i < count; i++) {
@@ -88,20 +181,43 @@ static void report(void) {
     printf("STUN %d responses, %d missing, %d distinct mappings, address %s, port %s\n", hits,
            count - hits, unique, labels[state[0]], labels[state[1]]);
 }
+void stun_reset(void) {
+    signal_stop();
+    if (transient) configured = 0;
+    transient = started_pair = 0;
+    attempt = 0;
+    next = 0;
+    count = configured;
+}
+static void binding_request(Observer *o) {
+    memcpy(o->request, (uint8_t[]){0,1,0,0,0x21,0x12,0xa4,0x42}, 8);
+    randombytes(o->request + 8, 12);
+}
 void stun_tick(void) {
-    if (!count || now < next)
-        return;
+    if (now < next) return;
+    if (options.automatic && !attempt) {
+        count = configured;
+        for (int i = 0; i < network->count && (size_t)count < sizeof observers / sizeof *observers; i++) {
+            Addr a;
+            if (i == local_id || !observed_peer(i, 0, &a)) continue;
+            observers[count++] = (Observer){.server = a, .peer = i + 1};
+        }
+    }
+    if (!count) return;
     int sent = 0;
     for (int i = 0; i < count; i++) {
         Observer *o = observers + i;
         if (!attempt) {
-            const uint8_t header[] = {0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42};
-            memcpy(o->request, header, 8);
-            randombytes(o->request + 8, 12);
+            binding_request(o);
+            if (o->peer) {
+                o->request[3] = 36;
+                memcpy(o->request + 20, (uint8_t[]){0,0x26,0,32}, 4);
+                tag(o->request + 24, o->peer - 1, o->request, 24);
+            }
             o->received = 0;
         }
         if (!o->received && attempt < 3) {
-            send_udp(0, &o->server, o->request, 20);
+            send_udp(0, &o->server, o->request, o->peer ? sizeof o->request : 20);
             sent++;
         }
     }
@@ -112,5 +228,130 @@ void stun_tick(void) {
         report();
         attempt = 0;
         next = now + 30000;
+    }
+}
+
+// Enrollment runs before transport startup. Reuse the observer table,
+// transaction checks and XOR-MAPPED-ADDRESS parser, then relinquish it.
+void refresh_mapping(int fd) {
+    for (int i = 0; i < count; i++) {
+        Observer *o = observers + i;
+        if (o->received && attempt) continue;
+        binding_request(o);
+        sendto(fd, (const char *)o->request, 20, 0, &o->server.sa, addrsize(0));
+    }
+}
+static void load_observers(void) {
+    for (int i = 0; i < nservers; i++) add_observer(discovery[i]);
+}
+static int consensus(int fd, uint8_t endpoint[6], int report_result) {
+    // Policy routing can produce two consistent answers for different
+    // exits. Only break a cross-IP tie on a unique port-preserving hint.
+    Addr local = {0};
+    socklen_t len = sizeof local;
+    int bound = getsockname(fd, &local.sa, &len) ? 0 : ntohs(*port(&local));
+    int found = 0, changed = 0, split = 0, preserved = 0;
+    uint8_t preferred[6] = {0};
+    for (int i = 0; i < count; i++) {
+        Observer *o = observers + i;
+        if (o->peer || !o->received) continue;
+        uint8_t value[6];
+        for (int j = 0; j < 6; j++) value[j] = o->mapping[j] ^ o->request[j < 2 ? 4+j : 2+j];
+        Addr a = {.v4.sin_family = AF_INET};
+        memcpy(ipbytes(&a), value + 2, 4);
+        if (!public_ipv4(&a) || word(value) < 1024) continue;
+        if (found) {
+            changed |= memcmp(endpoint, value, 6) != 0;
+            split |= memcmp(endpoint+2, value+2, 4) != 0;
+        } else memcpy(endpoint, value, 6);
+        if (word(value) == (unsigned)bound) {
+            if (!preserved) { memcpy(preferred, value, 6); preserved = 1; }
+            else if (memcmp(preferred, value, 6)) preserved = 2;
+        }
+        found++;
+    }
+    if (report_result) fprintf(stderr, "Invitation STUN: %d/%d usable, %s\n", found, count,
+            changed ? "mapping differs" : found > 1 ? "matching observations" :
+            found ? "single observation" : "no public candidate");
+    if (split && preserved == 1) {
+        memcpy(endpoint, preferred, 6);
+        if (report_result) fprintf(stderr, "Multiple exits, testing port-preserving candidate\n");
+        return 1;
+    }
+    if (changed || !found) memset(endpoint, 0, 6);
+    return found && !changed;
+}
+int invite_mapping(int fd, uint8_t endpoint[6]) {
+    if (fd < 0) return 0;
+    count = configured = 0;
+    load_observers();
+    if (!count) return 0;
+    int hits = 0;
+    // Same initial RTO as stun_tick. Bound startup to one retransmission.
+    for (attempt = 1; attempt <= 2 && hits < count; attempt++) {
+        refresh_mapping(fd);
+        int64_t end = millis() + 500;
+        while (hits < count) {
+            struct pollfd p = {fd, POLLIN, 0};
+            int left = end - millis();
+            if (left <= 0 || poll(&p, 1, left) <= 0) break;
+            Addr src = {0};
+            socklen_t size = sizeof src;
+            uint8_t raw[1233];
+            int n = recvfrom(fd, (char *)raw, sizeof raw, 0, &src.sa, &size);
+            if (n <= 0 || n == sizeof raw || !stun_receive(&src, raw, n)) continue;
+            hits = 0;
+            for (int i = 0; i < count; i++) hits += observers[i].received;
+        }
+    }
+    attempt = configured = 0;
+    return consensus(fd, endpoint, 1);
+}
+
+
+void signal_paths(void) {
+    if (!options.automatic || network->count < 2 || udp[0] < 0) return;
+    if (!started_pair) {
+        started_pair = 1;
+        if (!nservers || !nbrokers || configured) return;
+        // Neighbors in signed order agree on the same edges. Bound
+        // public subscriptions independently of total membership.
+        int n = network->count;
+        // Pair opposite members on even rings, covering every pair
+        // in a four-member network when the creator goes offline.
+        int offsets[] = {1, n - 1, n / 2};
+        int edges = n == 2 ? 1 : n % 2 ? 2 : 3;
+        for (int side = 0; side < edges; side++) {
+            int peer = (local_id + offsets[side]) % n;
+            Addr verified;
+            if (observed_peer(peer, 0, &verified)) continue;
+            start_channels(peer, probe_key[peer], local_id > peer, millis() + 2 * PATH_LEASE_MS, 0);
+        }
+        if (signal_active()) { load_observers(); transient = 1; }
+    }
+    if (!signal_active()) return;
+    HintMessage msg = {0}, other;
+    // Wait for all configured observers or the final STUN timeout.
+    int complete = configured > 0;
+    for (int i = 0; i < configured; i++) complete &= observers[i].received;
+    int ready = (complete || (!attempt && next)) && consensus(udp[0], msg.mapped, 0);
+    for (int i = 0; i < channels; i++) {
+        Channel *c = &channel[i];
+        if (!channel_tick(c, ready ? &msg : NULL, &other)) continue;
+        int peer = c->peer;
+        Addr a = {.v4.sin_family = AF_INET};
+        memcpy(ipbytes(&a), other.mapped + 2, 4);
+        Addr verified;
+        if (public_ipv4(&a) && word(other.mapped) >= 1024 && !observed_peer(peer, 0, &verified)) {
+            uint8_t candidate[6];
+            memcpy(candidate, other.mapped + 2, 4);
+            memcpy(candidate + 4, other.mapped, 2);
+            advertise(peer, 0, candidate, 0);
+        }
+    }
+    if (!signal_active()) {
+        signal_stop();
+        configured = transient = count = attempt = 0;
+        next = 0;
     }
 }

@@ -40,9 +40,10 @@ typedef struct {
 } Proof;
 static const char *purpose(int hub) { return hub ? "AXIS hub card v4" : "AXIS member card v4"; }
 static void issue(const char *ip, int hub) {
+    int automatic = !hub && !strcmp(ip, "auto");
     if (hub)
         addresses(ip, NULL);
-    else
+    else if (!automatic)
         host(ip);
     SigningKey k;
     credentials(hub ? "hub.pq" : "node.pq", &k, 1);
@@ -51,13 +52,20 @@ static void issue(const char *ip, int hub) {
     axis_node_id(pub, k.seed);
     hex(c.key, pub, 32);
     strcpy(c.ip, ip);
+    if (automatic) gather_hints(&c.hints);
     Proof proof = {.auth = k.auth};
     CHECK(!axis_dsa_sign(proof.sig, &c, sizeof c, purpose(hub), k.sk) &&
               !axis_dsa_verify(proof.sig, &c, sizeof c, purpose(hub), k.auth.pk),
           "card signature failed");
     char text[sizeof proof * 2 + 1];
     hex(text, (uint8_t *)&proof, sizeof proof);
-    printf("{\"key\":\"%s\",\"address\":\"%s\",\"pq\":\"%s\"}\n", c.key, c.ip, text);
+    printf("{\"key\":\"%s\",\"address\":\"%s\",\"pq\":\"%s\"", c.key, c.ip, text);
+    if (automatic) {
+        char hints[sizeof(Hints)*2 + 1];
+        hex(hints, (uint8_t *)&c.hints, sizeof(Hints));
+        printf(",\"hints\":\"%s\"", hints);
+    }
+    puts("}");
     axis_wipe(&k, sizeof k);
 }
 static const char *take(const char *s, const char *part) {
@@ -78,23 +86,29 @@ static void card(Card *c, const char *path, int hub) {
     const char *s = field(take(buf, "{\"key\":\""), c->key, sizeof c->key);
     s = field(take(s, ",\"address\":\""), c->ip, sizeof c->ip);
     s = field(take(s, ",\"pq\":\""), value, sizeof value);
-    s = take(s, "}");
-    CHECK(!s[strspn(s, "\r\n")], "trailing card data");
     Proof proof;
     decode((uint8_t *)&proof, value, sizeof proof);
+    if (!hub && *s == ',') {
+        CHECK(!c->ip[15], "invalid address");
+        s = field(take(s, ",\"hints\":\""), value, sizeof value);
+        decode((uint8_t *)&c->hints, value, sizeof c->hints);
+    }
+    s = take(s, "}");
+    CHECK(!s[strspn(s, "\r\n")], "trailing card data");
     c->auth = proof.auth;
     CHECK(!axis_dsa_verify(proof.sig, c, sizeof *c, purpose(hub), c->auth.pk), "invalid card signature");
 }
 #include "roster.h"
+#include "admin.h"
 static int total(const Policy *p) { return p->count + p->hub; }
 static void validate(const Policy *p) {
-    CHECK((group(p) ? (!p->hub && p->count <= SLOTS) :
-           (!memcmp(p->magic, "AXISPQ4", 8) && p->count <= LIMIT && p->hub <= 1)) && p->count >= 2 &&
+    CHECK((group(p) ? (!p->hub && p->count <= (directory_group(p) ? SLOTS : V6_SLOTS)) :
+           (!memcmp(p->magic, "AXISPQ4", 8) && p->count <= LIMIT && p->hub <= 1)) && p->count >= (managed_group(p) ? 1 : 2) &&
               !p->version[20] && version(p->version) > 0,
           "invalid PQ membership");
     for (int i = 0; i < total(p); i++) {
         const Card *c = p->nodes + i;
-        CHECK(!c->key[64] && !c->ip[127], "invalid card");
+        CHECK(!c->key[64] && !c->ip[managed_group(p) ? 15 : 127], "invalid card");
         uint8_t k[32];
         unhex(k, c->key);
         CHECK(memcmp(k, (uint8_t[32]){0}, 32), "invalid AXIS node ID");
@@ -116,12 +130,16 @@ static void validate(const Policy *p) {
 }
 // Each recipient gets an independently encapsulated AES key used exactly
 // once. The signature covers every box and the complete recipient roster.
-typedef uint8_t Row[SLOTS][32];
-static void provision(Policy *p) {
-    static Row rows[SLOTS];
+typedef uint8_t Row[V6_SLOTS][32];
+static void provision(Policy *p, const SigningKey *admin) {
+    static Row rows[V6_SLOTS];
     for (int i = 0; i < total(p); i++)
         for (int j = 0; j < i; j++) {
-            randombytes(rows[i][j], 32);
+            // Independent random admission IDs survive edits and sorting.
+            // Re-admission gets a new ID even with the same device keys.
+            if (managed_group(p))
+                axis_hmac(rows[i][j], admin->seed, 32, p->nodes[j].admission, 32, p->nodes[i].admission, 32);
+            else randombytes(rows[i][j], 32);
             memcpy(rows[j][i], rows[i][j], 32);
         }
     for (int i = 0; i < total(p); i++) {
@@ -138,6 +156,7 @@ static void provision(Policy *p) {
     axis_wipe(rows, sizeof rows);
 }
 static void unlock(const Policy *p, int me, const SigningKey *k, const uint8_t digest[32]) {
+    if (directory_group(p)) { pair_roster(p, me); return; }
     const Box *b = p->boxes + me;
     uint8_t secret[32];
     axis_aead a;
@@ -151,12 +170,15 @@ static void unlock(const Policy *p, int me, const SigningKey *k, const uint8_t d
     for (int i = 0; i < total(p); i++)
         if (i != me) {
             CHECK(axis_ct_compare(row[i], (uint8_t[32]){0}, 32), "missing peer secret");
-            axis_kdf(psk[i], probe_key[i], NULL, row[i], digest, 32);
+            axis_kdf(psk[i], probe_key[i], NULL, row[i],
+                     managed_group(p) ? (const uint8_t *)"AXIS managed pair v6" : digest,
+                     managed_group(p) ? sizeof("AXIS managed pair v6") - 1 : 32);
         }
     axis_wipe(row, sizeof row);
 }
+#include "grant.h"
 static void verify(Bundle *b) {
-    CHECK(!axis_dsa_verify(b->sig, encoded(b), policy_size(&b->p), purpose_policy(&b->p), b->p.admin),
+    CHECK(verified_signature(b),
           "invalid membership signature");
     validate(&b->p);
 }
@@ -187,14 +209,54 @@ static void fingerprint(const Policy *p) {
     hex(text, digest, sizeof digest);
     printf("Administrator SHA3-256  %s\n", text);
 }
+static void seal_roster(Bundle *out, SigningKey *k, const Policy *old) {
+    Policy *p = &out->p;
+    validate(p);
+    memcpy(p->admin, k->auth.pk, sizeof p->admin);
+    if (old) {
+        CHECK(managed_group(old) && !memcmp(old->admin, p->admin, sizeof p->admin),
+              "expected a managed roster from this administrator");
+        CHECK(version(old->version) < INT64_MAX, "membership version exhausted");
+        int step = directory_group(old) && !old->delegation.claimed && designated(old) >= 0 ? 2 : 1;
+        CHECK(version(old->version) < INT64_MAX-step, "membership version exhausted");
+        memset(p->version, 0, sizeof p->version);
+        snprintf(p->version, sizeof p->version, "%" PRId64, version(old->version) + step);
+    }
+    if (managed_group(p))
+        for (int i = 0; i < p->count; i++) {
+            Card *c = &p->nodes[i];
+            const Card *prior = NULL;
+            for (int j = 0; old && j < old->count; j++)
+                if (!strcmp(old->nodes[j].key, c->key) && !memcmp(&old->nodes[j].auth, &c->auth, sizeof c->auth))
+                    prior = &old->nodes[j];
+            if (prior) memcpy(c->admission, prior->admission, 32);
+            else randombytes(c->admission, 32);
+        }
+    if (!directory_group(p)) provision(p, k);
+    CHECK(!axis_dsa_sign(out->sig, encoded(out), policy_size(p), purpose_policy(p), k->sk), "cannot sign membership");
+    axis_wipe(k, sizeof *k);
+    verify(out);
+}
+static void publish(const char *path, Bundle *out) {
+    Policy *p = &out->p;
+    CHECK(!make_directory(path) && !chdir(path), "choose a new output directory");
+    save_exact("admin.pub", p->admin, sizeof p->admin);
+    save_exact("members.pq", encoded(out), policy_size(p) + sizeof out->sig);
+    fingerprint(p);
+    printf("Signed %d nodes with ML-DSA-44. Transfer the bundle over a trusted channel.\n", p->count);
+}
+static void assign_ip(char ip[16], const Policy *p);
 static void sign_cards(int n, char **args) {
     static Bundle b;
     Policy *p = &b.p;
     strcpy(p->magic, "AXISPQ4");
     strcpy(p->version, "1");
-    const char *hub = NULL, *map = NULL;
+    const char *hub = NULL, *map = NULL, *previous = NULL;
     for (int i = 1; i < n; i++) {
-        if (!strcmp(args[i], "--hub")) {
+        if (!strcmp(args[i], "--previous")) {
+            CHECK(++i < n && !previous, "expected one previous roster");
+            previous = args[i];
+        } else if (!strcmp(args[i], "--hub")) {
             CHECK(++i < n && !hub, "expected one hub card");
             hub = args[i];
         } else if (!strcmp(args[i], "--map")) {
@@ -209,28 +271,42 @@ static void sign_cards(int n, char **args) {
         }
     }
     qsort(p->nodes, p->count, sizeof(Card), compare);
-    if (map) {
+    static Bundle old;
+    if (previous) bundle(previous, &old);
+    if (previous && !map) {
+        CHECK(!hub, "managed groups cannot include a hub");
+        strcpy(p->magic, "AXISPQ6");
+        int count = p->count;
+        p->count = 0;
+        for (int i = 0; i < count; i++) {
+            Card *c = p->nodes + i;
+            assign_ip(c->ip, p);
+            MemberInfo *info = p->info + i;
+            snprintf(info->name, sizeof info->name, "member-%.12s", c->key);
+            strcpy(info->endpoint, "-");
+            strcpy(info->role, "peer");
+            for (int j = 0; j < old.p.count; j++)
+                if (!strcmp(c->key, old.p.nodes[j].key)) {
+                    strcpy(c->ip, old.p.nodes[j].ip);
+                    *info = old.p.info[j];
+                }
+            p->count++;
+        }
+    } else if (map) {
         CHECK(!hub, "direct groups cannot include a hub");
-        strcpy(p->magic, "AXISPQ5");
+        strcpy(p->magic, previous ? "AXISPQ6" : "AXISPQ5");
         read_map(p, map);
     } else CHECK(p->count <= LIMIT, "too many cards without --map");
     if (hub) {
         p->hub = 1;
         card(p->nodes + p->count, hub, 1);
     }
+    if (previous && directory_group(&old.p)) strcpy(p->magic, "AXISPQ7");
     validate(p);
     SigningKey k;
-    credentials("admin.pq", &k, 1);
-    memcpy(p->admin, k.auth.pk, sizeof p->admin);
-    provision(p);
-    CHECK(!axis_dsa_sign(b.sig, encoded(&b), policy_size(p), purpose_policy(p), k.sk), "cannot sign membership");
-    axis_wipe(&k, sizeof k);
-    verify(&b);
-    CHECK(!make_directory(args[0]) && !chdir(args[0]), "choose a new output directory");
-    save_exact("admin.pub", p->admin, sizeof p->admin);
-    save_exact("members.pq", encoded(&b), policy_size(p) + sizeof b.sig);
-    fingerprint(p);
-    printf("Signed %d nodes with ML-DSA-44. Transfer the bundle over a trusted channel.\n", p->count);
+    administrator(&k);
+    seal_roster(&b, &k, previous ? &old.p : NULL);
+    publish(args[0], &b);
 }
 Options options;
 static int enroll, enroll_exit, observers;
@@ -254,9 +330,12 @@ static void persist(Bundle *bundle) {
 }
 
 static Bundle b, next;
+#include "managed.h"
 static const char *watched;
 static int current;
 static const SigningKey *signer;
+#include "sync.h"
+#include "admission.h"
 void refresh_members(void) {
 #ifdef _WIN32
     char path[PATH_MAX];
@@ -267,12 +346,15 @@ void refresh_members(void) {
     if (dir >= 0) close(dir);
 #endif
     struct stat st;
-    int valid = fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size == sizeof next &&
-                read(fd, &next, sizeof next) == sizeof next;
+    int valid = fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size >= 8 && (size_t)st.st_size <= sizeof wire &&
+                read(fd, &wire, st.st_size) == st.st_size && unpack(&next, &wire, st.st_size);
     if (fd >= 0) close(fd);
+    apply_update(valid);
+}
+static void apply_update(int valid) {
     Policy *p = &next.p;
-    if (!valid || !group(p) || memcmp(p->admin, b.p.admin, sizeof p->admin) ||
-        axis_dsa_verify(next.sig, (uint8_t *)p, sizeof *p, purpose_policy(p), b.p.admin)) {
+    if (!valid || !group(p) || managed_group(p) != managed_group(&b.p) || memcmp(p->admin, b.p.admin, sizeof p->admin) ||
+        directory_group(p) != directory_group(&b.p) || !verified_signature(&next)) {
         puts("Ignored unsigned or foreign roster");
         return;
     }
@@ -286,16 +368,47 @@ void refresh_members(void) {
     for (int i = 0; i < p->count; i++)
         if (!strcmp(self->key, p->nodes[i].key) && !memcmp(&self->auth, &p->nodes[i].auth, sizeof self->auth))
             me = i;
+    if (options.automatic) {
+        redemption_reset();
+        if (options.redeem && me >= 0 && pledged(p) && designated(p) == me)
+            local_record("permit", p->delegation.grant.serial, 32);
+    }
     persist(&next);
     CHECK(me >= 0, "membership withdrawn");
     uint8_t hash[32];
-    axis_sha3(hash, (uint8_t *)p, sizeof *p);
+    axis_sha3(hash, encoded(&next), policy_size(p));
     unlock(p, me, signer, hash);
+    if (options.automatic) {
+        sync_reset();
+        remap_links(&b.p, p, me);
+    }
     apply_members(&b.p, current, p, me);
-    axis_wipe(psk, sizeof psk);
+    if (!options.automatic) axis_wipe(psk, sizeof psk);
     b = next;
     current = me;
     printf("Applied signed roster %s\n", p->version);
+}
+// Local owner policy only. Neither invitation nor roster can grant these
+// permissions. Explicit command-line settings keep their existing checks.
+static void authorized_paths(void) {
+    struct stat st;
+    if (!options.mapping && !options.gateway && !options.lease && !lstat("allow-mapping", &st)) {
+        static char address[16];
+        char tail, seconds[11];
+        Addr a = {.v4.sin_family = AF_INET};
+        int fd = input("allow-mapping", 1);
+        FILE *file = fd < 0 ? NULL : fdopen(fd, "r");
+        CHECK(file && fscanf(file, "%15s %10[0-9] %c", address, seconds, &tail) == 2 &&
+              inet_pton(AF_INET, address, ipbytes(&a)) == 1 && valid_address(&a) &&
+              member_index(&b.p, address) < 0 && atoll(seconds) > 0 && atoll(seconds) <= INT32_MAX,
+              "invalid local mapping authorization");
+        fclose(file);
+        options.mapping = "auto";
+        options.gateway = address;
+        options.lease = atoi(seconds);
+    }
+    if (!options.turn && !options.ice && !lstat("allow-turn", &st))
+        options.turn = "allow-turn";
 }
 static void up(const char *dir, int server) {
     watched = dir;
@@ -319,13 +432,23 @@ static void up(const char *dir, int server) {
     }
     CHECK(!server || p->hub, "network has no dedicated hub");
     int pair = !group(p) && !p->hub && p->count == 2;
-    options.dynamic = p->hub || options.nseed || options.assist;
+    options.automatic = managed_group(p) && !enroll && !options.selected && !options.nseed &&
+                        !options.assist && !options.iface;
+    CHECK(!directory_group(p) || enroll || options.automatic, "format 7 requires automatic paths");
+    CHECK(!options.redeem || (directory_group(p) && options.automatic && !options.invitations), "redemption requires a format 7 member without invitation forwarding");
+    CHECK(!options.invitations || options.automatic, "invitation relay requires a managed group");
+    if (options.automatic) {
+        options.tcp = options.check_udp = options.idle = 1;
+        authorized_paths();
+        discovery_init();
+    }
+    options.dynamic = options.automatic || p->hub || options.nseed || options.assist;
     CHECK(!options.via || (pair && !options.relay_only), "--via requires a two-member network");
     CHECK(options.via || (!options.subnet && !options.exit_v4), "gateway routes require --via");
     CHECK(!options.selected || group(p), "use --exit-v4 for a legacy pair");
     CHECK(!options.relay_only || ((p->hub || options.nseed) && !observers && !options.iface && !options.assist),
           "relay-only requires a relay and cannot use discovery");
-    CHECK(!options.turn || options.ice, "--turn-file requires --ice-net");
+    CHECK(!options.turn || options.ice || (options.automatic && !strcmp(options.turn, "allow-turn")), "--turn-file requires --ice-net");
     CHECK(!(options.member || options.share || options.tcp || options.ice) || (options.dynamic && !options.relay_only),
           "peer paths require a seed with UDP enabled");
     CHECK(!options.share || (!options.member && !options.assist), "choose one relay role");
@@ -356,15 +479,18 @@ static void up(const char *dir, int server) {
     CHECK(me >= 0 || (!server && saved), "identity is not in this signed network");
     if (enroll_exit)
         CHECK(group(p) && me >= 0 && !strcmp(p->info[me].role, "exit"), "local member is not a signed exit");
-    axis_sha3(digest, encoded(&b), policy_size(p));
+    if (options.automatic) axis_sha3(digest, p->admin, sizeof p->admin);
+    else axis_sha3(digest, encoded(&b), policy_size(p));
     if (me >= 0)
         unlock(p, me, &k, digest);
     if (dir) persist(&b);
     CHECK(me >= 0, "identity is not in this signed network");
-    CHECK(!options.watch || (watched && group(p) && !options.iface && !options.dynamic && !options.selected),
+    CHECK(!options.watch || (watched && group(p) && !options.iface && (!options.dynamic || options.automatic) && !options.selected),
           "--watch requires a direct signed map directory without exit routing");
     current = me;
     signer = &k;
+    if (options.automatic) { unlink("redeemer"); unlink("ready"); unlink("confirmed"); unlink("invite-helper"); unlink(".axis-invite-helper.tmp"); }
+    if (options.redeem) atexit(stop_worker);
     if (!enroll)
         run_mesh(p, server ? -1 : me, priv, &k, digest);
     axis_wipe(&k, sizeof k);
@@ -396,13 +522,18 @@ int main(int argc, char **argv) {
         argv += 2;
     }
     if (argc < 2 || !strcmp(argv[1], "--help")) {
-        puts("AXIS Mesh | Post-quantum preview\n  axis-mesh [--home DIR] init PRIVATE_IP\n  axis-mesh "
+        puts("AXIS Mesh | Post-quantum preview\n  axis-mesh [--home DIR] init PRIVATE_IP|auto\n  axis-mesh "
              "[--home "
              "DIR] sign OUTPUT CARD CARD... [--version N] [--map FILE]\n  axis-mesh verify NETWORK\n  axis-mesh enroll NETWORK");
+        puts("  internet on|off (opt in to public STUN and encrypted address exchange)");
+        puts("  connect --redeem (permit offline redemption) | invite-offline VALID_SECONDS");
+        puts("  invite VALID_SECONDS | accept (private invitation on stdin) | revoke MEMBER_IP");
+        puts("  create OUTPUT [ENDPOINT] | recover VAULT [NETWORK] | sign OUTPUT --previous NETWORK [--map FILE] CARD...");
+        puts("  Signing unlocks for one operation with a passphrase from stdin and locks automatically.");
         puts("  axis connect [NETWORK] [--via IPv4] [--lan DEVICE] [--seed MEMBER_IP@ADDRESS] [--assist ADDRESS]");
         puts("  --tcp | --ice-net CIDR [--turn-file ABSOLUTE_PATH] | --idle-test");
         puts("  --mapping auto|pcp|pmp|upnp --gateway IPv4 --lease SECONDS");
-        puts("  --share-relay | --via-member MEMBER_IP | --watch (direct map, SIGHUP or Windows Ctrl+Break)");
+        puts("  --share-invites | --share-relay | --via-member MEMBER_IP | --watch (direct map, SIGHUP or Windows Ctrl+Break)");
         puts("  Optional: --relay-only or --stun IPv4:PORT, --check-udp [--filter-ip SECOND_LOCAL_IPV4]\n  axis peers [--json]");
         puts("  --exit-node ID_OR_IP or with --via: --subnet PRIVATE_CIDR or --exit-v4");
         puts("  hub-init IP[,IP] | sign OUTPUT CARD CARD... --hub HUB_CARD | hub [NETWORK]");
@@ -443,14 +574,25 @@ int main(int argc, char **argv) {
     int connect_cmd = legacy_up || !strcmp(argv[1], "join") || !strcmp(argv[1], "connect");
     int server = !strcmp(argv[1], "hub");
     const char *dir = NULL;
+    int withdrawing = argc == 3 && !strcmp(argv[1], "revoke");
+    int offline = argc == 3 && !strcmp(argv[1], "invite-offline");
+    int worker = argc == 2 && !strcmp(argv[1], "redeem-pending");
+    int issuing = offline || worker || (argc == 3 && !strcmp(argv[1], "invite"));
 #ifdef _WIN32
-    CHECK(win_lock(home, argc == 3 && !strcmp(argv[1], "init")), "home already in use");
+    int busy = !win_lock(home, argc == 3 && !strcmp(argv[1], "init"));
 #else
     int lock = openat(root, "lock", O_CREAT | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0600);
     int card_only = argc == 3 && !strcmp(argv[1], "init") &&
                     !faccessat(root, "node.pq", R_OK, 0);
-    CHECK(lock >= 0 && (card_only || !flock(lock, LOCK_EX | LOCK_NB)), "home already in use");
+    CHECK(lock >= 0, "cannot lock home");
+    int busy = !card_only && flock(lock, LOCK_EX | LOCK_NB);
+    if (issuing || !strcmp(argv[1], "accept")) signal(SIGPIPE, SIG_IGN);
 #endif
+    // Local recovery only reads the atomically published verified
+    // roster. Vault creation is exclusive. Importing a roster still
+    // requires sole ownership of the home.
+    int local_recovery = argc == 3 && !strcmp(argv[1], "recover");
+    CHECK(!busy || issuing || withdrawing || local_recovery, "home already in use");
     // Resolve command-line paths before entering the private state directory.
     static char paths[SLOTS + 6][PATH_MAX];
     CHECK(argc <= SLOTS + 8, "too many arguments");
@@ -471,6 +613,8 @@ int main(int argc, char **argv) {
         if (connect_cmd && argv[i][0] == '-') {
             const char *a = argv[i];
             if (!strcmp(a, "--watch")) { options.watch = 1; continue; }
+            if (!strcmp(a, "--redeem")) { options.redeem = 1; continue; }
+            if (!strcmp(a, "--share-invites")) { options.invitations = options.share = 1; continue; }
             if (!strcmp(a, "--share-relay")) { options.share = 1; continue; }
             if (!strcmp(a, "--tcp")) { options.tcp = 1; continue; }
             if (!strcmp(a, "--idle-test")) { options.idle = options.check_udp = 1; continue; }
@@ -508,8 +652,9 @@ int main(int argc, char **argv) {
             else CHECK(0, "unsupported WAN or duplicate connect option");
             continue;
         }
-        if (connect_cmd || enroll || server ||
-            (!strcmp(argv[1], "sign") && strcmp(argv[i], "--version") && strcmp(argv[i], "--hub") && strcmp(argv[i], "--map") &&
+        if ((!strcmp(argv[1], "create") && i == 2) || !strcmp(argv[1], "recover") ||
+            connect_cmd || enroll || server ||
+            (!strcmp(argv[1], "sign") && strcmp(argv[i], "--version") && strcmp(argv[i], "--hub") && strcmp(argv[i], "--map") && strcmp(argv[i], "--previous") &&
              (i == 2 || strcmp(argv[i - 1], "--version")))) {
             if (!absolute_path(argv[i])) {
                 char cwd[PATH_MAX];
@@ -532,11 +677,34 @@ int main(int argc, char **argv) {
               errno == ENOENT && access("hub-v2.key", F_OK) < 0 && errno == ENOENT &&
               access("network.db", F_OK) < 0 && errno == ENOENT,
           "use a new private home for PQ enrollment");
+    if (!strcmp(argv[1], "internet") && argc == 3) {
+        if (!strcmp(argv[2], "on")) {
+            if (access("allow-internet", F_OK)) save_exact("allow-internet", "yes", 3);
+            puts("Public STUN and encrypted address exchange enabled for this home. Providers see addresses and timing.");
+        } else {
+            CHECK(!strcmp(argv[2], "off"), "use internet on or internet off");
+            CHECK(!unlink("allow-internet") || errno == ENOENT, "cannot remove internet consent");
+            puts("Public discovery preset disabled. Explicit environment overrides still apply.");
+        }
+        return 0;
+    }
+    if (issuing || !strcmp(argv[1], "accept")) discovery_init();
     if (connect_cmd || enroll || server) {
         CHECK(!legacy_up || options.iface, "up requires a LAN adapter");
         CHECK(!enroll || dir, "enroll requires a signed directory");
         up(dir, server);
-    } else if (!strcmp(argv[1], "init") && argc == 3) {
+    } else if (issuing)
+        invite(worker ? 0 : version(argv[2]), busy, offline, worker);
+    else if (withdrawing)
+        revoke_member(argv[2], busy);
+    else if (!strcmp(argv[1], "accept") && argc == 2) {
+        accept_invitation();
+        up(NULL, 0);
+    } else if (!strcmp(argv[1], "create") && (argc == 3 || argc == 4))
+        create_network(argv[2], argc == 4 ? argv[3] : "-");
+    else if (!strcmp(argv[1], "recover") && (argc == 3 || argc == 4))
+        recover(argv[2], argc == 4 ? argv[3] : NULL);
+    else if (!strcmp(argv[1], "init") && argc == 3) {
         issue(argv[2], 0);
     } else if (!strcmp(argv[1], "sign") && argc >= 5)
         sign_cards(argc - 2, argv + 2);

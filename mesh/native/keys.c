@@ -1,4 +1,10 @@
 #include "mesh.h"
+#define MLD_CONFIG_PARAMETER_SET 44
+#include "mldsa_native.h"
+void invitation_key(uint8_t *pk, uint8_t *sk, const uint8_t seed[32]) {
+    _Static_assert(MLDSA_SEEDBYTES == 32, "invitation seed");
+    CHECK(!PQCP_MLDSA_NATIVE_MLDSA44_keypair_internal(pk, sk, seed), "cannot derive invitation key");
+}
 uint8_t psk[SLOTS][32], probe_key[SLOTS][32];
 void randombytes(void *b, size_t n) { CHECK(!axis_randombytes(b, n), "system entropy unavailable"); }
 void hex(char *out, const uint8_t *in, size_t n) {
@@ -46,13 +52,16 @@ void save_exact(const char *path, const void *data, size_t n) {
     int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     CHECK(fd >= 0 && write(fd, data, n) == (ssize_t)n && !fsync(fd) && !close(fd), "cannot save file");
 }
+void generate_key(SigningKey *k) {
+    randombytes(k->seed, 32);
+    CHECK(!axis_dsa_keypair(k->auth.pk, k->sk) && !axis_mlkem_keypair(k->auth.kem, k->kem),
+          "key generation failed");
+}
 void credentials(const char *file, SigningKey *k, int create) {
     struct stat st;
     if (lstat(file, &st)) {
         CHECK(errno == ENOENT && create, "missing post-quantum identity");
-        randombytes(k->seed, 32);
-        CHECK(!axis_dsa_keypair(k->auth.pk, k->sk) && !axis_mlkem_keypair(k->auth.kem, k->kem),
-              "key generation failed");
+        generate_key(k);
         save_exact(file, k, sizeof *k);
     } else
         read_exact(file, k, sizeof *k, 1);

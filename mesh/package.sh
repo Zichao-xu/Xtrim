@@ -21,9 +21,12 @@ cp "$ziglib/libc/musl/COPYRIGHT" "$p/notices/musl"
 cp "$axis/core/arch/licenses/"* "$p/notices/"
 export COPYFILE_DISABLE=1
 mkdir "$p/source"
-cp -R native/*.c native/*.h native/build.sh native/deps.sh native/NOTICE "$p/source/"
+cp native/NOTICE "$p/source/"
+# The full source includes Core, drivers and pinned dependency manifests.
+rev=${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo main)}
+printf '\nSource checkout (local edits may differ): https://github.com/Zichao-xu/AXIS/tree/%s\n' "$rev" >>"$p/source/NOTICE"
 cp native/notices/* "$p/notices/"
-cp native/README.md "$p/"
+cp native/README.md native/MANAGED.md "$p/"
 ln -s axis-mesh "$p/mesh"
 ln -s axis-mesh "$p/axis-tun"
 for pair in aarch64:arm64 x86_64:amd64; do

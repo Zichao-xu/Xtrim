@@ -10,7 +10,9 @@ from contextlib import ExitStack
 from itertools import pairwise
 from pathlib import Path
 
-remap = sys.argv[2:] == ["--remap"]
+hint_test = sys.argv[2:] == ["--invite-hints"]
+invite_nat = hint_test or sys.argv[2:] in (["--invite-nat"], ["--invite-remap"])
+remap = sys.argv[2:] in (["--remap"], ["--invite-remap"])
 reflexive = sys.argv[2:] == ["--reflexive"]
 extra = sys.argv[2:]
 rekey = extra == ["--rekey"]
@@ -40,6 +42,7 @@ if not __debug__ or (
     len(sys.argv) != 2
     and not (
         reverse
+        or invite_nat
         or hairpin
         or idle
         or member
@@ -68,7 +71,7 @@ ns = {
 
 
 def cmd(*args):
-    return sp.check_output(args, text=True, timeout=12).strip()
+    return sp.check_output(args, input="fixture\n" if "sign" in args else None, text=True, timeout=12).strip()
 
 
 def inside(n, *args):
@@ -321,6 +324,11 @@ with ExitStack() as stack:
             # that differs from the one observed by the hub.
             ip("h", "route", "add", f"10.0.{i}.0/24", "via", net + ".2")
             nft(router, "add", "rule", "ip", "nat", "post", "accept")
+        if invite_nat and remap:
+            # Randomize TCP too. A port-preserving simultaneous open would
+            # mask the relay fallback under endpoint-dependent UDP mapping.
+            nft(router, "add", "rule", "ip", "nat", "post", "oifname",
+                router+"h", "meta", "l4proto", "tcp", "masquerade", "fully-random")
         if remap or ((reflexive or mapping) and node == "a"):
             # A deterministic endpoint-dependent mapping in the isolated guest.
             nft(
@@ -410,9 +418,15 @@ with ExitStack() as stack:
                 "udp",
                 "accept",
             )
+        if invite_nat:
+            continue
         (root / (node + ".json")).write_text(
             cmd(app, "--home", root / node, "init", f"10.77.0.{i}")
         )
+    if invite_nat:
+        from invite_nat import exercise
+        exercise(app, root, inside, launch, stop, wait, remap, hint_test)
+        sys.exit(0)
     if idle:
         for router in "rs":
             cmd(

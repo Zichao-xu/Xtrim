@@ -40,22 +40,30 @@ static int allowed(const char *host) {
     return 1;
 }
 void ice_init(void) {
-    if (!options.ice) return;
+    if (!options.ice && !options.turn) {
+        if (options.automatic) juice_set_log_level(JUICE_LOG_LEVEL_NONE);
+        return;
+    }
     char addr[16], tail;
-    unsigned bits;
-    CHECK(sscanf(options.ice, "%15[0-9.]/%2u%c", addr, &bits, &tail) == 2 && bits && bits <= 32 &&
+    unsigned bits = 0;
+    if (options.ice) CHECK(sscanf(options.ice, "%15[0-9.]/%2u%c", addr, &bits, &tail) == 2 && bits && bits <= 32 &&
           inet_pton(AF_INET, addr, &prefix) == 1, "expected --ice-net IPv4/prefix");
-    mask = htonl(UINT32_MAX << (32-bits));
+    if (bits) mask = htonl(UINT32_MAX << (32-bits));
     prefix &= mask;
     juice_set_log_level(JUICE_LOG_LEVEL_NONE);
     if (!options.turn) return;
     static char host[16], user[128], pass[256];
     int fd = input(options.turn, 1);
-    FILE *file = fdopen(fd, "r");
+    FILE *file = fd < 0 ? NULL : fdopen(fd, "r");
     unsigned port;
     CHECK(file && fscanf(file, "%15s %5u %127s %255s %c", host, &port, user, pass, &tail) == 4 &&
           allowed(host) && port && port <= 65535, "expected private TURN file: IPv4 port user password");
     fclose(file);
+    if (!options.ice) {
+        // A provisioned server alone authorizes only that relay address.
+        mask = UINT32_MAX;
+        prefix = inet_addr(host);
+    }
     turn = (juice_turn_server_t){host, user, pass, port};
 }
 // libjuice closes its socket without sending Refresh(0). Use its own TURN
@@ -105,6 +113,8 @@ static void gather(int i, struct ifaddrs *it) {
         struct sockaddr_in *a = (struct sockaddr_in *)it->ifa_addr;
         inet_ntop(AF_INET, &a->sin_addr, l->address, sizeof l->address);
         if (!allowed(l->address)) { free(l); return; }
+        if (options.automatic && !options.ice &&
+            memcmp(&a->sin_addr, network->nodes[local_id].hints.v4, 4)) { free(l); return; }
         cfg.bind_address = l->address;
         l->mask = ((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr;
     } else {
@@ -125,7 +135,8 @@ static void gather(int i, struct ifaddrs *it) {
     ice[i].lanes = l;
 }
 void ice_start(int i) {
-    if (!options.ice || i == upstream) return;
+    if ((!options.ice && !options.automatic) || i == upstream) return;
+    if (options.automatic && !options.ice && !options.turn && !usable_v4(network->nodes[i].hints.v4)) return;
     ice[i].enabled = 1;
     ice[i].retry = now + 15000;
     if (ice[i].lanes) return;
@@ -166,11 +177,15 @@ static int field(const char *s, size_t cap) {
 }
 void ice_receive(int i, const uint8_t *data, size_t n) {
     Candidate c;
-    if (!options.ice || n != sizeof c || *data != (options.turn ? 'R' : 'I')) return;
+    if ((!options.ice && !options.automatic) || n != sizeof c || *data != (options.turn ? 'R' : 'I')) return;
     memcpy(&c, data, n);
     if (c.host[15] || c.service[5] || !allowed(c.host) || !field(c.user, sizeof c.user) ||
         !field(c.password, sizeof c.password) || strspn(c.service, "0123456789") != strlen(c.service) ||
         atoi(c.service) < 1024 || atoi(c.service) > 65535) return;
+    if (options.automatic && !options.ice && !options.turn) {
+        uint32_t ip = inet_addr(c.host);
+        if (memcmp(&ip, network->nodes[i].hints.v4, 4)) return;
+    }
     if (options.turn && !ice[i].direct && !ice[i].enabled) ice_start(i);
     for (Lane *l = ice[i].lanes; l; l = l->next) {
         if (l->configured) continue;

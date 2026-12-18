@@ -27,7 +27,7 @@ for i in 1 2; do
     "$m" --home h$i init 10.77.0.$i >$i.card
 done
 ip link add v1 netns mh1 type veth peer v2 netns mh2
-"$m" --home admin sign net 1.card 2.card
+echo fixture | "$m" --home admin sign net 1.card 2.card
 for i in 1 2; do
     ip -n mh$i addr add 192.0.2.$i/24 dev v$i
     ip -n mh$i link set v$i up
@@ -79,7 +79,7 @@ for i in {1..100}; do
     if (( i > 2 )); then "$m" --home h$i init 10.77.0.$i >$i.card; fi
     echo "10.77.0.$i member-$i 192.0.2.$i peer" >>map
 done
-"$m" --home admin sign group --map map --version 2 ./*.card
+echo fixture | "$m" --home admin sign group --map map --version 2 ./*.card
 start group
 for i in 1 2; do
     timeout 20 bash -c 'until grep -q "100 members" "$1"; do sleep .2; done' sh "group-$i.log"

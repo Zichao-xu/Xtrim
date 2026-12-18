@@ -11,6 +11,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         data, (host, port) = s.recvfrom(1024)
         if len(data) != 20 or data[:8] != struct.pack("!HHI", 1, 0, cookie):
             continue
+        observed = "198.51.100.33" if sys.argv[3:] == ["split"] else host
         response = struct.pack(
             "!HHI12sHHHHI",
             0x101,
@@ -20,8 +21,14 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             32,
             8,
             1,
-            port ^ (cookie >> 16),
-            int.from_bytes(socket.inet_aton(host), "big") ^ cookie,
+            (port if len(sys.argv) == 3 else port ^ 1) ^ (cookie >> 16),
+            int.from_bytes(socket.inet_aton(observed), "big") ^ cookie,
         )
+        if len(sys.argv) > 3:
+            # An invalid transaction reporting the real port must be ignored.
+            bad = bytearray(response)
+            bad[8] ^= 1
+            bad[27] ^= 1
+            s.sendto(bad, (host, port))
         s.sendto(response, (host, port))
         print(port, flush=True)

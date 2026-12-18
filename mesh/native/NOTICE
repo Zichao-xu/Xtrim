@@ -9,3 +9,6 @@ libjuice (MPL-2.0) and miniupnpc (BSD-3-Clause) are linked as unmodified
 C sources. See notices/libjuice and notices/miniupnpc. Source archives:
 https://github.com/paullouisageneau/libjuice/tree/9924b454794e00237192c799b7d07d9c7b00af2e
 https://github.com/miniupnp/miniupnp/tree/e1db7c47295d38b2b416c892779dae9afa434016/miniupnpc
+
+Argon2id (CC0 or Apache-2.0) uses the unmodified portable C reference.
+See notices/argon2 and https://github.com/P-H-C/phc-winner-argon2/tree/20190702

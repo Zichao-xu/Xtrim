@@ -1,5 +1,9 @@
 # AXIS Mesh PQ preview
 
+See the [managed Mesh preview](MANAGED.md) for one-use admission,
+automatic paths and signed roster updates. Signing now reads the admin
+passphrase from the terminal or standard input, including legacy groups.
+
 Mesh formats 4 and 5 require AXIS E047 (wire 247). For multi-exit groups
 see [direct groups](#direct-groups-and-exit-selection).
 
@@ -9,8 +13,8 @@ Mesh uses the userspace engine. If the driver fails during a session, Mesh
 reconnects once in userspace and rebuilds routes from the signed network.
 Traffic can pause during reconnection. Restart Mesh to retry the driver.
 
-Direct groups with more than 16 remote peers use userspace for the whole
-group. A client selecting a default exit in a group of three or more also
+Matching drivers support 100 remote slots. Update both the service and
+driver before exceeding the older 16-slot capacity. A client selecting a default exit in a group of three or more also
 uses userspace to enforce source ownership across overlapping routes.
 
 ## Connect members
@@ -363,7 +367,7 @@ Run `make mesh` for Linux at the AXIS repository root with Zig 0.15.2,
 shasum and tar. Use `sh mesh/native/darwin.sh` on macOS. For Windows use
 `sh mesh/native/windows.sh amd64` or `sh mesh/native/windows.sh arm64`.
 The x64 build needs NASM. The Windows build fetches the verified Wintun SDK.
-The first build also needs curl to fetch pinned C sources for libjuice and
-miniupnpc. The build verifies their SHA-256 digests before extraction.
+The first build also needs curl to fetch pinned C sources for libjuice, miniupnpc
+and Argon2. The build verifies their SHA-256 digests before extraction.
 Both archives and SHA256SUMS are in mesh/native/build/pq/packages.
 The build uses the core from the same checkout. See source/NOTICE for licenses.

@@ -229,10 +229,17 @@ static void network_change(const char *operation, const char *cidr, int local) {
 #endif
 static void add_route(const char *cidr) { network_change("add", cidr, 0); }
 
-static int retained(const Policy *a, int i, const Policy *b) {
+void enable_pair(int i, const char *endpoint, int reset) {
+    const Card *c = network->nodes+i;
+    char host[24];
+    snprintf(host, sizeof host, "%s/32", c->ip);
+    configure_peer(c, i, endpoint, reset, host);
+}
+int retained(const Policy *a, int i, const Policy *b) {
     for (int j = 0; j < b->count; j++)
         if (!strcmp(a->nodes[i].key, b->nodes[j].key) &&
             !memcmp(&a->nodes[i].auth, &b->nodes[j].auth, sizeof(Public)) &&
+            (!managed_group(a) || !memcmp(a->nodes[i].admission, b->nodes[j].admission, 32)) &&
             !strcmp(a->info[i].endpoint, b->info[j].endpoint)) return j;
     return -1;
 }
@@ -243,7 +250,7 @@ void apply_members(const Policy *old, int me, const Policy *next, int self) {
     for (int i = 0; i < old->count; i++) {
         if (i == me) continue;
         int j = retained(old, i, next);
-        if (j < 0) configure_peer(old->nodes + i, i, "-", 1, NULL);
+        if (j < 0 && (!directory_group(old) || pair_installed(i))) configure_peer(old->nodes + i, i, "-", 1, NULL);
         if (j < 0 || strcmp(old->nodes[i].ip, next->nodes[j].ip)) {
             snprintf(host, sizeof host, "%s/32", old->nodes[i].ip);
             network_change("delete", host, 0);
@@ -261,7 +268,12 @@ void apply_members(const Policy *old, int me, const Policy *next, int self) {
         int i = retained(next, j, old);
         snprintf(host, sizeof host, "%s/32", next->nodes[j].ip);
         snprintf(endpoint, sizeof endpoint, "%s:42100", next->info[j].endpoint);
-        configure_peer(next->nodes + j, j, i < 0 && *endpoint != '-' ? endpoint : "-", 0, host);
+        if (options.automatic && i >= 0 && !strcmp(old->nodes[i].ip, next->nodes[j].ip) &&
+            !memcmp(old->nodes[me].admission, next->nodes[self].admission, 32)) continue;
+        const char *target = i < 0 && *endpoint != '-' ? endpoint : "-";
+        if (options.automatic && i < 0)
+            target = bridge_endpoint(j, *endpoint == '-' ? NULL : next->info[j].endpoint);
+        if (!directory_group(next)) configure_peer(next->nodes + j, j, target, 0, host);
         if (i < 0 || strcmp(old->nodes[i].ip, next->nodes[j].ip)) add_route(host);
     }
 }
@@ -296,6 +308,41 @@ int64_t millis(void) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 #endif
+}
+// Ask the OS for the source it would use. UDP connect here sends no
+// packet. Documentation prefixes keep discovery independent of servers.
+void gather_hints(Hints *out) {
+    memset(out, 0, sizeof *out);
+    for (int f = 0; f < FAMILIES; f++) {
+        Addr a = {0};
+        a.sa.sa_family = family(f);
+        *port(&a) = htons(HUB_PORT);
+        inet_pton(family(f), f ? "2001:db8::1" : "192.0.2.1", ipbytes(&a));
+        int fd = socket(family(f), SOCK_DGRAM, 0);
+        if (fd < 0) continue;
+        socklen_t n = addrsize(f);
+        if (!connect(fd, &a.sa, n) && !getsockname(fd, &a.sa, &n) && valid_address(&a)) {
+            if (!f) memcpy(out->v4, ipbytes(&a), 4);
+            else if (!ipv4_only() && (ipbytes(&a)[0] & 0xe0) == 0x20) memcpy(out->v6, ipbytes(&a), 16);
+        }
+        socket_close(fd);
+    }
+    // A disconnected LAN has no default route. Use its only usable
+    // interface, without guessing between multiple isolated interfaces.
+    if (memcmp(out->v4, (uint8_t[4]){0}, 4)) return;
+    struct ifaddrs *list;
+    if (getifaddrs(&list)) return;
+    int count = 0;
+    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
+        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
+            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
+        Addr a = {.v4 = *(struct sockaddr_in *)it->ifa_addr};
+        if (!valid_address(&a)) continue;
+        memcpy(out->v4, ipbytes(&a), 4);
+        count++;
+    }
+    freeifaddrs(list);
+    if (count != 1) memset(out->v4, 0, 4);
 }
 static int local_ip(const char *iface, struct in_addr *ip, uint32_t *mask) {
     struct ifaddrs *list;
@@ -551,6 +598,8 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
     if (options.subnet) check_subnet(options.subnet, p, via);
     start_tunnel(p->nodes + me, private_seed);
     axis_wipe(private_seed, 65);
+    // Bind the tunnel before allocating ephemeral per-peer bridge ports.
+    if (bridge) node_init();
     for (int j = 0; j <= p->count; j++) {
         int i = j == p->count ? gateway : j;
         if (i < 0 || i == me || (i == gateway && j != p->count)) continue;
@@ -562,6 +611,13 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
         if (!bridge && ip) snprintf(endpoint, sizeof endpoint, "%s:42100", ip);
         if (options.subnet)
             snprintf(allowed, sizeof allowed, "%s/32,%s", p->nodes[i].ip, options.subnet);
+        if (directory_group(p)) {
+            CHECK(bridge, "format 7 needs automatic paths");
+            bridge(i, ip);
+            snprintf(allowed, sizeof allowed, "%s/32", p->nodes[i].ip);
+            add_route(allowed);
+            continue;
+        }
         install(p->nodes + i, i, bridge ? bridge(i, ip) : endpoint,
                 i == gateway ? "0.0.0.0/1,128.0.0.0/1" : options.subnet ? allowed : NULL);
     }
@@ -596,4 +652,91 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
     }
     if (options.iface) printf("Discovering signed peers on %s.\n", options.iface);
     else printf("Signed peer routes ready: %d members.\n", p->count);
+}
+
+static int private_v4(uint32_t h) {
+    return (h >> 24) == 10 || (h >> 20) == 0xac1 || (h >> 16) == 0xc0a8 || (h >> 22) == 0x191;
+}
+int usable_v4(const uint8_t raw[4]) {
+    uint32_t ip;
+    memcpy(&ip, raw, 4);
+    uint32_t h = ntohl(ip);
+    if (!h) return 0;
+    if (!private_v4(h))
+        return 1;
+    struct ifaddrs *list;
+    if (getifaddrs(&list)) return 0;
+    int match = 0;
+    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
+        if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != AF_INET) continue;
+        uint32_t local = ((struct sockaddr_in *)it->ifa_addr)->sin_addr.s_addr;
+        uint32_t mask = ((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr;
+        if (mask && local != ip && !((local ^ ip) & mask) && (ip & ~mask) != ~mask) match = 1;
+    }
+    freeifaddrs(list);
+    return match;
+}
+// Only additional global-scope IPv4 addresses fit for remote reachability.
+// Use the signed card's existing spare bytes, without enlarging the roster.
+void gather_alternates(Card *c) {
+    struct ifaddrs *list;
+    if (getifaddrs(&list)) return;
+    unsigned count = 0;
+    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
+        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
+            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
+        Addr a = {.v4 = *(struct sockaddr_in *)it->ifa_addr};
+        if (!valid_address(&a) || private_v4(ntohl(a.v4.sin_addr.s_addr)) ||
+            !memcmp(ipbytes(&a), c->hints.v4, 4)) continue;
+        memcpy(c->alternate[count++], ipbytes(&a), 4);
+        if (count == sizeof c->alternate / sizeof c->alternate[0]) break;
+    }
+    freeifaddrs(list);
+}
+int public_ipv4(Addr *a) {
+    return a->sa.sa_family == AF_INET && valid_address(a) && ipbytes(a)[0] &&
+           !private_v4(ntohl(a->v4.sin_addr.s_addr));
+}
+
+// Reuse the admission event loop in a short-lived child. No vault,
+// passphrase, bearer seed or socket descriptor crosses the exec boundary.
+int worker_running(int action) {
+#ifdef _WIN32
+    static HANDLE child;
+    if (child && (action < 0 || WaitForSingleObject(child, 0) != WAIT_TIMEOUT)) {
+        if (action < 0) { TerminateProcess(child, 1); WaitForSingleObject(child, INFINITE); }
+        CloseHandle(child);
+        child = NULL;
+    }
+    if (!child && action > 0) {
+        char file[MAX_PATH], args[] = "axis-mesh --home . redeem-pending";
+        STARTUPINFOA si = {.cb=sizeof si};
+        PROCESS_INFORMATION pi;
+        DWORD n = GetModuleFileNameA(NULL, file, MAX_PATH);
+        if (!n || n >= MAX_PATH || !CreateProcessA(file, args, NULL, NULL, FALSE,
+                CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) return 0;
+        CloseHandle(pi.hThread);
+        child = pi.hProcess;
+    }
+    return child != NULL;
+#else
+    static pid_t child;
+    if (child > 0 && waitpid(child, NULL, WNOHANG) == child) child = 0;
+    if (child > 0 && action < 0) {
+        kill(child, SIGTERM);
+        while (waitpid(child, NULL, 0) < 0 && errno == EINTR) {}
+        child = 0;
+    }
+    if (child <= 0 && action > 0) {
+        long limit = sysconf(_SC_OPEN_MAX);
+        if (limit < 0) return 0;
+        child = fork();
+        if (!child) {
+            for (long fd=3; fd<limit; fd++) close(fd);
+            execl(executable, "axis-mesh", "--home", ".", "redeem-pending", (char *)0);
+            _exit(127);
+        }
+    }
+    return child > 0;
+#endif
 }

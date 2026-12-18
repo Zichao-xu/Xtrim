@@ -19,6 +19,7 @@ static void offer_key(axis_aead *a, int i, const uint8_t *from, const uint8_t *t
     axis_wipe(key, sizeof key);
 }
 void offer(int i, const void *data, size_t n) {
+    if (directory_group(network) && !has_pair(i)) return;
     if (!streams->active || streams->peer < 0 || n > 1024 || i == upstream) return;
     uint8_t b[32 + 4 + 8 + 1024 + 16] = {0};
     memcpy(b, members[i].key, 32);
@@ -33,7 +34,7 @@ void offer(int i, const void *data, size_t n) {
 
 typedef struct {
     int fd, connecting, ready;
-    int64_t expires;
+    int64_t expires, last_frame;
     size_t used, off, end;
     uint8_t request[35], input[4096], output[8192];
 } Direct;
@@ -74,9 +75,10 @@ void candidate_start(int i, const uint8_t *boot) {
         memcpy(remote[i].boot, boot, 16);
     }
     if (!options.turn) ice_start(i);
-    if (options.tcp && i != upstream) prepare(i);
+    if (options.tcp && i != upstream && (!options.automatic || !options.share)) prepare(i);
 }
 void candidate_receive(int i, uint8_t *b, size_t n) {
+    if (directory_group(network) && !has_pair(i)) return;
     if (n < 29 || n > 1052) return;
     uint64_t seq = 0;
     for (int j = 4; j < 12; j++) seq = (seq << 8) | b[j];
@@ -97,6 +99,7 @@ void candidate_receive(int i, uint8_t *b, size_t n) {
         addr.v4.sin_family = AF_INET;
         memcpy(ipbytes(&addr), b, 4);
         memcpy(port(&addr), data + 1, 2);
+        if (options.automatic && !usable_v4(ipbytes(&addr))) return;
         if (!valid_address(&addr) || ntohs(*port(&addr)) < 1024) return;
         for (int k = 0; k < network->count; k++)
             if (!strcmp(network->nodes[k].ip, inet_ntoa(addr.v4.sin_addr))) return;
@@ -129,6 +132,7 @@ static int pump(int i, Direct *p) {
         if (p->used < 32) return 1;
         if (axis_ct_compare(p->input, p->request + 3, 32)) return 0;
         p->ready = 1;
+        p->last_frame = now;
         off = 32;
         printf("%s TCP direct\n", network->nodes[i].ip);
     }
@@ -136,6 +140,7 @@ static int pump(int i, Direct *p) {
         size_t len = p->input[off] * 256 + p->input[off + 1];
         if (!len || len > 2048) return 0;
         if (p->used < off + len + 2) break;
+        p->last_frame = now;
         deliver(i, p->input + off + 2, len);
         off += len + 2;
     }
@@ -145,8 +150,19 @@ static int pump(int i, Direct *p) {
 }
 void candidate_tick(int i, int direct) {
     Direct *p = tcp[i];
-    ice_tick(i, direct || (p && p->ready));
     if (p && ((!p->ready && now >= p->expires) || !pump(i, p))) release(i);
+    p = tcp[i];
+    // A writable TCP socket can silently buffer data long after a route
+    // disappears. Managed peers exchange notices even when apps are idle.
+    // With a live relay, stop using an unresponsive candidate after two
+    // missed notices. Retire redundant standby streams like ICE lanes.
+    if (p && options.automatic && streams->active && streams->peer >= 0 &&
+        (direct || (p->ready && now - p->last_frame >= 2 * NOTICE_MS))) {
+        if (!direct) puts("TCP candidate silent, returning to member relay");
+        release(i);
+        p = NULL;
+    }
+    ice_tick(i, direct || (p && p->ready));
 }
 int candidate_send(int i, uint8_t *b, size_t n) {
     Direct *p = tcp[i];

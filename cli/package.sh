@@ -31,20 +31,21 @@ for os in darwin linux windows; do
     if [[ "$os" == darwin ]]; then
       mkdir -p "$dir/lib/axis-mesh"
       install -m 755 "mesh-darwin-$arch" "$dir/lib/axis-mesh/axis-mesh"
-      cp "$src/../mesh/native/README.md" "$dir/lib/axis-mesh/"
+      cp "$src/../mesh/native/README.md" "$src/../mesh/native/MANAGED.md" "$dir/lib/axis-mesh/"
       cp -R "$src/../mesh/native/notices" "$src/../mesh/native/NOTICE" "$dir/lib/axis-mesh/"
     fi
     if [[ "$os" == linux ]]; then
       mkdir "$dir/lib"
       mesh="$src/../mesh/native/build/pq/packages"
       tar -xzf "$mesh/axis-mesh-linux-$arch.tar.gz" -C "$dir/lib" \
-        axis-mesh/axis-mesh axis-mesh/axis-tun axis-mesh/notices axis-mesh/README.md axis-mesh/source/NOTICE
+        axis-mesh/axis-mesh axis-mesh/axis-tun axis-mesh/notices axis-mesh/README.md axis-mesh/MANAGED.md axis-mesh/source/NOTICE
       test "$dir/lib/axis-mesh/axis-tun" -ef "$dir/lib/axis-mesh/axis-mesh"
     fi
     sh "$src/build.sh" "$dir/axis$ext" "$version" "$os" "$arch"
     test -s "$dir/axis$ext"
     test -s "$dir/axis-tun$ext"
     cp "$src/../third_party/mldsa-native/LICENSE" "$dir/LICENSE-mldsa-native"
+    if [ "$os" = windows ]; then cp "$src/../mesh/native/MANAGED.md" "$dir/MANAGED.md"; fi
     cp "$src/README.md" "$dir/TERMINAL.md"
     cp "$src/../platform/axis.conf.example" "$src/../LICENSE" "$dir/"
     (cd "$stage" && zip -qry "$name.zip" "$name")

@@ -22,10 +22,30 @@ static void cleanup(void) {
     if (added_address.InterfaceLuid.Value) DeleteUnicastIpAddressEntry(&added_address);
     if (engine) win_stop();
 }
+// Address creation can return while Windows still checks for duplicates.
+// Allow the configured DAD probes plus the existing gateway timeout.
+static void wait_address(const char *ip) {
+    MIB_UNICASTIPADDRESS_ROW row;
+    InitializeUnicastIpAddressEntry(&row);
+    row.InterfaceLuid = adapter;
+    row.Address.si_family = AF_INET;
+    CHECK(inet_pton(AF_INET, ip, &row.Address.Ipv4.sin_addr) == 1, "invalid local address");
+    MIB_IPINTERFACE_ROW link = {.Family = AF_INET, .InterfaceLuid = adapter};
+    CHECK(!GetIpInterfaceEntry(&link), "cannot inspect address timing");
+    int64_t until = millis() + (int64_t)link.DadTransmits * link.RetransmitTime + 3000;
+    do {
+        CHECK(!GetUnicastIpAddressEntry(&row), "cannot inspect tunnel address");
+        if (row.DadState == IpDadStatePreferred) return;
+        CHECK(row.DadState == IpDadStateTentative, "tunnel address is unavailable");
+        Sleep(50); // Same polling interval as the Mesh transport loop.
+    } while (!stopping && millis() < until);
+    CHECK(0, "tunnel address is still tentative");
+}
 static void launch(const Card *self, const char *priv) {
     engine = win_launch(self, priv, userspace || getenv("AXIS_MESH_USER") || getenv("AXIS_MESH_RECONNECT"), &adapter);
     NET_IFINDEX index;
     CHECK(engine && !ConvertInterfaceLuidToIndex(&adapter, &index), "cannot start AXIS, run as administrator");
+    wait_address(self->ip);
     snprintf(device, sizeof device, "%lu", index);
     printf("Started %s at %s/32\n", device, self->ip);
 }
@@ -52,7 +72,7 @@ static void network_change(const char *operation, const char *cidr, int local) {
         row.Address = ip;
         row.OnLinkPrefixLength = bits;
         CHECK(!(add ? CreateUnicastIpAddressEntry(&row) : DeleteUnicastIpAddressEntry(&row)), "cannot change member IP");
-        if (add) added_address = row;
+        if (add) { added_address = row; wait_address(host); }
     } else if (add) {
         MIB_IPFORWARD_ROW2 row;
         InitializeIpForwardEntry(&row);

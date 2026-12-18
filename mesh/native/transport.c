@@ -111,6 +111,7 @@ static axis_dpeer *control_peer(Stream *s, int i, const axis_endpoint *ep) {
     const uint8_t *pub = i == network->count ? hub_public : members[i].key;
     if (local_id < 0 || i == network->count)
         return axis_device_add_peer(&s->dev, pub, psk[i], ep);
+    if (directory_group(network) && !has_pair(i)) return NULL;
     static const uint8_t label[] = "AXIS member control";
     uint8_t key[32];
     axis_kdf(key, NULL, NULL, psk[i], label, sizeof label - 1);
@@ -136,7 +137,7 @@ static void attach(Stream *s, int fd, int f, Addr *addr) {
     // Peer storage is already bounded and allocated by axis_device_init.
     if (s->inbound) {
         for (int i = 0; i < network->count; i++)
-            if (i != local_id && !control_peer(s, i, NULL)) {
+            if (i != local_id && (!directory_group(network) || has_pair(i)) && !control_peer(s, i, NULL)) {
                 s->fail = 1;
                 return;
             }
@@ -288,8 +289,8 @@ static int bound(int f, int type, Addr addr) {
 }
 static void connect_seed(void) {
     static int next;
-    int i = next;
-    next = (next + 1) % nseeds;
+    int i = nseeds ? next : 0;
+    if (nseeds) next = (next + 1) % nseeds;
     Addr *addr = &seeds[i].addr;
     int f = addr->sa.sa_family == AF_INET6;
     int fd = nonblock(socket(family(f), SOCK_STREAM, 0));
@@ -302,6 +303,19 @@ static void connect_seed(void) {
         socket_close(fd);
     }
     retry_at = now + 2000;
+}
+// Only a signed member announcing consent inside a verified tunnel may
+// volunteer. The existing control handshake still authenticates the relay.
+void volunteer(int i) {
+    if (streams->active || now < retry_at || network->count < 3) return;
+    seeds[0].addr = overlay(i);
+    seeds[0].id = inner_seed = i;
+    connect_seed(); // only one transient seed, never a configured dependency
+}
+void reset_controls(void) {
+    for (int i = 0; i < slots; i++)
+        if (streams[i].active) drop(streams + i);
+    inner_seed = -1;
 }
 static void accept_hub(int f) {
     Addr addr = {0};
@@ -405,15 +419,17 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         signal(SIGPIPE, SIG_IGN);
 #endif
     }
-    if (options.filter_ip) filter_init(listen_at[0]);
+    if (options.filter_ip || (options.automatic && options.share)) filter_init(listen_at[0]);
     uint16_t lan_port = htons(42100);
     for (int f = 0; dynamic && f < 2; f++) {
+        if (f && options.automatic && ipv4_only()) continue;
         Addr a = listen_at[f];
         int serving = a.sa.sa_family != 0;
         if (!serving) {
             if (server || relay) continue;
             a.sa.sa_family = family(f);
         }
+        if (options.automatic) *port(&a) = htons(HUB_PORT);
         udp[f] = bound(f, SOCK_DGRAM, a);
         if (serving) {
             listener[f] = bound(f, SOCK_STREAM, a);
@@ -430,7 +446,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         puts("AXIS Mesh hub ready");
     } else {
         randombytes(instance, 16);
-        if (dynamic) node_init();
+        if (dynamic) ice_init();
         routes(p, local, priv, dynamic ? bridge_endpoint : NULL);
         if (options.share) {
             listener[0] = bound(0, SOCK_STREAM, overlay(local));
@@ -439,6 +455,8 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
     }
     while (running()) {
         now = millis();
+        int sync_fd = roster_poll();
+        local = local_id;
         if (!server && dynamic) {
             if (nseeds && !streams->active && now >= retry_at) connect_seed();
             node_tick();
@@ -471,6 +489,11 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
                 pf[n++] = (struct pollfd){tunnel_fd(i), POLLIN, 0};
         int discovery = n;
         pf[n++] = (struct pollfd){lan_poll(p, local, hash, lan_port), POLLIN, 0};
+        int sync = -1;
+        if (options.automatic) {
+            sync = n;
+            pf[n++] = (struct pollfd){sync_fd, POLLIN, 0};
+        }
         if (poll(pf, n, delay) < 0) {
             CHECK(errno == EINTR, "poll failed");
             continue;
@@ -492,6 +515,11 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
             for (int i = 0; i < p->count; i++)
                 if (pf[slots + 4 + i].revents & POLLIN)
                     outgoing(i);
+        // A new roster can change indexes. Consume the old poll set first.
+        if (sync >= 0 && pf[sync].revents & POLLIN) {
+            roster_receive();
+            local = local_id;
+        }
     }
     if (!server && dynamic) node_close();
 }

@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def run(*args, error=None):
         p = subprocess.run([cli, *args], cwd=folder, env={"PATH": "/no-tools"},
-                           capture_output=True, text=True, timeout=10)
+                           input="fixture\n", capture_output=True, text=True, timeout=10)
         if error:
             assert p.returncode == 1 and error in p.stderr, (args, p.stderr)
         else:
@@ -107,3 +107,32 @@ with tempfile.TemporaryDirectory() as tmp:
     (folder / "1/network.db").touch()
     run("--home", "1", "up", "test", error="new private home")
     print("Enrollment, all member envelopes, tampering, pinning and revocation passed")
+
+    run("--home", "creator", "create", "first")
+    consent = folder / "creator/allow-internet"
+    assert not consent.exists()
+    run("--home", "creator", "internet", "on")
+    assert consent.read_bytes() == b"yes"
+    run("--home", "creator", "internet", "off")
+    assert not consent.exists()
+    for name, error in (("allow-internet", "invalid file size"),
+                        ("allow-mapping", "mapping authorization"), ("allow-turn", "private TURN")):
+        local = folder / "creator" / name
+        local.write_text("invalid\n")
+        local.chmod(0o600)
+        run("--home", "creator", "connect", error=error)
+        local.unlink()
+    vault = folder / "creator/admin.vault"
+    assert vault.is_file() and not (folder / "creator/admin.pq").exists()
+    run("--home", "another", "recover", vault, "first")
+    assert not (folder / "another/node.pq").exists()
+    for password in ("", "incorrect\n"):
+        result = subprocess.run([cli, "--home", "creator", "invite", "1"], cwd=folder,
+                                input=password, text=True, capture_output=True, timeout=5)
+        assert result.returncode and "locked" in result.stderr and not result.stdout
+    damaged = bytearray(vault.read_bytes())
+    damaged[-1] ^= 1
+    vault.write_bytes(damaged)
+    run("--home", "tampered", "recover", vault, "first", error="locked")
+    assert not (folder / "tampered/admin.vault").exists()
+    print("Automatic locking, recovery without membership and vault integrity passed")

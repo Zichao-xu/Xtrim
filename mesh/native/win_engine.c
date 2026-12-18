@@ -4,7 +4,7 @@
 #include "../../core/tools/axis-tun-win.c"
 #undef main
 #include "mesh.h"
-_Static_assert(TUN_PEERS == SLOTS - 1, "managed capacity");
+_Static_assert(TUN_PEERS >= SLOTS - 1, "managed capacity");
 #include "live.h"
 
 static conf config;

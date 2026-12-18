@@ -1,0 +1,38 @@
+(* Fixed root and delegate, one serial. The adversary has a copy of the
+   invitation and can supply multiple valid devices. One persistent decision
+   is represented by a process that can sign exactly once. *)
+set preciseActions = true.
+free net: channel.
+type skey.
+type publickey.
+fun pk(skey): publickey.
+fun sign(bitstring,skey): bitstring.
+reduc forall m:bitstring, k:skey; check(sign(m,k),pk(k)) = m.
+free admin, delegate, ticket: skey [private].
+free grant, holder, device, receipt: bitstring.
+event approved(bitstring).
+event spent(bitstring,publickey).
+event admitted(bitstring,publickey).
+query s:bitstring, d:publickey; event(admitted(s,d)) ==> event(approved(s)) && event(spent(s,d)).
+query s:bitstring, a:publickey, b:publickey; event(spent(s,a)) && event(spent(s,b)) ==> a = b.
+query s:bitstring, d:publickey; event(admitted(s,d)).
+process
+    new sn:bitstring;
+    let g = (grant,sn,pk(ticket),pk(delegate)) in
+    event approved(sn);
+    out(net,(pk(admin),pk(delegate),ticket,g,sign(g,admin)));
+    (
+      (in(net,(bearerproof:bitstring,owner:bitstring));
+       let (=holder,=g,dev:publickey) = check(bearerproof,pk(ticket)) in
+       let (=device,=g,=dev) = check(owner,dev) in
+       event spent(sn,dev);
+       out(net,sign((receipt,g,dev),delegate)))
+      |
+      (!in(net,(cert:bitstring,p:bitstring,o:bitstring,r:bitstring));
+       let (=grant,s:bitstring,cap:publickey,=pk(delegate)) = check(cert,pk(admin)) in
+       let msg = (grant,s,cap,pk(delegate)) in
+       let (=holder,=msg,key:publickey) = check(p,cap) in
+       let (=device,=msg,=key) = check(o,key) in
+       let (=receipt,=msg,=key) = check(r,pk(delegate)) in
+       event admitted(s,key))
+    )

@@ -20,4 +20,9 @@ static inline uint8_t *ipbytes(Addr *a) {
 static inline uint16_t *port(Addr *a) {
     return a->sa.sa_family == AF_INET6 ? &a->v6.sin6_port : &a->v4.sin_port;
 }
+// Diagnostic isolation for managed enrollment and direct paths only.
+static inline int ipv4_only(void) {
+    const char *mode = getenv("AXIS_MESH_IPV4_ONLY");
+    return mode && !strcmp(mode, "1");
+}
 void stun_add(const char *);
