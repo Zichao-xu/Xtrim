@@ -91,3 +91,19 @@ before signing. Set AXIS_SIGNING_DIR to the directory containing the signing
 keys and gnupg keyring and AXIS_FEED_URL to the intended HTTPS feed root.
 Run `python3 packages/scripts/index.py` to stage four feeds locally using
 GnuPG, createrepo_c, OpenSSL, apk-tools 3, tar and zstd.
+
+## macOS ARM64 engine updates
+
+The [engine feed](https://zichao-xu.github.io/AXIS/engine-darwin-arm64.txt)
+tracks the numeric preview channel. Each snapshot signs the asset name,
+release tag, wire version, driver interface and SHA-256 digest with the
+repository RSA key. The first line including LF is the signed message.
+The second line is its base64 RSA PKCS#1 v1.5 SHA-256 signature.
+
+Hosts can embed the [Go update client](../app/engineupdate) and a baseline
+engine. Give the client a private, service-owned directory. Check on startup
+and periodically. Start the staged binary at a connection boundary and
+confirm readiness and status before accepting it. Failed startup retries
+the previous compatible engine. Never change the driver or peer configuration
+from this feed. Bump the engine contract for incompatible configuration,
+readiness or status changes and update the signer and clients together.

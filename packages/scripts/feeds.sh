@@ -15,4 +15,5 @@ export AXIS_APT_FINGERPRINT=C44041D18115C5ED7ACF756234BC9E6B8D8FEF85
 export AXIS_FEED_URL=https://zichao-xu.github.io/AXIS
 umask 022
 python3 packages/scripts/feeds.py "$FEED_TAG" downloads site
+bash packages/scripts/engine-feed.sh "$FEED_TAG"
 (cd site && sha256sum -c SHA256SUMS && sha256sum -c ../packages/feeds/keys.sha256)
