@@ -46,7 +46,7 @@ func parse(r io.Reader, t *Tunnel) error {
 	s := bufio.NewScanner(io.LimitReader(r, 128<<10))
 	var p *Peer
 	var path *Path
-	var port, done bool
+	var port, local, done bool
 	for s.Scan() {
 		line := s.Text()
 		if done && line == "" {
@@ -64,6 +64,12 @@ func parse(r io.Reader, t *Tunnel) error {
 			}
 			port = true
 			t.Port = n
+		case "local_public_key":
+			// Managed Mesh includes the local identity before the peer list.
+			if !port || local || p != nil || !keyPattern.MatchString(v) {
+				return invalid
+			}
+			local = true
 		case "errno":
 			if !port || v != "0" {
 				return invalid

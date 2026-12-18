@@ -97,3 +97,19 @@ func TestConfig(t *testing.T) {
 		t.Fatal("unsafe interface")
 	}
 }
+
+func TestManagedStatus(t *testing.T) {
+	port := "listen_port=42100\n"
+	local := "local_public_key=" + strings.Repeat("2", 64) + "\n"
+	peer := "public_key=" + strings.Repeat("1", 64) + "\n"
+	end := "errno=0\n\n"
+	var s Tunnel
+	if e := parse(strings.NewReader(port+local+peer+end), &s); e != nil || len(s.Peers) != 1 || s.Peers[0].Key != strings.Repeat("1", 64) {
+		t.Fatalf("managed status: %v %v", s, e)
+	}
+	for _, bad := range []string{local + port, port + local + local, port + peer + local, port + "local_public_key=x\n"} {
+		if parse(strings.NewReader(bad+end), &Tunnel{}) == nil {
+			t.Error("invalid local key accepted")
+		}
+	}
+}
