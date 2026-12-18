@@ -13,7 +13,6 @@ staging_dir="$(mktemp -d "${TMPDIR:-/tmp}/wgsense-dmg.XXXXXX")"
 trap 'rm -rf "$staging_dir"' EXIT
 
 /usr/bin/ditto "$app_path" "$staging_dir/Xtrim.app"
-/bin/ln -s /Applications "$staging_dir/Applications"
 /bin/rm -f "$output_path"
 
 if command -v create-dmg >/dev/null 2>&1; then
@@ -33,6 +32,9 @@ if command -v create-dmg >/dev/null 2>&1; then
   /bin/rm -f "$output_path"
 fi
 
+# create-dmg supplies its own drop link. Precreating one makes ln follow it
+# into the host Applications directory. Only the fallback needs this link.
+/bin/ln -s /Applications "$staging_dir/Applications"
 /usr/bin/hdiutil create \
   -volname "Xtrim" \
   -srcfolder "$staging_dir" \
