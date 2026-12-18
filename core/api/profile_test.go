@@ -59,20 +59,14 @@ func TestProfileSaveRejectsIncompleteProfile(t *testing.T) {
 	}
 }
 
-func TestProfileSaveAcceptsBothFormats(t *testing.T) {
+func TestProfileSaveRejectsLegacyFormats(t *testing.T) {
 	s, tun := newProfileTestServer()
-	if rec := post(s.handleProfileSave, "/api/profile/save", `{"name":"home","content":`+jsonString(goodConf)+`}`); rec.Code != http.StatusOK {
-		t.Fatalf("content form: %d %s", rec.Code, rec.Body)
-	}
-	if tun.saved["home"] != goodConf {
-		t.Fatalf("saved = %q", tun.saved["home"])
+	if post(s.handleProfileSave, "/api/profile/save", `{"name":"home","content":`+jsonString(goodConf)+`}`).Code == 200 {
+		t.Fatal("accepted legacy profile")
 	}
 	fields := `{"Name":"work","Interface":{"PrivateKey":"` + key + `","Address":"10.0.0.3/32"},"Peers":[{"PublicKey":"` + key + `","AllowedIPs":["0.0.0.0/0"]}]}`
-	if rec := post(s.handleProfileSave, "/api/profile/save", fields); rec.Code != http.StatusOK {
-		t.Fatalf("field form: %d %s", rec.Code, rec.Body)
-	}
-	if !strings.Contains(tun.saved["work"], key) {
-		t.Fatalf("saved = %q", tun.saved["work"])
+	if post(s.handleProfileSave, "/api/profile/save", fields).Code == 200 || len(tun.saved) != 0 {
+		t.Fatal("accepted fields")
 	}
 }
 

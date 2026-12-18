@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// VPN 的三个出口：同一时刻只有一个接管流量，只能切换。
+/// VPN 的两个出口：同一时刻只有一个接管流量，只能切换。
 enum WgExit: String, CaseIterable, Identifiable {
-    case axis, wireguard, mihomo
+    case axis, mihomo, none
+    static let allCases: [WgExit] = [.axis, .mihomo]
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .wireguard: return "WireGuard"
+        case .none: return String(localized: "未选择出口", bundle: .wgLocalized)
         case .axis: return "AXIS"
         case .mihomo: return "mihomo"
         }
@@ -15,18 +16,16 @@ enum WgExit: String, CaseIterable, Identifiable {
 
     var code: String {
         switch self {
-        case .wireguard: return "WG"
+        case .none: return "—"
         case .axis: return "AX"
         case .mihomo: return "MH"
         }
     }
 
-    /// 由隧道承载的出口（WireGuard / AXIS）：守护、暂停、连接 / 断开对它们生效。
-    var isTunnel: Bool { self != .mihomo }
+    var isTunnel: Bool { self == .axis }
 }
 
 /// 出口标识：单色、跟随前景色（图纸语言只有黑白灰）。
-/// WireGuard 的龙与 mihomo 的猫取自各自官方标识，抽成单色剪影；
 /// AXIS 是 Xtrim 自己的协议，用 Xtrim 品牌标识的剪影（几何取自 branding/GenerateAppIcon.swift）。
 struct WgExitLogo: View {
     var exit: WgExit
@@ -35,7 +34,7 @@ struct WgExitLogo: View {
     var body: some View {
         Group {
             switch exit {
-            case .wireguard: Image("ExitWireGuard").renderingMode(.template).resizable().interpolation(.high).scaledToFit()
+            case .none: Image(systemName: "network").resizable().scaledToFit()
             case .axis: XtrimMark().fill(.foreground)
             case .mihomo: Image("ExitMihomo").renderingMode(.template).resizable().interpolation(.high).scaledToFit()
             }
@@ -150,7 +149,8 @@ struct WgExitSwitchButton: View {
 extension DaemonClient {
     /// 主卡里「未使用」下面的一句：正在用哪个出口、切过来会发生什么。
     func exitSwitchNote(_ exit: WgExit) -> String {
-        String(localized: "正在使用 \(currentExit.title)", bundle: .wgLocalized) + " · " + switchConsequence(exit)
+        if currentExit == .none { return currentExit.title }
+        return String(localized: "正在使用 \(currentExit.title)", bundle: .wgLocalized) + " · " + switchConsequence(exit)
     }
 
     private func switchConsequence(_ exit: WgExit) -> String {
@@ -165,7 +165,7 @@ extension DaemonClient {
         case .mihomo where !available:
             return String(localized: "这份网络服务没有内置 mihomo 内核", bundle: .wgLocalized)
         case .mihomo where status?.exit == nil:
-            return String(localized: "切换到 mihomo：先断开 WireGuard、更新网络服务，再启用 mihomo", bundle: .wgLocalized)
+            return String(localized: "切换到 mihomo：先断开 AXIS、更新网络服务，再启用 mihomo", bundle: .wgLocalized)
         default:
             return String(localized: "切换会先断开 \(currentExit.title)，再启用 \(exit.title)", bundle: .wgLocalized)
         }

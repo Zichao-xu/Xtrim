@@ -518,7 +518,6 @@ struct PPNodeCard: View {
         var type = node.type.lowercased()
         type = type.replacingOccurrences(of: "shadowsocks", with: "ss")
             .replacingOccurrences(of: "hysteria", with: "hy")
-            .replacingOccurrences(of: "wireguard", with: "wg")
         let udp = node.udp ? (node.xudp ? "xudp" : "udp") : ""
         let smart: String = {
             switch store.smartWeights[group]?[name] {

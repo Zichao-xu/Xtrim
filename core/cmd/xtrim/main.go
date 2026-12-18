@@ -1,4 +1,4 @@
-// xtrim 是 Xtrim 的命令行工具：查看状态、切换出口、管理 WireGuard 配置、设置路由器、同步 mihomo 配置。
+// xtrim 是 Xtrim 的命令行工具：查看状态、切换出口、管理 AXIS 配置、设置路由器、同步 mihomo 配置。
 //
 // 它不另起一套逻辑：网络相关的操作都调用本机网络服务的接口（和 App 用的是同一套），
 // 路由器设置与 App 共用同一份存储（App 的偏好设置 + 密钥文件），路由器端脚本也是 App 自带的那份。
@@ -22,10 +22,10 @@ const usage = `用法: xtrim <命令> [参数]
 
 状态与出口
   status [--json]                 当前出口、隧道、网络
-  exit [wireguard|axis|mihomo]    查看或切换出口（AXIS 为实验性）
-  connect | disconnect            连接 / 断开 WireGuard
+  exit [axis|mihomo]              查看或切换出口（AXIS 为实验性）
+  connect | disconnect            连接 / 断开 AXIS
 
-WireGuard 配置
+AXIS 配置
   profile list                    列出配置（* 为使用中）
   profile import <文件> [--name 名字]
   profile use <名字>              切换使用的配置（隧道连着时自动重连）
@@ -115,7 +115,7 @@ func cmdStatus(args []string) error {
 	}
 	exit := st.Exit
 	if exit == "" {
-		exit = "wireguard"
+		exit = "none"
 	}
 	fmt.Printf("出口      %s\n", exit)
 	fmt.Printf("隧道      %s", st.State)
@@ -123,9 +123,12 @@ func cmdStatus(args []string) error {
 		fmt.Printf(" (%s)", st.TunnelIF)
 	}
 	fmt.Println()
-	profile := st.Service
-	if name := readDefaultsString(keyActiveProfile); name != "" {
-		profile = name
+	profile, route := axisSelection()
+	if route != "" && route != "profile" {
+		profile = "AXIS Mesh"
+	}
+	if profile == "" {
+		profile = "—"
 	}
 	fmt.Printf("配置      %s\n", profile)
 	if st.LastHandshake != "" {
@@ -166,12 +169,13 @@ func cmdExit(args []string) error {
 	}
 	target := strings.ToLower(args[0])
 	switch target {
-	case "wg":
-		target = "wireguard"
 	case "ax":
 		target = "axis"
 	case "mh", "clash":
 		target = "mihomo"
+	}
+	if target != "axis" && target != "mihomo" {
+		return fmt.Errorf("仅支持 axis 或 mihomo")
 	}
 	if target == "mihomo" {
 		// 和 App 一样：切过去之前先把路由器上的最新配置同步过来；同步失败但已有旧配置时照样切
@@ -186,6 +190,14 @@ func cmdExit(args []string) error {
 	return nil
 }
 
+func axisSelection() (string, string) {
+	var info struct{ Active, Route string }
+	data, err := apiGet("/api/axis")
+	if err == nil {
+		_ = json.Unmarshal(data, &info)
+	}
+	return info.Active, info.Route
+}
 func cmdProfile(args []string) error {
 	if len(args) == 0 {
 		args = []string{"list"}
@@ -201,10 +213,7 @@ func cmdProfile(args []string) error {
 			return err
 		}
 		sort.Strings(names)
-		active := readDefaultsString(keyActiveProfile)
-		if active == "" {
-			active = "default"
-		}
+		active, _ := axisSelection()
 		for _, n := range names {
 			mark := " "
 			if n == active {
@@ -277,7 +286,7 @@ func exportProfile(name string) (string, error) {
 	return res.Content, nil
 }
 
-// useProfile 与 App 的「切换」相同：复制成 default（网络服务只读它），记下名字；隧道连着才重连。
+// useProfile 与 App 的「切换」相同：复制成 axis/default；隧道连着才重连。
 func useProfile(name string) error {
 	content, err := exportProfile(name)
 	if err != nil {
@@ -286,14 +295,7 @@ func useProfile(name string) error {
 	if strings.TrimSpace(content) == "" {
 		return fmt.Errorf("配置 %s 是空的", name)
 	}
-	if _, err := apiPost("/api/profile/import", map[string]string{"name": "default", "content": content}); err != nil {
-		return err
-	}
-	active := name
-	if name == "default" {
-		active = ""
-	}
-	if err := writeDefaultsString(keyActiveProfile, active); err != nil {
+	if _, err := apiPost("/api/profile/import", map[string]string{"name": "axis/default", "content": content}); err != nil {
 		return err
 	}
 	notify(notifyProfileChanged)
@@ -303,7 +305,8 @@ func useProfile(name string) error {
 	}
 	var st statusInfo
 	_ = json.Unmarshal(raw, &st)
-	if (st.Exit == "" || st.Exit == "wireguard") && st.State == "connected" {
+	_, route := axisSelection()
+	if st.Exit == "axis" && route == "profile" && strings.EqualFold(st.State, "connected") {
 		if _, err := apiPost("/api/disconnect", nil); err != nil {
 			return err
 		}
@@ -313,7 +316,7 @@ func useProfile(name string) error {
 		fmt.Printf("已切换到 %s，并重新连接\n", name)
 		return nil
 	}
-	fmt.Printf("已切换到 %s，下次连接 WireGuard 时使用\n", name)
+	fmt.Printf("已切换到 %s，下次连接 AXIS 时使用\n", name)
 	return nil
 }
 

@@ -1,0 +1,2 @@
+# Unified diff context lines start with a mandatory space, including empty lines.
+mihomo-masque.patch whitespace=-space-before-tab,-blank-at-eol

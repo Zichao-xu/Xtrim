@@ -1082,7 +1082,7 @@
       }
     },
     "IPC 配置: %@" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -1681,126 +1681,6 @@
         }
       }
     },
-    "WG 握手失败（15s 内无响应）" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WG handshake failed (no response within 15s)"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WG 交握失敗（15s 內無回應）"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WG ハンドシェイク失敗（15s 以内に応答なし）"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WG 핸드셰이크 실패(15s 내 응답 없음)"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сбой рукопожатия WG (нет ответа за 15s)"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "دست‌دهی WG ناموفق (بی‌پاسخ طی 15s)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فشلت مصافحة WG (لا استجابة خلال 15s)"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WG el sıkışması başarısız (15s içinde yanıt yok)"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bắt tay WG thất bại (không phản hồi trong 15s)"
-          }
-        }
-      }
-    },
-    "WG 服务器本身，隧道的外层连接必须直连" : {
-      "extractionState" : "manual",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WG server itself; tunnel's outer connection must be direct"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WG 伺服器本身，通道外層連線必須直連"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WG サーバー自体、トンネルの外側接続は直接接続が必須"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WG 서버 자체, 터널 외부 연결은 직접 연결 필수"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сам сервер WG, внешнее соединение туннеля должно быть прямым"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "خود سرور WG؛ اتصال بیرونی تونل باید مستقیم باشد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "خادم WG نفسه؛ يجب أن يكون اتصال النفق الخارجي مباشرًا"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WG sunucusunun kendisi; tünelin dış bağlantısı doğrudan olmalı"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chính máy chủ WG, kết nối ngoài của đường hầm phải trực tiếp"
-          }
-        }
-      }
-    },
     "WS 断开(%@): %@" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -2041,126 +1921,6 @@
         }
       }
     },
-    "WireGuard 已连接，跳过重复连接" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard connected; skipping duplicate connection"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard 已連線，略過重複連線"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard 接続済み、重複接続をスキップ"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard 연결됨, 중복 연결 건너뜀"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard подключён, повторное подключение пропущено"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard متصل است؛ اتصال تکراری رد شد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard متصل؛ تم تخطي الاتصال المكرر"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard bağlı, yinelenen bağlantı atlandı"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard đã kết nối, bỏ qua kết nối trùng"
-          }
-        }
-      }
-    },
-    "WireGuard 未连接" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard disconnected"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard 未連線"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard 未接続"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard 연결 안 됨"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard не подключён"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard متصل نیست"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard غير متصل"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard bağlı değil"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard chưa kết nối"
-          }
-        }
-      }
-    },
     "[tunnel] DNS 已切换到 profile DNS: service=%@ servers=%@" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -2282,7 +2042,7 @@
       }
     },
     "[tunnel] IpcSet 完成（含内部 BindUpdate + 握手发起）" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -2342,7 +2102,7 @@
       }
     },
     "[tunnel] TUN=%@ 已创建" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -2402,7 +2162,7 @@
       }
     },
     "[tunnel] UAPI endpoint 改为 IP: %@" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -2462,7 +2222,7 @@
       }
     },
     "[tunnel] UDP bind 已重建（第 %@ 次），等待实际握手/流量验证" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -2522,7 +2282,7 @@
       }
     },
     "[tunnel] UDP bind 重建失败（第 %@ 次）: %@，%@ 后重试" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -3181,66 +2941,6 @@
         }
       }
     },
-    "[tunnel] 应用 WireGuard 配置：%@ 个 peer" : {
-      "extractionState" : "manual",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[tunnel] Applying WireGuard configuration: %@ peers"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[tunnel] 套用 WireGuard 設定：%@ 個 peer"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[tunnel] WireGuard 設定を適用：peer %@ 件"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[tunnel] WireGuard 구성 적용: peer %@개"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[tunnel] Применение конфигурации WireGuard: пиров — %@"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[tunnel] اعمال پیکربندی WireGuard: %@ همتا"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[tunnel] تطبيق إعدادات WireGuard: ‏%@ من الأقران"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[tunnel] WireGuard yapılandırması uygulanıyor: %@ eş"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[tunnel] Áp dụng cấu hình WireGuard: %@ peer"
-          }
-        }
-      }
-    },
     "[tunnel] 恢复 DNS 失败: %@" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -3362,7 +3062,7 @@
       }
     },
     "[tunnel] 未选用配置，使用唯一的配置 %@" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -4381,66 +4081,6 @@
         }
       }
     },
-    "daemon 处于被动模式，WireGuard 连接需要正式网络服务" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "daemon is in passive mode; WireGuard requires the registered network service"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "daemon 處於被動模式，WireGuard 連線需要正式網路服務"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "daemon はパッシブモードです。WireGuard 接続には正式なネットワークサービスが必要です"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "daemon이 수동 모드임, WireGuard 연결에는 정식 네트워크 서비스가 필요함"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "daemon в пассивном режиме; для подключения WireGuard нужна штатная сетевая служба"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "daemon در حالت غیرفعال است؛ اتصال WireGuard به سرویس رسمی شبکه نیاز دارد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "daemon في الوضع السلبي؛ يتطلب اتصال WireGuard خدمة الشبكة الرسمية"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "daemon pasif modda; WireGuard bağlantısı kayıtlı ağ servisini gerektirir"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "daemon ở chế độ thụ động, kết nối WireGuard cần dịch vụ mạng chính thức"
-          }
-        }
-      }
-    },
     "daemon 正在退出，无法启动网络操作" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -4502,7 +4142,7 @@
       }
     },
     "endpoint 排除路由 %@: %@" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -7141,68 +6781,8 @@
         }
       }
     },
-    "兼容旧参数：非受信任网络自动连接 WireGuard" : {
-      "extractionState" : "manual",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legacy option: auto-connect WireGuard on untrusted networks"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "相容舊參數：在不受信任網路自動連線 WireGuard"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "旧パラメータ互換：信頼できないネットワークで WireGuard に自動接続"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이전 매개변수 호환: 신뢰하지 않는 네트워크에서 WireGuard 자동 연결"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Совместимость со старым параметром: автоподключение WireGuard в недоверенных сетях"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "سازگاری با پارامتر قدیمی: اتصال خودکار WireGuard در شبکه‌های غیرقابل اعتماد"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "توافق مع المعامل القديم: اتصال WireGuard تلقائيًا على الشبكات غير الموثوقة"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eski parametre uyumu: güvenilmeyen ağlarda WireGuard otomatik bağlantısı"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tương thích tham số cũ: tự kết nối WireGuard trên mạng không tin cậy"
-          }
-        }
-      }
-    },
     "内容是空的或不完整：缺少 PrivateKey 或 [Peer]，请重新导入" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -7981,66 +7561,6 @@
         }
       }
     },
-    "出口是 %@，断开 WireGuard" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Egress is %@, disconnecting WireGuard"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "出口是 %@，中斷 WireGuard"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "出口は %@、WireGuard を切断"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "출구가 %@임, WireGuard 연결 해제"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выход — %@, отключение WireGuard"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "خروجی %@ است، قطع WireGuard"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "المخرج هو %@، جارٍ قطع WireGuard"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Çıkış %@, WireGuard bağlantısı kesiliyor"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đầu ra là %@, ngắt WireGuard"
-          }
-        }
-      }
-    },
     "出站拦截需要以 root 运行的正式网络服务" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -8281,66 +7801,6 @@
         }
       }
     },
-    "切换出口时断开 WireGuard 失败: %@" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed to disconnect WireGuard during egress switch: %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "切換出口時中斷 WireGuard 失敗: %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "出口切り替え時に WireGuard の切断に失敗: %@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "출구 전환 중 WireGuard 연결 해제 실패: %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не удалось отключить WireGuard при смене выхода: %@"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "قطع WireGuard هنگام تغییر خروجی ناموفق بود: %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تعذر قطع WireGuard أثناء تبديل المخرج: %@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Çıkış değiştirilirken WireGuard bağlantısı kesilemedi: %@"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Không thể ngắt WireGuard khi chuyển đầu ra: %@"
-          }
-        }
-      }
-    },
     "刚自动拉起，等待连接建立" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -8522,7 +7982,7 @@
       }
     },
     "创建 TUN: %@" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -9002,7 +8462,7 @@
       }
     },
     "加载配置 %@: %@" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -9537,66 +8997,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đã hủy khởi động"
-          }
-        }
-      }
-    },
-    "命中受信任网络，断开 WireGuard" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trusted network matched, disconnecting WireGuard"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "符合信任的網路，中斷 WireGuard"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "信頼済みネットワークに一致、WireGuard を切断"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "신뢰할 수 있는 네트워크 감지, WireGuard 연결 해제"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Обнаружена доверенная сеть, отключение WireGuard"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "شبکهٔ مورداعتماد شناسایی شد، قطع WireGuard"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تم رصد شبكة موثوقة، جارٍ قطع WireGuard"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Güvenilir ağ eşleşti, WireGuard bağlantısı kesiliyor"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Khớp mạng tin cậy, ngắt WireGuard"
           }
         }
       }
@@ -10737,66 +10137,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lỗi kiểm tra định kỳ: %@"
-          }
-        }
-      }
-    },
-    "已切到 WireGuard，但连接失败（守护会继续重试）: %@" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switched to WireGuard, but connection failed (daemon will retry): %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已切換至 WireGuard，但連線失敗（背景服務會持續重試）：%@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard に切替済み、接続失敗（常駐サービスが再試行）: %@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard로 전환했으나 연결 실패(백그라운드 서비스가 계속 재시도): %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Переключено на WireGuard, но соединение не удалось (служба повторит попытку): %@"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "به WireGuard تغییر کرد، اما اتصال ناموفق بود (سرویس دوباره تلاش می‌کند): %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تم التبديل إلى WireGuard، لكن الاتصال فشل (ستواصل الخدمة المحاولة): %@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard'a geçildi ancak bağlantı kurulamadı (arka plan hizmeti yeniden deneyecek): %@"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đã chuyển sang WireGuard nhưng kết nối thất bại (dịch vụ nền sẽ tiếp tục thử lại): %@"
           }
         }
       }
@@ -12061,66 +11401,6 @@
         }
       }
     },
-    "当前出口不是 WireGuard，先切换出口" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Current egress is not WireGuard; switch egress first"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目前出口不是 WireGuard，請先切換出口"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現在の出口は WireGuard ではありません。先に切り替えてください"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "현재 출구가 WireGuard가 아닙니다. 먼저 출구를 전환하세요"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Текущий выход не WireGuard, сначала смените его"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مسیر خروجی فعلی WireGuard نیست؛ ابتدا آن را تغییر دهید"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "المخرج الحالي ليس WireGuard، بدّل المخرج أولًا"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geçerli çıkış WireGuard değil, önce çıkışı değiştirin"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đường ra hiện tại không phải WireGuard, hãy đổi trước"
-          }
-        }
-      }
-    },
     "当前局域网（打印机、投屏、网关等），不出外网" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -12237,126 +11517,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nền tảng hiện tại không hỗ trợ cài đặt IPv6 cho đường hầm"
-          }
-        }
-      }
-    },
-    "当前网络不在受信任前缀内时自动连接 WireGuard（默认关闭）" : {
-      "extractionState" : "manual",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auto-connect WireGuard when outside trusted prefixes (off by default)"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目前網路不在信任前綴內時自動連線 WireGuard（預設關閉）"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現在のネットワークが信頼済みプレフィックス外なら WireGuard に自動接続（既定はオフ）"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "현재 네트워크가 신뢰 접두사 범위 밖이면 WireGuard 자동 연결(기본 꺼짐)"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Автоподключение WireGuard вне доверенных префиксов (по умолчанию выкл.)"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اتصال خودکار WireGuard خارج از پیشوندهای مورد اعتماد (پیش‌فرض خاموش)"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اتصال WireGuard تلقائيًا خارج البادئات الموثوقة (معطّل افتراضيًا)"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Güvenilir önekler dışındayken WireGuard'a otomatik bağlan (varsayılan kapalı)"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tự kết nối WireGuard khi mạng ngoài các tiền tố tin cậy (mặc định tắt)"
-          }
-        }
-      }
-    },
-    "当前网络不在受信任前缀内，自动连接 WireGuard" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Network outside trusted prefixes; auto-connecting WireGuard"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目前網路不在信任前綴內，自動連線 WireGuard"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現在のネットワークは信頼済みプレフィックス外です。WireGuard に自動接続"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "현재 네트워크가 신뢰 접두사 범위 밖이므로 WireGuard 자동 연결"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сеть вне доверенных префиксов, автоподключение WireGuard"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "شبکه خارج از پیشوندهای مورد اعتماد است؛ اتصال خودکار WireGuard"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الشبكة خارج البادئات الموثوقة، جارٍ الاتصال تلقائيًا بـ WireGuard"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ağ güvenilir önekler dışında, WireGuard'a otomatik bağlanılıyor"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mạng ngoài các tiền tố tin cậy, tự kết nối WireGuard"
           }
         }
       }
@@ -14941,66 +14101,6 @@
         }
       }
     },
-    "无可用出口，纯良接管：物理网卡只放行国内、局域网与 WG 服务器" : {
-      "extractionState" : "manual",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No available egress; Purity takes over: physical NIC allows only domestic, LAN and WG server traffic"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無可用出口，純良接管：實體網卡僅放行國內、區域網路與 WG 伺服器"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "利用可能な出口なし、純良が制御：物理 NIC は国内・LAN・WG サーバーへの通信のみ許可"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사용 가능한 출구 없음, Purity가 제어: 물리 NIC는 국내·LAN·WG 서버 트래픽만 허용"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нет доступного выхода, управление у Purity: физический адаптер пропускает только трафик внутри страны, LAN и к серверам WG"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مسیر خروجی موجود نیست؛ Purity کنترل را گرفت: کارت شبکه فیزیکی فقط ترافیک داخلی، LAN و سرور WG را مجاز می‌کند"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا يوجد مخرج متاح، يتولى Purity التحكم: بطاقة الشبكة الفعلية تسمح فقط بالاتصالات المحلية داخل البلد وLAN وخوادم WG"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kullanılabilir çıkış yok, Purity devraldı: fiziksel ağ kartı yalnızca yurt içi, LAN ve WG sunucusu trafiğine izin verir"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Không có đường ra, Purity tiếp quản: card mạng vật lý chỉ cho phép lưu lượng trong nước, LAN và máy chủ WG"
-          }
-        }
-      }
-    },
     "无效 CIDR: %@" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -16202,7 +15302,7 @@
       }
     },
     "有 %@ 份配置但都未选用：请在配置列表点「切换」选一份" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -19621,66 +18721,6 @@
         }
       }
     },
-    "网络变化后隧道不可达，立即重启 WireGuard" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tunnel unreachable after network change; restarting WireGuard now"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "網路變更後通道無法連線，立即重啟 WireGuard"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ネットワーク変更後にトンネル到達不可、WireGuard を即時再起動"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "네트워크 변경 후 터널 연결 불가, 즉시 WireGuard 재시작"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Туннель недоступен после смены сети, немедленный перезапуск WireGuard"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تونل پس از تغییر شبکه در دسترس نیست؛ راه‌اندازی مجدد فوری WireGuard"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تعذر الوصول للنفق بعد تغير الشبكة؛ إعادة تشغيل WireGuard فورًا"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ağ değişikliği sonrası tünele erişilemiyor; WireGuard hemen yeniden başlatılıyor"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Không thể truy cập đường hầm sau khi đổi mạng, khởi động lại WireGuard ngay"
-          }
-        }
-      }
-    },
     "网络变化后验证隧道健康" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -20041,126 +19081,6 @@
         }
       }
     },
-    "被动模式已启用：WireGuard 策略未启动；Mihomo 仅启用远程控制器客户端" : {
-      "extractionState" : "manual",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passive mode enabled: WireGuard policy not started; Mihomo remote controller client only"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已啟用被動模式：WireGuard 策略未啟動；Mihomo 僅啟用遠端控制器用戶端"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パッシブモード有効：WireGuard ポリシー未起動；Mihomo はリモートコントローラークライアントのみ有効"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "수동 모드 활성화: WireGuard 정책 미시작; Mihomo는 원격 컨트롤러 클라이언트만 활성화"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пассивный режим включён: политика WireGuard не запущена; Mihomo — только клиент удалённого контроллера"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "حالت غیرفعال فعال شد: سیاست WireGuard اجرا نشده؛ در Mihomo فقط کلاینت کنترل‌گر راه دور فعال است"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تم تفعيل الوضع السلبي: لم تبدأ سياسة WireGuard؛ Mihomo يفعّل عميل وحدة التحكم البعيدة فقط"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pasif mod etkin: WireGuard ilkesi başlatılmadı; Mihomo yalnızca uzak denetleyici istemcisini etkinleştirir"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đã bật chế độ thụ động: chưa chạy chính sách WireGuard; Mihomo chỉ bật máy khách bộ điều khiển từ xa"
-          }
-        }
-      }
-    },
-    "被动模式：仅启动文件传输和本地 API，不运行 WireGuard 策略或 Mihomo" : {
-      "extractionState" : "manual",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passive mode: start file transfer and local API only; no WireGuard policy or Mihomo"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "被動模式：僅啟動檔案傳輸和本機 API，不執行 WireGuard 策略或 Mihomo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パッシブモード：ファイル転送とローカル API のみ起動、WireGuard ポリシーと Mihomo は実行しません"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "수동 모드: 파일 전송과 로컬 API만 시작, WireGuard 정책과 Mihomo는 실행 안 함"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пассивный режим: только передача файлов и локальный API, без политики WireGuard и Mihomo"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "حالت غیرفعال: فقط انتقال فایل و API محلی؛ بدون اجرای سیاست WireGuard یا Mihomo"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الوضع السلبي: تشغيل نقل الملفات وAPI المحلي فقط، دون سياسة WireGuard أو Mihomo"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pasif mod: yalnızca dosya aktarımı ve yerel API başlatılır; WireGuard ilkesi veya Mihomo çalıştırılmaz"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chế độ thụ động: chỉ chạy truyền tệp và API cục bộ, không chạy chính sách WireGuard hay Mihomo"
-          }
-        }
-      }
-    },
     "解包失败: %@" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -20402,7 +19322,7 @@
       }
     },
     "解析 endpoint %@: %@" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -22202,7 +21122,7 @@
       }
     },
     "读取配置目录 %@: %@" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -22442,7 +21362,7 @@
       }
     },
     "还没有配置：请先导入 .conf 或用向导新建" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -22862,7 +21782,7 @@
       }
     },
     "配置 %@: %@" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -23402,7 +22322,7 @@
       }
     },
     "重复 %@ 次: %@" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -24549,126 +23469,6 @@
         }
       }
     },
-    "当前网关受信任，断开 WireGuard" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Current gateway trusted, disconnecting WireGuard"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目前閘道受信任，中斷 WireGuard"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現在のゲートウェイは信頼済み、WireGuard を切断"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "현재 게이트웨이 신뢰됨, WireGuard 연결 해제"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Текущий шлюз доверенный, отключение WireGuard"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "دروازه فعلی مورد اعتماد است، قطع WireGuard"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "البوابة الحالية موثوقة، جارٍ قطع WireGuard"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geçerli ağ geçidi güvenilir, WireGuard bağlantısı kesiliyor"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cổng mạng hiện tại tin cậy, ngắt WireGuard"
-          }
-        }
-      }
-    },
-    "当前网关未受信任，自动连接 WireGuard" : {
-      "extractionState" : "stale",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Current gateway untrusted, auto-connecting WireGuard"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目前閘道未受信任，自動連線 WireGuard"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現在のゲートウェイは未信頼、WireGuard に自動接続"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "현재 게이트웨이 신뢰 안 됨, WireGuard 자동 연결"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Текущий шлюз недоверенный, автоподключение WireGuard"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "دروازه فعلی مورد اعتماد نیست، اتصال خودکار WireGuard"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "البوابة الحالية غير موثوقة، جارٍ الاتصال تلقائيًا بـ WireGuard"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geçerli ağ geçidi güvenilir değil, WireGuard otomatik bağlanıyor"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cổng mạng hiện tại không tin cậy, tự động kết nối WireGuard"
-          }
-        }
-      }
-    },
     "当前网关未受信任，自动连接未启用" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -25570,7 +24370,7 @@
       }
     },
     "私钥 PrivateKey" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -27490,7 +26290,7 @@
       }
     },
     "出口是 %@，断开隧道" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -27785,66 +26585,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đã chuyển sang %@ nhưng kết nối thất bại (daemon sẽ tiếp tục thử lại): %@"
-          }
-        }
-      }
-    },
-    "当前出口不是 WireGuard 或 AXIS，先切换出口" : {
-      "extractionState" : "manual",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Current egress is neither WireGuard nor AXIS. Switch egress first"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目前出口並非 WireGuard 或 AXIS，請先切換出口"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現在の出口は WireGuard でも AXIS でもありません。先に出口を切り替えてください"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "현재 출구가 WireGuard 또는 AXIS가 아님. 먼저 출구를 전환하세요"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Текущий выход — не WireGuard и не AXIS. Сначала смените выход"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "خروجی فعلی WireGuard یا AXIS نیست؛ ابتدا خروجی را تغییر دهید"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "المخرج الحالي ليس WireGuard ولا AXIS. بدّل المخرج أولًا"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mevcut çıkış WireGuard veya AXIS değil. Önce çıkışı değiştirin"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lối ra hiện tại không phải WireGuard hay AXIS. Hãy đổi lối ra trước"
           }
         }
       }
@@ -28929,126 +27669,6 @@
         }
       }
     },
-    "选用的 AXIS 配置其实是 WireGuard 配置：请在配置页选用一份 AXIS 配置" : {
-      "extractionState" : "manual",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The selected profile is for WireGuard. Select an AXIS profile on the Profiles page."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選用的是 WireGuard 設定檔：請在設定檔頁面選用一份 AXIS 設定檔"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選択中のプロファイルは WireGuard 用です。プロファイル画面で AXIS 用を選択してください"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "선택한 프로필은 WireGuard용입니다. 프로필 페이지에서 AXIS 프로필을 선택하세요"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выбран профиль WireGuard. Выберите профиль AXIS на странице профилей."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پروفایل انتخاب‌شده برای WireGuard است. در صفحه پروفایل‌ها یک پروفایل AXIS انتخاب کنید."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ملف الإعداد المحدد خاص بـ WireGuard. حدّد ملف إعداد AXIS من صفحة ملفات الإعداد."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seçili profil WireGuard’a ait. Profiller sayfasında bir AXIS profili seçin."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cấu hình đang chọn là của WireGuard. Hãy chọn cấu hình AXIS trên trang Cấu hình."
-          }
-        }
-      }
-    },
-    "配置 %@ 是 AXIS 配置，不能用 WireGuard 连接：请切换到 AXIS 出口，或在配置页选用一份 WireGuard 配置" : {
-      "extractionState" : "manual",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profile %@ is for AXIS and can’t connect via WireGuard. Switch to the AXIS outbound or select a WireGuard profile on the Profiles page."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "設定檔 %@ 是 AXIS 設定檔，無法透過 WireGuard 連線：請切換到 AXIS 出口，或在設定檔頁面選用 WireGuard 設定檔"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロファイル %@ は AXIS 用のため、WireGuard では接続できません。AXIS の出口に切り替えるか、プロファイル画面で WireGuard 用を選択してください"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로필 %@은 AXIS용이므로 WireGuard로 연결할 수 없습니다. AXIS 아웃바운드로 전환하거나 프로필 페이지에서 WireGuard 프로필을 선택하세요"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Профиль %@ предназначен для AXIS и не работает с WireGuard. Переключитесь на выход AXIS или выберите профиль WireGuard на странице профилей."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پروفایل %@ برای AXIS است و با WireGuard وصل نمی‌شود. به خروجی AXIS بروید یا در صفحه پروفایل‌ها یک پروفایل WireGuard انتخاب کنید."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ملف الإعداد %@ خاص بـ AXIS ولا يمكن الاتصال به عبر WireGuard. بدّل إلى مخرج AXIS أو حدّد ملف WireGuard من صفحة ملفات الإعداد."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ profili AXIS’e ait ve WireGuard ile bağlanamaz. AXIS çıkışına geçin veya Profiller sayfasında bir WireGuard profili seçin."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cấu hình %@ là của AXIS nên không thể kết nối qua WireGuard. Hãy chuyển sang đầu ra AXIS hoặc chọn cấu hình WireGuard trên trang Cấu hình."
-          }
-        }
-      }
-    },
     "（launchd 服务可用 sudo launchctl bootout system/<服务名>），再连接 AXIS" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -29949,66 +28569,6 @@
         }
       }
     },
-    "AXIS 配置不能用于 WireGuard" : {
-      "extractionState" : "manual",
-      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا يعمل ملف AXIS مع WireGuard"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AXIS profiles cannot be used with WireGuard"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "نمایه AXIS با WireGuard سازگار نیست"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AXIS 設定は WireGuard で使用できません"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AXIS 프로필은 WireGuard에서 사용할 수 없습니다"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Профили AXIS не подходят для WireGuard"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AXIS profili WireGuard ile kullanılamaz"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Không thể dùng cấu hình AXIS với WireGuard"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AXIS 設定檔無法用於 WireGuard"
-          }
-        }
-      }
-    },
     "第 %@ 个对端缺少有效的 PQPeer 配对记录" : {
       "extractionState" : "manual",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
@@ -30485,6 +29045,606 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "請匯入含 PQIdentity 和 PQPeer 的已配對 AXIS 設定檔，不能直接使用舊私鑰"
+          }
+        }
+      }
+    },
+    "仅支持 AXIS 配置" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُدعم إعداد AXIS فقط"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only AXIS profiles are supported"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فقط پیکربندی AXIS پشتیبانی می‌شود"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 設定のみ対応"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 구성만 지원합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поддерживаются только профили AXIS"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca AXIS profilleri desteklenir"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chỉ hỗ trợ cấu hình AXIS"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅支援 AXIS 設定檔"
+          }
+        }
+      }
+    },
+    "兼容旧参数：非受信任网络自动连接 AXIS" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توافق مع المعامل القديم: اتصال AXIS تلقائيًا على الشبكات غير الموثوقة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legacy option: auto-connect AXIS on untrusted networks"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سازگاری با پارامتر قدیمی: اتصال خودکار AXIS در شبکه‌های غیرقابل اعتماد"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旧パラメータ互換：信頼できないネットワークで AXIS に自動接続"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 매개변수 호환: 신뢰하지 않는 네트워크에서 AXIS 자동 연결"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Совместимость со старым параметром: автоподключение AXIS в недоверенных сетях"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eski parametre uyumu: güvenilmeyen ağlarda AXIS otomatik bağlantısı"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tương thích tham số cũ: tự kết nối AXIS trên mạng không tin cậy"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相容舊參數：在不受信任網路自動連線 AXIS"
+          }
+        }
+      }
+    },
+    "当前网络不在受信任前缀内时自动连接 AXIS（默认关闭）" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اتصال AXIS تلقائيًا خارج البادئات الموثوقة (معطّل افتراضيًا)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-connect AXIS when outside trusted prefixes (off by default)"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اتصال خودکار AXIS خارج از پیشوندهای مورد اعتماد (پیش‌فرض خاموش)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在のネットワークが信頼済みプレフィックス外なら AXIS に自動接続（既定はオフ）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 네트워크가 신뢰 접두사 범위 밖이면 AXIS 자동 연결(기본 꺼짐)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоподключение AXIS вне доверенных префиксов (по умолчанию выкл.)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güvenilir önekler dışındayken AXIS'a otomatik bağlan (varsayılan kapalı)"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tự kết nối AXIS khi mạng ngoài các tiền tố tin cậy (mặc định tắt)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前網路不在信任前綴內時自動連線 AXIS（預設關閉）"
+          }
+        }
+      }
+    },
+    "无可用出口，纯良接管：物理网卡只放行国内、局域网与 AXIS 服务器" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يوجد مخرج متاح، يتولى Purity التحكم: بطاقة الشبكة الفعلية تسمح فقط بالاتصالات المحلية داخل البلد وLAN وخوادم AXIS"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No available egress; Purity takes over: physical NIC allows only domestic, LAN and AXIS server traffic"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مسیر خروجی موجود نیست؛ Purity کنترل را گرفت: کارت شبکه فیزیکی فقط ترافیک داخلی، LAN و سرور AXIS را مجاز می‌کند"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "利用可能な出口なし、純良が制御：物理 NIC は国内・LAN・AXIS サーバーへの通信のみ許可"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용 가능한 출구 없음, Purity가 제어: 물리 NIC는 국내·LAN·AXIS 서버 트래픽만 허용"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет доступного выхода, управление у Purity: физический адаптер пропускает только трафик внутри страны, LAN и к серверам AXIS"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kullanılabilir çıkış yok, Purity devraldı: fiziksel ağ kartı yalnızca yurt içi, LAN ve AXIS sunucusu trafiğine izin verir"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có đường ra, Purity tiếp quản: card mạng vật lý chỉ cho phép lưu lượng trong nước, LAN và máy chủ AXIS"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無可用出口，純良接管：實體網卡僅放行國內、區域網路與 AXIS 伺服器"
+          }
+        }
+      }
+    },
+    "未选择出口" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يتم اختيار مخرج"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No exit selected"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خروجی انتخاب نشده"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出口未選択"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택한 출구 없음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выход не выбран"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çıkış seçilmedi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa chọn lối ra"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未選擇出口"
+          }
+        }
+      }
+    },
+    "被动模式已启用：AXIS 策略未启动；Mihomo 仅启用远程控制器客户端" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم تفعيل الوضع السلبي: لم تبدأ سياسة AXIS؛ Mihomo يفعّل عميل وحدة التحكم البعيدة فقط"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passive mode enabled: AXIS policy not started; Mihomo remote controller client only"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حالت غیرفعال فعال شد: سیاست AXIS اجرا نشده؛ در Mihomo فقط کلاینت کنترل‌گر راه دور فعال است"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パッシブモード有効：AXIS ポリシー未起動；Mihomo はリモートコントローラークライアントのみ有効"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "수동 모드 활성화: AXIS 정책 미시작; Mihomo는 원격 컨트롤러 클라이언트만 활성화"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пассивный режим включён: политика AXIS не запущена; Mihomo — только клиент удалённого контроллера"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasif mod etkin: AXIS ilkesi başlatılmadı; Mihomo yalnızca uzak denetleyici istemcisini etkinleştirir"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã bật chế độ thụ động: chưa chạy chính sách AXIS; Mihomo chỉ bật máy khách bộ điều khiển từ xa"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已啟用被動模式：AXIS 策略未啟動；Mihomo 僅啟用遠端控制器用戶端"
+          }
+        }
+      }
+    },
+    "被动模式：仅启动文件传输和本地 API，不运行 AXIS 策略或 Mihomo" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الوضع السلبي: تشغيل نقل الملفات وAPI المحلي فقط، دون سياسة AXIS أو Mihomo"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passive mode: start file transfer and local API only; no AXIS policy or Mihomo"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حالت غیرفعال: فقط انتقال فایل و API محلی؛ بدون اجرای سیاست AXIS یا Mihomo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パッシブモード：ファイル転送とローカル API のみ起動、AXIS ポリシーと Mihomo は実行しません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "수동 모드: 파일 전송과 로컬 API만 시작, AXIS 정책과 Mihomo는 실행 안 함"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пассивный режим: только передача файлов и локальный API, без политики AXIS и Mihomo"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasif mod: yalnızca dosya aktarımı ve yerel API başlatılır; AXIS ilkesi veya Mihomo çalıştırılmaz"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chế độ thụ động: chỉ chạy truyền tệp và API cục bộ, không chạy chính sách AXIS hay Mihomo"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "被動模式：僅啟動檔案傳輸和本機 API，不執行 AXIS 策略或 Mihomo"
+          }
+        }
+      }
+    },
+    "请先切换到 AXIS 出口" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتقل إلى AXIS أولاً"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to AXIS first"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ابتدا به AXIS بروید"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先に AXIS に切り替えてください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "먼저 AXIS로 전환하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала переключитесь на AXIS"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce AXIS’e geçin"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy chuyển sang AXIS trước"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請先切換到 AXIS 出口"
+          }
+        }
+      }
+    },
+    "请在配置页导入已配对的 AXIS 配置" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استورد ملف AXIS المقترن من صفحة الملفات"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import a paired AXIS profile in Profiles"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نمایه جفت‌شده AXIS را در نمایه‌ها وارد کنید"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロファイルでペアリング済みの AXIS 設定を読み込んでください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로필에서 페어링된 AXIS 프로필을 가져오세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортируйте сопряжённый профиль AXIS в разделе профилей"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profillerden eşleştirilmiş AXIS profilini içe aktarın"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhập cấu hình AXIS đã ghép đôi trong mục cấu hình"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請在設定檔頁匯入已配對的 AXIS 設定檔"
+          }
+        }
+      }
+    },
+    "配置名称不可用" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسم الإعداد غير متاح"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile name unavailable"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نام پیکربندی در دسترس نیست"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この設定名は使用できません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용할 수 없는 구성 이름"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Имя профиля недоступно"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil adı kullanılamıyor"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tên cấu hình không khả dụng"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定檔名稱不可用"
           }
         }
       }

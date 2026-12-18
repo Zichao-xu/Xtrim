@@ -28,7 +28,7 @@ struct AXISView: View {
 
     private var badge: some View {
         WgTagBox(title: "实验性")
-            .help(String(localized: "AXIS 的线上协议仍可能变化；需要 AXIS 服务端，与 WireGuard 不互通", bundle: .wgLocalized))
+            .help(String(localized: "AXIS 的线上协议仍可能变化；需要 AXIS 服务端", bundle: .wgLocalized))
     }
 
     // MARK: - 状态下的一行

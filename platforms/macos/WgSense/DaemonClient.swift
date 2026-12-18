@@ -26,8 +26,6 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
     @Published var status: DaemonStatus?
     @Published var profiles: [String] = []
-    /// 每份配置的种类（按内容识别，见 ProfileKind）；AXIS 出口当前选用的配置名。
-    @Published private(set) var profileKinds: [String: ProfileKind] = [:]
     @Published private(set) var activeAXISProfile: String?
     @Published var errorMsg: String?
     @Published var alertMsg: String? {
@@ -150,7 +148,6 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             MainActor.assumeIsolated {
                 let client = WgSenseApp.sharedClient
                 UserDefaults.standard.synchronize()
-                client.activeProfileName = UserDefaults.standard.string(forKey: DaemonClient.activeProfileKey)
                 Task { await client.fetchProfiles(); await client.fetchStatus() }
             }
         }
@@ -315,7 +312,7 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
     /// 面板跟随出口：出口变化时把「面板」切到本机内核或路由器。
     private func followPanelBackend() async {
-        let exit = status?.exit ?? "wireguard"
+        let exit = status?.exit ?? "none"
         guard exit != followedExit else { return }
         if exit == "mihomo" {
             guard let ctl = try? await api.decode(MihomoController.self, path: "api/mihomo/controller", timeout: 5) else { return }
@@ -356,32 +353,22 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     }
 
     func fetchProfiles() async {
-        do {
-            profiles = try await controlAPI.profiles()
-        } catch {
-            // daemon 离线时从文件系统直读
-            profiles = profileStore.listProfiles()
-        }
-        await refreshProfileKinds()
-    }
-
-    /// 按内容识别每份配置是 AXIS 还是 WireGuard，并找出 AXIS 当前选用的那份（内容与 axis/default 相同）。
-    private func refreshProfileKinds() async {
-        var kinds: [String: ProfileKind] = [:]
-        var contents: [String: String] = [:]
-        for name in profiles {
+        let names: [String]
+        do { names = try await controlAPI.profiles() }
+        catch { names = profileStore.listProfiles() }
+        let current = await exportProfile(name: ProfileKind.activeCopyName)
+        var visible: [String] = []
+        var selected: String?
+        for name in names where name != "default" {
             let content = await exportProfile(name: name)
-            contents[name] = content
-            kinds[name] = ProfileKind.detect(content)
+            guard ProfileKind.hasPairing(content) else { continue }
+            visible.append(name)
+            if content == current && selected == nil { selected = name }
         }
-        let axisActive = await exportProfile(name: ProfileKind.axis.activeCopyName)
-        let active = axisActive.isEmpty ? nil
-            : profiles.first { $0 != "default" && kinds[$0] == .axis && contents[$0] == axisActive }
-        if profileKinds != kinds { profileKinds = kinds }
-        if activeAXISProfile != active { activeAXISProfile = active }
+        if profiles != visible { profiles = visible }
+        if activeAXISProfile != selected { activeAXISProfile = selected }
     }
 
-    func profileKind(_ name: String) -> ProfileKind { profileKinds[name] ?? .wireguard }
 
     /// 拉取最近 N 行日志（供小磁贴日志滚动用）
     func fetchLogs(n: Int = 15) async {
@@ -571,7 +558,6 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             status = current
 
             optimisticUpdate("connect")
-            // Connect waits for endpoint resolution and WireGuard handshake. Keep this
             // longer than the daemon's handshake window so the UI receives the real error.
             try await controlAPI.command("connect", timeout: 30)
             markDaemonUp()
@@ -730,7 +716,6 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         }
     }
 
-    /// 信任 / 取消信任 / 改名 / 清空记录。改完立刻刷新状态：WireGuard 会按新判定连上或断开。
     func gatewayAction(_ action: String, mac: String = "", name: String = "") async {
         gatewayBusy = true
         defer { gatewayBusy = false }
@@ -750,7 +735,7 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         UserDefaults.standard.set(true, forKey: key)
         showActionNotification(
             title: String(localized: "受信任规则已改为网关 MAC", bundle: .wgLocalized),
-            detail: String(localized: "同网段的别人家不会再被当成在家。当前网关还没被信任，WireGuard 会照常连接；到 VPN 页「网关」卡打开开关即可恢复在家断开。", bundle: .wgLocalized),
+            detail: String(localized: "同网段的别人家不会再被当成在家。当前网关还没被信任，AXIS 会照常连接；到 VPN 页「网关」卡打开开关即可恢复在家断开。", bundle: .wgLocalized),
             category: "gateway", symbol: "house.and.flag", tint: .orange)
     }
 
@@ -815,7 +800,9 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     func importProfile(name: String, content: String) async {
         do {
             try await storeProfile(name, content: content)
-            try await adoptIfNoActiveProfile(content, kind: ProfileKind.detect(content))
+            if await exportProfile(name: ProfileKind.activeCopyName).isEmpty {
+                try await storeProfile(ProfileKind.activeCopyName, content: content)
+            }
         } catch {
             alertMsg = String(localized: "导入配置失败：\(error.localizedDescription)", bundle: .wgLocalized)
         }
@@ -823,33 +810,11 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
     /// 先直接写文件（daemon 离线也能成功），写不进去时交给 daemon，两边都失败才算失败。
     private func storeProfile(_ name: String, content: String) async throws {
-        if name == ProfileKind.axis.activeCopyName || ProfileKind.detect(content) == .axis {
-            // Keep legacy key-only profiles from replacing a paired profile, even offline.
-            guard ProfileKind.hasPairing(content) else {
-                throw DaemonAPIError.response(String(localized: "请在配置页导入已配对的 AXIS 配置", bundle: .wgLocalized))
-            }
-            do {
-                try await controlAPI.importProfile(name: name, content: content)
-            } catch is URLError {
-                try profileStore.saveProfile(name, content: content)
-            }
-            return
+        guard ProfileKind.hasPairing(content), profileStore.canWrite(name) else {
+            throw DaemonAPIError.response(String(localized: "请在配置页导入已配对的 AXIS 配置", bundle: .wgLocalized))
         }
-        do {
-            try profileStore.saveProfile(name, content: content)
-        } catch {
-            try await controlAPI.importProfile(name: name, content: content)
-            return
-        }
-        try? await controlAPI.importProfile(name: name, content: content)
-    }
-
-    /// 网络服务只读当前配置的副本（WireGuard 是 default，AXIS 是 axis/default）。这一种还没有可用的当前配置时，
-    /// 这份配置直接启用；已有当前配置时不动它，换配置走「切换」。
-    private func adoptIfNoActiveProfile(_ content: String, kind: ProfileKind = .wireguard) async throws {
-        if await exportProfile(name: kind.activeCopyName).isEmpty {
-            try await storeProfile(kind.activeCopyName, content: content)
-        }
+        do { try await controlAPI.importProfile(name: name, content: content) }
+        catch is URLError { try profileStore.saveProfile(name, content: content) }
     }
 
     /// 导出 profile 内容（先读磁盘，daemon 作为备选）
@@ -860,7 +825,8 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         }
         // daemon 备选
         do {
-            return try await controlAPI.exportProfile(name: name).content
+            let raw = try await controlAPI.exportProfile(name: name).content
+            return ProfileKind.hasPairing(raw) ? raw : ""
         } catch { return "" }
     }
 
@@ -869,23 +835,6 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         await exportProfile(name: name)
     }
 
-    /// 最后切换到的配置名。网络服务只读 default.conf，切换 = 把目标配置复制成 default；
-    /// 记下名字，配置页才能把「使用中」标在用户选的那份上，而不是永远标 default。
-    private static let activeProfileKey = "profiles.activeName"
-    @Published private(set) var activeProfileName: String? = UserDefaults.standard.string(forKey: DaemonClient.activeProfileKey)
-
-    private func setActiveProfileName(_ name: String?) {
-        activeProfileName = (name == "default") ? nil : name
-        UserDefaults.standard.set(activeProfileName, forKey: Self.activeProfileKey)
-    }
-
-    /// 配置页标「使用中」的那份：切换过就是切换到的配置，否则是网络服务报的当前配置。
-    var displayedActiveProfile: String? {
-        if let name = activeProfileName, profiles.contains(name) { return name }
-        return status?.service
-    }
-
-    /// 切换当前使用的 profile（复制为 default.conf；隧道连着时重连生效）
     func switchProfile(_ name: String) async {
         // 1. 读取目标 profile 内容
         let content = await exportProfile(name: name)
@@ -893,76 +842,18 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             alertMsg = String(localized: "无法读取配置「\(name)」", bundle: .wgLocalized)
             return
         }
-        // AXIS 配置换的是 AXIS 出口的那份，不动 WireGuard 的 default
-        if ProfileKind.detect(content) == .axis {
-            await switchAXISProfile(name, content: content)
-            return
-        }
-
-        // 2. 写到 default.conf（ daemon 的默认配置路径）
-        do {
-            try await storeProfile("default", content: content)
-        } catch {
-            alertMsg = String(localized: "切换配置失败：\(error.localizedDescription)", bundle: .wgLocalized)
-            return
-        }
-        setActiveProfileName(name)
-
-        // 3. 只有 WireGuard 正连着才重连；其余情况配置已经换好，等下次连接时生效
-        guard currentExit == .wireguard else {
-            showInAppToast(title: String(localized: "已切换到「\(name)」", bundle: .wgLocalized),
-                           detail: String(localized: "切到 WireGuard 出口后生效", bundle: .wgLocalized), symbol: "checkmark.circle")
-            return
-        }
-        guard isTunnelUp else {
-            showInAppToast(title: String(localized: "已切换到「\(name)」", bundle: .wgLocalized),
-                           detail: String(localized: "下次连接 WireGuard 时使用", bundle: .wgLocalized), symbol: "checkmark.circle")
-            return
-        }
-        await postAndWait("disconnect")
-        try? await Task.sleep(for: .milliseconds(300))
-        await postAndWait("connect")
-        await fetchStatus()
-    }
-
-    func saveProfile(_ profile: WGProfile) async {
-        // 1. 先直接写 .conf 文件
-        do {
-            try await storeProfile(profile.name, content: profile.wireGuardConfig)
-            // 改的正是使用中的那份：default 副本一起更新；直接改 default 则它不再是某份配置的副本
-            if profile.name == activeProfileName {
-                try await storeProfile("default", content: profile.wireGuardConfig)
-            } else if profile.name == "default" {
-                setActiveProfileName(nil)
-            }
-            try await adoptIfNoActiveProfile(profile.wireGuardConfig)
-        } catch {
-            alertMsg = String(localized: "保存配置失败：\(error.localizedDescription)", bundle: .wgLocalized)
-            return
-        }
-        // 2. 再通知 daemon
-        do {
-            try await controlAPI.saveProfile(profile)
-            await fetchProfiles()
-        } catch {
-            alertMsg = String(localized: "配置已保存到本机，但同步 daemon 失败：\(error.localizedDescription)", bundle: .wgLocalized)
-        }
+        guard ProfileKind.hasPairing(content) else { return }
+        await switchAXISProfile(name, content: content)
     }
 
     func deleteProfile(name: String) async {
-        // 1. 先直接删文件
+        guard profiles.contains(name), profileStore.canWrite(name) else { return }
         do {
-            try profileStore.deleteProfile(name)
-        } catch {
-            alertMsg = String(localized: "删除配置失败：\(error.localizedDescription)", bundle: .wgLocalized)
-            return
-        }
-        // 2. 再通知 daemon
-        do {
-            try await controlAPI.deleteProfile(name: name)
+            do { try await controlAPI.deleteProfile(name: name) }
+            catch is URLError { try profileStore.deleteProfile(name) }
             await fetchProfiles()
         } catch {
-            alertMsg = String(localized: "配置已从本机删除，但同步 daemon 失败：\(error.localizedDescription)", bundle: .wgLocalized)
+            alertMsg = String(localized: "删除配置失败：\(error.localizedDescription)", bundle: .wgLocalized)
         }
     }
 
@@ -1013,13 +904,13 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     /// 切换 AXIS 出口使用的配置（复制为 axis/default）。AXIS 不支持运行中改配置：正在用 AXIS 时重连（重启 axis-tun）。
     private func switchAXISProfile(_ name: String, content: String) async {
         do {
-            try await storeProfile(ProfileKind.axis.activeCopyName, content: content)
+            try await storeProfile(ProfileKind.activeCopyName, content: content)
         } catch {
             alertMsg = String(localized: "切换配置失败：\(error.localizedDescription)", bundle: .wgLocalized)
             return
         }
         activeAXISProfile = name
-        guard currentExit == .axis, isTunnelUp else {
+        guard currentExit == .axis, axis?.usingMesh != true, isTunnelUp else {
             showInAppToast(title: String(localized: "AXIS 已切换到「\(name)」", bundle: .wgLocalized),
                            detail: String(localized: "切到 AXIS 出口后生效", bundle: .wgLocalized), symbol: "checkmark.circle")
             return
@@ -1041,19 +932,9 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             return
         }
         // AXIS 出口正在用的这份：同步到 axis/default（重连由编辑页负责）
-        if ProfileKind.detect(content) == .axis {
-            if activeAXISProfile == name {
-                try? await storeProfile(ProfileKind.axis.activeCopyName, content: content)
-            }
-            return
-        }
-        // 如果是当前使用的 profile，同步到 default 并重连
-        if status?.service == name {
-            do {
-                try await storeProfile("default", content: content)
-            } catch {
-                alertMsg = String(localized: "配置已更新，但应用到当前连接失败：\(error.localizedDescription)", bundle: .wgLocalized)
-            }
+        if activeAXISProfile == name {
+            do { try await storeProfile(ProfileKind.activeCopyName, content: content) }
+            catch { alertMsg = String(localized: "配置已更新，但应用到当前连接失败：\(error.localizedDescription)", bundle: .wgLocalized) }
         }
     }
     // MARK: - Transfer 文件传输
@@ -1089,7 +970,7 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         }
     }
 
-    /// 单播扫描子网发现设备（用于 WG 隧道等无多播环境）
+    /// 单播扫描子网发现设备（用于 AXIS 隧道等无多播环境）
     func scanSubnet(timeoutSec: Int = 10, subnet: String? = nil) async -> [TransferDevice] {
         do {
             let devices = try await transferAPI.scan(timeoutSec: timeoutSec, subnet: subnet)
@@ -1268,13 +1149,12 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         }
     }
 
-    /// 当前出口；旧版网络服务不报 = WireGuard。
-    var currentExit: WgExit { WgExit(rawValue: status?.exit ?? "") ?? .wireguard }
+    var currentExit: WgExit { WgExit(rawValue: status?.exit ?? "") ?? .none }
 
     /// 网络服务是否支持切换出口（新版才报 exit 字段，且带了内核才能选 mihomo）。
     func exitAvailable(_ exit: WgExit) -> Bool {
         switch exit {
-        case .wireguard: return true
+        case .none: return false
         // 旧服务不认识出口时也可以点：切换流程会先升级服务；新服务带了 axis-tun 才能选
         // 运行中的服务还不认识 AXIS（拿不到 AXIS 状态）时也可以点：切换流程会先把服务升级到 App 自带的版本
         case .axis: return axis?.bundled ?? true
@@ -1290,14 +1170,14 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     /// 切换进行到哪一步，给界面显示。
     @Published var exitProgress: String?
 
-    /// 手动切换出口（三者互斥）：网络服务先拆旧出口再起新出口。
+    /// 手动切换出口（两个出口互斥）：网络服务先拆旧出口再起新出口。
     /// 运行中的网络服务太旧、不认识出口时，先断开隧道并升级服务，再切换——用户点了就是要切。
     func setExit(_ exit: WgExit) async {
-        guard exit != currentExit, switchingExit == nil else { return }
+        guard exit != .none, exit != currentExit, switchingExit == nil else { return }
         switchingExit = exit
         defer { switchingExit = nil; exitProgress = nil }
         // 切换失败时只恢复切换前真的连着的隧道；原来没连（比如还没有可用配置）就保持原样，不去重连
-        let tunnelWasUp = isTunnelUp
+        let tunnelWasUp = currentExit == .axis && isTunnelUp
         if exit == .axis {
             // 运行中的网络服务和 App 自带的不是同一份：先升级，旧服务不认识 AXIS 出口
             if await serviceLacksMihomoImport() {
@@ -1306,19 +1186,18 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             await fetchAXIS()
             if axis?.needs_pairing == true {
                 alertMsg = String(localized: "请在配置页导入已配对的 AXIS 配置", bundle: .wgLocalized)
-                await restoreWireGuardIfNeeded(wasUp: tunnelWasUp)
+                await restoreTunnelIfNeeded(wasUp: tunnelWasUp)
                 return
             }
             if axis?.configured != true {
                 alertMsg = String(localized: "切换到 AXIS 需要一份 AXIS 配置：请在配置页导入并切换到一份 AXIS 配置（按内容自动识别）", bundle: .wgLocalized)
-                await restoreWireGuardIfNeeded(wasUp: tunnelWasUp)
+                await restoreTunnelIfNeeded(wasUp: tunnelWasUp)
                 return
             }
         }
         if exit == .mihomo {
             // 先判断要不要升级服务：升级后内核目录可能换了、GEO 库可能不在，这时一律带上 GEO 库
             let outdated = await serviceLacksMihomoImport()
-            // ① 趁 WireGuard 还连着（在外也能到路由器）先把路由器的配置拉到本机
             exitProgress = outdated || mihomo?.geo_ready != true
                 ? String(localized: "正在从路由器拉取配置（含 GEO 库，约 13 MB）", bundle: .wgLocalized) : String(localized: "正在从路由器拉取配置", bundle: .wgLocalized)
             var fetched: (bundle: URL, origin: String, selections: [String: String])?
@@ -1329,7 +1208,6 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
                 fetchError = error.localizedDescription
             }
             defer { if let fetched { try? FileManager.default.removeItem(at: fetched.bundle) } }
-            // ② 运行中的网络服务和 App 自带的不是同一份就先升级：升级要求先断开 WireGuard
             if outdated {
                 guard await upgradeServiceForExit() else { return }
             }
@@ -1347,7 +1225,7 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             if mihomo?.source == nil {
                 let action: AlertAction = MihomoBackendStore.shared.remote == nil ? .connectRouter : .routerSettings
                 fail(String(localized: "切换到 mihomo 需要路由器上的配置：\(fetchError ?? String(localized: "还没有同步过", bundle: .wgLocalized))", bundle: .wgLocalized), action: action)
-                await restoreWireGuardIfNeeded(wasUp: tunnelWasUp)
+                await restoreTunnelIfNeeded(wasUp: tunnelWasUp)
                 return
             }
         }
@@ -1373,8 +1251,7 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         return running.binary_sha256.lowercased() != bundled
     }
 
-    /// 切换中途失败、隧道（WireGuard / AXIS）已被断开时把它连回去。
-    private func restoreWireGuardIfNeeded(wasUp: Bool) async {
+    private func restoreTunnelIfNeeded(wasUp: Bool) async {
         await fetchStatus()
         if wasUp && currentExit.isTunnel && !isTunnelUp {
             _ = try? await api.request("api/connect", method: "POST", timeout: 60)
@@ -1383,11 +1260,10 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     }
 
     /// 升级网络服务以支持出口切换。升级要求隧道先断开（保护规则：不在隧道连着时换服务）；
-    /// 切到别的出口本来就要断开 WireGuard，所以这里直接断开。失败则把隧道恢复原状。
     private func upgradeServiceForExit() async -> Bool {
         let wasConnected = isTunnelUp
         if wasConnected {
-            exitProgress = String(localized: "正在断开 WireGuard", bundle: .wgLocalized)
+            exitProgress = String(localized: "正在断开 AXIS", bundle: .wgLocalized)
             _ = try? await api.request("api/disconnect", method: "POST", timeout: 30)
             for _ in 0..<20 {
                 await fetchStatus()
@@ -1513,7 +1389,6 @@ class DaemonClient: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         }
     }
 
-    /// 启动文件传输所需的应用自有后台服务，不连接 WireGuard。
     func startDaemonForTransfer() async -> Bool {
         let ok = await ensureDaemon(requireActive: false, authorizeIfNeeded: true)
         guard ok else {

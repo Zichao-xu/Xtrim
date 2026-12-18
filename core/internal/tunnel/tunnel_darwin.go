@@ -1,12 +1,12 @@
-// Package tunnel 的 macOS 实现:基于 wireguard-go + utun。
+// Package tunnel 的 macOS 实现:基于 axis-tun。
 // 注意:CreateTUN 和配置 IP/路由需要 root，开发阶段用 sudo 跑 daemon。
 // 阶段 1 后期迁移到 NetworkExtension 后不再需要 root。
 //
 // 重要设计决策：
-//  1. wireguard-go + utun 无法像 NetworkExtension 一样把 DNS 绑定到 VPN
+//  1. axis-tun 无法像 NetworkExtension 一样把 DNS 绑定到 VPN
 //     配置，因此连接成功后临时接管当前物理网络服务的 DNS，并在断开/退出时
 //     恢复原始设置。
-//  2. endpoint 排除路由在 BindUpdate 之前添加 — 确保 WG UDP 握手包走物理接口。
+//  2. endpoint 排除路由在 启动隧道 之前添加 — 确保 AXIS UDP 握手包走物理接口。
 //  3. daemon 统一处理退出信号，通过策略引擎串行清理路由和 DNS。
 package tunnel
 
@@ -26,29 +26,23 @@ import (
 	"syscall"
 	"time"
 
-	"golang.zx2c4.com/wireguard/conn"
-	"golang.zx2c4.com/wireguard/device"
-	"golang.zx2c4.com/wireguard/tun"
-
 	"github.com/wgsense/core/internal/config"
 	"github.com/wgsense/core/internal/engineupdate"
 )
 
 type darwinManager struct {
-	dev              *device.Device
 	tunName          string
 	configDir        string
-	origGateway      string        // 建隧道前的物理网关
-	physIface        string        // 物理接口名（en0/en1）
-	addedRoutes      []routeEntry  // 已添加的路由（断开时清理）
-	dnsSnapshot      *dnsSnapshot  // 已替换 DNS 时的原始设置
-	cleaned          bool          // 防止重复 cleanup
-	hasIPv6          bool          // TUN 是否配置了 IPv6 地址
-	bindWatch        *bindWatchdog // 发包地址失效时重建 UDP bind，见 rebind_darwin.go
-	ipv6             *ipv6Switch   // 全局隧道的公网 IPv6，见 ipv6_darwin.go
-	stateHook        func()        // 隧道建立/拆除后回调（出站拦截跟随隧道状态）
+	origGateway      string       // 建隧道前的物理网关
+	physIface        string       // 物理接口名（en0/en1）
+	addedRoutes      []routeEntry // 已添加的路由（断开时清理）
+	dnsSnapshot      *dnsSnapshot // 已替换 DNS 时的原始设置
+	cleaned          bool         // 防止重复 cleanup
+	hasIPv6          bool         // TUN 是否配置了 IPv6 地址
+	ipv6             *ipv6Switch  // 全局隧道的公网 IPv6，见 ipv6_darwin.go
+	stateHook        func()       // 隧道建立/拆除后回调（出站拦截跟随隧道状态）
 	updates          *engineupdate.Manager
-	axis             *axisProc    // AXIS 数据面：axis-tun 子进程，见 axis.go；与 dev 二选一
+	axis             *axisProc    // AXIS 数据面：axis-tun 子进程，见 axis.go
 	axisDir          string       // 释放 axis-tun 与生成配置的目录（root 运行时为 root 专属目录）
 	axisSettings     AXISSettings // 数据面等设置，见 axis_darwin.go；读写持 infoMu
 	axisKernel       bool         // 在跑的 axis-tun 走内核态（网卡是内核扩展的 axisN）
@@ -84,7 +78,7 @@ func newPlatformManager(configDir string) Manager {
 	// 上次 daemon 被强杀会残留 IPv6 拒绝路由，不清掉则不连隧道时 IPv6 也不通。
 	settings := DefaultIPv6Settings()
 	clearStaleIPv6Routes(settings.ProbeTargets)
-	m := &darwinManager{configDir: configDir, bindWatch: newBindWatchdog(), ipv6Settings: settings,
+	m := &darwinManager{configDir: configDir, ipv6Settings: settings,
 		axisDir: defaultAXISDir(configDir), logf: func(f string, a ...any) { log.Printf("[tunnel] "+f, a...) }}
 	// 上次 daemon 被强杀会留下 axis-tun（还占着 utun 和监听端口）。
 	stopStaleAXIS(m.axisPidPath(), m.logf)
@@ -119,21 +113,13 @@ func (m *darwinManager) SetAXISDir(dir string) {
 func (m *darwinManager) axisPidPath() string  { return filepath.Join(m.axisDir, "axis-tun.pid") }
 func (m *darwinManager) axisConfPath() string { return filepath.Join(m.axisDir, "axis0.conf") }
 
-// ConnectWithProfile 用配置 profile 启动 WG 隧道(wireguard-go + utun)。
-// 需要 root(CreateTUN + ifconfig + route)。
-func (m *darwinManager) ConnectWithProfile(profile *config.Profile) error {
-	return m.connectProfile(profile, nil)
-}
-
-// connectProfile 建隧道。ax 为 nil 用 wireguard-go；否则起 axis-tun 子进程。
-// 两者只在「数据面」不同：排除路由、地址、路由、IPv6、DNS 走同一套。
-func (m *darwinManager) connectProfile(profile *config.Profile, ax *axisProfile) error {
+func (m *darwinManager) connectProfile(profile *config.Profile, ax axisProfile) error {
 	// Check before cleanup or DNS restoration: an existing system VPN owns
 	// its network state even if its imported profile is named WgSense-default.
 	if err := ensureNoActiveSystemVPN(); err != nil {
 		return err
 	}
-	if m.dev != nil || m.axis != nil || len(m.addedRoutes) > 0 || m.dnsSnapshot != nil || m.ipv6 != nil {
+	if m.axis != nil || len(m.addedRoutes) > 0 || m.dnsSnapshot != nil || m.ipv6 != nil {
 		log.Printf("[tunnel] 连接前发现残留隧道状态，先清理旧 TUN")
 		m.cleanup()
 	}
@@ -159,43 +145,11 @@ func (m *darwinManager) connectProfile(profile *config.Profile, ax *axisProfile)
 	log.Printf("[tunnel] 物理接口=%s 网关=%s", iface, gw)
 
 	// 1. 解析 endpoint IP 并添加排除路由（在创建 TUN 之前，确保后续 UDP 包走物理接口）
-	var endpointIP string
 	var axisEndpoints [][]string
-	if ax != nil {
-		var err error
-		if axisEndpoints, err = m.routeAXISEndpoints(*ax, gw); err != nil {
-			m.cleanup()
-			return err
-		}
+	if axisEndpoints, err = m.routeAXISEndpoints(ax, gw); err != nil {
+		m.cleanup()
+		return err
 	}
-	for i, peer := range profile.Peers {
-		if ax != nil {
-			break
-		}
-		if peer.Endpoint != "" {
-			ip, err := resolveEndpoint(peer.Endpoint)
-			if err != nil {
-				return fmt.Errorf("解析 endpoint %s: %w", peer.Endpoint, err)
-			}
-			endpointIP = ip
-			m.setInfo(func() { m.endpointIPs = []string{ip} })
-			log.Printf("[tunnel] endpoint %s → %s", peer.Endpoint, ip)
-
-			// 把 endpoint 从 host:port 替换为 ip:port，避免 wireguard-go 内部再解析域名
-			host, port, _ := net.SplitHostPort(peer.Endpoint)
-			if host != ip {
-				profile.Peers[i].Endpoint = ip + ":" + port
-				log.Printf("[tunnel] UAPI endpoint 改为 IP: %s", profile.Peers[i].Endpoint)
-			}
-
-			// endpoint 排除路由：走物理网关，不走隧道
-			if err := m.addExclusionRoute(endpointIP, gw); err != nil {
-				return fmt.Errorf("endpoint 排除路由 %s: %w", endpointIP, err)
-			}
-			break
-		}
-	}
-
 	// 2. 添加本地网段排除路由（局域网设备不走隧道）
 	if localNet, err := getLocalNetwork(); err == nil {
 		if err := m.addExclusionRoute(localNet, ""); err != nil {
@@ -215,35 +169,10 @@ func (m *darwinManager) connectProfile(profile *config.Profile, ax *axisProfile)
 		}
 	}
 
-	if ax != nil {
-		// 3-5. AXIS：axis-tun 自己建 utun、发起握手；Table = off 且不给地址，其余归下面的步骤。
-		// 不接 bindWatch：AXIS 自己处理路径变化。
-		if err := m.startAXIS(profile, *ax, axisEndpoints); err != nil {
-			m.cleanup()
-			return err
-		}
-	} else {
-		// 3. 创建 TUN
-		tunDev, err := tun.CreateTUN("utun", profile.Interface.MTU)
-		if err != nil {
-			m.cleanup()
-			return fmt.Errorf("创建 TUN: %w", err)
-		}
-		m.tunName, _ = tunDev.Name()
-		log.Printf("[tunnel] TUN=%s 已创建", m.tunName)
-
-		// 4. 创建 WG 设备。日志器同时承担发包失效的探测，见 rebind_darwin.go。
-		m.dev = device.NewDevice(tunDev, conn.NewDefaultBind(), newDeviceLogger(m.bindWatch))
-		m.bindWatch.attach(m.dev)
-
-		// 5. IPC 配置（IpcSet 内部会触发 BindUpdate + 握手发起，不需要再显式调用 BindUpdate）
-		uapi := buildUAPI(profile)
-		log.Printf("[tunnel] 应用 WireGuard 配置：%d 个 peer", len(profile.Peers))
-		if err := m.dev.IpcSet(uapi); err != nil {
-			m.cleanup()
-			return fmt.Errorf("IPC 配置: %w", err)
-		}
-		log.Printf("[tunnel] IpcSet 完成（含内部 BindUpdate + 握手发起）")
+	// 3-5. AXIS：axis-tun 自己建 utun、发起握手；Table = off 且不给地址，其余归下面的步骤。
+	if err := m.startAXIS(profile, ax, axisEndpoints); err != nil {
+		m.cleanup()
+		return err
 	}
 
 	// AXIS 内核态的网卡（内核扩展的 axisN）只挂了 IPv4：不配 IPv6 地址，公网 IPv6 一律拦截，程序改走 IPv4。
@@ -254,7 +183,7 @@ func (m *darwinManager) connectProfile(profile *config.Profile, ax *axisProfile)
 		log.Printf("[tunnel] AXIS 内核态网卡只支持 IPv4：不配隧道 IPv6，公网 IPv6 拦截")
 	}
 
-	// 7. 配置 TUN IP。WireGuard Address 可包含多个 CIDR，例如 IPv4 + IPv6。
+	// 7. 配置 TUN IP。AXIS Address 可包含多个 CIDR，例如 IPv4 + IPv6。
 	if addresses != "" {
 		hasIPv6, err := configureInterfaceAddresses(m.tunName, addresses)
 		if err != nil {
@@ -315,7 +244,7 @@ func (m *darwinManager) connectProfile(profile *config.Profile, ax *axisProfile)
 	return nil
 }
 
-// waitForHandshake 等待 wireguard-go 设备完成握手。
+// waitForHandshake 等待 AXIS 设备完成握手。
 // waitForHandshake 轮询 IPC 判断握手是否完成。
 // IpcSet 创建 peer 时会自动发送 handshake initiation，不需要外部触发。
 // 不依赖 ping（避免与 Clash fake-ip 等代理工具冲突）。
@@ -334,98 +263,34 @@ func (m *darwinManager) waitForHandshake(timeout time.Duration) bool {
 	return false
 }
 
-// ipcGet 读当前数据面的 UAPI 状态（wireguard-go 的 IpcGet 或 axis-tun 的套接字）。
+// ipcGet 读当前数据面的 UAPI 状态。
 func (m *darwinManager) ipcGet() (string, error) {
 	switch {
 	case m.axis != nil:
 		return m.axis.uapiGet()
-	case m.dev != nil:
-		return m.dev.IpcGet()
 	}
 	return "", errors.New("隧道未建立")
 }
 
 func (m *darwinManager) backendTitle() string {
-	if m.axis != nil {
-		return "AXIS"
-	}
-	return "WG"
+	return "AXIS"
 }
 
-// Connect 按 service 名连接:从 configDir 加载 {service}.conf → ConnectWithProfile。
 func (m *darwinManager) Connect(service string) error {
 	if IsAXISService(service) {
 		return m.connectAXIS(service)
 	}
-	confPath, err := resolveProfilePath(m.configDir, service)
-	if err != nil {
-		return err
-	}
-	if raw, err := os.ReadFile(confPath); err == nil && DetectProfileKind(string(raw)) == ProfileKindAXIS {
-		return fmt.Errorf("配置 %s 是 AXIS 配置，不能用 WireGuard 连接：请切换到 AXIS 出口，或在配置页选用一份 WireGuard 配置", filepath.Base(confPath))
-	}
-	profile, err := config.ParseFile(confPath)
-	if err != nil {
-		return fmt.Errorf("加载配置 %s: %w", confPath, err)
-	}
-	if err := checkProfileComplete(profile); err != nil {
-		return fmt.Errorf("配置 %s: %w", filepath.Base(confPath), err)
-	}
-	return m.ConnectWithProfile(profile)
+	return errors.New("仅支持 AXIS 配置")
 }
-
-// checkProfileComplete 在连接前拦下空配置，否则要等 15 秒才报一个无关的握手失败。
-func checkProfileComplete(profile *config.Profile) error {
-	if profile.Interface.PrivateKey == "" || len(profile.Peers) == 0 {
-		return errors.New("内容是空的或不完整：缺少 PrivateKey 或 [Peer]，请重新导入")
-	}
-	return nil
-}
-
-// resolveProfilePath 找到 service 对应的配置文件。service 的文件不存在时：
-// 只有一份配置就用它（导入后还没点过「切换」），多份则要用户选，不替用户猜。
-func resolveProfilePath(dir, service string) (string, error) {
-	path := filepath.Join(dir, service+".conf")
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		return path, nil
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("读取配置目录 %s: %w", dir, err)
-	}
-	var confs []string
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".conf") {
-			confs = append(confs, e.Name())
-		}
-	}
-	switch len(confs) {
-	case 0:
-		return "", errors.New("还没有配置：请先导入 .conf 或用向导新建")
-	case 1:
-		log.Printf("[tunnel] 未选用配置，使用唯一的配置 %s", confs[0])
-		return filepath.Join(dir, confs[0]), nil
-	default:
-		return "", fmt.Errorf("有 %d 份配置但都未选用：请在配置列表点「切换」选一份", len(confs))
-	}
-}
-
 func (m *darwinManager) Disconnect(service string) error {
 	m.cleanup()
 	return nil
 }
 
-// Status 同一时刻只有一条隧道。问的是 AXIS 而在跑的是 WireGuard（或反过来）算断开，
-// 引擎据此拆掉另一种再连；axis-tun 崩溃退出也算断开，守护会按策略重连。
 func (m *darwinManager) Status(service string) (State, error) {
 	switch {
 	case m.axis != nil:
 		if !IsAXISService(service) || m.axis.exited() {
-			return StateDisconnected, nil
-		}
-		return StateConnected, nil
-	case m.dev != nil:
-		if IsAXISService(service) {
 			return StateDisconnected, nil
 		}
 		return StateConnected, nil
@@ -434,7 +299,7 @@ func (m *darwinManager) Status(service string) (State, error) {
 }
 
 func (m *darwinManager) RuntimeStats(service string) (RuntimeStats, error) {
-	if m.dev == nil && m.axis == nil {
+	if m.axis == nil {
 		return RuntimeStats{}, nil
 	}
 	ipc, err := m.ipcGet()
@@ -443,12 +308,7 @@ func (m *darwinManager) RuntimeStats(service string) (RuntimeStats, error) {
 	}
 	stats := parseUAPIStats(ipc)
 	stats.InterfaceName = m.tunName
-	if m.axis != nil {
-		stats.Backend = "axis"
-	} else {
-		stats.Backend = "wireguard"
-		stats.BindRebinds = m.bindWatch.rebindCount()
-	}
+	stats.Backend = "axis"
 	return stats, nil
 }
 
@@ -461,7 +321,10 @@ func (m *darwinManager) DiscoverServices() ([]string, error) {
 	var services []string
 	for _, e := range entries {
 		if !e.IsDir() && strings.HasSuffix(e.Name(), ".conf") {
-			services = append(services, strings.TrimSuffix(e.Name(), ".conf"))
+			name := strings.TrimSuffix(e.Name(), ".conf")
+			if _, err := m.LoadProfileContent(name); err == nil {
+				services = append(services, name)
+			}
 		}
 	}
 	return services, nil
@@ -474,6 +337,12 @@ func (m *darwinManager) ConfigDir() string {
 
 // SaveProfile 将 .conf 文本保存为 {name}.conf。
 func (m *darwinManager) SaveProfile(name, content string) error {
+	if err := config.ValidateAXISContent(content); err != nil {
+		return err
+	}
+	if _, err := m.LoadProfileContent(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	path := filepath.Join(m.configDir, name+".conf")
 	// AXIS 配置在 axis/ 子目录：子目录也要归配置目录的属主，App 才能在里面读写。
 	if dir := filepath.Dir(path); dir != m.configDir {
@@ -508,16 +377,32 @@ func matchDirOwner(path, dir string) error {
 
 // LoadProfileContent 读取 {name}.conf 的文本内容。
 func (m *darwinManager) LoadProfileContent(name string) (string, error) {
+	if name != "axis/default" && (name == "" || name == "default" || filepath.Base(name) != name) {
+		return "", errors.New("配置名称不可用")
+	}
 	path := filepath.Join(m.configDir, name+".conf")
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", errors.New("配置名称不可用")
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
+	}
+	if err = config.ValidateAXISContent(string(data)); err != nil {
+		return "", errors.New("配置名称不可用")
 	}
 	return string(data), nil
 }
 
 // DeleteProfile 删除 {name}.conf。
 func (m *darwinManager) DeleteProfile(name string) error {
+	if _, err := m.LoadProfileContent(name); err != nil {
+		return err
+	}
 	path := filepath.Join(m.configDir, name+".conf")
 	return os.Remove(path)
 }
@@ -605,12 +490,6 @@ func (m *darwinManager) cleanup() {
 	}
 	m.addedRoutes = nil
 
-	// 关闭 WG 设备（销毁 utun）。先摘掉看门狗，避免它对正在销毁的设备重建 bind。
-	m.bindWatch.detach()
-	if m.dev != nil {
-		m.dev.Close()
-		m.dev = nil
-	}
 	// 停 axis-tun（SIGTERM，它关掉 utun、删掉 UAPI 套接字），再删掉含私钥的生成配置。
 	if m.axis != nil {
 		m.axis.stop(5 * time.Second)
@@ -1162,7 +1041,7 @@ func (m *darwinManager) SetIPv6Settings(s IPv6Settings) error {
 	return nil
 }
 
-// Endpoints 返回当前隧道实际使用的 WG 服务器地址。
+// Endpoints 返回当前隧道实际使用的 AXIS 服务器地址。
 func (m *darwinManager) Endpoints() []string {
 	m.infoMu.Lock()
 	defer m.infoMu.Unlock()
@@ -1175,10 +1054,7 @@ func (m *darwinManager) Coverage(service string) Coverage {
 	c := Coverage{FullTunnel: m.fullTunnel, DNS: append([]string(nil), m.dnsServers...), DNSService: m.dnsService}
 	connected := len(m.endpointIPs) > 0
 	for _, ip := range m.endpointIPs {
-		reason := "WG 服务器本身，隧道的外层连接必须直连"
-		if m.axis != nil {
-			reason = "AXIS 服务器的一条路径，隧道的外层连接必须直连"
-		}
+		reason := "AXIS 服务器的一条路径，隧道的外层连接必须直连"
 		c.Bypass = append(c.Bypass, BypassPath{Destination: ip, Via: m.physIface, Reason: reason})
 	}
 	if m.localNet != "" {

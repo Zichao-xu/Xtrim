@@ -12,7 +12,7 @@ import (
 )
 
 // 内核开着 TUN 时接管系统 DNS：当前主网卡对应的网络服务改成 TUN 里的 DNS 地址，
-// 原值存快照；内核停止（或 daemon 下次启动发现残留）时恢复。做法与 WireGuard 的 DNS 接管一致。
+// 原值存快照；内核停止（或 daemon 下次启动发现残留）时恢复。做法与 AXIS 的 DNS 接管一致。
 // 不接管时，指向局域网的 DNS 会绕开 TUN（局域网路由更具体），境外域名查询就泄露给当前网络。
 
 type dnsSnapshot struct {

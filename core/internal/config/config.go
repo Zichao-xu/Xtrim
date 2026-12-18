@@ -10,7 +10,7 @@ import (
 
 // Config 是 WgSense 守护的运行配置。
 type Config struct {
-	// DesiredVPNEnabled records the user's intent to keep WireGuard up. It is
+	// DesiredVPNEnabled records the user's intent to keep AXIS up. It is
 	// intentionally separate from the instantaneous tunnel state so transient
 	// network failures do not clear the UI switch or stop reconnect attempts.
 	DesiredVPNEnabled bool `json:"desired_vpn_enabled"`
@@ -20,7 +20,7 @@ type Config struct {
 	// trusted network or while reconnecting.
 	DesiredGuardEnabled bool `json:"desired_guard_enabled"`
 
-	// AutoConnectUntrusted controls whether the daemon may connect WireGuard by
+	// AutoConnectUntrusted controls whether the daemon may connect AXIS by
 	// itself when the current network is outside trusted prefixes. Manual connect
 	// is unaffected.
 	AutoConnectUntrusted bool `json:"auto_connect_untrusted"`

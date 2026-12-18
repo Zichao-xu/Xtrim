@@ -166,12 +166,12 @@ def _glossary_rule(chunk):
 
 def _prompt(chunk):
     return (
-        'You localize a macOS network utility (WireGuard VPN client + mihomo proxy dashboard). '
+        'You localize a macOS network utility (AXIS VPN client + mihomo proxy dashboard). '
         + CONTEXT.get(CURRENT, '') + ' '
         'Source language is Simplified Chinese. Translate each source string into these locales: '
         + ', '.join(f'{l} ({LANG_NAMES[l]})' for l in LANGS) + '.\n'
         'Rules: keep it as short as the source (UI labels, buttons, status lines); keep technical terms '
-        '(VPN, WireGuard, mihomo, DNS, IP, fake-ip, TUN, iperf3, op, daemon, GEO, SSH, Wi-Fi) unchanged; '
+        '(VPN, AXIS, mihomo, DNS, IP, fake-ip, TUN, iperf3, op, daemon, GEO, SSH, Wi-Fi) unchanged; '
         'keep every format specifier exactly (%@, %lld, %lf, %%) — if word order must change use positional '
         'forms like %1$@ %2$lld; keep punctuation style natural for the target language; '
         'keep symbols/arrows/emoji as-is. Do not run any tools or read files.\n'

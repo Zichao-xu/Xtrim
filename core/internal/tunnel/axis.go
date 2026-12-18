@@ -1,17 +1,7 @@
 package tunnel
 
-// AXIS 出口：axis-tun 子进程，不嵌进 daemon 进程。AXIS 是内核态驱动的项目（各平台数据面以内核为主线，
-// macOS 是内核扩展，由 axis-tun 以 DataPath = kernel 驱动）。数据面可在 AXIS 页切换：内核态写 DataPath = kernel
-// （需要内核扩展已加载、axis-tun ≥ v8，内核态的 UAPI 套接字从 v5 起才有），用户态是后备。Xtrim 照 WireGuard 的分工管它：
-//   - 配置由 Xtrim 生成：wg-quick 格式、Table = off、不写 Address，axis-tun 只建 utun、
-//     不加路由也不配地址；地址、路由、DNS、IPv6 和出站拦截仍由 Xtrim 负责，与 WireGuard 相同；
-//   - 状态从 axis-tun 的 UAPI 套接字读（get=1，键与 wireguard-go 相同，另有每条路径的状态）；
-//   - 不支持 set=1：配置变了就重启子进程；
-//   - 网络切换由 AXIS 自己的多路径处理，不套用 rebind_darwin.go 的重建 bind。
-//
-// AXIS 与 WireGuard 不互通，需要 AXIS 服务端。AXIS 配置单独放在配置目录的 axis/ 子目录，
-// 原有 WireGuard 配置不受影响。AXIS 线上协议为 247、可能变化，界面上标为实验性。
-
+// With Table=off, axis-tun owns the data path and exposes UAPI statistics.
+// Xtrim configures interface addresses, host routes, DNS and firewall rules.
 import (
 	"bufio"
 	"fmt"
@@ -85,19 +75,13 @@ func parseAXISProfile(raw string) axisProfile {
 	return ap
 }
 
-// 配置种类：AXIS 与 WireGuard 的配置都放在同一个配置目录里，按内容自动识别。
+// Legacy files may coexist with paired profiles in the same directory.
 const (
-	ProfileKindWireGuard = "wireguard"
-	ProfileKindAXIS      = "axis"
+	ProfileKindLegacy = "legacy"
+	ProfileKindAXIS   = "axis"
 )
 
-// DetectProfileKind 按内容识别配置种类。出现任一 AXIS 独有的写法即为 AXIS：
-//   - 密钥是 64 位十六进制（AXIS 密钥文件的格式；WireGuard 只认 44 字符 base64）；
-//   - [Interface] 里有 Lanes / Workers / Duplicate / DataPath；
-//   - 一个 [Peer] 有多个 Endpoint（多条路径）。
-//
-// 其余按 WireGuard 处理。只用 base64 密钥、单路径、没有 AXIS 键的 AXIS 配置与 WireGuard 无从区分，
-// 加一行 DataPath = userspace（或 kernel）即可让它被认成 AXIS。App 端（ProfileKind.swift）用同一套规则。
+// DetectProfileKind identifies AXIS syntax. ValidateAXISContent checks pairing.
 func DetectProfileKind(content string) string {
 	section := ""
 	peerEndpoints := 0
@@ -141,7 +125,7 @@ func DetectProfileKind(content string) string {
 			}
 		}
 	}
-	return ProfileKindWireGuard
+	return ProfileKindLegacy
 }
 
 func isHexKey(v string) bool {
@@ -157,7 +141,6 @@ func isHexKey(v string) bool {
 }
 
 // ProfileEndpoints 列出配置里所有 [Peer] 的 Endpoint（host:port）；AXIS 的多条路径都算。
-// WireGuard 配置同样适用（每个 peer 一条）。
 func ProfileEndpoints(content string) []string {
 	var out []string
 	for _, eps := range parseAXISProfile(content).Endpoints {
@@ -242,14 +225,14 @@ func buildAXISConf(p *config.Profile, ap axisProfile, endpoints [][]string, data
 	return b.String()
 }
 
-// PathStat 是 AXIS 一条路径的状态（WireGuard 没有）。
+// PathStat 是 AXIS 一条路径的状态。
 type PathStat struct {
 	Endpoint string `json:"endpoint"`
 	State    string `json:"state"` // new / up / down
 	RTTMicro uint64 `json:"rtt_usec,omitempty"`
 }
 
-// parseUAPIStats 解析 UAPI get=1 的输出（wireguard-go 的 IpcGet 与 axis-tun 的套接字同一格式）。
+// parseUAPIStats 解析 UAPI get=1 的输出。
 // 多个 peer 时字节数累加、握手取最近一次。
 func parseUAPIStats(ipc string) RuntimeStats {
 	var st RuntimeStats

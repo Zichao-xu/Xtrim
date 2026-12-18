@@ -11,12 +11,14 @@
 set -uo pipefail
 # 完整提交号：GitHub 只接受完整 SHA 的按提交浅拉取
 COMMIT="${MIHOMO_COMMIT:-aa0b522050d9a03973b176ee3c35d5324772b015}"
-VERSION="alpha-smart-tp-${COMMIT:0:8}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PATCH="$HERE/mihomo-masque.patch"
+variant=$(cat "$PATCH" "$HERE"/masquestack/*.go | shasum -a 256 | cut -c1-10)
+VERSION="alpha-smart-tp-${COMMIT:0:8}-$variant"
 REPO="${MIHOMO_REPO:-https://github.com/Zichao-xu/mihomo.git}"
 SRC="${MIHOMO_SRC:-$HOME/code/mihomo}"
 CORE="${1:?core 目录}"
-HERE="$(cd "$(dirname "$0")" && pwd)"
-CACHE="$HERE/mihomo/${COMMIT:0:8}"
+CACHE="$HERE/mihomo/$VERSION"
 BIN="$CACHE/mihomo-darwin-arm64"
 OUT="$CORE/internal/mihomo/bin"
 
@@ -32,6 +34,11 @@ if [ ! -x "$BIN" ]; then
 			git -C "$work" fetch -q --depth 1 origin "$COMMIT" && git -C "$work" checkout -q FETCH_HEAD ||
 			{ warn "拉取内核源码失败（${REPO}@${COMMIT}），这次构建不带内置代理内核"; exit 0; }
 	fi
+	# Apply only to the disposable source export. Keep MASQUE on gVisor.
+	git -C "$work" apply --no-index "$PATCH" || exit 1
+	mv "$work/adapter/outbound/wireguard.go" "$work/adapter/outbound/wireguard.go.disabled" || exit 1
+	cp -R "$HERE/masquestack" "$work/transport/" || exit 1
+	(cd "$work" && go mod edit -droprequire=github.com/metacubex/sing-wireguard -droprequire=github.com/metacubex/wireguard-go) || exit 1
 	mkdir -p "$CACHE"
 	( cd "$work" && GOPROXY="${GOPROXY:-https://goproxy.cn,direct}" CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 \
 		go build -tags with_gvisor -trimpath \
@@ -39,6 +46,11 @@ if [ ! -x "$BIN" ]; then
 		-o "$BIN.part" . ) >&2 && mv "$BIN.part" "$BIN" || { rm -f "$BIN.part"; warn "内核编译失败，这次构建不带内置代理内核"; exit 0; }
 fi
 
+modules=$(go version -m "$BIN") || exit 1
+if grep -Eiq 'wireguard|wintun' <<<"$modules"; then
+	warn "内置代理内核包含已移除的依赖"
+	exit 1
+fi
 mkdir -p "$OUT"
 install -m 0755 "$BIN" "$OUT/mihomo-darwin-arm64"
 echo "$VERSION" > "$OUT/VERSION"

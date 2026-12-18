@@ -95,7 +95,7 @@ enum MaintenanceAction: String, Identifiable {
         case .uninstallSystemHelper:
             return "会停止并删除 Xtrim 系统服务与 helper，可保留用户配置和传输数据。"
         case .restartSystemHelper:
-            return "会重启 com.wgsense.daemon。若当前正在连接 WireGuard，连接会短暂中断。"
+            return "会重启 com.wgsense.daemon。若当前正在连接 AXIS，连接会短暂中断。"
         case .cleanupNetworkState:
             return "会请求在线的 Xtrim 服务断开并清理它管理的隧道、DNS 和路由。服务不在线时只报告诊断，不改动系统网络设置。"
         }
@@ -123,7 +123,7 @@ struct DaemonMaintenanceService {
         async let logFile = fileExists("/var/log/wgsense-daemon.log")
         async let loaded = commandHasOutput("launchctl print system/com.wgsense.daemon 2>/dev/null | head -1")
         async let dns = ShellCommand.sh("networksetup -getdnsservers Wi-Fi 2>/dev/null || true")
-        async let processes = ShellCommand.sh("ps ax -o pid,command | /usr/bin/grep -E 'wgsense|wireguard-go' | /usr/bin/grep -v grep || true")
+        async let processes = ShellCommand.sh("ps ax -o pid,command | /usr/bin/grep -E 'wgsense' | /usr/bin/grep -v grep || true")
         async let routes = ShellCommand.sh("netstat -rn -f inet | /usr/bin/grep -E '^(0/1|128\\.0/1|10\\.66|198\\.18|198\\.19)|^default.*utun' || true")
         async let utuns = ShellCommand.sh("ifconfig | /usr/bin/grep -E '^(utun[0-9]+:|\\tinet )' || true")
         async let lifecycle = ShellCommand.sh("tail -n 220 /var/log/wgsense-daemon.log 2>/dev/null | /usr/bin/grep -E '收到退出信号|收到信号|WgSense daemon 启动|已加载运行配置|未指定启动暂停状态|配置已更新|自动连接失败|探测失败|命中受信任网络' || true")

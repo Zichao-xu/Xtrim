@@ -7,11 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"syscall"
 	"testing"
-
-	"github.com/wgsense/core/internal/config"
 )
 
 func TestPlannedTunnelRoutesIPv4Only(t *testing.T) {
@@ -99,59 +96,6 @@ func TestNetworkOf(t *testing.T) {
 	}
 }
 
-func writeProfiles(t *testing.T, names ...string) string {
-	t.Helper()
-	dir := t.TempDir()
-	for _, name := range names {
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return dir
-}
-
-func TestResolveProfilePathPrefersService(t *testing.T) {
-	dir := writeProfiles(t, "default.conf", "friend.conf")
-	got, err := resolveProfilePath(dir, "default")
-	if err != nil || got != filepath.Join(dir, "default.conf") {
-		t.Fatalf("got %q, %v", got, err)
-	}
-}
-
-func TestResolveProfilePathFallsBackToOnlyProfile(t *testing.T) {
-	dir := writeProfiles(t, "friend.conf", "notes.txt")
-	got, err := resolveProfilePath(dir, "default")
-	if err != nil || got != filepath.Join(dir, "friend.conf") {
-		t.Fatalf("got %q, %v", got, err)
-	}
-}
-
-func TestResolveProfilePathRefusesToGuess(t *testing.T) {
-	dir := writeProfiles(t, "a.conf", "b.conf")
-	if _, err := resolveProfilePath(dir, "default"); err == nil || !strings.Contains(err.Error(), "切换") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestResolveProfilePathEmpty(t *testing.T) {
-	for _, dir := range []string{t.TempDir(), filepath.Join(t.TempDir(), "missing")} {
-		if _, err := resolveProfilePath(dir, "default"); err == nil || !strings.Contains(err.Error(), "导入") {
-			t.Fatalf("%s: err = %v", dir, err)
-		}
-	}
-}
-
-func TestCheckProfileComplete(t *testing.T) {
-	if err := checkProfileComplete(&config.Profile{}); err == nil {
-		t.Fatal("空配置应报错")
-	}
-	full := &config.Profile{Peers: []config.PeerConfig{{}}}
-	full.Interface.PrivateKey = "k"
-	if err := checkProfileComplete(full); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestSaveProfileFollowsDirOwnerAsRoot(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("需要 root")
@@ -161,7 +105,7 @@ func TestSaveProfileFollowsDirOwnerAsRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &darwinManager{configDir: dir}
-	if err := m.SaveProfile("friend", "x"); err != nil {
+	if err := m.SaveProfile("friend", testAXISConf); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(filepath.Join(dir, "friend.conf"))
@@ -179,5 +123,35 @@ func TestIPv4Addresses(t *testing.T) {
 	}
 	if ipv4Addresses("fd00::2/128") != "" {
 		t.Fatal("IPv6-only address list must become empty")
+	}
+}
+
+func TestPreserveOldProfiles(t *testing.T) {
+	dir := t.TempDir()
+	m := &darwinManager{configDir: dir}
+	legacy := []byte("[Interface]\nPrivateKey = " + testPriv + "\n")
+	for _, n := range []string{"default", "work"} {
+		path := filepath.Join(dir, n+".conf")
+		if err := os.WriteFile(path, legacy, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.LoadProfileContent(n); err == nil || m.SaveProfile(n, testAXISConf) == nil || m.DeleteProfile(n) == nil {
+			t.Fatal(n)
+		}
+		if b, err := os.ReadFile(path); err != nil || string(b) != string(legacy) {
+			t.Fatal("old profile modified")
+		}
+	}
+	for _, n := range []string{"pair", AXISService} {
+		if err := m.SaveProfile(n, testAXISConf); err != nil {
+			t.Fatal(err)
+		}
+		if m.SaveProfile(n, string(legacy)) == nil {
+			t.Fatal("accepted legacy profile")
+		}
+	}
+	names, err := m.DiscoverServices()
+	if err != nil || !reflect.DeepEqual(names, []string{"pair"}) {
+		t.Fatal(names, err)
 	}
 }

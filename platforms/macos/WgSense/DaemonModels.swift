@@ -24,7 +24,6 @@ struct DaemonStatus: Codable, Equatable {
     var peer_rx_bytes: UInt64?
     /// 发包地址失效后自愈重绑（BindUpdate）的累计次数。
     var bind_rebinds: Int?
-    /// 在跑的数据面：wireguard / axis。AXIS 另报协议版本与每条路径。
     var tunnel_backend: String?
     var axis_protocol_version: Int?
     var axis_paths: [AXISPath]?
@@ -32,7 +31,6 @@ struct DaemonStatus: Codable, Equatable {
     var firewall: FirewallStatus?
     /// 隧道接管了什么、哪些不走隧道以及原因。
     var coverage: TunnelCoverage?
-    /// 当前出口：wireguard / axis / mihomo。旧版网络服务没有这个字段 = 只有 WireGuard。
     var exit: String?
     /// 当前网关与信任判定（受信任 = 网关 MAC 在受信任列表里）。旧版网络服务没有这个字段。
     var gateway: GatewayVerdict?
@@ -180,39 +178,6 @@ struct ProfileExportResponse: Codable {
     let content: String
 }
 
-struct WGProfile: Codable {
-    var name: String = ""
-    var privateKey: String = ""
-    var address: String = ""
-    var dns: String = ""
-    var mtu: Int = 1420
-    var publicKey: String = ""
-    var presharedKey: String = ""
-    var endpoint: String = ""
-    var allowedIPs: String = "0.0.0.0/0, ::/0"
-    var keepalive: Int = 25
-
-    var wireGuardConfig: String {
-        """
-        [Interface]
-        PrivateKey = \(privateKey)
-        Address = \(address)
-        DNS = \(dns)
-        MTU = \(mtu)
-
-        [Peer]
-        PublicKey = \(publicKey)
-        PresharedKey = \(presharedKey)
-        Endpoint = \(endpoint)
-        AllowedIPs = \(allowedIPs)
-        PersistentKeepalive = \(keepalive)
-        """
-    }
-}
-
-// MARK: - 受信任网关
-
-/// 当前物理网卡的默认网关。mac 为空表示读不到（按未受信任处理）。
 struct GatewayCurrent: Codable, Equatable {
     var interface: String
     var hardware_port: String?

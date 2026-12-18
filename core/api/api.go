@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/wgsense/core/internal/service"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -267,7 +266,7 @@ func (s *Server) handleProfileImport(w http.ResponseWriter, r *http.Request) {
 		Name    string `json:"name"`
 		Content string `json:"content"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -275,7 +274,7 @@ func (s *Server) handleProfileImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("name 和 content 不能为空"))
 		return
 	}
-	if err := validateProfileContent(req.Name, req.Content); err != nil {
+	if err := config.ValidateAXISContent(req.Content); err != nil {
 		writeError(w, fmt.Errorf("配置不完整，未保存：%w", err))
 		return
 	}
@@ -302,54 +301,9 @@ func (s *Server) handleProfileExport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"name": name, "content": content})
 }
 
-// handleProfileSave 接收手动填写的字段，构造 .conf 并保存。
-// POST /api/profile/save  body: Profile JSON（{"Name":..,"Interface":{..},"Peers":[..]}）
-// 也接受与 import 相同的 {"name","content"}。缺私钥、地址或 Peer 公钥时拒绝，不覆盖已有配置。
+// Compatibility endpoint. Only paired AXIS text profiles can be saved.
 func (s *Server) handleProfileSave(w http.ResponseWriter, r *http.Request) {
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	var text struct {
-		Name    string `json:"name"`
-		Content string `json:"content"`
-	}
-	if json.Unmarshal(raw, &text) == nil && text.Content != "" {
-		if text.Name == "" {
-			writeError(w, fmt.Errorf("name 不能为空"))
-			return
-		}
-		if err := validateProfileContent(text.Name, text.Content); err != nil {
-			writeError(w, fmt.Errorf("配置不完整，未保存：%w", err))
-			return
-		}
-		if err := s.eng.ImportProfile(text.Name, text.Content); err != nil {
-			writeError(w, err)
-			return
-		}
-		writeJSON(w, map[string]bool{"ok": true})
-		return
-	}
-	var p config.Profile
-	if err := json.Unmarshal(raw, &p); err != nil {
-		writeError(w, err)
-		return
-	}
-	if p.Name == "" {
-		writeError(w, fmt.Errorf("name 不能为空"))
-		return
-	}
-	if err := config.Validate(&p); err != nil {
-		writeError(w, fmt.Errorf("配置不完整，未保存：%w", err))
-		return
-	}
-	content := config.Serialize(&p)
-	if err := s.eng.ImportProfile(p.Name, content); err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, map[string]bool{"ok": true})
+	s.handleProfileImport(w, r)
 }
 
 // handleProfileDelete 删除指定 profile。
@@ -368,13 +322,6 @@ func (s *Server) handleProfileDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // requestName 取 name：URL 参数优先，其次 JSON body。各 profile 接口统一用它。
-// validateProfileContent 按配置种类校验（按内容自动识别）：AXIS 配置的密钥还可以是 64 位十六进制。
-func validateProfileContent(name, content string) error {
-	if tunnel.IsAXISService(name) || tunnel.DetectProfileKind(content) == tunnel.ProfileKindAXIS {
-		return config.ValidateAXISContent(content)
-	}
-	return config.ValidateContent(content)
-}
 
 func requestName(w http.ResponseWriter, r *http.Request) string {
 	if name := r.URL.Query().Get("name"); name != "" {
@@ -441,7 +388,7 @@ func (s *Server) handleMihomo(w http.ResponseWriter, r *http.Request) {
 		var err error
 		switch req.Action {
 		case "start":
-			// 启动内核 = 把出口切到 mihomo：与 WireGuard 互斥由引擎保证
+			// 启动内核 = 把出口切到 mihomo：与 AXIS 互斥由引擎保证
 			if s.eng.Exit() == policy.ExitMihomo {
 				err = s.mihomo.Start()
 			} else {
@@ -514,7 +461,7 @@ func (s *Server) handleMihomoController(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, map[string]string{"address": addr, "secret": secret})
 }
 
-// handleExit GET 返回当前出口；POST {"exit":"wireguard"|"axis"|"mihomo"} 手动切换（三者互斥）。
+// handleExit GET 返回当前出口；POST {"exit":"axis"|"mihomo"} 手动切换（两者互斥）。
 func (s *Server) handleExit(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -534,7 +481,7 @@ func (s *Server) handleExit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	available := []string{policy.ExitWireGuard}
+	available := []string{}
 	if info, ok := s.eng.AXISInfo(); ok && info.Bundled {
 		available = append(available, policy.ExitAXIS)
 	}
@@ -545,7 +492,7 @@ func (s *Server) handleExit(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleAXIS GET 返回 AXIS 出口的状态：是否内置 axis-tun、有哪些 AXIS 配置、选用的是哪份、数据面。
-// AXIS 配置的导入、切换、删除走 /api/profile/*（与 WireGuard 配置放在一起，按内容识别）。
+// AXIS 配置的导入、切换、删除走 /api/profile/*。
 func (s *Server) handleAXIS(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -588,7 +535,7 @@ func (s *Server) handleAXIS(w http.ResponseWriter, r *http.Request) {
 
 // handleGateway GET 返回当前网关、判定、受信任列表、见过的网关与判定记录；
 // POST {"action":"trust"|"untrust"|"rename"|"clear_seen"|"dismiss_legacy","mac":"","name":""}。
-// trust 不带 mac 表示信任当前网关。改动后立即跑一次策略，让 WireGuard 马上按新判定连上或断开。
+// trust 不带 mac 表示信任当前网关。改动后立即跑一次策略，让 AXIS 马上按新判定连上或断开。
 func (s *Server) handleGateway(w http.ResponseWriter, r *http.Request) {
 	if s.gateways == nil {
 		http.Error(w, "受信任网关不可用", http.StatusServiceUnavailable)

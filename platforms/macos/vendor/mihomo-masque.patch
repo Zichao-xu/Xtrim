@@ -1,0 +1,87 @@
+--- a/adapter/outbound/masque.go
++++ b/adapter/outbound/masque.go
+@@ -26,8 +26,8 @@
+ 	"github.com/metacubex/mihomo/transport/tuic/common"
+ 
+ 	connectip "github.com/metacubex/connect-ip-go"
++	"github.com/metacubex/mihomo/transport/masquestack"
+ 	"github.com/metacubex/quic-go"
+-	wireguard "github.com/metacubex/sing-wireguard"
+ 	M "github.com/metacubex/sing/common/metadata"
+ 	"github.com/metacubex/tls"
+ )
+@@ -36,7 +36,7 @@
+ 	*Base
+ 	tlsConfig  *tls.Config
+ 	quicConfig *quic.Config
+-	tunDevice  wireguard.Device
++	tunDevice  *masquestack.StackDevice
+ 	resolver   resolver.Resolver
+ 	uri        string
+ 
+@@ -176,7 +176,7 @@
+ 	if len(prefixes) == 0 {
+ 		return nil, errors.New("missing local address")
+ 	}
+-	outbound.tunDevice, err = wireguard.NewStackDevice(prefixes, uint32(mtu))
++	outbound.tunDevice, err = masquestack.NewStackDevice(prefixes, uint32(mtu))
+ 	if err != nil {
+ 		return nil, fmt.Errorf("create device: %w", err)
+ 	}
+@@ -337,7 +337,7 @@
+ 		}
+ 		options := w.DialOptions()
+ 		options = append(options, dialer.WithResolver(r))
+-		options = append(options, dialer.WithNetDialer(wgNetDialer{tunDevice: w.tunDevice}))
++		options = append(options, dialer.WithNetDialer(masqueNetDialer{tunDevice: w.tunDevice}))
+ 		conn, err = dialer.NewDialer(options...).DialContext(ctx, "tcp", metadata.RemoteAddress())
+ 	} else {
+ 		conn, err = w.tunDevice.DialContext(ctx, "tcp", M.SocksaddrFrom(metadata.DstIP, metadata.DstPort).Unwrap())
+@@ -395,3 +395,11 @@
+ func (w *Masque) IsL3Protocol(metadata *C.Metadata) bool {
+ 	return true
+ }
++
++type masqueNetDialer struct {
++	tunDevice *masquestack.StackDevice
++}
++
++func (d masqueNetDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
++	return d.tunDevice.DialContext(ctx, network, M.ParseSocksaddr(address).Unwrap())
++}
+--- a/adapter/parser.go
++++ b/adapter/parser.go
+@@ -96,13 +96,6 @@
+ 			break
+ 		}
+ 		proxy, err = outbound.NewHysteria2(*hyOption)
+-	case "wireguard":
+-		wgOption := &outbound.WireGuardOption{BasicOption: basicOption}
+-		err = decoder.Decode(mapping, wgOption)
+-		if err != nil {
+-			break
+-		}
+-		proxy, err = outbound.NewWireGuard(*wgOption)
+ 	case "tuic":
+ 		tuicOption := &outbound.TuicOption{BasicOption: basicOption}
+ 		err = decoder.Decode(mapping, tuicOption)
+--- a/constant/adapters.go
++++ b/constant/adapters.go
+@@ -40,7 +40,7 @@
+ 	Trojan
+ 	Hysteria
+ 	Hysteria2
+-	WireGuard
++	_
+ 	Tuic
+ 	Ssh
+ 	Mieru
+@@ -204,8 +204,6 @@
+ 		return "Hysteria"
+ 	case Hysteria2:
+ 		return "Hysteria2"
+-	case WireGuard:
+-		return "WireGuard"
+ 	case Tuic:
+ 		return "Tuic"
+ 	case Ssh:

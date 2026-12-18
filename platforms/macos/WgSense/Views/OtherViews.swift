@@ -337,7 +337,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var tunnelIPv6Section: some View {
         WgSection(title: "隧道 IPv6",
-                  footer: "只对全局隧道生效，有就用、没有就不用，IPv6 永远不绕开隧道。自动：连上后先拦截公网 IPv6（程序立即改用 IPv4 走隧道），同时经隧道探测；服务器有 IPv6 出口就切进隧道，之后每 5 分钟复查。WireGuard 不下发地址，隧道 IPv6 按「前缀 + 隧道 IPv4」推出（如 fd77:6773:: + 10.66.66.3）；服务器要开 IPv6 时，在 WG 接口配同一约定的地址、放行各 peer 的 /128 并做 IPv6 出口转发即可，本机无需改配置。模式与探测地址立即生效，前缀下次连接生效。") {
+                  footer: "只对全局隧道生效，有就用、没有就不用，IPv6 永远不绕开隧道。自动：连上后先拦截公网 IPv6（程序立即改用 IPv4 走隧道），同时经隧道探测；服务器有 IPv6 出口就切进隧道，之后每 5 分钟复查。隧道 IPv6 按「前缀 + 隧道 IPv4」推出（如 fd77:6773:: + 10.66.66.3）；服务器要开 IPv6 时，在 AXIS 接口配同一约定的地址、放行各 peer 的 /128 并做 IPv6 出口转发即可，本机无需改配置。模式与探测地址立即生效，前缀下次连接生效。") {
             if let settings = client.tunnelIPv6 {
                 WgRow(symbol: "6.circle", tint: .blue, title: "模式",
                       subtitle: Text(settings.mode == "block" ? "始终拦截公网 IPv6，程序全部改用 IPv4 走隧道" : "隧道有 IPv6 出口就走隧道，没有就拦截")) {

@@ -39,9 +39,9 @@ func main() {
 	configDir := flag.String("config-dir", "", "配置目录（默认 ~/.local/share/wgsense/profiles）")
 	runtimeDirOverride := flag.String("runtime-dir", "", "运行数据目录（授权启动时应指向登录用户目录）")
 	downloadDir := flag.String("download-dir", "", "LocalSend 接收目录（正式 root 服务应显式指定登录用户目录）")
-	passive := flag.Bool("passive", false, "被动模式：仅启动文件传输和本地 API，不运行 WireGuard 策略或 Mihomo")
-	autoConnect := flag.Bool("auto-connect-untrusted", false, "当前网络不在受信任前缀内时自动连接 WireGuard（默认关闭）")
-	autoConnectAway := flag.Bool("auto-connect-away", false, "兼容旧参数：非受信任网络自动连接 WireGuard")
+	passive := flag.Bool("passive", false, "被动模式：仅启动文件传输和本地 API，不运行 AXIS 策略或 Mihomo")
+	autoConnect := flag.Bool("auto-connect-untrusted", false, "当前网络不在受信任前缀内时自动连接 AXIS（默认关闭）")
+	autoConnectAway := flag.Bool("auto-connect-away", false, "兼容旧参数：非受信任网络自动连接 AXIS")
 	trustedPrefixes := flag.String("trusted-network-prefixes", "", "逗号分隔的受信任 IPv4 前缀")
 	startPaused := flag.Bool("start-paused", true, "启动时暂停自动网络策略")
 	appOwned := flag.Bool("app-owned", false, "由当前 GUI App 临时启动；App 退出时允许通过 API 关闭")
@@ -189,15 +189,14 @@ func main() {
 	}
 	eng := policy.New(cfg, loc, tun, hc, p)
 	gateways.Logf = eng.Logf
-	eng.SetService("default") // 默认 profile，可从 /api/profiles 选
+	eng.SetService(tunnel.AXISService) // 默认 profile，可从 /api/profiles 选
 	eng.SetPassive(*passive)
 	eng.SetAppOwned(*appOwned)
 	eng.SetConfigPath(configFile)
 	eng.SetIPv6SettingsPath(ipv6Path)
 	if !*passive && os.Geteuid() == 0 {
 		fw := firewall.New(filepath.Join(rtDir, "firewall.json"), firewall.System{}, eng.Logf)
-		wgEndpoints, axisEndpoints := endpointResolver(tun, "default"), endpointResolver(tun, tunnel.AXISService)
-		fw.TunnelEndpoints = liveEndpoints(tun, func() []string { return append(wgEndpoints(), axisEndpoints()...) })
+		fw.TunnelEndpoints = liveEndpoints(tun, endpointResolver(tun, tunnel.AXISService))
 		// 先于隧道和其他服务装上规则：开机/重启后不留无拦截的空窗（心跳确认出口在线前纯良处于接管状态）。
 		_ = fw.Sync()
 		eng.SetFirewall(fw)
@@ -272,7 +271,7 @@ func main() {
 	if mihomoMgr.Bundled() {
 		eng.SetMihomoExit(mihomoMgr)
 	}
-	// 出口与内核运行状态对齐：出口是 mihomo 才恢复内核，否则保证它不在跑（三者互斥）。
+	// 出口与内核运行状态对齐：出口是 mihomo 才恢复内核，否则保证它不在跑（两者互斥）。
 	if eng.Exit() == policy.ExitMihomo {
 		mihomoMgr.Restore()
 	} else if mihomoMgr.Status().Desired {
@@ -352,7 +351,7 @@ func main() {
 			}
 		}()
 	} else {
-		log.Println("被动模式已启用：WireGuard 策略未启动；Mihomo 仅启用远程控制器客户端")
+		log.Println("被动模式已启用：AXIS 策略未启动；Mihomo 仅启用远程控制器客户端")
 	}
 
 	// 前台启动 API server
@@ -391,7 +390,7 @@ func main() {
 	}
 }
 
-// endpointResolver returns the WireGuard server IPs for the firewall allow
+// endpointResolver returns the AXIS server IPs for the firewall allow
 // list, cached so policy ticks do not issue DNS lookups every few seconds.
 // liveEndpoints 合并隧道实际在用的服务器地址与按配置解析出的地址：DDNS 变化后
 // 解析缓存可能过期，实际在用的地址必须放行，否则锁定会挡住隧道自己。

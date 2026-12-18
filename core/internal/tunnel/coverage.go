@@ -159,7 +159,7 @@ type BypassPath struct {
 // CoverageProvider 由能报告隧道覆盖范围的平台实现。
 type CoverageProvider interface {
 	Coverage(service string) Coverage
-	// Endpoints 返回当前隧道实际使用的 WG 服务器地址（未连接时为空）。
+	// Endpoints 返回当前隧道实际使用的 AXIS 服务器地址（未连接时为空）。
 	Endpoints() []string
 }
 

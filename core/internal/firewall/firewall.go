@@ -1,9 +1,9 @@
 // Package firewall 是整台电脑的出站拦截(pf)：纯良模式。
 //
 // 语义与 op 上的纯良一致：出口在线时完全休眠，全听出口的；出口不在了才接管。
-//   - 出口在线（WireGuard 握手新鲜 / 内置 mihomo 内核在跑且控制接口有响应）：不下发任何规则；
+//   - 出口在线（AXIS 握手新鲜 / 内置 mihomo 内核在跑且控制接口有响应）：不下发任何规则；
 //   - 没有出口、出口不健康、切换空档：物理网卡只放行国内、局域网、网关 fake-ip 段、
-//     WG 服务器与放行名单，其余一律立即拒绝（block return，程序马上失败而不是卡到超时）。
+//     AXIS 服务器与放行名单，其余一律立即拒绝（block return，程序马上失败而不是卡到超时）。
 //
 // 出口健康由 daemon 每 3 秒算一次交进来（SetExitHealth），拦截不反过来调用引擎：
 // 之前「锁定」判断回调引擎、而引擎持锁时又来同步拦截，导致过死锁。
@@ -54,7 +54,7 @@ type Status struct {
 	Interfaces []string `json:"interfaces,omitempty"` // 正在使用的网卡，仅供展示
 	// Dormant 出口在线，纯良休眠（不下发规则）。
 	Dormant bool `json:"dormant"`
-	// Exit 当前出口（wireguard / axis / mihomo），ExitOnline 它是否健康，ExitDetail 判断依据。
+	// Exit 当前出口（axis / mihomo），ExitOnline 它是否健康，ExitDetail 判断依据。
 	Exit       string `json:"exit,omitempty"`
 	ExitOnline bool   `json:"exit_online"`
 	ExitDetail string `json:"exit_detail,omitempty"`
@@ -183,7 +183,7 @@ func (c *Controller) Update(s Settings) error {
 	return c.syncLocked()
 }
 
-// Sync 按当前网卡与 WG 服务器地址刷新规则；内容不变时不触碰系统。
+// Sync 按当前网卡与 AXIS 服务器地址刷新规则；内容不变时不触碰系统。
 // daemon 启动时立即调用一次，之后随巡检调用。
 func (c *Controller) Sync() error {
 	c.mu.Lock()
@@ -222,7 +222,7 @@ func (c *Controller) syncLocked() error {
 		status.Reason = fmt.Sprintf("出口在线（%s），纯良休眠", exitTitle(c.health.Exit))
 	case s.Block:
 		ifaces := c.PhysicalInterfaces()
-		status.Active, status.Reason = true, "无可用出口，纯良接管：物理网卡只放行国内、局域网与 WG 服务器"
+		status.Active, status.Reason = true, "无可用出口，纯良接管：物理网卡只放行国内、局域网与 AXIS 服务器"
 		if !s.BlockProbes {
 			status.Reason += "；诊断探测（ICMP 回显）放行"
 		}
@@ -305,7 +305,7 @@ func exitTitle(exit string) string {
 	case "axis":
 		return "AXIS"
 	default:
-		return "WireGuard"
+		return "未选择出口"
 	}
 }
 

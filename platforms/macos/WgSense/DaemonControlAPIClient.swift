@@ -125,28 +125,6 @@ struct DaemonControlAPIClient {
         )
     }
 
-    func saveProfile(_ profile: WGProfile) async throws {
-        let body: [String: Any] = [
-            "Name": profile.name,
-            "Interface": [
-                "PrivateKey": profile.privateKey,
-                "Address": profile.address,
-                "DNS": profile.dns,
-                "MTU": profile.mtu
-            ],
-            "Peers": [[
-                "PublicKey": profile.publicKey,
-                "PresharedKey": profile.presharedKey,
-                "Endpoint": profile.endpoint,
-                "AllowedIPs": profile.allowedIPs
-                    .split(separator: ",")
-                    .map { $0.trimmingCharacters(in: .whitespaces) },
-                "PersistentKeepaliveInterval": profile.keepalive
-            ]]
-        ]
-        _ = try await api.request("api/profile/save", method: "POST", body: body)
-    }
-
     func deleteProfile(name: String) async throws {
         _ = try await api.request(
             "api/profile/delete",

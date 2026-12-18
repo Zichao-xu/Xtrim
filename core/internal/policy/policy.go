@@ -26,7 +26,7 @@ import (
 
 const maxHealthFailures = 5
 
-// staleHandshakeAge 是分流隧道判定失效的握手年龄。WireGuard 会话 180 秒后作废，
+// staleHandshakeAge 是分流隧道判定失效的握手年龄。AXIS 会话 180 秒后作废，
 // 有流量时会在此之前重新握手。
 const staleHandshakeAge = 180 * time.Second
 
@@ -119,7 +119,7 @@ func (e *Engine) SetAppOwned(appOwned bool) { e.appOwned = appOwned }
 
 // SetFirewall attaches the machine-wide outbound blocker. Its rules do not
 // depend on network or tunnel state; ticks only refresh interfaces and the
-// WireGuard endpoint address.
+// AXIS endpoint address.
 func (e *Engine) SetFirewall(fw *firewall.Controller) { e.fw = fw }
 
 // Firewall returns the attached blocker, or nil.
@@ -272,7 +272,7 @@ func (e *Engine) runOnceLocked() error {
 }
 
 func (e *Engine) applyPolicyLocked() error {
-	// 出口不是隧道（WireGuard / AXIS）：保证隧道断开，隧道的自动策略整体不跑。
+	// 出口不是隧道（AXIS）：保证隧道断开，隧道的自动策略整体不跑。
 	if handled, err := e.enforceExitLocked(); handled {
 		return err
 	}
@@ -551,8 +551,7 @@ type StatusSnapshot struct {
 	LastHandshakeAge     int64  `json:"last_handshake_age_seconds,omitempty"`
 	PeerTxBytes          uint64 `json:"peer_tx_bytes,omitempty"`
 	PeerRxBytes          uint64 `json:"peer_rx_bytes,omitempty"`
-	BindRebinds          int    `json:"bind_rebinds,omitempty"`
-	// TunnelBackend 在跑的数据面：wireguard / axis。AXIS 另报协议版本与每条路径。
+	// TunnelBackend 在跑的数据面：axis。AXIS 另报协议版本与每条路径。
 	TunnelBackend       string            `json:"tunnel_backend,omitempty"`
 	AXISProtocolVersion int               `json:"axis_protocol_version,omitempty"`
 	AXISPaths           []tunnel.PathStat `json:"axis_paths,omitempty"`
@@ -560,7 +559,7 @@ type StatusSnapshot struct {
 	Coverage          *tunnel.Coverage     `json:"coverage,omitempty"`
 	NetworkInterfaces []location.Interface `json:"network_interfaces,omitempty"`
 	Firewall          *firewall.Status     `json:"firewall,omitempty"`
-	// Exit 当前出口：wireguard / axis / mihomo。三者互斥。
+	// Exit 当前出口：axis / mihomo。两者互斥。
 	Exit string `json:"exit"`
 	// Gateway 当前网关与信任判定（受信任 = 网关 MAC 在受信任列表里）。
 	Gateway *gateway.Verdict `json:"gateway,omitempty"`
@@ -622,7 +621,6 @@ func (e *Engine) Status() StatusSnapshot {
 			snapshot.TunnelInterface = stats.InterfaceName
 			snapshot.PeerTxBytes = stats.PeerTxBytes
 			snapshot.PeerRxBytes = stats.PeerRxBytes
-			snapshot.BindRebinds = stats.BindRebinds
 			snapshot.TunnelBackend = stats.Backend
 			snapshot.AXISProtocolVersion = stats.ProtocolVersion
 			snapshot.AXISPaths = stats.Paths
@@ -647,7 +645,7 @@ func (e *Engine) Connect() error {
 		return ErrServiceMaintenance
 	}
 	if !isTunnelExit(e.exitLocked()) {
-		return ErrExitNotWireGuard
+		return ErrExitNotAXIS
 	}
 	e.cfg.DesiredVPNEnabled = true
 	if err := e.saveCurrentConfig(); err != nil {

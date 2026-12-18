@@ -174,15 +174,15 @@ func TestDetectProfileKind(t *testing.T) {
 	cases := []struct {
 		name, content, want string
 	}{
-		{"plain WireGuard", wg, ProfileKindWireGuard},
+		{"plain WireGuard", wg, ProfileKindLegacy},
 		{"hex private key", strings.Replace(wg, testPriv, hexKey, 1), ProfileKindAXIS},
 		{"hex peer key", strings.Replace(wg, testPub, hexKey, 1), ProfileKindAXIS},
 		{"AXIS interface key", strings.Replace(wg, "DNS = 10.0.0.1\n", "DNS = 10.0.0.1\nDuplicate = off\n", 1), ProfileKindAXIS},
 		{"DataPath marker", strings.Replace(wg, "[Peer]", "DataPath = userspace\n\n[Peer]", 1), ProfileKindAXIS},
 		{"two paths on one line", strings.Replace(wg, "vpn.example.net:51820", "vpn.example.net:51820, 198.51.100.7:51820", 1), ProfileKindAXIS},
 		{"two Endpoint lines", strings.Replace(wg, "Endpoint = vpn.example.net:51820\n", "Endpoint = vpn.example.net:51820\nEndpoint = 198.51.100.7:51820\n", 1), ProfileKindAXIS},
-		{"one endpoint each on two peers", wg + "\n[Peer]\nPublicKey = " + testPub + "\nEndpoint = 198.51.100.7:51820\nAllowedIPs = 10.9.0.0/24\n", ProfileKindWireGuard},
-		{"commented AXIS key", strings.Replace(wg, "[Peer]", "# Lanes = 2\n[Peer]", 1), ProfileKindWireGuard},
+		{"one endpoint each on two peers", wg + "\n[Peer]\nPublicKey = " + testPub + "\nEndpoint = 198.51.100.7:51820\nAllowedIPs = 10.9.0.0/24\n", ProfileKindLegacy},
+		{"commented AXIS key", strings.Replace(wg, "[Peer]", "# Lanes = 2\n[Peer]", 1), ProfileKindLegacy},
 		{"full AXIS sample", testAXISConf, ProfileKindAXIS},
 	}
 	for _, c := range cases {

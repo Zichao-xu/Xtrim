@@ -189,7 +189,7 @@ func (m *darwinManager) connectMesh(i AXISInfo) error {
 	if err := ensureNoActiveSystemVPN(); err != nil {
 		return err
 	}
-	if m.dev != nil || m.axis != nil || len(m.addedRoutes) > 0 || m.dnsSnapshot != nil || m.ipv6 != nil {
+	if m.axis != nil || len(m.addedRoutes) > 0 || m.dnsSnapshot != nil || m.ipv6 != nil {
 		m.cleanup()
 	}
 	if err := m.ensureNoForeignAXIS(); err != nil {

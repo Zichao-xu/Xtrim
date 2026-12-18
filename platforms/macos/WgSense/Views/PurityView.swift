@@ -1,15 +1,12 @@
 import SwiftUI
 
 // 守护：守同一条线——去境外的包要么走可信出口，要么不出去。分两层：
-//   · 出口调度（守护开关）：受信任网关（自家路由器）下断开 WireGuard、由网关直出，其余自动连上 WireGuard；
 //   · 纯良兜底：出口不在的那一刻拒绝境外直连。
 // 「网关直出」算出口 = 网关 MAC 在受信任列表里 + 网关上的代理活着，守护与纯良共用这一个判定。
 //
 // 纯良：与 op 上的纯良同一语义——出口在线时完全休眠，全听出口的；出口不在了才接管。
-//   · 休眠：当前出口（WireGuard / mihomo）健康，网络服务不下发任何拦截规则；
 //   · 接管：没有出口、出口掉线或切换空档，物理网卡只放行国内、局域网与出口服务器，境外直连立即拒绝；
 //   · 国内模式：不随出口休眠，所有出口只放行国内。
-// 出口健康由网络服务每 3 秒判断一次（WireGuard 握手新鲜 / 内核在跑且控制接口有响应）。
 //
 // 页面组织与概览同构：主视觉条 → 出口图 → 卡片网格 → 列表。
 
@@ -42,7 +39,7 @@ struct PurityPresentation: Equatable {
     init(status: DaemonStatus?, tunnelUp: Bool, settings: FirewallSettings? = nil, proxyDNSService: String? = nil) {
         let fw = status?.firewall
         position = status?.isTrustedNetwork == true ? .home : .away
-        exit = fw?.exit ?? status?.exit ?? "wireguard"
+        exit = fw?.exit ?? status?.exit ?? "none"
         // 旧版网络服务不报出口健康：用隧道状态近似
         exitOnline = fw?.exit_online ?? tunnelUp
         exitDetail = fw?.exit_detail ?? (tunnelUp ? String(localized: "隧道已连接", bundle: .wgLocalized) : String(localized: "隧道未连接", bundle: .wgLocalized))
@@ -65,7 +62,7 @@ struct PurityPresentation: Equatable {
         case "mihomo": return "mihomo"
         case "gateway": return String(localized: "网关代理", bundle: .wgLocalized)
         case "axis": return "AXIS"
-        default: return "WireGuard"
+        default: return String(localized: "未选择出口", bundle: .wgLocalized)
         }
     }
 
@@ -457,7 +454,7 @@ struct PurityEgressDiagram: View {
 
     private static func all(_ result: Lane.Result) -> [Lane] {
         [
-            Lane(id: "tunnel", name: "出口", via: String(localized: "WG 隧道 / 代理内核", bundle: .wgLocalized), result: result, trunk: true),
+            Lane(id: "tunnel", name: "出口", via: String(localized: "AXIS 隧道 / 代理内核", bundle: .wgLocalized), result: result, trunk: true),
             Lane(id: "lan", name: "局域网", via: String(localized: "本地网段", bundle: .wgLocalized), result: result),
             Lane(id: "cn", name: "国内直连", via: String(localized: "国内 IP 段", bundle: .wgLocalized), result: result),
             Lane(id: "gateway", name: "网关代理", via: String(localized: "fake-ip → 家里网关", bundle: .wgLocalized), result: result),

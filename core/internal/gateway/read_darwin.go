@@ -30,7 +30,7 @@ var pokeState struct {
 
 // Read 读当前物理网卡的默认网关及其 MAC。只走 sysctl 读内核路由表与 ARP 表，不 fork 命令。
 //
-// 选哪张网卡：系统主默认路由走物理网卡就用它；主默认路由在 utun（WireGuard 连着）时，
+// 选哪张网卡：系统主默认路由走物理网卡就用它；主默认路由在 utun（AXIS 连着）时，
 // 按位置模块给出的物理网卡优先级（有线 > 无线 > 其他）取第一张带作用域默认路由的网卡。
 // ARP 缓存里暂时没有网关时，往网关发一个 UDP 包催系统学一次地址再读。
 func Read(ifaces []location.Interface) (Current, bool) {
@@ -192,7 +192,7 @@ func shouldPoke(key string) bool {
 }
 
 // poke 从指定网卡向网关的 discard 端口（9）发一个空 UDP 包，让系统去解析网关的 MAC。
-// 绑网卡发：WireGuard 连着时主路由在 utun，不绑就不会在物理网卡上发 ARP。
+// 绑网卡发：AXIS 连着时主路由在 utun，不绑就不会在物理网卡上发 ARP。
 func poke(ip net.IP, index int) {
 	d := net.Dialer{
 		Timeout: 200 * time.Millisecond,

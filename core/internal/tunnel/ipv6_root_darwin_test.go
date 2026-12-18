@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"golang.zx2c4.com/wireguard/tun"
+	"golang.org/x/sys/unix"
 )
 
 func routeIface(t *testing.T, dst string) string {
@@ -29,12 +29,23 @@ func routeIface(t *testing.T, dst string) string {
 }
 
 func TestIPv6SwitchRealRoutes(t *testing.T) {
-	dev, err := tun.CreateTUN("utun", 1420)
+	fd, err := unix.Socket(unix.AF_SYSTEM, unix.SOCK_DGRAM, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dev.Close()
-	name, _ := dev.Name()
+	defer unix.Close(fd)
+	var info unix.CtlInfo
+	copy(info.Name[:], "com.apple.net.utun_control")
+	if err = unix.IoctlCtlInfo(fd, &info); err != nil {
+		t.Fatal(err)
+	}
+	if err = unix.Connect(fd, &unix.SockaddrCtl{ID: info.Id}); err != nil {
+		t.Fatal(err)
+	}
+	name, err := unix.GetsockoptString(fd, 2, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := configureInterface(name, "10.250.0.2/24"); err != nil {
 		t.Fatal(err)
 	}

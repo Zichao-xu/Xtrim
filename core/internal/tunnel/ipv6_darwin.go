@@ -2,7 +2,7 @@ package tunnel
 
 // 全局隧道的公网 IPv6：有就用，没有就不用，但永远不绕开隧道。
 //
-// WireGuard 不会下发地址，所以隧道 IPv6 地址按约定从 IPv4 推出（见
+// AXIS 不会下发地址，所以隧道 IPv6 地址按约定从 IPv4 推出（见
 // IPv6Settings.Prefix）。服务器哪天要开 IPv6，只需按同一约定配地址、放行
 // peer 的 /128 并做 IPv6 出口转发，本机不用改任何配置。
 //
@@ -60,7 +60,7 @@ func autoIPv6Address(prefix, addresses string) string {
 	return ""
 }
 
-// ensureAllowedIPv6 让 wireguard-go 接受经隧道的 IPv6 包。服务器没开 IPv6 时
+// ensureAllowedIPv6 让 axis-tun 接受经隧道的 IPv6 包。服务器没开 IPv6 时
 // 这些包只有探测会发，对端丢弃即可。
 func ensureAllowedIPv6(allowedIPs []string) []string {
 	for _, cidr := range allowedIPs {

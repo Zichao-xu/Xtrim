@@ -508,8 +508,7 @@ private struct MainPageArea: View {
             WgScrollView(content: AnyView(
                 Group {
                     switch selection {
-                    // 概览已并入 VPN 板块（WireGuard 子页即原概览内容）；旧入口一律打开 VPN
-                    case .dashboard, .wireguard: VPNView()
+                    case .dashboard: VPNView()
                     case .profile: ProfileManagerView()
                     case .transferReceive: TransferReceiveView()
                     case .transferSend: TransferSendView()
@@ -618,13 +617,12 @@ private final class SidebarResizeHandleView: NSView {
 // MARK: - Tab 枚举
 
 enum SidebarTab: String, CaseIterable, Identifiable {
-    case dashboard, wireguard, proxy, profile, transferReceive, transferSend, settings, logs, about, speedtest, trace, purity, vpn
+    case dashboard, proxy, profile, transferReceive, transferSend, settings, logs, about, speedtest, trace, purity, vpn
     var id: String { rawValue }
 
     var label: LocalizedStringKey {
         switch self {
         case .dashboard: return "概览"
-        case .wireguard: return "WireGuard"
         case .proxy: return "面板"
         case .profile: return "配置"
         case .transferReceive: return "接收"
@@ -784,7 +782,6 @@ struct SidebarView: View {
     @State private var tiles: [TileData] = []
     @State private var isEditMode = false
     @State private var draggedItem: TileData?
-    @State private var showDeleteConfirm = false
     @State private var showAddSheet = false
     @State private var showProfileDeleteConfirm = false
     @State private var contextMenuTile: TileData? = nil  // 长按/右键磁贴时弹菜单
@@ -884,22 +881,6 @@ struct SidebarView: View {
             tiles.append(TileData(kind: kind))
             showAddSheet = false
         }}
-        .confirmationDialog("确认删除配置？", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
-            Button("删除", role: .destructive) {
-                if let name = client.status?.service {
-                    Task {
-                        await client.postAndWait("pause")
-                        await client.postAndWait("disconnect")
-                        await client.deleteProfile(name: name)
-                        await client.fetchProfiles()
-                        await client.fetchStatus()
-                    }
-                }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("将断开 WG 并删除当前 profile「\(client.status?.service ?? "")」，此操作不可撤销。")
-        }
     }
 
     // MARK: - 底部品牌栏
@@ -1105,7 +1086,7 @@ struct SidebarView: View {
             }
             return ModuleInfo(symbol: kind.icon, tint: kind.activeColor, isOn: client.proxyRunning, status: status)
         case .profile:
-            let name = client.status?.service ?? client.profiles.first
+            let name = client.activeAXISProfile
             return ModuleInfo(symbol: kind.icon, tint: kind.activeColor, isOn: name != nil,
                               status: name.map { Text(verbatim: $0) } ?? Text("无配置"))
         case .logs:
@@ -1212,7 +1193,7 @@ struct SidebarView: View {
         case .profile:
             if tile.size == .large {
                 ForEach(client.profiles.prefix(3), id: \.self) { name in
-                    detailLine(name, name == client.status?.service ? String(localized: "当前", bundle: .wgLocalized) : "")
+                    detailLine(name, name == client.activeAXISProfile ? String(localized: "当前", bundle: .wgLocalized) : "")
                 }
             }
         case .purity:
@@ -1247,9 +1228,8 @@ struct SidebarView: View {
         let switching = client.switchingExit != nil
         let mh = MihomoPresentation(status: client.mihomo, error: client.mihomoError)
         let compact = tile.size == .small
-        // 出口是 mihomo 时，徽标与状态跟随内核；守护 / 暂停只属于隧道出口（WireGuard / AXIS）
         let isOn = exit == .mihomo ? mh.phase == .running : vpn.isConnected
-        let statusText: Text = switching ? Text("切换中") : (exit == .mihomo ? Text(mh.title) : Text(vpn.title))
+        let statusText: Text = exit == .none ? Text("未选择出口") : switching ? Text("切换中") : (exit == .mihomo ? Text(mh.title) : Text(vpn.title))
         let statusTint: Color = exit == .mihomo ? (mh.phase == .crashed ? WgInk.warn : (isOn ? vpn.tint : .secondary)) : (vpn.isConnected ? vpn.tint : .secondary)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: WgSpace.m) {
@@ -1265,7 +1245,7 @@ struct SidebarView: View {
                 }
                 .buttonStyle(.plain)
                 // 切换出口进行中：不允许并行开关出口
-                .disabled(isEditMode || switching)
+                .disabled(isEditMode || switching || exit == .none)
                 .help(vpnToggleHelp(vpn))
 
                 VStack(alignment: .leading, spacing: 1) {
@@ -1289,7 +1269,7 @@ struct SidebarView: View {
             if tile.size == .large {
                 // 出口切换只在 VPN 板块里做；磁贴只显示当前出口（徽章标识）与常用操作
                 // 切换条移走后，详情行回到原位
-                (exit == .mihomo ? Text(verbatim: mihomoTileDetail(mh)) : Text(vpn.detail))
+                (exit == .mihomo ? Text(verbatim: mihomoTileDetail(mh)) : exit == .none ? Text("VPN") : Text(vpn.detail))
                     .font(.system(size: WgType.body))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -1442,7 +1422,7 @@ struct SidebarView: View {
                     detailLine(String(localized: "累计下载", bundle: .wgLocalized), WgFormat.size(client.traffic?.rx_bytes ?? 0))
                     detailLine(String(localized: "累计上传", bundle: .wgLocalized), WgFormat.size(client.traffic?.tx_bytes ?? 0))
                     if let s = client.status {
-                        detailLine(String(localized: "配置", bundle: .wgLocalized), s.service.isEmpty ? "—" : s.service)
+                        detailLine(String(localized: "配置", bundle: .wgLocalized), client.axis?.usingMesh == true ? "AXIS Mesh" : client.activeAXISProfile ?? "—")
                         if let age = s.last_handshake_age_seconds, up {
                             detailLine(String(localized: "最近握手", bundle: .wgLocalized), WgFormat.age(age))
                         }
@@ -2464,7 +2444,7 @@ struct AboutView: View {
                 }
                 WgRowDivider()
                 WgRow(symbol: "doc.text.fill", tint: .orange, title: "当前配置") {
-                    WgValue(client.status.map { $0.service.isEmpty ? "—" : $0.service } ?? "—")
+                    WgValue(client.axis?.usingMesh == true ? "AXIS Mesh" : client.activeAXISProfile ?? "—")
                 }
             }
 

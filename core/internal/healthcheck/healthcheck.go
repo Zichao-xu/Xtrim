@@ -1,4 +1,4 @@
-// Package healthcheck 检测 WireGuard 隧道的“假连接”状态。
+// Package healthcheck 检测 AXIS 隧道的“假连接”状态。
 // 睡眠唤醒后 NetworkExtension 可能谎报 Connected，实际 UDP 通道已失效；
 // 本包通过连通性探测识别这种情况，触发强制 stop/start。
 package healthcheck

@@ -32,7 +32,7 @@ type Interface struct {
 
 // Locator 检测网络位置。
 type Locator interface {
-	// Trusted 返回当前网络是否受信任（守护据此断开 WireGuard）。
+	// Trusted 返回当前网络是否受信任（守护据此断开 AXIS）。
 	Trusted() bool
 	// CurrentIPv4s 返回当前有效物理网络接口的 IPv4。
 	CurrentIPv4s() []string
@@ -62,7 +62,7 @@ func (defaultLocator) Trusted() bool { return false }
 
 // NetworkFingerprint returns the effective physical network identity used to
 // detect home/away transitions. It intentionally ignores utun and local Apple
-// discovery interfaces so WireGuard itself does not mask real network changes.
+// discovery interfaces so AXIS itself does not mask real network changes.
 func NetworkFingerprint() string {
 	var parts []string
 	for _, iface := range currentActiveInterfaces() {

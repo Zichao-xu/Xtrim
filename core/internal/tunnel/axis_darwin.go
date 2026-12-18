@@ -174,7 +174,7 @@ func (m *darwinManager) AXISInfo() AXISInfo {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(m.configDir, e.Name()))
-		if err != nil || DetectProfileKind(string(data)) != ProfileKindAXIS {
+		if err != nil || config.ValidateAXISContent(string(data)) != nil {
 			continue
 		}
 		info.Profiles = append(info.Profiles, name)
@@ -225,7 +225,7 @@ func (m *darwinManager) loadAXISProfile(service string) (string, *config.Profile
 		return "", nil, axisProfile{}, fmt.Errorf("读取 AXIS 配置: %w", err)
 	}
 	if DetectProfileKind(string(raw)) != ProfileKindAXIS {
-		return "", nil, axisProfile{}, errors.New("选用的 AXIS 配置其实是 WireGuard 配置：请在配置页选用一份 AXIS 配置")
+		return "", nil, axisProfile{}, errors.New("请在配置页导入已配对的 AXIS 配置")
 	}
 	profile, err := config.Parse(bytes.NewReader(raw), name)
 	if err != nil {
@@ -256,7 +256,7 @@ func (m *darwinManager) connectAXIS(service string) error {
 	if err := m.ensureNoForeignAXIS(); err != nil {
 		return err
 	}
-	return m.connectProfile(profile, &ap)
+	return m.connectProfile(profile, ap)
 }
 
 // ensureNoForeignAXIS 别处已有 axis-tun 在跑（如自己装的 launchd 服务）时拒绝连接：

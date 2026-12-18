@@ -453,17 +453,17 @@ struct OnboardingSheet: View {
     static func shouldShow(_ client: DaemonClient) -> Bool {
         guard !UserDefaults.standard.bool(forKey: doneKey) else { return false }
         let onlyDefault = client.profiles.isEmpty || client.profiles == ["default"]
-        return onlyDefault && client.activeProfileName == nil && MihomoBackendStore.shared.remote == nil
+        return onlyDefault && client.activeAXISProfile == nil && MihomoBackendStore.shared.remote == nil
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: WgSpace.l) {
             VStack(alignment: .leading, spacing: WgSpace.xs) {
                 Text("开始使用 Xtrim").font(.title2.weight(.semibold))
-                Text("先选你要怎么连回家（或连到服务器）。之后随时可以再加另一种。")
+                Text("未选择出口")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            choice(symbol: "doc.badge.plus", title: "我有 WireGuard 配置文件",
+            choice(symbol: "doc.badge.plus", title: "我有 AXIS 配置文件",
                    detail: "导入路由器或服务器给的 .conf 文件。在外自动连上，回到受信任的网络自动断开。") {
                 finish()
                 client.pageRequest = .profile

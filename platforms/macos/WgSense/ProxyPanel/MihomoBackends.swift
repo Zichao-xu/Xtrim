@@ -90,7 +90,6 @@ final class MihomoBackendStore: ObservableObject {
     @Published var activeID: UUID? {
         didSet {
             UserDefaults.standard.set(activeID?.uuidString, forKey: Self.activeKey)
-            // 记住最后一个路由器后端：出口切回 WireGuard 时面板回到它，同步配置也从它拉
             if let activeID, activeID != Self.localID {
                 UserDefaults.standard.set(activeID.uuidString, forKey: Self.remoteKey)
             }

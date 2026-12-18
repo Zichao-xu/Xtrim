@@ -92,7 +92,7 @@ struct SpeedLabView: View {
     private var setup: some View {
         VStack(alignment: .leading, spacing: WgSpace.s) {
             route
-            if let hint = lab.discoverNote ?? lab.blocker ?? pathHint ?? (lab.target?.kind == .peer ? String(localized: "WG peer 不能远程登录：要求它自己开着 iperf3 服务端（端口 \(lab.params.iperfPort)）", bundle: .wgLocalized) : nil) {
+            if let hint = lab.discoverNote ?? lab.blocker ?? pathHint ?? (lab.target?.kind == .peer ? String(localized: "peer 不能远程登录：要求它自己开着 iperf3 服务端（端口 \(lab.params.iperfPort)）", bundle: .wgLocalized) : nil) {
                 Text(verbatim: hint).font(WgInk.mono(.caption))
                     .foregroundStyle(lab.discoverNote == nil && lab.blocker != nil ? WgInk.warn : WgInk.ink3)
             }

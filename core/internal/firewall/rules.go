@@ -34,7 +34,7 @@ const fakeIPCIDR = gatewayproxy.FakeIPCIDR
 type RuleInput struct {
 	Interfaces  []string // 为空表示所有接口(国内模式)
 	AllowFakeIP bool
-	Endpoints   []string // WG 服务器 IP
+	Endpoints   []string // AXIS 服务器 IP
 	CNFile      string   // 国内 IP 段表文件(几千条，不适合内联)
 	// AllowProbes 放行诊断探测：出站 ICMP 回显请求（traceroute -I / ping），其余协议照拦。
 	AllowProbes bool

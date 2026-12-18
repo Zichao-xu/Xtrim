@@ -14,14 +14,8 @@ import (
 	"github.com/wgsense/core/internal/tunnel"
 )
 
-// 出口：WireGuard、AXIS、mihomo 三者互斥，同一时刻只有一个能接管流量。
-// 本阶段只做手动切换。WireGuard 与 AXIS 都是隧道出口：守护、健康检查、出站拦截按同一套策略跑，
-// 只是用的配置不同（AXIS 用配置目录 axis/ 下选用的那份，由 axis-tun 子进程承载，见 tunnel/axis.go）。
-//
-// 出口选择单独存一个文件：/api/config 是整包同步，旧版 App 不带这个字段，
-// 放在 settings.json 里会被悄悄冲回 WireGuard。
 const (
-	ExitWireGuard = "wireguard"
+	ExitNone = "none"
 	// ExitAXIS 是 AXIS 隧道（实验性：线上协议仍可能变化）。
 	ExitAXIS   = "axis"
 	ExitMihomo = "mihomo"
@@ -39,7 +33,7 @@ type GatewayProbe interface {
 // SetGatewayProbe 接上网关代理探测；nil 表示不认网关代理（纯良只看所选出口）。
 func (e *Engine) SetGatewayProbe(p GatewayProbe) { e.gatewayProbe = p }
 
-// ExitBackend 是 WireGuard 以外的出口（目前只有内置 mihomo）。
+// ExitBackend 是 AXIS 以外的出口（目前只有内置 mihomo）。
 type ExitBackend interface {
 	// Ready 能否作为出口（如配置还没同步时返回原因）。
 	Ready() error
@@ -49,21 +43,14 @@ type ExitBackend interface {
 	Stop() error
 }
 
-// ErrExitNotWireGuard 当前出口不是隧道（WireGuard / AXIS）时拒绝手动连接隧道。
-var ErrExitNotWireGuard = errors.New("当前出口不是 WireGuard 或 AXIS，先切换出口")
+// ErrExitNotAXIS 当前出口不是隧道（AXIS）时拒绝手动连接隧道。
+var ErrExitNotAXIS = errors.New("请先切换到 AXIS 出口")
 
 // isTunnelExit 出口由隧道承载（守护策略对它生效）。
-func isTunnelExit(exit string) bool { return exit == ExitWireGuard || exit == ExitAXIS }
+func isTunnelExit(exit string) bool { return exit == ExitAXIS }
 
-// tunnelService 当前出口用的隧道服务名：AXIS 用 axis/ 下选用的配置，其余是 WireGuard 的。
-func (e *Engine) tunnelService() string {
-	if e.exitLocked() == ExitAXIS {
-		return tunnel.AXISService
-	}
-	return e.service
-}
-
-func (e *Engine) tunnelTitle() string { return exitName(e.exitLocked()) }
+func (e *Engine) tunnelService() string { return tunnel.AXISService }
+func (e *Engine) tunnelTitle() string   { return exitName(e.exitLocked()) }
 
 func (e *Engine) CheckAXISUpdate(ctx context.Context) error {
 	u, ok := e.tun.(interface{ CheckAXISUpdate(context.Context) error })
@@ -181,7 +168,7 @@ type exitState struct {
 // SetExitStore 设置出口选择的保存位置并读入（daemon 启动时调用）。
 func (e *Engine) SetExitStore(path string) {
 	e.exitPath = path
-	e.exit.Store(ExitWireGuard)
+	e.exit.Store(ExitNone)
 	if data, err := os.ReadFile(path); err == nil {
 		var s exitState
 		if json.Unmarshal(data, &s) == nil && (s.Exit == ExitMihomo || s.Exit == ExitAXIS) {
@@ -201,7 +188,7 @@ func (e *Engine) exitLocked() string {
 	if v, _ := e.exit.Load().(string); v != "" {
 		return v
 	}
-	return ExitWireGuard
+	return ExitAXIS
 }
 
 // ExitHealth 当前出口是否健康，给纯良的心跳用（每 3 秒）。
@@ -246,11 +233,14 @@ func exitName(exit string) string {
 	case ExitAXIS:
 		return "AXIS"
 	}
-	return "WireGuard"
+	return "未选择出口"
 }
 
 func (e *Engine) selectedExitHealth() (exit string, online bool, detail string) {
 	exit = e.exitLocked()
+	if exit == ExitNone {
+		return exit, false, exitName(exit)
+	}
 	if exit == ExitMihomo {
 		if e.mihomoExit == nil {
 			return exit, false, "没有内置内核"
@@ -278,8 +268,7 @@ func (e *Engine) selectedExitHealth() (exit string, online bool, detail string) 
 	return exit, false, "等待首次握手"
 }
 
-// WireGuard 每 2 分钟左右重新握手一次；超过 3 分钟没有更新就当它掉了。
-// AXIS 沿用 WireGuard 的会话时限（REKEY_AFTER_TIME 120 秒），用同一阈值。
+// Stop counting a stale handshake as evidence of a working exit.
 const exitHandshakeMaxAge = 180 * time.Second
 
 // SetExit 手动切换出口：先拆旧出口，再起新出口。
@@ -294,12 +283,11 @@ func (e *Engine) SetExit(exit string) error {
 		return ErrServiceMaintenance
 	}
 	switch exit {
-	case ExitWireGuard:
 	case ExitMihomo:
 		if e.mihomoExit == nil {
 			return errors.New("这份网络服务没有内置代理内核")
 		}
-		// 先确认能接管，再拆 WireGuard：不能出现两个出口都没有的切换
+		// 先确认能接管，再拆 AXIS：不能出现两个出口都没有的切换
 		if err := e.mihomoExit.Ready(); err != nil {
 			return err
 		}
@@ -321,12 +309,9 @@ func (e *Engine) SetExit(exit string) error {
 	e.exit.Store(exit)
 	e.Logf("切换出口: %s → %s", prev, exit)
 
-	// 先拆旧出口。隧道出口之间（WireGuard ↔ AXIS）也要先拆：同一时刻只有一条隧道。
+	// 先断开旧出口。
 	if isTunnelExit(prev) {
-		prevService := e.service
-		if prev == ExitAXIS {
-			prevService = tunnel.AXISService
-		}
+		prevService := tunnel.AXISService
 		if state, _ := e.tun.Status(prevService); state != tunnel.StateDisconnected {
 			if err := e.tun.Disconnect(prevService); err != nil {
 				e.Logf("切换出口时断开 %s 失败: %v", exitName(prev), err)
@@ -341,7 +326,7 @@ func (e *Engine) SetExit(exit string) error {
 		if err := e.mihomoExit.Start(); err != nil {
 			return fmt.Errorf("启动内置代理内核失败: %w", err)
 		}
-	case ExitWireGuard, ExitAXIS:
+	case ExitAXIS:
 		if e.mihomoExit != nil {
 			if err := e.mihomoExit.Stop(); err != nil {
 				e.Logf("切换出口时停止内置代理内核失败: %v", err)
@@ -382,17 +367,12 @@ func (e *Engine) saveExit(exit string) error {
 
 // enforceExitLocked 出口不是隧道时保证隧道断开，并跳过隧道的自动策略。
 // 返回 true 表示已处理，调用方不再继续隧道策略。
-// 出口是 AXIS 而跑着的是 WireGuard（或反过来）时，Status 报断开，策略照常连当前出口的隧道，
-// 连接前会先拆掉另一条。
 func (e *Engine) enforceExitLocked() (bool, error) {
 	if isTunnelExit(e.exitLocked()) {
 		return false, nil
 	}
-	for _, service := range []string{e.service, tunnel.AXISService} {
-		if state, _ := e.tun.Status(service); state != tunnel.StateDisconnected {
-			e.Logf("出口是 %s，断开隧道", e.exitLocked())
-			return true, e.tun.Disconnect(service)
-		}
+	if state, _ := e.tun.Status(tunnel.AXISService); state != tunnel.StateDisconnected {
+		return true, e.tun.Disconnect(tunnel.AXISService)
 	}
 	return true, nil
 }

@@ -14,9 +14,6 @@ func TestValidateAXISAcceptsHexAndBase64Keys(t *testing.T) {
 		if err := ValidateAXISContent(conf); err != nil {
 			t.Fatalf("AXIS conf with key %q rejected: %v", k[:8], err)
 		}
-		if k == hexKey && ValidateContent(conf) == nil {
-			t.Fatal("WireGuard validation must still reject hex keys")
-		}
 	}
 	if ValidateAXISContent("[Interface]\nPrivateKey = abc\nAddress = 10.0.0.2/32\n[Peer]\nPQPeer = "+strings.Repeat("b", 19560)+"\nPublicKey = abc\n") == nil {
 		t.Fatal("bad AXIS key must be rejected")

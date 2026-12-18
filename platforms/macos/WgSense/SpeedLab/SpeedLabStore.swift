@@ -185,7 +185,6 @@ final class SpeedLabStore: ObservableObject {
 
     /// 发现：逐个来源去探，探到什么入册什么，名字只用设备自己报的主机名。
     ///   · 这台 Mac：本地跑一次 probe
-    ///   · 代理后端里配了 SSH 的机器、名册里已有的 SSH 主机：登上去 probe，登得上才入册；顺带它们 WireGuard 配置里的 peer 地址
     ///   · 公网：测速源列表里有可用源才入册
     var discoverScope: [String] {
         [String(localized: "本机", bundle: .wgLocalized)] + discoverCandidates.filter { $0.kind == .ssh }.map(\.address) + [String(localized: "测速源列表", bundle: .wgLocalized)]

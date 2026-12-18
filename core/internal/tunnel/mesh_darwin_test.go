@@ -81,7 +81,7 @@ func TestLinkedMeshIntegration(t *testing.T) {
 		t.Skip("requires an enrolled test pair")
 	}
 	dir := t.TempDir()
-	m := &darwinManager{bindWatch: newBindWatchdog(), configDir: dir, axisDir: filepath.Join(dir, "AXIS test"), logf: t.Logf}
+	m := &darwinManager{configDir: dir, axisDir: filepath.Join(dir, "AXIS test"), logf: t.Logf}
 	m.SetAXISSettingsPath(filepath.Join(dir, "axis.json"))
 	info := m.AXISInfo()
 	if !info.Configured || info.Route != "home" || info.Mesh == nil || info.NeedsPairing {

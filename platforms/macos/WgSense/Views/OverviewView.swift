@@ -7,10 +7,9 @@ import SwiftUI
 //   模块     系统设置式分组列表
 struct OverviewView: View {
     @EnvironmentObject var client: DaemonClient
-    /// 嵌进 VPN 板块（WireGuard / AXIS 子页）时不显示自己的页头。
     var showsHeader = true
     /// 子页所属的隧道出口：决定主视觉标识与「隧道」卡显示的配置名。
-    var exit: WgExit = .wireguard
+    var exit: WgExit = .axis
     /// 出口专属内容按主视觉卡的结构放进对应位置（AXIS 用）：
     /// 标题旁的标签、状态下的一行信息、主操作左边的控件、卡片底部的一行。
     var heroBadge: AnyView? = nil
@@ -324,7 +323,7 @@ struct OverviewView: View {
 
             VStack(spacing: 0) {
                 ModuleRow(
-                    symbol: "lock.shield.fill", tint: .green, name: "WireGuard",
+                    symbol: "lock.shield.fill", tint: .green, name: "AXIS",
                     status: Text(client.vpnPresentation.title), isOn: client.isTunnelUp
                 )
                 RowDivider()

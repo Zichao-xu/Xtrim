@@ -2,6 +2,7 @@ package policy
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -35,25 +36,26 @@ func newExitEngine(t *testing.T, trusted bool) (*Engine, *mockTunnel, *fakeExit,
 	e := New(cfg, mockLocation{trusted: trusted}, tun, mockHealth{connected: true}, &mockPause{})
 	path := filepath.Join(t.TempDir(), "exit.json")
 	e.SetExitStore(path)
+	e.exit.Store(ExitAXIS)
 	ex := &fakeExit{}
 	e.SetMihomoExit(ex)
 	return e, tun, ex, path
 }
 
-func TestSwitchToMihomoTearsDownWireGuard(t *testing.T) {
+func TestSwitchToMihomoTearsDownAXIS(t *testing.T) {
 	e, tun, ex, _ := newExitEngine(t, false)
 	if err := e.SetExit(ExitMihomo); err != nil {
 		t.Fatal(err)
 	}
 	if tun.state != tunnel.StateDisconnected || !ex.running {
-		t.Fatalf("want WG down + mihomo up, got state=%s mihomo=%v", tun.state, ex.running)
+		t.Fatalf("want AXIS down + mihomo up, got state=%s mihomo=%v", tun.state, ex.running)
 	}
 	if e.Status().Exit != ExitMihomo {
 		t.Fatal("status should report mihomo exit")
 	}
 }
 
-func TestPolicyKeepsWireGuardDownWhileMihomoIsExit(t *testing.T) {
+func TestPolicyKeepsAXISDownWhileMihomoIsExit(t *testing.T) {
 	e, tun, _, _ := newExitEngine(t, false)
 	if err := e.SetExit(ExitMihomo); err != nil {
 		t.Fatal(err)
@@ -63,24 +65,24 @@ func TestPolicyKeepsWireGuardDownWhileMihomoIsExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	if tun.state != tunnel.StateDisconnected {
-		t.Fatal("policy must tear WG down while mihomo is the exit")
+		t.Fatal("policy must tear AXIS down while mihomo is the exit")
 	}
 	if err := e.RunOnce(); err != nil || tun.state != tunnel.StateDisconnected {
-		t.Fatal("guard must not auto-connect WG while mihomo is the exit")
+		t.Fatal("guard must not auto-connect AXIS while mihomo is the exit")
 	}
-	if err := e.Connect(); !errors.Is(err, ErrExitNotWireGuard) {
-		t.Fatalf("manual WG connect must be refused, got %v", err)
+	if err := e.Connect(); !errors.Is(err, ErrExitNotAXIS) {
+		t.Fatalf("manual AXIS connect must be refused, got %v", err)
 	}
 }
 
-func TestSwitchBackToWireGuardStopsMihomoAndConnects(t *testing.T) {
+func TestSwitchBackToAXISStopsMihomoAndConnects(t *testing.T) {
 	e, tun, ex, _ := newExitEngine(t, false)
 	_ = e.SetExit(ExitMihomo)
-	if err := e.SetExit(ExitWireGuard); err != nil {
+	if err := e.SetExit(ExitAXIS); err != nil {
 		t.Fatal(err)
 	}
 	if ex.running || tun.state != tunnel.StateConnected {
-		t.Fatalf("want mihomo down + WG up, got mihomo=%v state=%s", ex.running, tun.state)
+		t.Fatalf("want mihomo down + AXIS up, got mihomo=%v state=%s", ex.running, tun.state)
 	}
 }
 
@@ -88,11 +90,11 @@ func TestSwitchBackAtHomeRespectsGuard(t *testing.T) {
 	e, tun, ex, _ := newExitEngine(t, true)
 	tun.state = tunnel.StateDisconnected
 	_ = e.SetExit(ExitMihomo)
-	if err := e.SetExit(ExitWireGuard); err != nil {
+	if err := e.SetExit(ExitAXIS); err != nil {
 		t.Fatal(err)
 	}
 	if ex.running || tun.state != tunnel.StateDisconnected {
-		t.Fatal("at home with guard on, WG stays down by design")
+		t.Fatal("at home with guard on, AXIS stays down by design")
 	}
 }
 
@@ -111,7 +113,7 @@ func TestUnknownExitRejected(t *testing.T) {
 	if e.SetExit("tailscale") == nil || e.SetExit("x") == nil {
 		t.Fatal("unknown exits (Tailscale was removed) must be rejected")
 	}
-	if e.Exit() != ExitWireGuard {
+	if e.Exit() != ExitAXIS {
 		t.Fatal("rejected switch must not change the exit")
 	}
 }
@@ -154,7 +156,7 @@ func newAXISEngine(t *testing.T) (*Engine, *twoTunnels, *fakeExit, string) {
 	t.Helper()
 	cfg := config.Default()
 	cfg.DesiredGuardEnabled = true
-	tun := &twoTunnels{up: "default"}
+	tun := &twoTunnels{}
 	e := New(cfg, mockLocation{trusted: false}, tun, mockHealth{connected: true}, &mockPause{})
 	e.SetService("default")
 	path := filepath.Join(t.TempDir(), "exit.json")
@@ -164,7 +166,7 @@ func newAXISEngine(t *testing.T) (*Engine, *twoTunnels, *fakeExit, string) {
 	return e, tun, ex, path
 }
 
-func TestSwitchToAXISReplacesWireGuardTunnel(t *testing.T) {
+func TestSwitchToAXISFromIdle(t *testing.T) {
 	e, tun, _, path := newAXISEngine(t)
 	if err := e.SetExit(ExitAXIS); err != nil {
 		t.Fatal(err)
@@ -182,28 +184,39 @@ func TestSwitchToAXISReplacesWireGuardTunnel(t *testing.T) {
 	}
 }
 
-func TestAXISNotReadyKeepsWireGuard(t *testing.T) {
+func TestAXISNotReadyKeepsIdle(t *testing.T) {
 	e, tun, _, _ := newAXISEngine(t)
 	tun.axisErr = errors.New("还没有选用 AXIS 配置")
 	if e.SetExit(ExitAXIS) == nil {
 		t.Fatal("must refuse when AXIS is not ready")
 	}
-	if e.Exit() != ExitWireGuard || tun.up != "default" {
-		t.Fatal("WireGuard must stay up when the switch is refused")
+	if e.Exit() != ExitNone || tun.up != "" {
+		t.Fatal("unavailable AXIS must leave the engine idle")
 	}
 }
 
-func TestAXISExitRequiresProvider(t *testing.T) {
-	e, _, _, _ := newExitEngine(t, false) // mockTunnel 不支持 AXIS
-	if e.SetExit(ExitAXIS) == nil || e.Exit() != ExitWireGuard {
-		t.Fatal("a platform without AXIS must refuse the AXIS exit")
+func TestLegacySelectionIdle(t *testing.T) {
+	e, tun, ex, path := newExitEngine(t, false)
+	for _, raw := range []string{"", "{}", "{\"exit\":\"wireguard\"}"} {
+		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		e.SetExitStore(path)
+		if e.Exit() != ExitNone || e.SetExit("wireguard") == nil || e.Connect() == nil || e.RunOnce() != nil || tun.state != tunnel.StateDisconnected || ex.running {
+			t.Fatal("legacy selection must stay idle")
+		}
+		if data, _ := os.ReadFile(path); string(data) != raw {
+			t.Fatal("changed old exit")
+		}
 	}
 }
-
-func TestGuardDrivesAXISLikeWireGuard(t *testing.T) {
+func (m *mockTunnel) AXISInfo() tunnel.AXISInfo    { return tunnel.AXISInfo{Bundled: true} }
+func (m *mockTunnel) AXISReady() error             { return nil }
+func (m *mockTunnel) SetAXISDataPath(string) error { return nil }
+func TestGuardDrivesAXIS(t *testing.T) {
 	e, tun, _, _ := newAXISEngine(t)
 	_ = e.SetExit(ExitAXIS)
-	tun.up = "default"         // 有人绕过引擎把 WireGuard 拉起来
+	tun.up = ""                // 模拟隧道断开
 	e.lastAutoUp = time.Time{} // 过了刚拉起的宽限期
 	if err := e.RunOnce(); err != nil {
 		t.Fatal(err)
@@ -238,11 +251,11 @@ func TestSwitchFromAXISToMihomoAndBack(t *testing.T) {
 	if tun.up != "" {
 		t.Fatal("policy must tear a leftover AXIS tunnel down while mihomo is the exit")
 	}
-	if err := e.SetExit(ExitWireGuard); err != nil {
+	if err := e.SetExit(ExitAXIS); err != nil {
 		t.Fatal(err)
 	}
-	if tun.up != "default" || ex.running {
-		t.Fatalf("want WG up + mihomo down, got up=%q mihomo=%v", tun.up, ex.running)
+	if tun.up != tunnel.AXISService || ex.running {
+		t.Fatalf("want AXIS up + mihomo down, got up=%q mihomo=%v", tun.up, ex.running)
 	}
 }
 
@@ -256,14 +269,14 @@ func TestAXISExitHealthNamesAXIS(t *testing.T) {
 	}
 }
 
-func TestMihomoNotReadyKeepsWireGuard(t *testing.T) {
+func TestMihomoNotReadyKeepsAXIS(t *testing.T) {
 	e, tun, ex, _ := newExitEngine(t, false)
 	ex.notReady = errors.New("还没有同步配置")
 	if e.SetExit(ExitMihomo) == nil {
 		t.Fatal("must refuse when mihomo is not ready")
 	}
-	if e.Exit() != ExitWireGuard || tun.state != tunnel.StateConnected || ex.running {
-		t.Fatal("WireGuard must stay up when the switch is refused")
+	if e.Exit() != ExitAXIS || tun.state != tunnel.StateConnected || ex.running {
+		t.Fatal("AXIS must stay up when the switch is refused")
 	}
 }
 
@@ -275,15 +288,15 @@ func TestMihomoExitRequiresKernel(t *testing.T) {
 	}
 }
 
-func TestSwitchToWireGuardSucceedsEvenIfConnectFails(t *testing.T) {
+func TestSwitchToAXISSucceedsEvenIfConnectFails(t *testing.T) {
 	e, tun, ex, _ := newExitEngine(t, false)
 	_ = e.SetExit(ExitMihomo)
 	tun.connectErr = errors.New("no profile")
-	if err := e.SetExit(ExitWireGuard); err != nil {
+	if err := e.SetExit(ExitAXIS); err != nil {
 		t.Fatalf("switch itself must succeed, got %v", err)
 	}
-	if e.Exit() != ExitWireGuard || ex.running {
-		t.Fatal("exit should be WireGuard with mihomo stopped")
+	if e.Exit() != ExitAXIS || ex.running {
+		t.Fatal("exit should be AXIS with mihomo stopped")
 	}
 }
 
@@ -295,7 +308,7 @@ func TestExitReadableWhileEngineLocked(t *testing.T) {
 	go func() { done <- e.Exit() }()
 	select {
 	case got := <-done:
-		if got != ExitWireGuard {
+		if got != ExitAXIS {
 			t.Fatalf("got %s", got)
 		}
 	case <-time.After(2 * time.Second):
@@ -307,7 +320,7 @@ func TestExitReadableWhileEngineLocked(t *testing.T) {
 
 func TestExitHealthFollowsExit(t *testing.T) {
 	e, tun, ex, _ := newExitEngine(t, false)
-	if exit, online, _ := e.ExitHealth(); exit != ExitWireGuard || online {
+	if exit, online, _ := e.ExitHealth(); exit != ExitAXIS || online {
 		t.Fatalf("mock tunnel has no handshake data: want offline wireguard, got %s %v", exit, online)
 	}
 	_ = e.SetExit(ExitMihomo)
@@ -361,12 +374,12 @@ func TestExitHealthFallsBackToGatewayProxy(t *testing.T) {
 	e.SetGatewayProbe(gw)
 
 	exit, online, detail := e.ExitHealth()
-	if exit != ExitGateway || !online || !strings.Contains(detail, "WireGuard 不可用") || !strings.Contains(detail, "网关 10.10.1.1") {
-		t.Fatalf("WireGuard 不在而网关代理在线应休眠: %s %v %q", exit, online, detail)
+	if exit != ExitGateway || !online || !strings.Contains(detail, "AXIS 不可用") || !strings.Contains(detail, "网关 10.10.1.1") {
+		t.Fatalf("AXIS 不在而网关代理在线应休眠: %s %v %q", exit, online, detail)
 	}
 
 	gw.result = gatewayproxy.Result{Detail: "网关 192.168.1.1 不是代理"}
-	if exit, online, _ := e.ExitHealth(); exit != ExitWireGuard || online {
+	if exit, online, _ := e.ExitHealth(); exit != ExitAXIS || online {
 		t.Fatalf("网关不是代理应接管: %s %v", exit, online)
 	}
 
@@ -387,8 +400,8 @@ func TestSetAXISDataPathReconnectsOnlyWhenAXISIsUp(t *testing.T) {
 	if err := e.SetAXISDataPath(tunnel.AXISDataPathKernel); err != nil {
 		t.Fatal(err)
 	}
-	if len(tun.connected) != 0 || tun.up != "default" {
-		t.Fatal("with WireGuard as the exit, changing the AXIS data path must not touch the tunnel")
+	if len(tun.connected) != 0 || tun.up != "" {
+		t.Fatal("with AXIS as the exit, changing the AXIS data path must not touch the tunnel")
 	}
 	_ = e.SetExit(ExitAXIS)
 	before := len(tun.connected)

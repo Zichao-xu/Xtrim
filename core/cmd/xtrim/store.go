@@ -25,7 +25,6 @@ const (
 	keyBackends          = "proxyPanel.backends"
 	keyActiveBackend     = "proxyPanel.activeBackend"
 	keyRemoteBackend     = "proxyPanel.lastRemoteBackend"
-	keyActiveProfile     = "profiles.activeName"
 	notifyRouterChanged  = "com.wgsense.router-changed"
 	notifyProfileChanged = "com.wgsense.profile-changed"
 	localBackendID       = "00000000-0000-4000-8000-00000000E415"

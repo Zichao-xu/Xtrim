@@ -1,5 +1,5 @@
-// Package tunnel 封装 WireGuard 隧道管理。
-// 桌面端通过 wireguard-go + 系统 VPN 框架实现；移动端通过 gomobile 绑定。
+// Package tunnel 封装 AXIS 隧道管理。
+// 桌面端通过 axis-tun实现；移动端通过 gomobile 绑定。
 package tunnel
 
 // State 是隧道状态。
@@ -12,7 +12,7 @@ const (
 	StateUnknown      State = "Unknown"
 )
 
-// Manager 管理 WireGuard 隧道。
+// Manager 管理 AXIS 隧道。
 type Manager interface {
 	// Connect 连接指定隧道。
 	Connect(service string) error
@@ -34,7 +34,7 @@ type Manager interface {
 	InterfaceBytes(service string) (tx uint64, rx uint64)
 }
 
-// RuntimeStats describes the live WireGuard device state when the platform
+// RuntimeStats describes the live AXIS device state when the platform
 // manager can expose it. It is intentionally optional so non-darwin and tests
 // can keep the smaller Manager surface.
 type RuntimeStats struct {
@@ -42,14 +42,11 @@ type RuntimeStats struct {
 	LastHandshakeUnix int64
 	PeerTxBytes       uint64
 	PeerRxBytes       uint64
-	// BindRebinds 是发包地址失效后重建 UDP bind 的累计次数。持续增长说明
-	// 当前网络频繁切换；始终为 0 说明没有遇到过该故障。
-	BindRebinds int
-	// Backend 是数据面：wireguard 或 axis。
+	// Backend 是数据面：axis。
 	Backend string
-	// ProtocolVersion 只有 AXIS 报（目前是 2）。
+	// ProtocolVersion 只有 AXIS 报。
 	ProtocolVersion int
-	// Paths 是 AXIS 每条路径的状态；WireGuard 为空。
+	// Paths 是 AXIS 每条路径的状态。
 	Paths []PathStat
 }
 

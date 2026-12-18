@@ -117,12 +117,12 @@ struct TraceView: View {
 
     /// 一排悬浮控件：输入框 + TRACE 紧挨着，后面是快捷目标；放不下时快捷目标从后往前少显示几个，不滚动、不溢出。
     private var bar: some View {
-        let wgEndpoint = self.wgEndpoint
-        let recent = trace.recent.filter { $0 != wgEndpoint }
+        let axisEndpoint = self.axisEndpoint
+        let recent = trace.recent.filter { $0 != axisEndpoint }
         return HStack(spacing: WgSpace.s) {
             HStack(spacing: WgSpace.s) {
                 Text(verbatim: "TGT").font(WgInk.mono(.micro, .bold)).tracking(1).foregroundStyle(WgInk.ink3)
-                TextField("", text: $draft, prompt: Text(verbatim: String(localized: "域名或 IP，例如 \(wgEndpoint ?? "github.com")", bundle: .wgLocalized)))
+                TextField("", text: $draft, prompt: Text(verbatim: String(localized: "域名或 IP，例如 \(axisEndpoint ?? "github.com")", bundle: .wgLocalized)))
                     .textFieldStyle(.plain)
                     .font(WgInk.mono(.body))
                     .onSubmit { run(draft) }
@@ -134,7 +134,7 @@ struct TraceView: View {
             .traceHolo()
             startButton
             TraceChipRow(spacing: WgSpace.s) {
-                if let ep = wgEndpoint { chip(ep, code: "WG") }
+                if let ep = axisEndpoint { chip(ep, code: "AXIS") }
                 ForEach(recent.prefix(6), id: \.self) { chip($0) }
             }
         }
@@ -156,7 +156,7 @@ struct TraceView: View {
         .contextMenu {
             if code == nil { Button("从最近移除") { trace.forget(host) } }
         }
-        .help(code == nil ? "最近追踪过" : "当前 WG 配置的服务器地址")
+        .help(code == nil ? "最近追踪过" : "当前 AXIS 配置的服务器地址")
     }
 
     private var startButton: some View {
@@ -184,11 +184,11 @@ struct TraceView: View {
         trace.start(host, tunnelInterface: client.status?.tunnel_interface)
     }
 
-    /// 当前 WG 配置里 Endpoint 的主机名（去掉端口）。
-    /// 当前 WG 配置的服务器地址：读配置文件，按配置名缓存 10 秒（页面每次重算都读盘会卡主线程；
+    /// 当前 AXIS 配置里 Endpoint 的主机名（去掉端口）。
+    /// 当前 AXIS 配置的服务器地址：读配置文件，按配置名缓存 10 秒（页面每次重算都读盘会卡主线程；
     /// 过期重读，改了配置里的 Endpoint 也跟得上）。
-    private var wgEndpoint: String? {
-        let name = client.status?.service ?? client.profiles.first
+    private var axisEndpoint: String? {
+        let name = client.axis?.usingMesh == true ? nil : client.activeAXISProfile
         if let hit = TraceEndpointCache.value, hit.name == name, hit.at.timeIntervalSinceNow > -10 { return hit.host }
         let host = Self.readEndpoint(client)
         TraceEndpointCache.value = (name, host, Date())
@@ -197,7 +197,7 @@ struct TraceView: View {
 
     private static func readEndpoint(_ client: DaemonClient) -> String? {
         let store = ProfileFileStore()
-        guard let name = client.status?.service ?? client.profiles.first, let conf = store.readProfile(name) else { return nil }
+        guard let name = client.axis?.usingMesh == true ? nil : client.activeAXISProfile, let conf = store.readProfile(name) else { return nil }
         guard let line = conf.split(separator: "\n").first(where: { $0.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("endpoint") }),
               let eq = line.firstIndex(of: "=") else { return nil }
         var value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
@@ -221,7 +221,7 @@ struct TraceView: View {
         } else {
             var parts: [String] = []
             if let i = trace.interface {
-                parts.append(i == client.status?.tunnel_interface ? String(localized: "经 \(i) · WG 隧道", bundle: .wgLocalized) : String(localized: "经 \(i) · 直连", bundle: .wgLocalized))
+                parts.append(i == client.status?.tunnel_interface ? String(localized: "经 \(i) · AXIS 隧道", bundle: .wgLocalized) : String(localized: "经 \(i) · 直连", bundle: .wgLocalized))
             }
             if let g = trace.firstLocated?.geo { parts.append(String(localized: "起点 \(g.place) · \(g.isp)", bundle: .wgLocalized)) }
             if let px = trace.proxied {
@@ -240,7 +240,7 @@ struct TraceView: View {
                 // 按当时的实际状态解释，不预设环境
                 let blocking = client.status?.firewall?.active == true && trace.interface != client.status?.tunnel_interface
                 text = blocking
-                    ? String(localized: "全程无响应：出站拦截正在生效，直连只放行国内与局域网，追境外目标需先连 WG", bundle: .wgLocalized)
+                    ? String(localized: "全程无响应：出站拦截正在生效，直连只放行国内与局域网，追境外目标需先连 AXIS", bundle: .wgLocalized)
                     : String(localized: "全程无响应：沿途设备不回应探测，或出口被防火墙拦下", bundle: .wgLocalized)
                 tint = WgInk.warn
             }

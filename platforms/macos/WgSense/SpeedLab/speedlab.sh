@@ -3,7 +3,7 @@
 # App 经 stdin 下发（本机 /bin/sh -s，远端 ssh … sh -s），参数是开头的一串变量赋值。
 # 每个事件一行，以 @ 开头的 JSON；其余输出一律忽略。
 #
-#   MODE=probe          能力探测：系统、工具、全部网卡（地址/承载口/协商速率）、DNS 是否被劫持、WG peer
+#   MODE=probe          能力探测：系统、工具、全部网卡（地址/承载口/协商速率）、DNS 是否被劫持
 #   MODE=http           公网测速：空载延迟 → 选源 → 下行 → 上行（速率读网卡计数器）
 #   MODE=iperf          iperf3 客户端：空载延迟 → 下行(-R) → 上行
 #   MODE=iperf-server   在本机起一次性 iperf3 服务端（端口被占自动顺延），输出实际端口和区间日志
@@ -510,14 +510,6 @@ probe() {
 	done
 	sys=$(nslookup "$PROBE_DOMAIN" 2>/dev/null | awk '/answer|^Name:/ { f = 1 } f && /^Address/ { a = $NF; if (a !~ /:/ && a !~ /#/) { print a; exit } }')
 	case $sys in 198.18.*|198.19.*) info fakeip 1 ;; esac
-	# WG peer（OpenWrt：uci 里的 wireguard_* 段；描述作名字，/32 地址作目标）
-	if has uci; then
-		uci show network 2>/dev/null | sed -n 's/^network\.\([^.=]*\)=wireguard_\(.*\)$/\1 \2/p' | while read -r s ifc; do
-			ip=$(uci -q get "network.$s.allowed_ips" | tr ' ' '\n' | sed -n "s#^'\{0,1\}\([0-9.]*\)/32'\{0,1\}\$#\1#p" | head -1)
-			[ -n "$ip" ] || continue
-			emit "{\"ev\":\"peer\",\"ip\":\"$ip\",\"iface\":\"$ifc\"}"
-		done
-	fi
 }
 
 case $MODE in

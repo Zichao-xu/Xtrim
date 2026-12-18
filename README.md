@@ -13,7 +13,7 @@
 </h1>
 <p align="center"><em>ネットは広大だわ</em></p>
 <p align="center"><strong>选一个出口，守住其余。</strong></p>
-<p align="center">为 Mac 打造的原生网络工作台。WireGuard 与内置 mihomo 内核互斥切换，无出口时纯良接管（网关透明代理在线也算出口）；附带代理面板、测速、路由追踪与局域网传输。</p>
+<p align="center">为 Mac 打造的原生网络工作台。AXIS 与内置 mihomo 内核互斥切换，无出口时纯良接管（网关透明代理在线也算出口）；附带代理面板、测速、路由追踪与局域网传输。</p>
 <p align="center"><sub>原名 WgSense。</sub></p>
 
 <p align="center">
@@ -36,9 +36,9 @@
 
 | 想做的事 | Xtrim 提供的入口 |
 | --- | --- |
-| 在几种出口之间切换 | 「VPN」板块提供 WireGuard、AXIS、mihomo 三个出口，同一时间只启用一个，点一下即切换。AXIS 为实验性出口，见下一行。 |
+| 在几种出口之间切换 | 「VPN」板块提供 AXIS 和 mihomo 两个出口，同一时间只启用一个，点一下即切换。AXIS 为实验性出口，见下一行。 |
 | 试用自研隧道 AXIS（实验性） | 「VPN → AXIS」识别 [AXIS v13 签名组网](https://github.com/Zichao-xu/AXIS/blob/v13/mesh/native/README.md#direct-groups-and-exit-selection) 和已有双设备配对。按名称或 IP 搜索设备，查看握手和流量、复制地址或测试延迟。可仅组网，也可以选一个出口接管 IPv4 默认路由与系统 DNS。IPv6 保持原线路。独立配置仍支持用户态、内核态和独立引擎更新。 |
-| 在外连接家里或自己的服务器 | 导入 WireGuard `.conf`，管理多份配置，查看握手、流量和连接状态。你需要已有的 WireGuard 服务端配置。 |
+| 使用独立隧道配置 | 导入 AXIS `.conf`，管理多份配置，查看握手、流量和连接状态。你需要已有的 AXIS 服务端配置。 |
 | 不装第三方客户端也能走代理 | 内置自建 mihomo 内核，以 TUN 模式接管本机流量。配置可通过 SSH 从路由器上的 mihomo 同步，同时沿用路由器上已选的节点。 |
 | 出口掉线时不泄露流量 | 「纯良」在出口在线时休眠（所选出口不在、但网关在做 fake-ip 透明代理时也休眠）；没有可用出口或切换间隙时接管，只放行国内、局域网与放行名单，其余一律拒绝。另有「国内模式」可单独开启。 |
 | 少做重复的连接操作 | 自行设定受信任网段与自动连接策略；守护开启时，在受信任网络保持断开，在符合条件的外部网络尝试连接。 |
@@ -91,11 +91,13 @@
 
 ### 2. 完成首次授权
 
-按 App 提示授权安装常驻后台服务。它负责建立 WireGuard 隧道、运行 mihomo 内核、管理路由、DNS 与纯良规则。安装完成后，日常启动和连接操作使用已安装的服务；重新安装或维护系统服务时仍可能需要授权。
+按 App 提示授权安装常驻后台服务。它负责建立 AXIS 隧道、运行 mihomo 内核、管理路由、DNS 与纯良规则。安装完成后，日常启动和连接操作使用已安装的服务；重新安装或维护系统服务时仍可能需要授权。
 
-### 3. 导入你的 WireGuard 配置
+### 3. 选择连接方式
 
-打开「配置」，点击「导入」，选择服务端提供的 `.conf` 文件，保存并选中配置。Xtrim 不提供 VPN 服务器或代理订阅；配置中的私钥请自行妥善保管。
+AXIS 组网用户可直接在「VPN → AXIS」查看配对设备。使用独立隧道时，在「配置」导入已配对的 AXIS `.conf` 文件。回到「VPN」，点「切换到」启用所选出口。Xtrim 不提供 VPN 服务器或代理订阅；配置中的私钥请自行妥善保管。
+
+旧版 WireGuard 配置保留在原目录，不显示、不转换。原先使用 WireGuard 的用户升级后需手动选择 AXIS 或 mihomo。
 
 ### 4. 先手动连接，再按需开启守护
 
@@ -131,7 +133,7 @@ Xtrim 的菜单栏图标依次显示盾牌状态、实时网速（上传在上�
 <details>
 <summary><strong>为什么系统设置里没有 Xtrim 的 VPN 开关？</strong></summary>
 
-当前 macOS 版通过自己的后台服务管理 WireGuard、AXIS 与 mihomo，不注册系统 VPN。连接和守护状态请在 Xtrim 内查看。
+当前 macOS 版通过自己的后台服务管理 AXIS 与 mihomo，不注册系统 VPN。连接和守护状态请在 Xtrim 内查看。
 
 </details>
 
@@ -151,9 +153,9 @@ Xtrim 的菜单栏图标依次显示盾牌状态、实时网速（上传在上�
 
 ```
 xtrim status                      # 当前出口、隧道、网络
-xtrim exit wireguard|mihomo       # 切换出口
+xtrim exit axis|mihomo       # 切换出口
 xtrim connect / disconnect
-xtrim profile import ./wg0.conf   # 导入 WireGuard 配置
+xtrim profile import ./home.conf   # 导入 AXIS 配置
 xtrim profile use home            # 切换使用的配置
 xtrim router set --host 192.168.1.1   # 设置路由器，自动读取控制器与密钥
 xtrim router setup-key            # 用一次路由器密码装上 SSH 钥匙
@@ -187,13 +189,13 @@ xtrim mihomo sync                 # 从路由器同步 mihomo 配置
 
 先在「设置 → 后台服务」查看诊断，再到 [Issues](https://github.com/Zichao-xu/Xtrim/issues) 说明 App 版本、macOS 版本、操作步骤，以及预期和实际结果。注明是有线、Wi-Fi 还是多网卡环境，会更容易定位。
 
-导出日志或诊断后，请先检查并隐去私钥、控制器密钥、个人地址和配置名称。不要把整份 WireGuard 配置直接贴到公开 Issue。异常动画表示遥测推断，不等同于已完成网络连通性检测。
+导出日志或诊断后，请先检查并隐去私钥、控制器密钥、个人地址和配置名称。不要把整份 AXIS 配置直接贴到公开 Issue。异常动画表示遥测推断，不等同于已完成网络连通性检测。
 
 </details>
 
 ## 隐私与当前边界
 
-- WireGuard 配置、AXIS 配置、mihomo 配置与应用设置保存在本机；安装包不附带个人私钥、节点或可用的服务器配置。同步 mihomo 配置时只读取路由器上的配置与规则文件，依赖路由器本地密钥的节点会被剔除。
+- AXIS 配置、mihomo 配置与应用设置保存在本机；安装包不附带个人私钥、节点或可用的服务器配置。同步 mihomo 配置时只读取路由器上的配置与规则文件，依赖路由器本地密钥的节点和 WireGuard 节点会从本机副本中剔除。
 - 连接会访问配置指定的服务器，代理管理会访问指定控制器。代理概览默认进行公网 IP 查询与连通性检测，会访问外部查询服务和测试站点；可在界面关闭自动检测。
 - 后台启动时会启用局域网设备发现与接收服务，产生本地网络流量；接收文件需确认，也可在设置中关闭接收。
 - 后台控制接口只监听本机 `127.0.0.1:8765`，**目前没有调用者认证**。本机其他进程或用户可能调用它；回环地址不构成权限隔离，不建议把当前版本用于不可信的多人共用环境。
@@ -203,7 +205,7 @@ xtrim mihomo sync                 # 从路由器同步 mihomo 配置
 
 ## 开发与贡献
 
-界面使用 SwiftUI / AppKit，后台使用 Go、wireguard-go 与自建 mihomo 内核（构建时按固定提交编译并内嵌）。AXIS 出口的 `axis-tun` 取自 [AXIS](https://github.com/Zichao-xu/AXIS) 的发布资产，构建时按固定版本与 SHA256 拉取并内嵌（`platforms/macos/vendor/fetch-axis.sh`），作为首次启动的基线。网络服务每天检查 AXIS 签名预览源，验证通过的兼容引擎在下次连接时生效。当前交付重点是 macOS；其他平台仍属后续规划。
+界面使用 SwiftUI / AppKit，后台使用 Go 与自建 mihomo 内核（构建时按固定提交编译并内嵌）。AXIS 出口的 `axis-tun` 取自 [AXIS](https://github.com/Zichao-xu/AXIS) 的发布资产，构建时按固定版本与 SHA256 拉取并内嵌（`platforms/macos/vendor/fetch-axis.sh`），作为首次启动的基线。网络服务每天检查 AXIS 签名预览源，验证通过的兼容引擎在下次连接时生效。当前交付重点是 macOS；其他平台仍属后续规划。
 
 准备 Xcode、Go（版本见 `core/go.mod`）与 XcodeGen 后：
 

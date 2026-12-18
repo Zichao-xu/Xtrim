@@ -1,7 +1,7 @@
-// Package config 的 Profile 类型:对应一个 WireGuard .conf 配置。
+// Package config 的 Profile 类型:对应一个 AXIS .conf 配置。
 package config
 
-// Profile 是一个 WireGuard 配置(对应一个 .conf 文件)。
+// Profile 是一个 AXIS 配置(对应一个 .conf 文件)。
 type Profile struct {
 	Name      string // profile 名(通常文件名去扩展)
 	Interface InterfaceConfig

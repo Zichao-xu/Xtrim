@@ -264,6 +264,11 @@ func dropRouterOnlyProxies(root *yaml.Node) []string {
 		if p.Kind != yaml.MappingNode {
 			continue
 		}
+		// The bundled kernel has no WireGuard adapter. Strip only the imported copy.
+		if kind := getNode(p, "type"); kind != nil && strings.EqualFold(deref(kind).Value, "wireguard") {
+			removed[nameOf(p)] = true
+			continue
+		}
 		for i := 0; i+1 < len(p.Content); i += 2 {
 			if routerFileKeys[p.Content[i].Value] && strings.HasPrefix(deref(p.Content[i+1]).Value, "/") {
 				removed[nameOf(p)] = true

@@ -47,7 +47,6 @@
 		6E1F049D995E07C2D53DCA04 /* TransferModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54A3CE06A6A17BCEB2B3CE57 /* TransferModels.swift */; };
 		70703A1C867A6AC6F864F094 /* WgTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = B75A019438B5751F19FDB69C /* WgTokens.swift */; };
 		717206AED94BD1A4590C2D2E /* TraceFPS.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2FDC1F4BFF26310453EA1A3 /* TraceFPS.swift */; };
-		7BA20522BA79D9DA1270B018 /* WireGuardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CDE2BD1AD0348E6C62734C6 /* WireGuardView.swift */; };
 		7F856ED1FC2A054F76D78710 /* TraceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E984E92C715846676406E39 /* TraceStore.swift */; };
 		7FCDB9B317084D1468793764 /* PPProviderSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B438DFC7DBCB7CDF8345792F /* PPProviderSupport.swift */; };
 		8060823AEE7C39F03BB54D23 /* SpeedLabTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91EB61A900F3588E951CF76B /* SpeedLabTile.swift */; };
@@ -183,7 +182,6 @@
 		8AB2485CFB7FA7A48A19F6D4 /* WgDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WgDesign.swift; sourceTree = "<group>"; };
 		8B6A7A3B044CB63E8D0EDE36 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8C046E4DEBAEF95C9B37569D /* TraceGlobeMesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceGlobeMesh.swift; sourceTree = "<group>"; };
-		8CDE2BD1AD0348E6C62734C6 /* WireGuardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WireGuardView.swift; sourceTree = "<group>"; };
 		8E57ED7DA686D5363F4DCFBE /* OtherViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OtherViews.swift; sourceTree = "<group>"; };
 		90098B54A7C90B1DDFE44D16 /* TraceFakeIP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceFakeIP.swift; sourceTree = "<group>"; };
 		91EB61A900F3588E951CF76B /* SpeedLabTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedLabTile.swift; sourceTree = "<group>"; };
@@ -342,7 +340,6 @@
 				22BC696A3B3A005E9F558FD5 /* WgTunePanel.swift */,
 				7A167F1484006D1B797E4F8E /* WgVPNPresentation.swift */,
 				F62D9EEE52A2092FAF858600 /* WgWindowVisibility.swift */,
-				8CDE2BD1AD0348E6C62734C6 /* WireGuardView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -666,7 +663,6 @@
 				C0D0CDA90E73E5D35267B31A /* WgUpdate.swift in Sources */,
 				043CC060D48805CE01C49DDC /* WgVPNPresentation.swift in Sources */,
 				2E480A6EE16C6B985A601C3A /* WgWindowVisibility.swift in Sources */,
-				7BA20522BA79D9DA1270B018 /* WireGuardView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

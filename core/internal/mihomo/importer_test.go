@@ -130,8 +130,9 @@ func TestServiceForDevice(t *testing.T) {
 func TestDropRouterOnlyProxies(t *testing.T) {
 	src := `
 x-anchors:
-  all: &all [SSH通道, 经SSH, 日本, DIRECT]
+  all: &all [SSH通道, 经SSH, legacy, 日本, DIRECT]
 proxies:
+  - {name: legacy, type: wireguard, private-key: test-legacy-secret}
   - {name: SSH通道, type: ssh, server: 1.2.3.4, private-key: /etc/mihomo/ssh/key}
   - {name: 经SSH, type: socks5, server: 127.0.0.1, port: 1080, dialer-proxy: SSH通道}
   - {name: 日本, type: hysteria2, server: 5.6.7.8, port: 443}
@@ -145,10 +146,10 @@ rules:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(dropped, ",") != "SSH通道,经SSH" {
+	if strings.Join(dropped, ",") != "SSH通道,legacy,经SSH" {
 		t.Fatalf("dropped %v", dropped)
 	}
-	if strings.Contains(string(out), "/etc/mihomo/ssh") {
+	if strings.Contains(string(out), "test-legacy-secret") || strings.Contains(string(out), "/etc/mihomo/ssh") {
 		t.Fatal("router key path must not survive")
 	}
 	var cfg struct {

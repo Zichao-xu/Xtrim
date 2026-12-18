@@ -1,5 +1,5 @@
 // Package config 的 .conf 解析器。
-// 解析标准 WireGuard 配置文件格式(INI 风格，[Interface] + [Peer] 段)。
+// 解析标准 AXIS 配置文件格式(INI 风格，[Interface] + [Peer] 段)。
 package config
 
 import (
