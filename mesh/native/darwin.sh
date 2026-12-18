@@ -16,5 +16,5 @@ compile() {
 }
 compile -Dmain=axis_tun_main -c "$core/tools/axis-tun.c" -o "$out/tun.o"
 . ./deps.sh
-compile -Wl,-dead_strip -o "$out/axis-mesh" main.c keys.c lan.c hubkey.c transport.c hub.c node.c stun.c mapping.c candidates.c ice_path.c exit_dns.c -framework SystemConfiguration -framework CoreFoundation \
+compile -Wl,-dead_strip -o "$out/axis-mesh" -framework SystemConfiguration -framework CoreFoundation \
     "$out/tun.o" "$core"/src/*.c "$core/src/pq_asm.S" "$@"

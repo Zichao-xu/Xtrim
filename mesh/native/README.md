@@ -15,7 +15,7 @@ uses userspace to enforce source ownership across overlapping routes.
 
 ## Connect members
 
-Use `axis connect` on Linux or macOS, or `./axis-mesh connect` in the
+Use `axis connect` on Linux, macOS or Windows, or `./axis-mesh connect` in the
 standalone Linux package. The signed membership controls admission and
 addresses. The administrator can stay offline after enrollment. Discovery
 cannot add members, grant exit rights or replace the pinned administrator.
@@ -63,15 +63,21 @@ and the managed AXIS E047 tunnel engine when invoked as axis-tun.
 Linux needs root for startup, TUN, procfs, a shell and iproute2.
 No Python, pip, OpenSSH, external crypto library or database is required.
 
-## Link a Mac and OpenWrt
+On Windows run the extracted `axis.exe` as administrator to connect.
+Keep `axis-mesh.exe` and `wintun.dll` beside it. The default private home is
+`%LOCALAPPDATA%\AXIS-Mesh`. Let the client create it. Use the same account
+for enrollment and connection. On Linux the default is `/var/lib/axis-mesh-pq`
+or `/etc/axis-mesh-pq` with the OpenWrt gateway package.
 
-Install the matching macOS ZIP and OpenWrt `axis` package. Keep the entire
+## Link a client to OpenWrt
+
+Install the matching client ZIP and OpenWrt `axis` package. Keep the entire
 ZIP together. Use a trusted router with a verified SSH host key, root SSH
 access, fw4, standard lan/wan zones, WAN masquerading and an unused axis0.
 The two-member preview reserves 10.203.77.1 and 10.203.77.2. Check that
 they are free. Use a fresh default Mesh home on each device.
 
-On the Mac, replace ROUTER with the SSH destination you already trust.
+On the client, replace ROUTER with the SSH destination you already trust.
 
 ```sh
 axis link ROUTER
@@ -80,7 +86,7 @@ axis connect
 ```
 
 Link runs once. It creates keys locally on each device, signs a two-member
-network on the Mac, and sends the signed membership over SSH. It enables
+network on the client, and sends the signed membership over SSH. It enables
 the router service at boot and opens IPv4 UDP 42100. A new firewall zone
 permits ping and forwarding from the signed client to LAN and WAN.
 An existing firewall.axis zone covering axis0 retains its policies, which
@@ -97,7 +103,7 @@ and automatic relay fallback are outside this direct preview.
 
 For an IPv4 exit, run `axis connect --exit-v4` instead. This trusts the peer
 for all IPv4 source addresses and installs two /1 routes until disconnect.
-Upgrade the gateway first. The macOS client checks the signed peer's DNS
+Upgrade the gateway first. The client checks the signed peer's DNS
 service through the tunnel before installing the default routes. If the
 check fails, the connection exits. The system gets a temporary default
 resolver for the duration of the exit session. Ordinary connections leave
@@ -108,7 +114,10 @@ preferences. This mode does not guarantee leak prevention.
 The managed OpenWrt service uses the existing dnsmasq executable as a
 separate, uncached forwarder on axis0 (TCP and UDP 42153) to the router's
 resolver at 127.0.0.1:53. Keep that resolver operational. Custom zones must
-allow this port from trusted tunnel peers. No WAN DNS listener is needed.
+allow this port from trusted tunnel peers. Linux and Windows also need
+port 53 on the signed exit address. The managed zone redirects only this
+destination to the same listener. Linux clients need resolvectl or
+openresolv for exit mode. Windows uses the tunnel adapter DNS settings. No WAN DNS listener is needed.
 The upgrade hook refreshes running managed services. Stopped gateways
 remain stopped. No device-name service is included.
 
@@ -162,7 +171,7 @@ Existing custom zones retain their own policies. Other Linux members can use
 inbound connection from a peer. Generic Linux systems need their own
 forwarding and DNS service to act as exits.
 
-On the Mac, stop the old connection before enrollment:
+Stop the old connection before enrollment. Run the following as an administrator, omitting sudo on Windows.
 
 ```sh
 sudo axis mesh enroll /path/to/network
@@ -317,7 +326,7 @@ and no exit or discovery options. Sign a higher version with the same
 administrator. To change a host address, issue a fresh card with
 `init` in the same member home and update the map. Distribute the new
 bundle to each member, atomically replace the directory or its symlink
-and send SIGHUP to each Mesh process. The administrator can stay offline
+and send SIGHUP to each Mesh process (Ctrl+Break on Windows). The administrator can stay offline
 between edits. Invalid signatures and stale versions are ignored.
 Removal of the local identity stops its tunnel. Unchanged identities
 keep established sessions and use new pair secrets for future handshakes.
@@ -350,7 +359,10 @@ signature travels in a UDP probe. This profile is experimental.
 
 ## Build
 
-Run `make mesh` at the AXIS repository root with Zig 0.15.2, shasum and tar.
+Run `make mesh` for Linux at the AXIS repository root with Zig 0.15.2,
+shasum and tar. Use `sh mesh/native/darwin.sh` on macOS. For Windows use
+`sh mesh/native/windows.sh amd64` or `sh mesh/native/windows.sh arm64`.
+The x64 build needs NASM. The Windows build fetches the verified Wintun SDK.
 The first build also needs curl to fetch pinned C sources for libjuice and
 miniupnpc. The build verifies their SHA-256 digests before extraction.
 Both archives and SHA256SUMS are in mesh/native/build/pq/packages.

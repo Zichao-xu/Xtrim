@@ -43,7 +43,6 @@ static const Action menu[] = {
     {'G', "Generate preshared key", "genpsk", "!", {"New preshared key file", NULL}},
     {'V', "Version", "version", "", {NULL}},
     {'?', "Command help", "help", "", {NULL}},
-#ifndef _WIN32
     {'M', "Mesh commands", "mesh", "", {NULL}},
     {'N',
      "Create Mesh member card",
@@ -74,5 +73,4 @@ static const Action menu[] = {
      "mesh hub",
      "!T",
      {"Private Mesh directory (optional)", "Signed network directory", NULL}},
-#endif
 };

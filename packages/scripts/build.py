@@ -96,7 +96,7 @@ def package(cpu, tree, out, keys, version, router=False):
     arch = ARCH[cpu][0]
     cfg = dict(name=NAME, arch=cpu, platform="linux", version=version, release="1",
                maintainer="AXIS Packages <86253726+Zichao-xu@users.noreply.github.com>",
-               description="AXIS Mesh for OpenWrt" if router else "AXIS terminal client and Mesh", license="MIT",
+               description="AXIS terminal client and Mesh", license="MIT",
                contents=contents, section="net", priority="optional", ipk=dict(arch=arch))
     if router:
         cfg["scripts"] = dict(postinstall=str(ROOT / "openwrt/postinst"))
@@ -155,16 +155,16 @@ def main():
         for cpu in ARCH:
             tree = Path(tmp) / cpu
             stage(args.mesh, cpu, tree, args.manifest or args.mesh / "SHA256SUMS")
+            add_client(args.axis or args.mesh, cpu, tree)
             router = Path(tmp) / (cpu + "-router")
             shutil.copytree(tree, router, symlinks=True)
-            for script, path in (("axis", "usr/bin/axis"), ("axis.init", "etc/init.d/axis-mesh"),
+            for script, path in (("axis.init", "etc/init.d/axis-mesh"),
                                  ("gateway", "usr/lib/axis-mesh/gateway")):
                 dest = router / path
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / "openwrt" / script, dest)
                 dest.chmod(0o755)
             package(cpu, router, out, args.keys, version, router=True)
-            add_client(args.axis or args.mesh, cpu, tree)
             package(cpu, tree, out, args.keys, version)
         sums = [f"{digest(p.read_bytes())}  {p.relative_to(out)}\n"
                 for p in sorted(out.rglob("*")) if p.is_file()]

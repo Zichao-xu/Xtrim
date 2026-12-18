@@ -15,6 +15,9 @@ typedef struct {
     int na, np;
     Peer *peers;
     Count port;
+#ifdef _WIN32
+    ULONG owner;
+#endif
 } Tunnel;
 typedef struct {
     Tunnel *items;
@@ -143,6 +146,7 @@ static int query(Tunnel *t) {
                             SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, NULL);
     if (fd == INVALID_HANDLE_VALUE)
         return 0;
+    GetNamedPipeServerProcessId(fd, &t->owner);
     DWORD written, mode = PIPE_NOWAIT;
     if (!SetNamedPipeHandleState(fd, &mode, NULL, NULL) || !WriteFile(fd, "get=1\n\n", 7, &written, NULL) ||
         written != 7) {
@@ -226,6 +230,10 @@ static int discover(Snapshot *s) {
         }
     } while (more);
     CloseServiceHandle(scm);
+    for (int i = 0; i < s->n; i++)
+        if (!strcasecmp(s->items[i].name, "axis-mesh")) return 0;
+    if (WaitNamedPipeA("\\\\.\\pipe\\axis\\axis-mesh", 1) || GetLastError() == ERROR_SEM_TIMEOUT)
+        add_name(s, "axis-mesh");
 #else
     DIR *d = opendir("/var/run/axis");
     if (!d)
@@ -257,15 +265,22 @@ static void add_address(Tunnel *t, struct sockaddr *a, int bits) {
 }
 static void addresses(Tunnel *t) {
 #ifdef _WIN32
+    WCHAR label[128];
+    swprintf(label, 128, L"AXIS %lu", t->owner);
     ULONG size = 0;
     if (GetAdaptersAddresses(AF_UNSPEC, 0, NULL, NULL, &size) != ERROR_BUFFER_OVERFLOW)
         return;
     IP_ADAPTER_ADDRESSES *first = resize(NULL, size);
-    if (!GetAdaptersAddresses(AF_UNSPEC, 0, NULL, first, &size))
+    if (!GetAdaptersAddresses(AF_UNSPEC, 0, NULL, first, &size)) {
+        int user = 0;
         for (IP_ADAPTER_ADDRESSES *a = first; a; a = a->Next)
-            if (a->Description && !wcscmp(a->Description, L"AXIS Tunnel"))
+            if (a->FriendlyName && !wcscmp(a->FriendlyName, label)) user = 1;
+        for (IP_ADAPTER_ADDRESSES *a = first; a; a = a->Next)
+            if (user ? a->FriendlyName && !wcscmp(a->FriendlyName, label)
+                     : a->Description && !wcscmp(a->Description, L"AXIS Tunnel"))
                 for (IP_ADAPTER_UNICAST_ADDRESS *u = a->FirstUnicastAddress; u; u = u->Next)
                     add_address(t, u->Address.lpSockaddr, u->OnLinkPrefixLength);
+    }
     free(first);
 #else
     struct ifaddrs *first;

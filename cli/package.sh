@@ -16,9 +16,12 @@ for os in darwin linux windows; do
     ext=
     if [[ "$os" == windows ]]; then
       ext=.exe
+      sh "$src/../mesh/native/windows.sh" "$arch"
       unzip -q "axis-tun-$os-$arch.zip" -d "$stage"
       mv "$stage/axis-tun-$os-$arch" "$dir"
-      for file in wintun.dll LICENSE-Wintun.txt axis.sys axis.inf axis.cat install.ps1 uninstall.ps1 README.md; do
+      install -m 755 "$src/../mesh/native/build/pq/windows-$arch/axis-mesh.exe" "$dir/axis-mesh.exe"
+      cp -R "$src/../mesh/native/notices" "$src/../mesh/native/NOTICE" "$dir/"
+      for file in axis-mesh.exe wintun.dll LICENSE-Wintun.txt axis.sys axis.inf axis.cat install.ps1 uninstall.ps1 README.md; do
         test -s "$dir/$file"
       done
     else

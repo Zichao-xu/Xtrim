@@ -22,3 +22,6 @@ set -- "$@" -I"$u/include" -I"$u/src" -I"$out" -DMINIUPNP_STATICLIB
 for src in miniwget minixml igd_desc_parse minisoap miniupnpc upnpreplyparse upnpcommands upnpdev minissdpc connecthostport receivedata portlistingparse addr_is_reserved upnperrors; do
     set -- "$@" "$u/src/$src.c"
 done
+
+# One Mesh implementation for every target.
+set -- "$@" main.c keys.c lan.c hubkey.c transport.c hub.c node.c stun.c mapping.c candidates.c ice_path.c exit_dns.c

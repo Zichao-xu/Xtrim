@@ -127,9 +127,9 @@ static int paths_init(void) {
     int prefix = (int)(slash - self + 1);
     if (snprintf(engine, sizeof engine, "%.*saxis-tun" SUFFIX, prefix, self) >= (int)sizeof engine)
         return 1;
-    snprintf(mesh, sizeof mesh, "%.*slib/axis-mesh/axis-mesh", prefix, self);
+    snprintf(mesh, sizeof mesh, "%.*slib/axis-mesh/axis-mesh" SUFFIX, prefix, self);
     if (access(mesh, 0))
-        snprintf(mesh, sizeof mesh, "%.*saxis-mesh", prefix, self);
+        snprintf(mesh, sizeof mesh, "%.*saxis-mesh" SUFFIX, prefix, self);
     return 0;
 }
 #ifdef _WIN32
@@ -162,8 +162,12 @@ static int child(char **v, char *out, size_t cap, int merge, int input) {
     fflush(NULL);
     int pipefd[2], rc = 1;
 #ifdef _WIN32
-    (void)input;
+    int save0 = -1;
     int save1 = -1, save2 = -1;
+    if (input >= 0) {
+        save0 = _dup(0);
+        if (save0 < 0 || _dup2(input, 0)) return 1;
+    }
     if (out) {
         if (_pipe(pipefd, 8192, _O_BINARY | _O_NOINHERIT))
             return 1;
@@ -184,6 +188,7 @@ static int child(char **v, char *out, size_t cap, int merge, int input) {
     for (int i = 0; i < n; i++)
         free(q[i]);
     free(q);
+    if (save0 >= 0) { _dup2(save0, 0); close(save0); }
     if (out) {
         _dup2(save1, 1);
         _dup2(save2, 2);
@@ -258,6 +263,13 @@ static int foreground(char **v) {
     return 1;
 #endif
 }
+static int mesh_foreground(char **v) {
+#ifdef _WIN32
+    int rc = foreground(v);
+    if (rc != 75 || getenv("AXIS_MESH_RECONNECT") || _putenv_s("AXIS_MESH_RECONNECT", "1")) return rc;
+#endif
+    return foreground(v);
+}
 static int numeric(const char *s, unsigned max) {
     if (!*s || s[strspn(s, "0123456789")])
         return 0;
@@ -287,9 +299,7 @@ static int endpoint(const char *s, char *host, char *service) {
 #include "profile.h"
 #include "status.h"
 #include "terminal.h"
-#ifdef __APPLE__
 #include "gateway.h"
-#endif
 static int service(char *cmd, char *name) {
     if (!name_ok(name) || strlen(name) > 240)
         return bad();
@@ -321,9 +331,9 @@ static int service(char *cmd, char *name) {
         return run(args("launchctl", "kickstart", "-k", unit));
     return run(args("launchctl", "kickstart", unit));
 #else
-    if (eq(name, "axis") && !access("/etc/init.d/axis", X_OK))
-        return eq(cmd, "logs") ? run(args("logread", "-e", "axis-tun"))
-                               : run(args("/etc/init.d/axis", (char *)verb));
+    if ((eq(name, "axis") || eq(name, "axis-mesh")) && !access("/etc/init.d/axis-mesh", X_OK))
+        return eq(cmd, "logs") ? run(args("logread", "-e", "axis-mesh"))
+                               : run(args("/etc/init.d/axis-mesh", (char *)verb));
     snprintf(unit, sizeof unit, "%s.service", name);
     if (eq(cmd, "logs"))
         return run(args("journalctl", "--no-pager", "-n", "80", "-u", unit));
@@ -332,15 +342,19 @@ static int service(char *cmd, char *name) {
 #endif
 }
 static int cli(int n, char **v) {
+#ifdef __linux__
+    if (n > 1 && eq(*v, "mesh") && eq(v[1], "gateway")) { v++; n--; }
+    if (n && eq(*v, "gateway")) {
+        v[0] = "/usr/lib/axis-mesh/gateway";
+        return access(*v, X_OK) ? error("gateway integration is not installed") : foreground(v);
+    }
+#endif
     if (n && (eq(*v, "mesh") || eq(*v, "connect") || eq(*v, "peers") || eq(*v, "link"))) {
-#ifdef _WIN32
-        return error("Mesh requires Linux or macOS");
-#else
-        if (access(mesh, X_OK))
+        if (access(mesh, 0))
             return error("install the AXIS bundle with Mesh support");
-#ifdef __APPLE__
         if (eq(*v, "link"))
             return n == 2 ? link_gateway(v[1]) : bad();
+#ifdef __APPLE__
         if (!eq(*v, "mesh") && geteuid()) {
             v[-1] = self;
             char **a = resize(NULL, (n + 3) * sizeof *a);
@@ -348,12 +362,9 @@ static int cli(int n, char **v) {
             memcpy(a + 1, v - 1, (n + 2) * sizeof *a);
             return foreground(a);
         }
+#endif
         if (eq(*v, "connect") && (n == 1 || (n == 2 && eq(v[1], "--exit-v4"))))
             return linked(n, v);
-#else
-        if (eq(*v, "link"))
-            return bad();
-#endif
         if (eq(*v, "mesh")) {
             v++;
             n--;
@@ -371,8 +382,7 @@ static int cli(int n, char **v) {
             return rc;
         }
         v[-1] = mesh;
-        return foreground(v - 1);
-#endif
+        return mesh_foreground(v - 1);
     }
     int json = 0, color = !getenv("NO_COLOR"), k = 0;
     for (int i = 0; i < n; i++)

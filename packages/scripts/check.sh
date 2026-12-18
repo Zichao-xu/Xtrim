@@ -35,20 +35,17 @@ for cpu in amd64 arm64; do
         test -x "$d/usr/bin/axis-mesh"
         test -x "$d/usr/bin/axis"
         if [[ $f == openwrt/* ]]; then
-            test ! -e "$d/usr/lib/axis"
-            for script in "$d/etc/init.d/axis-mesh" "$d/usr/lib/axis-mesh/gateway" "$d/usr/bin/axis"; do
+            for script in "$d/etc/init.d/axis-mesh" "$d/usr/lib/axis-mesh/gateway"; do
                 test -x "$script"
                 sh -n "$script"
             done
-            grep -Fq 'exec /usr/lib/axis-mesh/axis-mesh' "$d/usr/bin/axis"
-        else
-            test "$d/usr/bin/axis" -ef "$d/usr/lib/axis/axis"
-            test "$d/usr/lib/axis/axis-mesh" -ef "$d/usr/bin/axis-mesh"
-            for tool in axis axis-tun; do
-                test -x "$d/usr/lib/axis/$tool"
-                "$tar" xOf "$client/axis-linux-$cpu.zip" "axis-linux-$cpu/$tool" | cmp - "$d/usr/lib/axis/$tool"
-            done
         fi
+        test "$d/usr/bin/axis" -ef "$d/usr/lib/axis/axis"
+        test "$d/usr/lib/axis/axis-mesh" -ef "$d/usr/bin/axis-mesh"
+        for tool in axis axis-tun; do
+            test -x "$d/usr/lib/axis/$tool"
+            "$tar" xOf "$client/axis-linux-$cpu.zip" "axis-linux-$cpu/$tool" | cmp - "$d/usr/lib/axis/$tool"
+        done
         echo "$f OK"
     done
 done

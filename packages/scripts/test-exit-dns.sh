@@ -35,7 +35,7 @@ procd_close_instance() { :; }
 uci() {
     case "$3" in
         firewall.axispq_zone.name) echo "$zone" ;;
-        firewall.axispq_dns) test -f "$d/rule" ;;
+        firewall.axispq_dns_local) test -f "$d/rule" ;;
         *) exit 1 ;;
     esac
 }
@@ -51,3 +51,6 @@ port=$(sed -n 's/.*ExitDNSPort = \([0-9]*\).*/\1/p' ../../mesh/native/exit_dns.c
 test -n "$port"
 grep -q "dest_port='$port'" gateway
 grep -q -- "--interface=axis0 --except-interface=lo --bind-dynamic --port=$port .*--server=127.0.0.1" "$d/params"
+grep -Fq "axispq_dns_local.src_dip='\$address'" gateway
+grep -Fq "axispq_dns_local.src_dport='53'" gateway
+grep -Fq "axispq_dns_local.dest_port='$port'" gateway

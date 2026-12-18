@@ -9,6 +9,18 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <arpa/inet.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <io.h>
+#include <direct.h>
+#define O_CLOEXEC _O_NOINHERIT
+#define lstat stat
+#define fsync _commit
+int win_input(const char *, int);
+int win_private_dir(const char *, int);
+int win_lock(const char *, int);
+int win_absolute(const char *);
+#endif
 
 #define CHECK(x, msg)                                                                                   \
     do {                                                                                                \
@@ -64,6 +76,7 @@ typedef struct {
 extern Options options;
 extern uint16_t tunnel_port;
 extern char **mesh_argv;
+int probe_dns(const char *, const char *, int);
 int running(void);
 void refresh_members(void);
 void apply_members(const Policy *, int, const Policy *, int);

@@ -1,8 +1,0 @@
-#!/bin/sh
-if [ "$1" = mesh ]; then shift; fi
-case "$1" in
-    gateway) shift; exec /usr/lib/axis-mesh/gateway "$@" ;;
-    connect|peers) exec /usr/lib/axis-mesh/axis-mesh --home /etc/axis-mesh-pq "$@" ;;
-    --help|'') echo '  axis gateway card [IP] | group DIRECTORY | enable | off' ;;
-esac
-exec /usr/lib/axis-mesh/axis-mesh "$@"

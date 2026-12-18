@@ -1,8 +1,17 @@
 #include "mesh.h"
 #include "wan.h"
+#include "home.h"
 #include <inttypes.h>
 #include <limits.h>
+#ifdef _WIN32
+#include "win_files.h"
+#define absolute_path win_absolute
+#else
 #include <sys/file.h>
+#define make_directory(p) mkdir(p, 0700)
+#define replace_network(p) (!rename(p, "network"))
+#define absolute_path(p) (*(p) == '/')
+#endif
 
 static int64_t version(const char *s) {
     char *end;
@@ -152,15 +161,24 @@ static void verify(Bundle *b) {
     validate(&b->p);
 }
 static void bundle(const char *dir, Bundle *b) {
+#ifdef _WIN32
+    char previous[PATH_MAX];
+    int here = getcwd(previous, sizeof previous) ? 0 : -1;
+#else
     int here = open(".", O_RDONLY | O_DIRECTORY);
+#endif
     CHECK(here >= 0 && !chdir(dir), "cannot open network directory");
     uint8_t admin[AXIS_DSA_PK];
     read_exact("admin.pub", admin, sizeof admin, 0);
     read_bundle("members.pq", b, 0);
     CHECK(!memcmp(admin, b->p.admin, sizeof admin), "administrator mismatch");
     verify(b);
+#ifdef _WIN32
+    CHECK(!chdir(previous), "cannot restore working directory");
+#else
     CHECK(!fchdir(here), "cannot restore working directory");
     close(here);
+#endif
 }
 static void fingerprint(const Policy *p) {
     uint8_t digest[32];
@@ -208,7 +226,7 @@ static void sign_cards(int n, char **args) {
     CHECK(!axis_dsa_sign(b.sig, encoded(&b), policy_size(p), purpose_policy(p), k.sk), "cannot sign membership");
     axis_wipe(&k, sizeof k);
     verify(&b);
-    CHECK(!mkdir(args[0], 0700) && !chdir(args[0]), "choose a new output directory");
+    CHECK(!make_directory(args[0]) && !chdir(args[0]), "choose a new output directory");
     save_exact("admin.pub", p->admin, sizeof p->admin);
     save_exact("members.pq", encoded(&b), policy_size(p) + sizeof b.sig);
     fingerprint(p);
@@ -219,14 +237,20 @@ static int enroll, enroll_exit, observers;
 
 static void persist(Bundle *bundle) {
     char tmp[] = ".network-XXXXXX";
+#ifdef _WIN32
+    int out = _mktemp_s(tmp, sizeof tmp) ? -1 : open(tmp, O_CREAT | O_EXCL | O_WRONLY, 0600);
+#else
     int out = mkstemp(tmp);
+#endif
     size_t size = policy_size(&bundle->p) + sizeof bundle->sig;
     CHECK(out >= 0 && write(out, encoded(bundle), size) == (ssize_t)size && !fsync(out) && !close(out) &&
-              !rename(tmp, "network"),
+              replace_network(tmp),
           "cannot persist network");
+#ifndef _WIN32
     int home = open(".", O_RDONLY | O_DIRECTORY);
     CHECK(home >= 0 && !fsync(home), "cannot sync network");
     close(home);
+#endif
 }
 
 static Bundle b, next;
@@ -234,9 +258,14 @@ static const char *watched;
 static int current;
 static const SigningKey *signer;
 void refresh_members(void) {
+#ifdef _WIN32
+    char path[PATH_MAX];
+    int fd = snprintf(path, sizeof path, "%s/members.pq", watched) < PATH_MAX ? win_input(path, 0) : -1;
+#else
     int dir = open(watched, O_RDONLY | O_DIRECTORY);
     int fd = dir < 0 ? -1 : openat(dir, "members.pq", O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (dir >= 0) close(dir);
+#endif
     struct stat st;
     int valid = fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size == sizeof next &&
                 read(fd, &next, sizeof next) == sizeof next;
@@ -342,16 +371,22 @@ static void up(const char *dir, int server) {
     axis_wipe(priv, sizeof priv);
 }
 int main(int argc, char **argv) {
-    const char *home = "/var/lib/axis-mesh-pq";
+#ifdef _WIN32
+    WSADATA w;
+    CHECK(!WSAStartup(MAKEWORD(2,2), &w), "Winsock unavailable");
+    _set_fmode(_O_BINARY);
+#else
     umask(077);
     extern int axis_tun_main(int, char **);
     const char *base = strrchr(argv[0], '/');
     if (!strcmp(base ? base + 1 : argv[0], "axis-tun"))
         return axis_tun_main(argc, argv);
+#endif
+    const char *home = mesh_home();
     mesh_argv = argv;
     if (argc >= 3 && !strcmp(argv[1], "--home")) {
         static char absolute[PATH_MAX];
-        if (argv[2][0] != '/') {
+        if (!absolute_path(argv[2])) {
             char cwd[PATH_MAX];
             CHECK(getcwd(cwd, sizeof cwd) && snprintf(absolute, sizeof absolute, "%s/%s", cwd, argv[2]) < PATH_MAX, "invalid home");
             argv[2] = absolute;
@@ -367,11 +402,9 @@ int main(int argc, char **argv) {
         puts("  axis connect [NETWORK] [--via IPv4] [--lan DEVICE] [--seed MEMBER_IP@ADDRESS] [--assist ADDRESS]");
         puts("  --tcp | --ice-net CIDR [--turn-file ABSOLUTE_PATH] | --idle-test");
         puts("  --mapping auto|pcp|pmp|upnp --gateway IPv4 --lease SECONDS");
-        puts("  --share-relay | --via-member MEMBER_IP | --watch (direct map, reload on SIGHUP)");
+        puts("  --share-relay | --via-member MEMBER_IP | --watch (direct map, SIGHUP or Windows Ctrl+Break)");
         puts("  Optional: --relay-only or --stun IPv4:PORT, --check-udp [--filter-ip SECOND_LOCAL_IPV4]\n  axis peers [--json]");
-#ifdef __APPLE__
         puts("  --exit-node ID_OR_IP or with --via: --subnet PRIVATE_CIDR or --exit-v4");
-#endif
         puts("  hub-init IP[,IP] | sign OUTPUT CARD CARD... --hub HUB_CARD | hub [NETWORK]");
         return argc < 2 ? 2 : 0;
     }
@@ -383,14 +416,19 @@ int main(int argc, char **argv) {
                b.p.version);
         return 0;
     }
+#ifdef _WIN32
+    CHECK(!win_private_dir(home, 1), "use a private AXIS home");
+#else
     struct stat st;
     CHECK(!mkdir(home, 0700) || errno == EEXIST, "cannot create home");
     int root = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     CHECK(root >= 0 && !fstat(root, &st) && st.st_uid == geteuid() && !(st.st_mode & 077),
           "use a private home owned by this user (0700)");
+#define enter_home() fchdir(root)
+#endif
     if (!strcmp(argv[1], "peers") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "--json")))) {
         static Bundle b;
-        CHECK(!fchdir(root), "cannot enter private home");
+        CHECK(!enter_home(), "cannot enter private home");
         read_bundle("network", &b, 1);
         verify(&b);
         SigningKey k;
@@ -405,10 +443,14 @@ int main(int argc, char **argv) {
     int connect_cmd = legacy_up || !strcmp(argv[1], "join") || !strcmp(argv[1], "connect");
     int server = !strcmp(argv[1], "hub");
     const char *dir = NULL;
+#ifdef _WIN32
+    CHECK(win_lock(home, argc == 3 && !strcmp(argv[1], "init")), "home already in use");
+#else
     int lock = openat(root, "lock", O_CREAT | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0600);
     int card_only = argc == 3 && !strcmp(argv[1], "init") &&
                     !faccessat(root, "node.pq", R_OK, 0);
     CHECK(lock >= 0 && (card_only || !flock(lock, LOCK_EX | LOCK_NB)), "home already in use");
+#endif
     // Resolve command-line paths before entering the private state directory.
     static char paths[SLOTS + 6][PATH_MAX];
     CHECK(argc <= SLOTS + 8, "too many arguments");
@@ -433,9 +475,7 @@ int main(int argc, char **argv) {
             if (!strcmp(a, "--tcp")) { options.tcp = 1; continue; }
             if (!strcmp(a, "--idle-test")) { options.idle = options.check_udp = 1; continue; }
             if (!strcmp(a, "--relay-only")) { options.relay_only = 1; continue; }
-#ifdef __APPLE__
             if (!strcmp(a, "--exit-v4")) { options.exit_v4 = 1; continue; }
-#endif
             CHECK(++i < argc && *argv[i] && argv[i][0] != '-', "unsupported WAN or missing connect option");
             const char *arg = argv[i];
             if (!strcmp(a, "--via") && !options.via) {
@@ -448,7 +488,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(a, "--seed") && options.nseed < SLOTS) options.seeds[options.nseed++] = arg;
             else if (!strcmp(a, "--assist") && !options.assist) options.assist = arg;
             else if (!strcmp(a, "--ice-net") && !options.ice) options.ice = arg;
-            else if (!strcmp(a, "--turn-file") && !options.turn && arg[0] == '/') options.turn = arg;
+            else if (!strcmp(a, "--turn-file") && !options.turn && absolute_path(arg)) options.turn = arg;
             else if (!strcmp(a, "--via-member") && !options.member) options.member = arg;
             else if (!strcmp(a, "--mapping") && !options.mapping) {
                 CHECK(!strcmp(arg,"pcp") || !strcmp(arg,"pmp") || !strcmp(arg,"upnp") || !strcmp(arg,"auto"),
@@ -463,17 +503,15 @@ int main(int argc, char **argv) {
                 options.lease = sec;
             }
             else if (!strcmp(a, "--stun")) { stun_add(arg); observers++; }
-#ifdef __APPLE__
             else if (!strcmp(a, "--subnet") && !options.subnet) options.subnet = arg;
             else if (!strcmp(a, "--exit-node") && !options.selected) options.selected = arg;
-#endif
             else CHECK(0, "unsupported WAN or duplicate connect option");
             continue;
         }
         if (connect_cmd || enroll || server ||
             (!strcmp(argv[1], "sign") && strcmp(argv[i], "--version") && strcmp(argv[i], "--hub") && strcmp(argv[i], "--map") &&
              (i == 2 || strcmp(argv[i - 1], "--version")))) {
-            if (argv[i][0] != '/') {
+            if (!absolute_path(argv[i])) {
                 char cwd[PATH_MAX];
                 CHECK(getcwd(cwd, sizeof cwd) &&
                           snprintf(paths[i - 2], PATH_MAX, "%s/%s", cwd, argv[i]) < PATH_MAX,
@@ -486,8 +524,10 @@ int main(int argc, char **argv) {
             }
         }
     }
-    CHECK(!fchdir(root), "cannot enter private home");
+    CHECK(!enter_home(), "cannot enter private home");
+#ifndef _WIN32
     close(root);
+#endif
     CHECK(access("axis.key", F_OK) < 0 && errno == ENOENT && access("admin.pub", F_OK) < 0 &&
               errno == ENOENT && access("hub-v2.key", F_OK) < 0 && errno == ENOENT &&
               access("network.db", F_OK) < 0 && errno == ENOENT,

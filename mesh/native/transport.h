@@ -1,6 +1,6 @@
 #pragma once
 #include "wan.h"
-#include <poll.h>
+
 #include <axis/device.h>
 
 enum {
@@ -9,6 +9,18 @@ enum {
     CONNECTIONS = 2 * LIMIT,
     CHANNELS = 2 * FAMILIES + SLOTS + CONNECTIONS + 2
 };
+#ifdef _WIN32
+#include "win_socket.h"
+#define socket_connecting socket_again
+#else
+#include <poll.h>
+#include <netinet/tcp.h>
+#include <net/if.h>
+#define socket_close close
+#define socket_again() (errno == EAGAIN || errno == EINTR)
+#define socket_connecting() (errno == EINPROGRESS)
+#define channel_pair(fds, worker) socketpair(AF_UNIX, SOCK_DGRAM, 0, fds)
+#endif
 #define DOMAIN "axis-mesh-wan-v4"
 typedef struct {
     uint8_t token[32], proof[32];

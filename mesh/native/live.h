@@ -2,9 +2,26 @@
 // Each request names one peer. An existing peer retains its keys and paths
 // on prefix replacement. A removed peer loses all key slots.
 #pragma once
+#ifndef _WIN32
 #include <sysexits.h>
 
-static int live_table(tun_ctx *c, int index, const char *replacement, axis_aip *next) {
+#define stop_live() (g_stop = 1)
+#else
+#define stop_live() SetEvent(g_stop)
+#endif
+typedef struct {
+    axis_device *dev;
+    int *npeers;
+    char **aips;
+    axis_aip *aip;
+    km *driver;
+    uint64_t *ptx, *prx;
+#ifndef _WIN32
+    tun_ctx *tun;
+#endif
+} Live;
+
+static int live_table(Live *c, int index, const char *replacement, axis_aip *next) {
     for (int i = 0; i < TUN_PEERS; i++) {
         const char *text = i == index ? replacement : c->aips[i];
         if (!text) continue;
@@ -15,7 +32,7 @@ static int live_table(tun_ctx *c, int index, const char *replacement, axis_aip *
         for (char *s = strtok_r(buf, ", ", &save); s; s = strtok_r(NULL, ", ", &save)) {
             size_t prev = next->n;
             if (++n > 16 || strlen(s) >= 64 || !strchr(s, '/') ||
-                axis_aip_add(next, s, &c->dev.peers[i]) || prev == next->n) return EINVAL;
+                axis_aip_add(next, s, &c->dev->peers[i]) || prev == next->n) return EINVAL;
         }
         if (!n) return EINVAL;
     }
@@ -29,49 +46,54 @@ static int live_table(tun_ctx *c, int index, const char *replacement, axis_aip *
         for (size_t j = i + 1; j < next->n; j++) {
             axis_aip_entry *b = &next->e[j]; // sorted longest first
             if (exit && !a->v6 && !b->v6 && a->bits == 32 && b->bits == 1 &&
-                b->peer == &c->dev.peers[index]) continue;
+                b->peer == &c->dev->peers[index]) continue;
             if (prefix_overlap(a, b)) return EEXIST;
         }
     }
     return 0;
 }
 
-static int live_edit(tun_ctx *c, const uint8_t pub[32], axis_endpoint *ep, char *text, const uint8_t *psk) {
+static int live_edit(Live *c, const uint8_t pub[32], axis_endpoint *ep, char *text, const uint8_t *psk) {
+    for (int i = 0; i < *c->npeers; i++)
+        if (c->aips[i] && !strcmp(c->aips[i], "0.0.0.0/1,128.0.0.0/1")) return EBUSY;
     int i, added = 0, err = EINVAL;
     axis_aip next = {0};
     char *copy = text ? strdup(text) : NULL;
     if (text && !copy) return ENOMEM;
-    for (i = 0; i < c->npeers; i++)
-        if (c->aips[i] && !memcmp(c->dev.peers[i].hs.pub, pub, 32)) break;
-    if (i == c->npeers) {
+    for (i = 0; i < *c->npeers; i++)
+        if (c->aips[i] && !memcmp(c->dev->peers[i].hs.pub, pub, 32)) break;
+    if (i == *c->npeers) {
         if (!text) return ENOENT;
-        axis_dpeer *p = axis_device_add_peer(&c->dev, pub, psk, ep);
+        axis_dpeer *p = axis_device_add_peer(c->dev, pub, psk, ep);
         if (!p) goto done;
-        i = (int)(p - c->dev.peers);
+        i = (int)(p - c->dev->peers);
         added = 1;
     } else if (ep) goto done; // never replace authenticated paths via a prefix edit
     if (c->driver && i >= AXIS_KIF_PEERS) { err = ENOSPC; goto done; }
     err = live_table(c, i, text, &next);
     if (err) goto done;
-    if (!added && text && !axis_device_configure(&c->dev, pub, psk, NULL, 1)) {
+    if (!added && text && !axis_device_configure(c->dev, pub, psk, NULL, 1)) {
         err = EINVAL;
         goto done;
     }
     if (!text) {
         // All reference jobs drained before taking smu. No key can be held.
-        if (axis_device_remove_peer(&c->dev, i)) { g_stop = 1; err = EBUSY; goto done; }
-        free((void *)c->host[i]);
-        c->host[i] = NULL;
-        c->ptx[i] = c->prx[i] = c->switches[i] = c->resolved_ns[i] = 0;
+        if (axis_device_remove_peer(c->dev, i)) { stop_live(); err = EBUSY; goto done; }
+#ifndef _WIN32
+        free((void *)c->tun->host[i]);
+        c->tun->host[i] = NULL;
+        c->tun->switches[i] = c->tun->resolved_ns[i] = 0;
+#endif
+        c->ptx[i] = c->prx[i] = 0;
     }
-    axis_aip_free(&c->aip);
-    c->aip = next;
+    axis_aip_free(c->aip);
+    *c->aip = next;
     free(c->aips[i]);
     c->aips[i] = copy;
-    c->npeers = (int)c->dev.npeers;
+    *c->npeers = (int)c->dev->npeers;
     km *k = c->driver;
     if (k) {
-        k->npeers = c->npeers;
+        k->npeers = *c->npeers;
         // Publish routes now. The existing no-key counter triggers a handshake
         // on demand, after discovery or the relay has established a path.
         if (!added) memset(&k->ep[i], 0, sizeof k->ep[i]);
@@ -85,12 +107,13 @@ static int live_edit(tun_ctx *c, const uint8_t pub[32], axis_endpoint *ep, char 
     }
     return 0;
 done:
-    if (added) axis_device_remove_peer(&c->dev, i);
+    if (added) axis_device_remove_peer(c->dev, i);
     axis_aip_free(&next);
     free(copy);
     return err;
 }
 
+#ifndef _WIN32
 // Only the root-owned Mesh process issues peer operations. The UAPI
 // loop buffers the complete, bounded request before taking any locks.
 static int live_request(tun_ctx *c, int fd, char *line) {
@@ -141,10 +164,8 @@ static int live_request(tun_ctx *c, int fd, char *line) {
     }
     pthread_rwlock_wrlock(&c->membership);
     pthread_mutex_lock(&c->smu);
-    int frozen = 0;
-    for (int i = 0; i < c->npeers; i++)
-        if (c->aips[i] && !strcmp(c->aips[i], "0.0.0.0/1,128.0.0.0/1")) frozen = 1;
-    int err = frozen ? EBUSY : live_edit(c, pub, endpoint, strcmp(text, "-") ? text : NULL, psk);
+    Live live = {&c->dev, &c->npeers, c->aips, &c->aip, c->driver, c->ptx, c->prx, c};
+    int err = live_edit(&live, pub, endpoint, strcmp(text, "-") ? text : NULL, psk);
     axis_wipe(secret, sizeof secret);
     pthread_mutex_unlock(&c->smu);
     pthread_rwlock_unlock(&c->membership);
@@ -189,3 +210,4 @@ static int live_init(conf *cf) {
     snprintf(cf->addr[0], sizeof cf->addr[0], "%s/32", ip);
     return 0;
 }
+#endif

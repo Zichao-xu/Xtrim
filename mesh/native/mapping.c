@@ -112,7 +112,7 @@ static void *worker(void *unused) {
     char op;
     const char *modes[] = {"pcp", "pmp", "upnp"};
     int chosen = -1;
-    while (read(gw.channel[1], &op, 1) == 1) {
+    while (recv(gw.channel[1], &op, 1, 0) == 1) {
         if (!op && chosen < 0) break;
         unsigned life = op ? options.lease : 0;
         l.seconds = 0;
@@ -127,7 +127,7 @@ static void *worker(void *unused) {
             printf("%s mapping unavailable\n", modes[i]);
             l.seconds = 0;
         }
-        if (!op || write(gw.channel[1], &l, sizeof l) != sizeof l) break;
+        if (!op || send(gw.channel[1], (const char *)&l, sizeof l, 0) != sizeof l) break;
     }
     FreeUPNPUrls(&gw.urls);
     return NULL;
@@ -137,11 +137,11 @@ static int64_t renew, expires, next, requested;
 static Lease current;
 void mapping_close(void) {
     if (!started) return;
-    write(gw.channel[0], "", 1);
+    send(gw.channel[0], "", 1, 0);
     pthread_join(gw.thread, NULL);
-    close(gw.fd);
-    close(gw.channel[0]);
-    close(gw.channel[1]);
+    socket_close(gw.fd);
+    socket_close(gw.channel[0]);
+    socket_close(gw.channel[1]);
 }
 void mapping_refresh(void) {
     if (!started || busy) return;
@@ -161,12 +161,12 @@ void mapping_tick(void) {
               !getsockname(udp[0], &data.sa, &n), "cannot reach mapping gateway");
         memcpy(gw.internal, port(&data), 2);
         randombytes(gw.nonce, 12);
-        CHECK(!socketpair(AF_UNIX, SOCK_DGRAM, 0, gw.channel) &&
+        CHECK(!channel_pair(gw.channel, 1) &&
               !pthread_create(&gw.thread, NULL, worker, NULL), "cannot start gateway worker");
         started = 1;
     }
     Lease result;
-    if (busy && recv(gw.channel[0], &result, sizeof result, MSG_DONTWAIT) == sizeof result) {
+    if (busy && recv(gw.channel[0], (char *)&result, sizeof result, MSG_DONTWAIT) == sizeof result) {
         busy = 0;
         renew = now + 15000;
         if (result.seconds) {

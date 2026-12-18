@@ -22,7 +22,10 @@ void addresses(const char *ips, const Policy *p) {
     strcpy(buf, ips);
     memset(hubs, 0, sizeof hubs);
     char *rest = buf, *host;
-    while ((host = strsep(&rest, ","))) {
+    while (rest) {
+        host = rest;
+        rest = strchr(host, ',');
+        if (rest) *rest++ = 0;
         int f = strchr(host, ':') != NULL;
         Addr *a = hubs + f;
         CHECK(!a->sa.sa_family, "use one reachable address per family");

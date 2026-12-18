@@ -1,5 +1,5 @@
 #include "transport.h"
-#include <netinet/tcp.h>
+
 
 // The seed forwards opaque offers. Each direction has its own key per boot
 // pair. Sequence numbers survive seed reconnects and never reset on a hint.
@@ -41,7 +41,7 @@ static Direct *tcp[SLOTS];
 static void release(int i) {
     Direct *p = tcp[i];
     if (!p) return;
-    close(p->fd);
+    socket_close(p->fd);
     axis_wipe(p, sizeof *p);
     free(p);
     tcp[i] = NULL;
@@ -54,7 +54,7 @@ static void prepare(int i) {
     a.sa.sa_family = AF_INET;
     socklen_t n = addrsize(0);
     if (bind(fd, &a.sa, n) || getsockname(fd, &a.sa, &n)) {
-        close(fd);
+        socket_close(fd);
         return;
     }
     Direct *p = tcp[i] = calloc(1, sizeof *p);
@@ -101,8 +101,8 @@ void candidate_receive(int i, uint8_t *b, size_t n) {
         for (int k = 0; k < network->count; k++)
             if (!strcmp(network->nodes[k].ip, inet_ntoa(addr.v4.sin_addr))) return;
         int one = 1;
-        setsockopt(p->fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
-        if (connect(p->fd, &addr.sa, addrsize(0)) && errno != EINPROGRESS) { release(i); return; }
+        setsockopt(p->fd, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof one);
+        if (connect(p->fd, &addr.sa, addrsize(0)) && !socket_connecting()) { release(i); return; }
         p->connecting = 1;
         // Prove receipt of the encrypted one-time challenge on this socket.
         memcpy(p->output, data + 3, 32);
@@ -116,13 +116,13 @@ static int pump(int i, Direct *p) {
     if (f.revents & (POLLHUP | POLLERR | POLLNVAL)) return 0;
     if (f.revents & POLLOUT) {
         ssize_t sent = send(p->fd, p->output + p->off, p->end - p->off, 0);
-        if (sent < 0) return errno == EAGAIN || errno == EINTR;
+        if (sent < 0) return socket_again();
         p->off += sent;
         if (p->off == p->end) p->off = p->end = 0;
     }
     if (!(f.revents & POLLIN)) return 1;
     ssize_t r = recv(p->fd, p->input + p->used, sizeof p->input - p->used, 0);
-    if (r <= 0) return r < 0 && (errno == EAGAIN || errno == EINTR);
+    if (r <= 0) return r < 0 && (socket_again());
     p->used += r;
     size_t off = 0;
     if (!p->ready) {

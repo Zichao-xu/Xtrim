@@ -35,7 +35,7 @@ static void sample(Addr *target, uint8_t *token) {
     uint8_t request[33] = {idle.seconds};
     memcpy(request + 1, token, 32);
     if (connect(fd, &target->sa, addrsize(0)) || send(fd, request, 33, 0) != 33) {
-        close(fd);
+        socket_close(fd);
         return;
     }
     idle.fd = fd;
@@ -62,7 +62,7 @@ static void measure(void) {
         printf("Idle UDP %d s return not seen\n", idle.seconds);
         idle.seconds = 0;
     }
-    close(idle.fd);
+    socket_close(idle.fd);
     idle.fd = -1;
 }
 static void check_send(int f, Addr *a, const void *b, size_t n) {
@@ -75,7 +75,7 @@ static void check_send(int f, Addr *a, const void *b, size_t n) {
 void node_close(void) {
     candidate_close();
     mapping_close();
-    if (idle.fd >= 0) close(idle.fd);
+    if (idle.fd >= 0) socket_close(idle.fd);
     if (options.check_udp && started && now > started) {
         double hour = 3600000.0 / (now - started);
         printf("UDP path checks sent %llu packets %llu payload bytes, %.0f packets %.0f bytes per hour estimated\n",

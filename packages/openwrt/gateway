@@ -14,7 +14,7 @@ esac
 [ -z "$(uci changes firewall)" ] || die 'pending firewall changes'
 command -v fw4 >/dev/null || die 'requires OpenWrt fw4'
 # Own only named sections created by this command.
-sections='axispq_in axispq_zone axispq_ping axispq_lan axispq_wan axispq_dns'
+sections='axispq_in axispq_zone axispq_ping axispq_lan axispq_wan axispq_dns axispq_dns_local'
 for key in $sections; do
     if uci -q get "firewall.$key" >/dev/null; then
         [ -f "$home/managed" ] || die "reserved section in use: $key"
@@ -36,7 +36,7 @@ if [ "$1" = group ]; then
 elif [ "$1" = upgrade-dns ]; then
     [ -f "$home/managed" ] || exit 0
     [ "$(uci -q get firewall.axispq_zone.name || true)" = axispq ] || exit 0
-    uci -q get firewall.axispq_dns >/dev/null && exit 0
+    uci -q get firewall.axispq_dns_local >/dev/null && exit 0
 elif [ "$1" = enable ]; then
     [ -f "$home/node.pq" ] || die 'request a card first'
     tmp=$(mktemp -d "$home/import.XXXXXX")
@@ -72,7 +72,20 @@ rollback() {
 }
 trap 'rollback; exit 1' HUP INT TERM
 dns_rule() {
-    uci batch <<'RULES'
+    # Systems without a DNS port setting use the same listener via the
+    # signed exit's own IPv4 only. Never intercept forwarded DNS queries.
+    address=$("$mesh" --home "$home" peers | awk '$2 == "self" {print $1}')
+    [ -n "$address" ] || return 1
+    uci batch <<RULES
+set firewall.axispq_dns_local=redirect
+set firewall.axispq_dns_local.name='AXIS local exit DNS'
+set firewall.axispq_dns_local.src='axispq'
+set firewall.axispq_dns_local.src_dip='$address'
+set firewall.axispq_dns_local.src_dport='53'
+set firewall.axispq_dns_local.family='ipv4'
+set firewall.axispq_dns_local.proto='tcp udp'
+set firewall.axispq_dns_local.dest_port='42153'
+set firewall.axispq_dns_local.target='DNAT'
 set firewall.axispq_dns=rule
 set firewall.axispq_dns.name='AXIS exit DNS'
 set firewall.axispq_dns.src='axispq'

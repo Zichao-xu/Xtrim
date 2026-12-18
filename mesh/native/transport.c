@@ -1,8 +1,8 @@
 #include "transport.h"
-#include <netinet/tcp.h>
+
 
 #include <signal.h>
-#include <net/if.h>
+
 
 Member members[SLOTS];
 const Policy *network;
@@ -97,7 +97,7 @@ void queue(Stream *s, uint8_t kind, const void *data, size_t n) {
 static void drop(Stream *s) {
     int outbound = !s->inbound;
     axis_device_free(&s->dev);
-    close(s->fd);
+    socket_close(s->fd);
     axis_wipe(s, sizeof *s);
     if (outbound) {
         retry_at = now + (options.member && upstream != inner_seed ? 0 : 2000);
@@ -120,7 +120,7 @@ static axis_dpeer *control_peer(Stream *s, int i, const axis_endpoint *ep) {
 }
 static void attach(Stream *s, int fd, int f, Addr *addr) {
     int one = 1;
-    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof one);
     s->inbound = s != streams;
     s->fd = fd;
     s->f = f;
@@ -223,7 +223,7 @@ static void process(Stream *s, short events) {
             s->queued -= n;
             if (!s->queued)
                 s->offset = 0;
-        } else if (errno != EAGAIN && errno != EINTR) {
+        } else if (!socket_again()) {
             s->fail = 1;
             return;
         }
@@ -233,7 +233,7 @@ static void process(Stream *s, short events) {
     for (int budget = 0; budget < 32 && !s->fail; budget++) {
         ssize_t r = recv(s->fd, s->input + s->used, sizeof s->input - s->used, 0);
         if (r <= 0) {
-            if (!r || (errno != EAGAIN && errno != EINTR))
+            if (!r || (!socket_again()))
                 s->fail = 1;
             return;
         }
@@ -261,8 +261,13 @@ static void process(Stream *s, short events) {
     }
 }
 int nonblock(int fd) {
+#ifdef _WIN32
+    u_long one = 1;
+    if (fd >= 0 && ioctlsocket(fd, FIONBIO, &one)) {
+#else
     if (fd >= 0 && (fcntl(fd, F_SETFD, FD_CLOEXEC) || fcntl(fd, F_SETFL, O_NONBLOCK))) {
-        close(fd);
+#endif
+        socket_close(fd);
         return -1;
     }
     return fd;
@@ -272,11 +277,11 @@ static int bound(int f, int type, Addr addr) {
     if (fd < 0)
         return -1;
     if (f)
-        setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &one, sizeof one);
+        setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, (const char *)&one, sizeof one);
     if (type == SOCK_STREAM)
-        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof one);
     if (bind(fd, &addr.sa, addrsize(f)) || (type == SOCK_STREAM && listen(fd, CONNECTIONS))) {
-        close(fd);
+        socket_close(fd);
         return -1;
     }
     return fd;
@@ -289,12 +294,12 @@ static void connect_seed(void) {
     int f = addr->sa.sa_family == AF_INET6;
     int fd = nonblock(socket(family(f), SOCK_STREAM, 0));
     if (fd >= 0) {
-        if (!connect(fd, &addr->sa, addrsize(f)) || errno == EINPROGRESS) {
+        if (!connect(fd, &addr->sa, addrsize(f)) || socket_connecting()) {
             upstream = seeds[i].id;
             attach(streams, fd, f, addr);
             return;
         }
-        close(fd);
+        socket_close(fd);
     }
     retry_at = now + 2000;
 }
@@ -309,7 +314,7 @@ static void accept_hub(int f) {
             attach(streams + i, fd, f, &addr);
             return;
         }
-    close(fd);
+    socket_close(fd);
 }
 void send_udp(int f, Addr *a, const void *data, size_t len) {
     if (udp[f] >= 0)
@@ -396,7 +401,9 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         streams = calloc(slots, sizeof *streams);
         CHECK(streams, "cannot allocate AXIS queues");
         streams->peer = -1;
+#ifndef _WIN32
         signal(SIGPIPE, SIG_IGN);
+#endif
     }
     if (options.filter_ip) filter_init(listen_at[0]);
     uint16_t lan_port = htons(42100);

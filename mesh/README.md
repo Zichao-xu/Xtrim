@@ -1,8 +1,8 @@
 # AXIS Mesh
 
-The [native Linux preview](native/README.md) ships one static program per
-architecture for LAN discovery, direct UDP and AXIS E047 relay over TCP.
-Run `make mesh` at the AXIS repository root.
+The [native C client](native/README.md) shares LAN discovery, direct UDP
+and AXIS E047 relay over TCP across Linux, macOS and Windows.
+Run `make mesh` for standalone static Linux archives, including OpenWrt.
 This experimental profile uses ML-DSA-44 credentials and mandatory pair
 keys. Existing signed format 4 and 5 networks keep their identities.
 Use [one connection command](native/README.md#connect-members) for

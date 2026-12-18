@@ -1,13 +1,19 @@
 #define _GNU_SOURCE
 #include "transport.h"
+#include "axis_kif.h"
+#include <signal.h>
+#include <time.h>
+char **mesh_argv;
+uint16_t tunnel_port;
+static int userspace;
+static volatile sig_atomic_t stopping, reload;
+#ifdef _WIN32
+#include "win_control.h"
+#else
 #include <dirent.h>
 #include <sysexits.h>
-#include "axis_kif.h"
 #include <ifaddrs.h>
 #include <limits.h>
-#include <net/if.h>
-#include <poll.h>
-#include <signal.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #else
@@ -15,11 +21,8 @@
 #endif
 #include <sys/un.h>
 #include <sys/wait.h>
-#include <time.h>
 
-static volatile sig_atomic_t stopping, reload;
-char **mesh_argv;
-static int retry, userspace;
+static int retry;
 static char executable[PATH_MAX];
 static pid_t engine = -1;
 static char device[IFNAMSIZ];
@@ -58,7 +61,6 @@ static void cleanup(void) {
         _exit(1);
     }
 }
-uint16_t tunnel_port;
 static int request(const char *dev, const char *msg, const char *expected) {
     struct sockaddr_un a = {.sun_family = AF_UNIX};
     snprintf(a.sun_path, sizeof a.sun_path, "/var/run/axis/%s.sock", dev);
@@ -224,6 +226,7 @@ static void network_change(const char *operation, const char *cidr, int local) {
     CHECK(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status),
           "cannot change peer route");
 }
+#endif
 static void add_route(const char *cidr) { network_change("add", cidr, 0); }
 
 static int retained(const Policy *a, int i, const Policy *b) {
@@ -286,9 +289,13 @@ typedef struct {
     char endpoint[32];
 } Peer;
 int64_t millis(void) {
+#ifdef _WIN32
+    return GetTickCount64();
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+#endif
 }
 static int local_ip(const char *iface, struct in_addr *ip, uint32_t *mask) {
     struct ifaddrs *list;
@@ -299,6 +306,9 @@ static int local_ip(const char *iface, struct in_addr *ip, uint32_t *mask) {
         if (!p->ifa_addr || p->ifa_addr->sa_family != AF_INET || !p->ifa_netmask ||
             strcmp(p->ifa_name, iface) || (p->ifa_flags & IFF_LOOPBACK))
             continue;
+#ifdef _WIN32
+        lan_index = htonl(p->index);
+#endif
         *ip = ((struct sockaddr_in *)p->ifa_addr)->sin_addr;
         *mask = ((struct sockaddr_in *)p->ifa_netmask)->sin_addr.s_addr;
         count++;
@@ -319,7 +329,7 @@ static void transmit(int sock, const struct sockaddr_in *to, Packet *out, int pe
         for (int i = 0; i < count; i++)
             if (i != local)
                 tag(out->tail + i * 32, i, (uint8_t *)out, sizeof(Frame));
-    sendto(sock, out, sizeof(Frame) + (instance ? 48 : 32 * count), 0, (const struct sockaddr *)to,
+    sendto(sock, (const char *)out, sizeof(Frame) + (instance ? 48 : 32 * count), 0, (const struct sockaddr *)to,
            sizeof *to);
 }
 // Discovery shares the transport poll loop. Keep the original 1.5 s
@@ -337,7 +347,7 @@ int lan_poll(const Policy *p, int local, const uint8_t *digest, uint16_t port) {
     const char *iface = options.iface;
     if (!iface) return -1;
     if (millis() < lan.end) return lan.budget ? lan.fd : -1;
-    if (lan.fd >= 0) close(lan.fd);
+    if (lan.fd >= 0) socket_close(lan.fd);
     lan.fd = -1;
     lan.end = millis() + LAN_WINDOW_MS;
     if (!local_ip(iface, &lan.ip, &lan.mask)) return -1;
@@ -345,16 +355,18 @@ int lan_poll(const Policy *p, int local, const uint8_t *digest, uint16_t port) {
     struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons(42420)};
     if (sock < 0)
         return -1;
-#ifdef __APPLE__
+#ifdef _WIN32
+    if (setsockopt(sock, IPPROTO_IP, IP_UNICAST_IF, (const char *)&lan_index, sizeof lan_index) ||
+#elif defined(__APPLE__)
     unsigned index = if_nametoindex(iface);
     if (!index || setsockopt(sock, IPPROTO_IP, IP_BOUND_IF, &index, sizeof index) ||
 #else
     if (setsockopt(sock, SOL_SOCKET, SO_BINDTODEVICE, iface, strlen(iface) + 1) ||
 #endif
-        setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &one, sizeof one) ||
-        setsockopt(sock, IPPROTO_IP, IP_TTL, &one, sizeof one) ||
+        setsockopt(sock, SOL_SOCKET, SO_BROADCAST, (const char *)&one, sizeof one) ||
+        setsockopt(sock, IPPROTO_IP, IP_TTL, (const char *)&one, sizeof one) ||
         bind(sock, (struct sockaddr *)&addr, sizeof addr)) {
-        close(sock);
+        socket_close(sock);
         return -1;
     }
     addr.sin_addr.s_addr = INADDR_BROADCAST;
@@ -380,7 +392,7 @@ void lan_receive(const Policy *p, int local, const uint8_t *digest, const uint8_
         Packet in;
         struct sockaddr_in src;
         socklen_t sl = sizeof src;
-        ssize_t n = recvfrom(sock, &in, sizeof in, 0, (struct sockaddr *)&src, &sl);
+        ssize_t n = recvfrom(sock, (char *)&in, sizeof in, 0, (struct sockaddr *)&src, &sl);
         if (n < 0) break;
         lan.budget--;
         if (n < (ssize_t)sizeof(Frame) + 48)
@@ -433,9 +445,13 @@ void lan_receive(const Policy *p, int local, const uint8_t *digest, const uint8_
 }
 void start_tunnel(const Card *self, const char *priv) {
     setbuf(stdout, NULL);
+#ifdef _WIN32
+    CHECK(SetConsoleCtrlHandler(mesh_ctrl, TRUE), "cannot install console handler");
+#else
     signal(SIGINT, stop);
     signal(SIGHUP, stop);
     signal(SIGTERM, stop);
+#endif
     atexit(cleanup);
     if (self)
         launch(self, priv);
@@ -447,8 +463,15 @@ int running(void) {
         reload = 0;
         refresh_members();
     }
+#ifdef _WIN32
+    if (!engine || alive()) return 1;
+    DWORD code;
+    if (GetExitCodeThread(engine, &code) && code == 75) exit(75);
+    CHECK(0, "AXIS tunnel exited unexpectedly");
+#else
     if (engine < 0 || alive()) return 1;
     CHECK(retry, "AXIS tunnel exited unexpectedly");
+#endif
     return 0;
 }
 #ifdef __APPLE__
@@ -484,6 +507,9 @@ static void pin(const char *via) {
     snprintf(undo[pins], sizeof undo[0], "/sbin/route -n delete -host %s %s", via, gateway);
     if (!pins++) atexit(unpin);
 }
+#elif defined(__linux__)
+#include "linux_exit.h"
+#endif
 static void check_subnet(const char *s, const Policy *p, const char *via) {
     char addr[16], bits[3], extra;
     struct in_addr ip;
@@ -500,7 +526,6 @@ static void check_subnet(const char *s, const Policy *p, const char *via) {
         CHECK((ntohl(inet_addr(i == 2 ? via : p->nodes[i].ip)) & mask) != a,
               "subnet overlaps a member or the tunnel endpoint");
 }
-#endif
 
 // Both signed formats install the same host routes. Add the exit last
 // so the engine can check source ownership before freezing the table.
@@ -514,14 +539,16 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
         CHECK(gateway >= 0 && gateway != me && !strcmp(p->info[gateway].role, "exit"),
               "select another signed exit with axis peers");
     }
+#ifndef _WIN32
     CHECK(!geteuid(), "connect requires root");
+#endif
     for (int i = 0; i < p->count; i++)
         CHECK(!via || strcmp(via, p->nodes[i].ip), "endpoint overlaps membership");
     userspace = p->count - 1 > AXIS_KIF_PEERS || (gateway >= 0 && p->count > 2);
 #ifdef __APPLE__
     outbound = bridge || (!options.iface && (via || !strcmp(p->info[me].endpoint, "-")));
-    if (options.subnet) check_subnet(options.subnet, p, via);
 #endif
+    if (options.subnet) check_subnet(options.subnet, p, via);
     start_tunnel(p->nodes + me, private_seed);
     axis_wipe(private_seed, 65);
     for (int j = 0; j <= p->count; j++) {
@@ -539,12 +566,19 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
                 i == gateway ? "0.0.0.0/1,128.0.0.0/1" : options.subnet ? allowed : NULL);
     }
     if (!bridge && !options.iface) axis_wipe(psk, sizeof psk);
-#ifdef __APPLE__
-    if (via) {
-        const char *peer = p->nodes[1-me].ip;
+    if (via || gateway >= 0) {
+        const char *peer = p->nodes[gateway >= 0 ? gateway : 1-me].ip;
+#ifdef _WIN32
+        int ok = probe_gateway(peer);
+#else
         char cmd[128];
+#ifdef __linux__
+        snprintf(cmd, sizeof cmd, "ping -n -q -c 3 -W 1 %s >/dev/null", peer);
+#else
         snprintf(cmd, sizeof cmd, "/sbin/ping -n -q -c 3 -o -W 1000 %s >/dev/null", peer);
+#endif
         int ok = !system(cmd);
+#endif
         CHECK(ok || (gateway < 0 && !options.subnet), "gateway did not respond, routes unchanged");
         if (ok) printf("Connected to %s\n", peer);
     }
@@ -560,7 +594,6 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
         add_route("128.0.0.0/1");
         printf("Routing IPv4 and system DNS via %s. IPv6 stays local.\n", ip);
     }
-#endif
     if (options.iface) printf("Discovering signed peers on %s.\n", options.iface);
     else printf("Signed peer routes ready: %d members.\n", p->count);
 }

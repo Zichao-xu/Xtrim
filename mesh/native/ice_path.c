@@ -1,8 +1,10 @@
 // One ICE checklist per permitted interface and signed peer. Only numeric
 // UDP candidates in the operator's CIDR cross the Mesh signalling boundary.
 #include "transport.h"
+#ifndef _WIN32
 #include <ifaddrs.h>
-#include <net/if.h>
+#endif
+
 #include <juice/juice.h>
 #include "agent.h"
 
@@ -83,8 +85,8 @@ void ice_close(int i) {
         ice[i].lanes = l->next;
         if (options.turn) relinquish(l->agent);
         juice_destroy(l->agent);
-        close(l->channel[0]);
-        close(l->channel[1]);
+        socket_close(l->channel[0]);
+        socket_close(l->channel[1]);
         axis_wipe(l, sizeof *l);
         free(l);
     }
@@ -110,12 +112,12 @@ static void gather(int i, struct ifaddrs *it) {
         cfg.turn_servers_count = 1;
     }
     snprintf(l->name, sizeof l->name, "%s", it ? it->ifa_name : "TURN");
-    if (socketpair(AF_UNIX, SOCK_DGRAM, 0, l->channel)) { free(l); return; }
+    if (channel_pair(l->channel, 0)) { free(l); return; }
     l->agent = juice_create(&cfg);
     if (!l->agent || juice_gather_candidates(l->agent)) {
         if (l->agent) juice_destroy(l->agent);
-        close(l->channel[0]);
-        close(l->channel[1]);
+        socket_close(l->channel[0]);
+        socket_close(l->channel[1]);
         free(l);
         return;
     }

@@ -1,7 +1,6 @@
 # AXIS packages
 
-The [release workflow](../.github/workflows/release.yml) packages Linux
-and OpenWrt alongside the portable clients. Merging code into main automatically creates
+The [release workflow](../.github/workflows/release.yml) packages Linux distributions, including OpenWrt, alongside the portable clients. Merging code into main automatically creates
 the next numbered prerelease (v6 to v7, package version 7.0.0). Documentation
 changes skip publication. Explicit numeric tags are also supported. A stable
 release requires manual promotion. The publisher validates all twelve native
@@ -15,15 +14,15 @@ packages before creating the tag and syncing all six repositories.
 | Fedora, RPM | `axis-*.rpm` | `axis`, `axis mesh` |
 | Arch | `axis-*.pkg.tar.zst` | `axis`, `axis mesh` |
 | Alpine | `axis_*.apk` | `axis`, `axis mesh` |
-| OpenWrt opkg | `openwrt-*.ipk` | `axis mesh` |
-| OpenWrt apk v3 | `openwrt-*.apk` | `axis mesh` |
+| OpenWrt opkg | `openwrt-*.ipk` | `axis`, `axis mesh`, `axis gateway` |
+| OpenWrt apk v3 | `openwrt-*.apk` | `axis`, `axis mesh`, `axis gateway` |
 
 Use arm64 (aarch64) or amd64 (x86_64) to match the device. The ARM router
-target is aarch64_cortex-a53. OpenWrt uses the small native Mesh client
-without the terminal. All packages retain the axis-mesh alias. No Python
+target is aarch64_cortex-a53. OpenWrt ships the same Linux terminal, tunnel and
+Mesh binaries and adds procd and gateway integration. All packages retain the axis-mesh alias. No Python
 runtime is required. Linux needs TUN, procfs, a shell and iproute2 (iproute
-on RPM, ip-full on OpenWrt). Use `axis mesh --home /etc/axis-mesh-pq` before
-each OpenWrt subcommand for persistent state. Check /run and TUN on the
+on RPM, ip-full on OpenWrt). The OpenWrt package uses
+`/etc/axis-mesh-pq` for persistent state by default. Check /run and TUN on the
 target and follow the [enrollment guide](../mesh/native/README.md).
 
 ## Signed preview repositories
