@@ -539,18 +539,22 @@ private struct SidebarCollapseButton: View {
     var action: () -> Void
     @State private var hovering = false
 
+    @FocusState private var focused: Bool
+
     var body: some View {
         Button(action: action) {
             Image(systemName: "chevron.left")
                 .font(.system(size: WgType.micro, weight: .bold))
                 .rotationEffect(.degrees(collapsed ? 180 : 0))
-                .foregroundStyle(hovering ? WgInk.ink : WgInk.ink3)
+                .foregroundStyle((hovering || focused) ? WgInk.ink : WgInk.ink3)
                 .frame(width: 18, height: 44)
                 .background(SLPlate(shape: ChamferShape(tr: 5, bl: 5), fill: WgInk.field,
                                     stroke: Color.primary.opacity(hovering ? 0.35 : 0.18)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focused($focused)
+        .focusEffectDisabled()
         .onHover { hovering = $0 }
         .help(collapsed ? "展开侧栏" : "收起侧栏")
     }

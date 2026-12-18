@@ -9,7 +9,7 @@
   "platforms/macos/WgSense/Views/WgHUDDisplayClock.swift": "516d1e0d47e0980246aae106db0d2e92fb8ddb1b3df3f5cfbcfa4513f41378a6",
   "platforms/macos/WgSense/Views/WgHUDMotion.swift": "d3dd8f7305317ce7552a1c51db199fa873beb635b85541331892d30c413efb4a",
   "platforms/macos/WgSense/Views/WgLinkMonitor.swift": "35f5e09b40baca3bcd9564046b740354388152f96d8a60f222c33003c9f345c9",
-  "platforms/macos/WgSense/Views/WgLinkStage.swift": "e62c10293a9293f0889715c243d3bd979a72a1c3a09659724f8512cb87cccabf",
+  "platforms/macos/WgSense/Views/WgLinkStage.swift": "0bd639e4b165d0e16c1e689609edec7b52dc9a4bf0303d3168cb3dbf2d29772e",
   "tests/hud/render.sh": "e72df0f6d4485c67d1a226afec7e2445b0eb478b2b2f07ae2f31d0402a673e3a",
-  "tests/hud/render.swift": "6cf3e913aaa9049a9c8181470cf9bfd08b0d58f3b3fca34094e82851ba8c6f60"
+  "tests/hud/render.swift": "4069a9df1e6b3082824ced00887d9e770c42476ee5388c74bd2b1e3742681876"
 }

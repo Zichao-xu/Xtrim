@@ -105,10 +105,10 @@ struct HUDRender {
                                monitor: good, width: width, scheme: scheme, now: settled,
                                selection: selection, interaction: settled.addingTimeInterval(-1.6))
                 }
-                let historyY: CGFloat = width < 600 ? 385 : 289
+                let historyY: CGFloat = width < 600 ? 420 : 320
                 let pointers: [(String, CGPoint)] = [
                     ("body", CGPoint(x: width * 0.36, y: 136)),
-                    ("history-oldest", CGPoint(x: 90, y: historyY)),
+                    ("history-oldest", CGPoint(x: 181, y: historyY)),
                     ("history-newest", CGPoint(x: width - 23, y: historyY))
                 ]
                 for (name, pointer) in pointers {
@@ -188,7 +188,7 @@ struct HUDRender {
                     let elapsed = time - 4.8
                     monitor = handshake; stamp = base.addingTimeInterval(48 + elapsed); entry = nil
                     selection = nil; interaction = nil
-                    pointer = CGPoint(x: 96 + 635 * WgHUDMotion.smoothstep(elapsed / 1.4), y: 289)
+                    pointer = CGPoint(x: 181 + 570 * WgHUDMotion.smoothstep(elapsed / 1.4), y: 320)
                     caption = "04 / 握手确认 · 沿轨迹查看采样"
                 case ..<8.1:
                     let elapsed = time - 6.2

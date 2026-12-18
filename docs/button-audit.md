@@ -1,9 +1,16 @@
 # WgSense Button Audit
 
-Last updated: 2026-07-15
+Last updated: 2026-12-18
 
 Goal: every visible control should either complete a real backend action with
 loading/error/success feedback, or clearly present itself as read-only.
+
+## Keyboard focus for custom controls
+
+Keep sidebar and navigation controls keyboard accessible. Use the existing
+monochrome icon or surface to indicate focus without a blue system outline.
+Apply this per control, keep focus visible, and check both sidebar states.
+Leave text entry and native dialogs unchanged.
 
 ## Completed
 

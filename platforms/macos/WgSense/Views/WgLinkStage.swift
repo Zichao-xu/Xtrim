@@ -6,6 +6,19 @@ enum WgHUDFocus: String, CaseIterable { case all, receive, send
     var title: String { switch self { case .all: return String(localized: "全部", bundle: .wgLocalized); case .receive: return String(localized: "接收", bundle: .wgLocalized); case .send: return String(localized: "发送", bundle: .wgLocalized) } }
 }
 
+// Drawing and hit testing share the footer and plot geometry.
+private enum StageLayout {
+    static let centerY: CGFloat = 169
+    static func scale(_ width: CGFloat, compact: Bool) -> CGFloat {
+        min(1.15, width / (compact ? 500 : 420))
+    }
+
+    static func ruler(_ size: CGSize) -> CGRect {
+        let start: CGFloat = 180
+        return CGRect(x: start, y: size.height - 36, width: size.width - start - 22, height: 32)
+    }
+}
+
 struct WgLinkStage: View {
     var phase: WgLinkPhase
     @ObservedObject var monitor: WgLinkMonitor
@@ -93,17 +106,17 @@ struct WgLinkStage: View {
                 }
                 .onTapGesture(coordinateSpace: .local) { point in
                     let compact = geometry.size.width < 600
-                    if point.y >= (compact ? 357 : 260), point.y < (compact ? 406 : 306) {
+                    if StageLayout.ruler(geometry.size).contains(point), phase == .linked {
                         if pinnedSample != nil { pinnedSample = nil }
-                        else { pinnedSample = nearestSample(at: point, width: geometry.size.width)?.at }
-                    } else if point.y > 62 && point.y < 237 {
+                        else { pinnedSample = nearestSample(at: point, size: geometry.size)?.at }
+                    } else if point.y > 62 && point.y < 273 {
                         let rail = compact ? geometry.size.width : geometry.size.width - 218
                         if point.x >= rail {
-                            if point.y >= 90 && point.y <= 145 { select(.receive) }
-                            if point.y >= 155 && point.y <= 212 { select(.send) }
+                            if point.y >= 104 && point.y <= 159 { select(.receive) }
+                            if point.y >= 177 && point.y <= 234 { select(.send) }
                         } else {
-                            let c = CGPoint(x: 22 + (rail - 32) * (compact ? 0.43 : 0.51), y: 151)
-                            let scale = min(1, (rail - 32) / (compact ? 500 : 420))
+                            let c = CGPoint(x: 22 + (rail - 32) * (compact ? 0.43 : 0.51), y: StageLayout.centerY)
+                            let scale = StageLayout.scale(rail - 32, compact: compact)
                             let rxLength = (82 + 195 * CGFloat(monitor.snapshot.rxLevel) / 8) * scale
                             let txLength = (66 + 157 * CGFloat(monitor.snapshot.txLevel) / 8) * scale
                             func hit(_ offset: CGPoint, _ angle: Double, _ length: CGFloat, _ thickness: CGFloat) -> CGFloat? {
@@ -116,7 +129,7 @@ struct WgLinkStage: View {
                             let tx = hit(CGPoint(x: 17, y: 8), 0.72, txLength, 16)
                             if rx != nil || tx != nil { select((rx ?? .infinity) <= (tx ?? .infinity) ? .receive : .send) }
                         }
-                    } else if compact && point.y >= 267 && point.y <= 325 {
+                    } else if compact && point.y >= 303 && point.y <= 361 {
                         select(point.x < geometry.size.width / 2 ? .receive : .send)
                     }
                 }
@@ -155,9 +168,10 @@ struct WgLinkStage: View {
                        y: pointerOrigin.y + (pointerTarget.y - pointerOrigin.y) * p)
     }
 
-    private func nearestSample(at point: CGPoint, width: CGFloat) -> WgLinkSample? {
+    private func nearestSample(at point: CGPoint, size: CGSize) -> WgLinkSample? {
         guard let end = monitor.snapshot.history.last?.at else { return nil }
-        let age = (1 - max(0, min(1, (point.x - 89) / max(1, width - 111)))) * 30
+        let ruler = StageLayout.ruler(size)
+        let age = (1 - (point.x - ruler.minX) / ruler.width) * 30
         return monitor.snapshot.history.min { abs(end.timeIntervalSince($0.at) - age) < abs(end.timeIntervalSince($1.at) - age) }
     }
 
@@ -181,9 +195,7 @@ struct WgLinkStage: View {
         GeometryReader { geometry in
             let size = geometry.size
             let hover = frozenPointer ?? pointer
-            let historyStart: CGFloat = size.width < 600 ? 357 : 260
-            let historyEnd: CGFloat = size.width < 600 ? 406 : 306
-            let hoveredSample = hover.flatMap { $0.y >= historyStart && $0.y < historyEnd ? nearestSample(at: $0, width: size.width) : nil }
+            let hoveredSample = hover.flatMap { StageLayout.ruler(size).contains($0) ? nearestSample(at: $0, size: size) : nil }
             let inspection = pinnedSample.flatMap { stamp in monitor.snapshot.history.first { $0.at == stamp } } ?? hoveredSample
             let offset = frozenPointer.map { CGPoint(x: max(-1, min(1, ($0.x / size.width - 0.5) * 2)), y: max(-1, min(1, ($0.y / size.height - 0.5) * 2))) } ?? pointerOffset(at: now)
             ZStack {
@@ -280,9 +292,9 @@ private struct WgLinkComposition {
     private var compact: Bool { size.width < 600 }
     private var railX: CGFloat { compact ? size.width : size.width - 218 }
     private var fieldWidth: CGFloat { railX - 32 }
-    private var center: CGPoint { CGPoint(x: 22 + fieldWidth * (compact ? 0.43 : 0.51) + pointer.x * 6, y: 151 + pointer.y * 4) }
-    private var radius: CGFloat { min(75, fieldWidth * 0.22) }
-    private var scale: CGFloat { min(1, fieldWidth / (compact ? 500 : 420)) }
+    private var center: CGPoint { CGPoint(x: 22 + fieldWidth * (compact ? 0.43 : 0.51) + pointer.x * 6, y: StageLayout.centerY + pointer.y * 4) }
+    private var radius: CGFloat { min(88, fieldWidth * 0.24) }
+    private var scale: CGFloat { StageLayout.scale(fieldWidth, compact: compact) }
     private var entryFrame: Double { elapsed(entrance) * 24 }
     private var alarmFrame: Double { elapsed(s.alarmEvent) * 24 }
     private var alarmLanded: Bool { alarm != nil && (reduceMotion || alarmFrame >= 2) }
@@ -306,7 +318,6 @@ private struct WgLinkComposition {
         header(&g)
         readings(&g)
         history(&g)
-        footer(&g)
     }
 
     func drawMotion(in g: inout GraphicsContext) {
@@ -318,17 +329,17 @@ private struct WgLinkComposition {
     private func framework(_ g: inout GraphicsContext) {
         // 图纸坐标只提供尺度，不增加无意义的伪读数。
         for x in stride(from: CGFloat(24), through: railX - 10, by: 28) {
-            for y in stride(from: CGFloat(70), through: 244, by: 28) {
+            for y in stride(from: CGFloat(70), through: 280, by: 28) {
                 g.fill(Path(CGRect(x: x, y: y, width: 1, height: 1)), with: .color(ink.opacity(0.13)))
             }
         }
         stroke(&g, [(20, 48), (size.width - 20, 48)], ink.opacity(0.17))
-        if !compact { stroke(&g, [(railX, 68), (railX, 241)], ink.opacity(0.15)) }
-        stroke(&g, [(20, 257), (size.width - 20, 257)], ink.opacity(0.16))
+        if !compact { stroke(&g, [(railX, 68), (railX, 277)], ink.opacity(0.15)) }
+        stroke(&g, [(20, 293), (size.width - 20, 293)], ink.opacity(0.16))
         for (x, y, dx, dy) in [(CGFloat(20), CGFloat(66), CGFloat(1), CGFloat(1)),
                                (railX - 18, CGFloat(66), CGFloat(-1), CGFloat(1)),
-                               (CGFloat(20), CGFloat(240), CGFloat(1), CGFloat(-1)),
-                               (railX - 18, CGFloat(240), CGFloat(-1), CGFloat(-1))] {
+                               (CGFloat(20), CGFloat(276), CGFloat(1), CGFloat(-1)),
+                               (railX - 18, CGFloat(276), CGFloat(-1), CGFloat(-1))] {
             stroke(&g, [(x, y + dy * 9), (x, y), (x + dx * 9, y)], ink.opacity(0.4))
         }
     }
@@ -360,7 +371,7 @@ private struct WgLinkComposition {
         if alarmLanded {
             let settle = reduceMotion ? 0 : 9 * (1 - WgHUDMotion.spring(WgHUDMotion.progress(time: now, since: s.alarmEvent, duration: 0.72, delay: 2 / 24)))
             var warningPlane = base
-            warningPlane.clip(to: Path(CGRect(x: 22, y: 62, width: railX - 134, height: 170)))
+            warningPlane.clip(to: Path(CGRect(x: 22, y: 62, width: railX - 134, height: 206)))
             let warningRight = railX - 112
             plane(&warningPlane, center: CGPoint(x: (22 + warningRight) / 2 + settle, y: c.y + 2), length: (warningRight - 46) * 0.94,
                   width: 106, angle: -0.28, color: accent.opacity(alarm == .transmitStall ? 0.94 : 0.20))
@@ -405,7 +416,7 @@ private struct WgLinkComposition {
                        CGPoint(x: c.x + r + 15, y: c.y - 1)], accent.opacity(0.72 * fade))
         if (alarm == nil || alarmLanded) && (reduceMotion || entryFrame >= 5) {
             annotation(&base, String(localized: "接收", bundle: .wgLocalized), at: CGPoint(x: 34, y: 90), to: CGPoint(x: c.x - rxLength * 0.25, y: c.y - 33), trailing: false)
-            annotation(&base, String(localized: "发送", bundle: .wgLocalized), at: CGPoint(x: railX - 35, y: 221), to: CGPoint(x: c.x + txLength * 0.26, y: c.y + 34), trailing: true)
+            annotation(&base, String(localized: "发送", bundle: .wgLocalized), at: CGPoint(x: railX - 35, y: 257), to: CGPoint(x: c.x + txLength * 0.26, y: c.y + 34), trailing: true)
         }
         if alarm != nil && alarmFrame >= 1 && alarmFrame < 2 && !reduceMotion {
             stroke(&base, [(c.x - 32, c.y + 64), (c.x + 35, c.y - 64)], accent, 3)
@@ -416,7 +427,7 @@ private struct WgLinkComposition {
 
     func fixedAnnotations(_ g: inout GraphicsContext) {
         text(&g, String(localized: "接收", bundle: .wgLocalized), 34, 90, 10, ink.opacity(0.66))
-        text(&g, String(localized: "发送", bundle: .wgLocalized), railX - 35, 221, 10, ink.opacity(0.66), anchor: .trailing)
+        text(&g, String(localized: "发送", bundle: .wgLocalized), railX - 35, 257, 10, ink.opacity(0.66), anchor: .trailing)
         let x = railX - 95, y: CGFloat = 84
         stroke(&g, [(x - 7, y - 18), (x - 7, y + 31), (x + 64, y + 31)], ink.opacity(0.18))
         text(&g, s.paths != nil ? String(localized: "可用路径", bundle: .wgLocalized) : String(localized: "自愈记录", bundle: .wgLocalized), x + 59, y - 11, 8, ink.opacity(0.62), anchor: .trailing)
@@ -429,7 +440,7 @@ private struct WgLinkComposition {
         case .connecting: note = String(localized: "等待握手确认", bundle: .wgLocalized)
         case .linked: note = alarmLanded ? (alarm == .transmitStall ? String(localized: "接收有增长 · 发送超过 35 秒未增长", bundle: .wgLocalized) : String(localized: "60 秒内至少 3 次重绑", bundle: .wgLocalized)) : String(localized: "长度 / 收发强度     刻度 / 握手新鲜度", bundle: .wgLocalized)
         }
-        text(&g, note, 34, 244, 9, alarmLanded ? accent : ink.opacity(0.46))
+        text(&g, note, 34, 280, 9, alarmLanded ? accent : ink.opacity(0.46))
     }
 
     private func pathMarks(_ g: inout GraphicsContext) {
@@ -503,6 +514,7 @@ private struct WgLinkComposition {
     private func readings(_ g: inout GraphicsContext) {
         let available = linked && s.trafficAvailable
         if compact {
+            g.translateBy(x: 0, y: 36)
             let left: CGFloat = 22, right = size.width / 2 + 14
             text(&g, String(localized: "接收 · 30 秒平均", bundle: .wgLocalized), left, 274, 10, ink.opacity(0.55))
             text(&g, String(localized: "发送 · 30 秒平均", bundle: .wgLocalized), right, 274, 10, ink.opacity(0.55))
@@ -514,34 +526,31 @@ private struct WgLinkComposition {
             text(&g, linked ? (s.handshakeAge.map { $0 >= 86400 ? String(localized: "超过一天", bundle: .wgLocalized) : WgFormat.age($0) } ?? String(localized: "未采集", bundle: .wgLocalized)) : "—", left + 38, 340, 11, ink, mono: true)
             text(&g, pathSummary ?? String(localized: "重绑 \(rebindCount) 次 · 本次观测近 1 小时", bundle: .wgLocalized), size.width - 22, 340, 9, ink.opacity(0.55), anchor: .trailing)
             stroke(&g, [(22, 354), (size.width - 22, 354)], ink.opacity(0.13))
+            g.translateBy(x: 0, y: -36)
         } else {
             let x = railX + 22
             text(&g, String(localized: "30 秒平均", bundle: .wgLocalized), x, 72, 10, ink.opacity(0.5))
-            text(&g, String(localized: "接收", bundle: .wgLocalized), x, 96, 10, ink.opacity(0.65))
-            readout(&g, available ? WgFormat.speed(s.rxRate) : "—", x, 118, emphasized: true)
-            meter(&g, x, 140, level: available ? s.rxLevel : 0, color: ink.opacity(0.8))
-            text(&g, String(localized: "发送", bundle: .wgLocalized), x, 161, 10, ink.opacity(0.65))
-            readout(&g, available ? WgFormat.speed(s.txRate) : "—", x, 182, emphasized: false)
-            meter(&g, x, 204, level: available ? s.txLevel : 0, color: alarm == .transmitStall ? red : ink.opacity(0.55))
-            stroke(&g, [(x, 218), (size.width - 22, 218)], ink.opacity(0.13))
-            text(&g, String(localized: "握手", bundle: .wgLocalized), x, 237, 10, ink.opacity(0.55))
-            text(&g, linked ? (s.handshakeAge.map { $0 >= 86400 ? String(localized: "超过一天", bundle: .wgLocalized) : WgFormat.age($0) } ?? String(localized: "未采集", bundle: .wgLocalized)) : "—", x + 37, 237, 11, ink, mono: true)
-            text(&g, pathSummary ?? String(localized: "\(rebindCount) 次重绑", bundle: .wgLocalized), size.width - 22, 237, 10, s.rebindsLastHour > 0 ? accent : ink.opacity(0.55), anchor: .trailing)
+            text(&g, String(localized: "接收", bundle: .wgLocalized), x, 110, 10, ink.opacity(0.65))
+            readout(&g, available ? WgFormat.speed(s.rxRate) : "—", x, 132, emphasized: true)
+            meter(&g, x, 154, level: available ? s.rxLevel : 0, color: ink.opacity(0.8))
+            text(&g, String(localized: "发送", bundle: .wgLocalized), x, 183, 10, ink.opacity(0.65))
+            readout(&g, available ? WgFormat.speed(s.txRate) : "—", x, 204, emphasized: false)
+            meter(&g, x, 226, level: available ? s.txLevel : 0, color: alarm == .transmitStall ? red : ink.opacity(0.55))
+            stroke(&g, [(x, 248), (size.width - 22, 248)], ink.opacity(0.13))
+            text(&g, String(localized: "握手", bundle: .wgLocalized), x, 267, 10, ink.opacity(0.55))
+            text(&g, linked ? (s.handshakeAge.map { $0 >= 86400 ? String(localized: "超过一天", bundle: .wgLocalized) : WgFormat.age($0) } ?? String(localized: "未采集", bundle: .wgLocalized)) : "—", x + 37, 267, 11, ink, mono: true)
+            text(&g, pathSummary ?? String(localized: "\(rebindCount) 次重绑", bundle: .wgLocalized), size.width - 22, 267, 10, s.rebindsLastHour > 0 ? accent : ink.opacity(0.55), anchor: .trailing)
         }
     }
 
     private func history(_ g: inout GraphicsContext) {
-        let left: CGFloat = 22, right = size.width - 22, top: CGFloat = compact ? 371 : 275, mid: CGFloat = compact ? 385 : 289
+        let ruler = StageLayout.ruler(size)
+        let start = ruler.minX, right = ruler.maxX, width = ruler.width, mid = ruler.midY
         if let inspection, linked {
             let age = max(0, Int((s.history.last?.at ?? now).timeIntervalSince(inspection.at)))
             let detail = inspection.available ? String(localized: "\(age) 秒前  接收 \(WgFormat.speed(inspection.rxRate))  /  发送 \(WgFormat.speed(inspection.txRate))", bundle: .wgLocalized) : String(localized: "\(age) 秒前 · 此处没有有效采样", bundle: .wgLocalized)
-            text(&g, detail, left, top - 6, 9, ink.opacity(0.84))
-        } else {
-            text(&g, String(localized: "流量轨迹", bundle: .wgLocalized), left, top - 6, 9, ink.opacity(0.52))
-            text(&g, String(localized: "30 秒前", bundle: .wgLocalized), left + 65, top - 6, 8, ink.opacity(0.36), mono: true)
-            text(&g, linked && s.trafficAvailable ? String(localized: "现在", bundle: .wgLocalized) : String(localized: "暂无采样", bundle: .wgLocalized), right, top - 6, 8, ink.opacity(0.50), anchor: .trailing)
+            text(&g, detail, right, mid - 17, 9, ink.opacity(0.84), anchor: .trailing)
         }
-        let start = left + 67, width = right - start
         stroke(&g, [(start, mid), (right, mid)], ink.opacity(0.14))
         // 时间刻度独立于流量，缺测时只保留标尺。
         for second in 0...30 {
@@ -570,25 +579,9 @@ private struct WgLinkComposition {
         if let inspection, linked {
             let age = end.timeIntervalSince(inspection.at)
             let x = start + width * CGFloat(1 - age / 30)
-            stroke(&g, [(x, mid - 15), (x, mid + 13)], ink.opacity(0.8), 0.8)
-            g.fill(Path(ellipseIn: CGRect(x: x - 2, y: mid - 2, width: 4, height: 4)), with: .color(ink))
+            stroke(&g, [(x, mid - 10), (x, mid + 10)], ink.opacity(0.8), 0.8)
+            g.fill(Path(ellipseIn: CGRect(x: x - 2, y: mid - 2, width: 4, height: 4)), with: .color(pinned ? ink : ink.opacity(0.7)))
         }
-        text(&g, String(localized: "收 / 发", bundle: .wgLocalized), left, mid + 2, 8, ink.opacity(0.4))
-    }
-
-    private func footer(_ g: inout GraphicsContext) {
-        let textValue: String
-        if phase == .home { textValue = String(localized: "受信任网络中保持安静", bundle: .wgLocalized) }
-        else if phase == .connecting { textValue = String(localized: "连接确认后开始记录", bundle: .wgLocalized) }
-        else if phase != .linked { textValue = String(localized: "建立链路后恢复观测", bundle: .wgLocalized) }
-        else if !s.trafficAvailable { textValue = String(localized: "等待新的有效采样", bundle: .wgLocalized) }
-        else if alarm == .transmitStall { textValue = String(localized: "依据字节计数判断，正在等待发送恢复", bundle: .wgLocalized) }
-        else if alarm == .unstable { textValue = String(localized: "检测到频繁自愈，继续观察链路", bundle: .wgLocalized) }
-        else if let recovered = s.recoveryEvent, let sampled = s.lastDataAt,
-                sampled.timeIntervalSince(recovered) >= 0 && sampled.timeIntervalSince(recovered) < 3 { textValue = String(localized: "遥测已恢复", bundle: .wgLocalized) }
-        else { textValue = String(localized: "真实采样 · 事件触发", bundle: .wgLocalized) }
-        let hint = pinned ? String(localized: "已固定采样 · 再点解除", bundle: .wgLocalized) : (compact ? String(localized: "移动感应 · 轨迹可探查", bundle: .wgLocalized) : textValue + String(localized: " · 移动感应 / 点击聚焦 / 探查轨迹", bundle: .wgLocalized))
-        text(&g, hint, size.width - 22, compact ? 421 : 321, compact ? 8 : 9, alarm != nil ? accent : ink.opacity(0.51), anchor: .trailing)
     }
 
     // MARK: - 确定性绘图基元
