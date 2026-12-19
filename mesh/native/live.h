@@ -36,7 +36,7 @@ static int live_table(Live *c, int index, const char *replacement, axis_aip *nex
         }
         if (!n) return EINVAL;
     }
-    // Only an exit's two IPv4 halves may contain other prefixes: longest match decides (spec 8).
+    // Only an exit's two IPv4 halves may contain other prefixes: longest match decides (spec §7.6).
     // Any other overlap could let a withdrawal hand a more specific route to another owner.
     for (size_t i = 0; i < next->n; i++) {
         axis_aip_entry *a = &next->e[i];

@@ -160,8 +160,10 @@ static void change_member(const char *ip, int busy, const char *field, const cha
         memmove(p->info + i, p->info + i + 1, (count - i) * sizeof(MemberInfo));
         memset(p->nodes + count, 0, sizeof(Card));
         memset(p->info + count, 0, sizeof(MemberInfo));
-        p->delegation = (Delegation){0};
     }
+    // An administrator edit is a checkpoint: it signs the whole roster, including a member a
+    // delegate appended, so the delegation goes (docs/mesh-phase-two.md).
+    p->delegation = (Delegation){0};
     seal_roster(&next, &admin, &b.p);
     commit_change(busy);
     puts(field ? "Signed route updated. The member's gateway forwards only after axis gateway on (OpenWrt) or its own setup."

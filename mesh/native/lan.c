@@ -240,7 +240,7 @@ static void network_change(const char *operation, const char *cidr, int local) {
 static void add_route(const char *cidr) { network_change("add", cidr, 0); }
 
 // What a member may source and receive here: its own /32, its signed subnet and, for the exit
-// this device selected, both IPv4 halves (longest match keeps every other owner, spec 8).
+// this device selected, both IPv4 halves (longest match keeps every other owner, spec §7.6).
 static int exit_gateway = -1;
 static void allowance(const Policy *p, int i, char *out, size_t n) {
     int k = snprintf(out, n, "%s/32", p->nodes[i].ip);
