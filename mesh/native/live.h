@@ -113,6 +113,13 @@ done:
     return err;
 }
 
+// The Mesh passes its userspace reason by name (AXIS_MESH_USER). An unknown name is an error.
+static int leave_kernel_named(conf *cf, const char *name) {
+    for (int i = 0; i < USER_NREASONS; i++)
+        if (!strcmp(name, user_reason_name[i])) return leave_kernel(cf, i), 0;
+    fprintf(stderr, "AXIS Mesh: unknown userspace reason %s\n", name);
+    return -1;
+}
 #ifndef _WIN32
 // Only the root-owned Mesh process issues peer operations. The UAPI
 // loop buffers the complete, bounded request before taking any locks.
@@ -189,7 +196,9 @@ static int live_init(conf *cf) {
         parse_hex(key, cf->priv, 32) || inet_pton(AF_INET, ip, &v4) != 1) return -1;
     axis_wipe(key, sizeof key);
     cf->table_off = cf->dup = cf->naddr = 1;
-    cf->kernel = getenv("AXIS_MESH_USER") ? PATH_USER : PATH_AUTO;
+    cf->kernel = PATH_AUTO;
+    const char *user = getenv("AXIS_MESH_USER"); // a reason from conf.h, set by the Mesh
+    if (user && leave_kernel_named(cf, user)) return -1;
     cf->port = 42100;
 #ifdef __APPLE__
     if (getenv("AXIS_OUTBOUND")) {
