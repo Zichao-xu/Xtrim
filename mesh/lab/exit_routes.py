@@ -29,11 +29,13 @@ def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
                 raise AssertionError({p.name: p.read_text()[-900:] for p in root.glob("*.log")})
             time.sleep(.1)
 
-    # A fake resolvconf records the exit DNS change instead of editing the guest's resolver.
+    # Fake resolvectl and resolvconf record the exit DNS change instead of editing the guest's resolver.
     tools = root/"tools"
     tools.mkdir()
-    (tools/"resolvconf").write_text('#!/bin/sh\necho "$@" >> "$AXIS_TEST_DNS"; cat >> "$AXIS_TEST_DNS"\n')
-    (tools/"resolvconf").chmod(0o755)
+    for tool, body in (("resolvectl", 'echo "$@" >> "$AXIS_TEST_DNS"'),
+                       ("resolvconf", 'echo "$@" >> "$AXIS_TEST_DNS"; cat >> "$AXIS_TEST_DNS"')):
+        (tools/tool).write_text("#!/bin/sh\n" + body + "\n")
+        (tools/tool).chmod(0o755)
 
     def tunnel(n, *args, ticket="/dev/null"):
         return launch(n, n+".log", "unshare", "--mount", "--propagation", "private", "sh", "-ec",
@@ -135,7 +137,7 @@ while True:
         b = tunnel("b", "connect")
         wait(lambda: "Routing IPv4 and system DNS via " + ips["a"] in log("b"))
         dns = (root/"b.dns").read_text()
-        assert "nameserver " + ips["a"] in dns, dns
+        assert ips["a"] in dns, dns
         # Unbound sockets now route A's outer address into the tunnel; Mesh's bound sockets do not.
         assert "axis" in route("b", "192.0.2.1"), route("b", "192.0.2.1")
         wait(lambda: reach("b", "198.51.100.2") and reach("b", "192.168.77.2"))
