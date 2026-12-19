@@ -104,6 +104,4 @@ jobs:
           sh ios/export.sh
       - name: Build Xtrim for Android
         if: matrix.target == 'android'
-        run: |
-          flutter build apk --release --target-platform android-arm64 --no-pub --build-number="$GITHUB_RUN_NUMBER"
-          unzip -tq build/app/outputs/flutter-apk/app-release.apk lib/arm64-v8a/libaxis.so
+        run: sh android/apks.sh --build-number="$GITHUB_RUN_NUMBER"

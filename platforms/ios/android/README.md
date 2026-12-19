@@ -9,8 +9,10 @@ the Android TUN descriptor directly. No third-party VPN plugin is required.
 ## Build
 
 Use Flutter 3.41.9, JDK 17, Android SDK 36 and the NDK version declared in
-[app/build.gradle.kts](app/build.gradle.kts) on macOS or Linux. The target is
-ARM64 with Android 9 or later. AXIS uses bionic's `getentropy` from API 28.
+[app/build.gradle.kts](app/build.gradle.kts) on macOS or Linux. Android 9
+or later is required for bionic's `getentropy` (API 28). The native AXIS core
+requires AES and PMULL on ARM64 or AES-NI and PCLMULQDQ on x86_64. Android
+must support 64-bit apps. There is no 32-bit ARM or x86 build.
 The first build downloads and verifies the same native sources as iOS.
 
 From `platforms/ios` run
@@ -19,12 +21,21 @@ From `platforms/ios` run
 flutter pub get --enforce-lockfile
 dart analyze lib test
 flutter test --no-pub
-flutter build apk --release --target-platform android-arm64 --no-pub
+sh android/apks.sh
 ```
 
-Sign the resulting `build/app/outputs/flutter-apk/app-release.apk` before
-installing. Keep the signing key outside the repository and use the same
-key for updates. For development use `flutter run` on an ARM64 device.
+The script checks three standalone APKs in `build/app/outputs/flutter-apk/`.
+
+| APK | Supported Android ABIs |
+| --- | --- |
+| `app-release.apk` (universal) | arm64-v8a and x86_64 |
+| `app-arm64-v8a-release.apk` | arm64-v8a |
+| `app-x86_64-release.apk` | x86_64 |
+
+Sign all three with the same key before distribution. Keep the key outside
+the repository. All APKs use the shared version code so sideloaded updates
+can switch between universal and single-ABI packages without clearing data.
+For development use `flutter run` on a supported device.
 
 ## Connection checks
 
@@ -69,6 +80,11 @@ saved rule is inactive, reopen settings to restore it. Device-specific
 background limits and location restrictions can affect automatic behavior.
 
 ## Preview coverage
+
+On an Android 15 ARM64 emulator, installing the universal APK over the ARM64
+APK and switching back preserved the enrolled identity. Each manual reconnect
+restored two-way member traffic. The first probes during reconnection to the
+universal build timed out. The x86_64 build has passed packaging checks only.
 
 Android 15 ARM64 emulation covered admission, two-way member packets,
 guard with an empty list, switching between trusted Wi-Fi and simulated

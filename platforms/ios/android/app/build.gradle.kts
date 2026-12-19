@@ -13,12 +13,32 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        ndk { abiFilters += "arm64-v8a" }
+    }
+    val supported = mapOf("android-arm64" to "arm64-v8a", "android-x64" to "x86_64")
+    val targets = providers.gradleProperty("target-platform").orNull?.split(",") ?: supported.keys
+    val abis = targets.mapNotNull { supported[it] }
+    require(abis.isNotEmpty()) { "AXIS requires arm64-v8a or x86_64" }
+    if (splits.abi.isEnable) {
+        splits.abi.reset()
+        splits.abi.include(*abis.toTypedArray())
+        splits.abi.isUniversalApk = true
+    } else {
+        buildTypes.configureEach { ndk.abiFilters.retainAll(abis) }
     }
     buildTypes.getByName("release") { proguardFiles("proguard-rules.pro") }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+// APKs are sideloaded. Flutter's per-ABI Play version offsets prevent
+// switching back to the universal APK without uninstalling.
+if (android.splits.abi.isEnable) {
+    @Suppress("DEPRECATION")
+    android.applicationVariants.configureEach {
+        outputs.forEach {
+            (it as com.android.build.gradle.api.ApkVariantOutput).versionCodeOverride = flutter.versionCode
+        }
     }
 }
 flutter { source = "../.." }
