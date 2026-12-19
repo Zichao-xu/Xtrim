@@ -6,6 +6,32 @@ changes skip publication. Explicit numeric tags are also supported. A stable
 release requires manual promotion. The publisher validates every native
 package before creating the tag and syncing the repositories.
 
+## Windows
+
+Check the [first submission](https://github.com/microsoft/winget-pkgs/pull/511619).
+Once the community catalog lists AXIS, use PowerShell:
+
+```powershell
+winget show --id Zichao-xu.AXIS --exact --source winget
+winget install --id Zichao-xu.AXIS --exact --source winget
+```
+
+Open a new terminal and run `axis version` and `axis mesh`. Use
+`winget upgrade --id Zichao-xu.AXIS --exact --source winget` for updates.
+The portable package includes the companion programs for x64 or ARM64.
+It does not install a kernel driver.
+
+After publishing a numbered preview, the [WinGet workflow](../.github/workflows/winget.yml)
+checks both ZIPs against SHA256SUMS, tests installation on Windows x64 and
+opens a community PR per tag. Microsoft reviews each submission separately.
+A failed submission does not block Linux feeds. To retry, run WinGet on main
+with the existing tag. Repeated runs reuse the submission.
+
+Maintainers must configure the repository Actions secret `WINGET_TOKEN`
+for the [submission fork](https://github.com/Zichao-xu/winget-pkgs) and
+upstream PRs. See [token setup](https://github.com/microsoft/winget-create/blob/main/doc/token.md).
+Pull requests run validation only.
+
 ## Choose a package
 
 | Target | Release filename | Installed commands |

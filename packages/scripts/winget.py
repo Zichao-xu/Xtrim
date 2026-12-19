@@ -117,7 +117,7 @@ def submit(tag, folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag")
-    parser.add_argument("--submit", action="store_true")
+    parser.add_argument("--submit", metavar="TESTED_SHA256", help="Submit only the tested manifests")
     parser.add_argument("--out", type=Path, default=Path("winget"))
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
@@ -125,5 +125,12 @@ if __name__ == "__main__":
                         "-p", "axis-windows-*.zip", "-p", "SHA256SUMS"], check=True)
         folder = Path(tmp) / "submission" if args.submit else args.out
         stage(args.tag, Path(tmp), folder)
+        digest = hashlib.sha256()
+        for manifest in sorted(folder.glob("*.yaml")):
+            digest.update(manifest.read_bytes())
         if args.submit:
+            if args.submit != digest.hexdigest():
+                raise ValueError("Manifests changed after Windows validation")
             submit(args.tag, folder)
+        else:
+            print(digest.hexdigest())
