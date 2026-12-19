@@ -64,7 +64,8 @@ loop. Use `connect` for new deployments.
 Extract the archive for your architecture to a protected directory.
 Keep the two symlinks. The single static executable runs Mesh by default
 and the AXIS tunnel engine when invoked as axis-tun.
-Linux needs root for startup, TUN, procfs, a shell and iproute2.
+Linux needs root for startup, TUN, procfs and a shell; interfaces and routes
+use netlink, so no iproute2 or ip-full is needed.
 No Python, pip, OpenSSH, external crypto library or database is required.
 
 On Windows run the extracted `axis.exe` as administrator to connect.
