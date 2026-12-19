@@ -381,7 +381,7 @@ void signal_paths(void) {
             uint8_t candidate[6];
             memcpy(candidate, other.mapped + 2, 4);
             memcpy(candidate + 4, other.mapped, 2);
-            advertise(peer, 0, candidate, 0);
+            advertise(peer, 0, candidate);
         }
     }
     if (!signal_active()) {

@@ -9,7 +9,7 @@ static void ready_proof(uint8_t *out, const Ticket *t, const Ready *r) {
     axis_hmac(out, t->secret, 32, "AXIS ready v7", 13, r, offsetof(Ready,proof));
 }
 static void reserve(Ticket *t, SigningKey *admin) {
-    CHECK(directory_group(&b.p) && !access("redeemer", F_OK), "no online member offering redemption");
+    CHECK(!access("redeemer", F_OK), "no online member offering redemption");
     next = b;
     next.p.delegation = (Delegation){0};
     Grant *g = &next.p.delegation.grant;

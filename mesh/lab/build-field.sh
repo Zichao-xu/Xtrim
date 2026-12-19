@@ -14,4 +14,4 @@ esac
 zig cc -target "$target" -Os -s -static -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -Imesh/native -Ithird_party/mldsa-native/mldsa -Icore/include -Icore/src \
     -Icore/arch/aarch64 -Icore/arch/x86_64 -o "$out/$program" \
-    "mesh/lab/$program.c" mesh/native/keys.c mesh/native/stun.c mesh/native/transport.c mesh/native/hubkey.c core/src/*.c core/src/pq_asm.S "$@"
+    "mesh/lab/$program.c" mesh/native/keys.c mesh/native/stun.c mesh/native/transport.c core/src/*.c core/src/pq_asm.S "$@"

@@ -38,24 +38,22 @@ _Noreturn void flow_fail(void);
             MESH_FAIL();                                                                                    \
         }                                                                                               \
     } while (0)
-enum { LIMIT = 17, LEGACY = LIMIT + 1, V6_SLOTS = 100, SLOTS = AXIS_KIF_PEERS + 1 };
+// LIMIT bounds concurrent member relay connections (transport.h).
+enum { LIMIT = 17, SLOTS = AXIS_KIF_PEERS + 1 };
 typedef struct {
     uint8_t pk[AXIS_DSA_PK], kem[AXIS_MLKEM_PK_LEN];
 } Public;
 typedef struct { uint8_t v4[4], v6[16]; } Hints;
 typedef struct {
-    char key[65];
-    union {
-        char ip[128]; // Legacy cards include dual-stack hub addresses.
-        struct { char ipv4[16]; uint8_t admission[32]; Hints hints; uint8_t alternate[60 / 4][4]; };
-    };
+    char key[65], ip[16];
+    uint8_t admission[32];
+    Hints hints;
+    uint8_t alternate[60 / 4][4];
     Public auth;
 } Card;
+// subnet: a private IPv4 network behind this member, signed by the administrator, or "-".
 typedef struct {
-    uint8_t ct[AXIS_MLKEM_CT_LEN], encrypted[V6_SLOTS][32], tag[16];
-} Box;
-typedef struct {
-    char name[64], endpoint[16], role[5];
+    char name[64], endpoint[16], role[5], subnet[19];
 } MemberInfo;
 typedef struct {
     uint8_t serial[32], delegate[32], until[8], bearer[AXIS_DSA_PK];
@@ -66,22 +64,34 @@ typedef struct {
     Grant grant;
     uint8_t proof[AXIS_DSA_SIG], device[AXIS_DSA_SIG], receipt[AXIS_DSA_SIG], claimed;
 } Delegation;
+// Format 7, the only signed directory (D017).
 typedef struct {
     char magic[8], version[21];
-    uint8_t count, hub;
+    uint8_t count;
     Card nodes[SLOTS];
     uint8_t admin[AXIS_DSA_PK];
-    union { Box boxes[V6_SLOTS]; Delegation delegation; };
+    Delegation delegation;
     MemberInfo info[SLOTS];
 } Policy;
+// A private IPv4 network written as its base address and prefix, inside one RFC 1918 block.
+static inline int private_subnet(const char *s, uint32_t *base, uint32_t *mask) {
+    char addr[16], bits[3], extra;
+    struct in_addr ip;
+    if (sscanf(s, "%15[0-9.]/%2[0-9]%c", addr, bits, &extra) != 2 || inet_pton(AF_INET, addr, &ip) != 1 ||
+        bits[0] == '0')
+        return 0;
+    int n = atoi(bits);
+    uint32_t a = ntohl(ip.s_addr);
+    *base = a, *mask = n >= 32 ? UINT32_MAX : ~(UINT32_MAX >> n);
+    return n <= 32 && (a & *mask) == a &&
+           ((n >= 8 && a >> 24 == 10) || (n >= 12 && a >> 20 == 0xac1) || (n >= 16 && a >> 16 == 0xc0a8));
+}
 static inline int exit_member(const Policy *p, int me, const char *id) {
     for (int i = 0; id && i < p->count; i++)
         if (i != me && !strcmp(p->info[i].role, "exit") &&
             (!strcmp(id, p->nodes[i].key) || !strcmp(id, p->nodes[i].ip))) return i;
     return -1;
 }
-static inline int directory_group(const Policy *p) { return !memcmp(p->magic, "AXISPQ7", 8); }
-static inline int managed_group(const Policy *p) { return directory_group(p) || !memcmp(p->magic, "AXISPQ6", 8); }
 typedef struct {
     uint8_t seed[32], sk[AXIS_DSA_SK], kem[AXIS_MLKEM_SK_LEN];
     Public auth;
@@ -93,7 +103,6 @@ void save_exact(const char *, const void *, size_t);
 void generate_key(SigningKey *);
 void credentials(const char *, SigningKey *, int);
 void decode(uint8_t *, const char *, size_t);
-void addresses(const char *, const Policy *);
 void tag(uint8_t *, int, const uint8_t *, size_t);
 int valid_tag(const uint8_t *, int, const uint8_t *, size_t);
 void invitation_key(uint8_t *, uint8_t *, const uint8_t *);
@@ -102,17 +111,15 @@ void hex(char *, const uint8_t *, size_t);
 void unhex(uint8_t *, const char *);
 size_t load(const char *, char *, size_t);
 typedef struct {
-    const char *filter_ip, *via, *subnet, *selected, *iface, *assist, *seeds[SLOTS];
-    const char *mapping, *gateway, *member, *ice, *turn;
-    int share, invitations, redeem, tcp, watch, automatic;
-    int lease, idle, check_udp, exit_v4, relay_only, nseed, dynamic;
+    const char *selected, *mapping, *gateway, *member, *ice, *turn;
+    int share, invitations, redeem, automatic, lease;
 } Options;
 extern Options options;
 extern uint16_t tunnel_port;
 extern char **mesh_argv;
-int probe_dns(const char *, const char *, int);
+int dns_probe(const char *, const char *, int, unsigned char[17]);
+int dns_answered(int, const unsigned char[17]);
 int running(void);
-void refresh_members(void);
 int usable_v4(const uint8_t raw[4]);
 void gather_alternates(Card *);
 void gather_hints(Hints *);
@@ -120,13 +127,11 @@ void apply_members(const Policy *, int, const Policy *, int);
 int64_t millis(void);
 void run_mesh(const Policy *, int, char *, const SigningKey *, const uint8_t *);
 void start_tunnel(const Card *, const char *);
-void routes(const Policy *, int, char *, const char *(*endpoint)(int, const char *));
+void routes(const Policy *, int, char *);
+int routed_subnet(const Policy *, int, int);
+void outer_socket(int, int);
 int pair_installed(int);
 void pair_roster(const Policy *, int);
 int worker_running(int);
 void enable_pair(int, const char *, int);
-void install(const Card *, int, const char *, const char *);
-int lan_poll(const Policy *, int, const uint8_t *, uint16_t);
-void lan_receive(const Policy *, int, const uint8_t *, const uint8_t *, int);
-enum { LAN_WINDOW_MS = 1500 };
 int input(const char *, int);
