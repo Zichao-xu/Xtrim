@@ -28,6 +28,49 @@ The choice is pinned to a node ID in the VPN configuration. While the VPN is up,
 an unavailable or withdrawn exit does not fall back to another member.
 Open **我的网络** and tap **停用出口并重新连接** to clear a stale selection.
 
+## Purity (纯良模式)
+
+On an unmanaged iPhone, disable automatic control, then open an online
+authorized exit and choose **开启纯良并重连**. The switch restarts the VPN.
+Keep Xtrim in front until the new session reports its exit. The interval
+before the new VPN starts is unprotected. Purity is opt-in.
+
+Purity requests [full-tunnel routing](https://developer.apple.com/documentation/networkextension/routing-your-vpn-network-traffic)
+with `includeAllNetworks` and an unconditional On Demand connect rule.
+It suspends Wi-Fi exceptions and disables the optional local, push, cellular
+and device exclusions where available. Local services and notifications
+may stop working. All ordinary IPv4 destinations, including domestic ones,
+and system DNS use the same selected exit. AXIS has no IPv6 forwarding here.
+No alternate exit or direct fallback is configured when the exit disappears.
+The dashboard checks the saved policy and a fresh authenticated tunnel report.
+It cannot certify packet delivery or absence of leaks.
+
+Use **纯良设置 → 退出纯良并断开** to disable On Demand and disconnect.
+The trusted list is retained for manual reactivation of automatic control.
+A disabled VPN cannot protect traffic. iOS retains system exceptions.
+
+Before acceptance on a physical device, compare IPv4, IPv6 and DNS at a
+controlled destination and on the physical link. Test existing and new
+connections with exit loss, revocation, recovery, Wi-Fi/cellular handover,
+sleep, extension termination and a manual disconnect. Check a previously
+trusted SSID, LAN access, notifications and reactivation of ordinary guard.
+Verify IPv6 cannot bypass the exit. These checks are pending.
+
+## Automatic VPN
+
+After joining, open **设置 → 自动守护**, enter a trusted Wi-Fi name and
+save with the switch on. The feature defaults to off. iOS evaluates
+[VPN On Demand rules](https://developer.apple.com/documentation/networkextension/neondemandrule)
+in order. A listed Wi-Fi name disconnects the tunnel. All other networks
+request a connection using the saved exit choice. An empty list trusts
+nothing. Names alone cannot distinguish networks with the same SSID.
+Disable automatic control before manually connecting or switching exits.
+There is no traffic blocking during transitions.
+
+For device acceptance, test both directions between a listed Wi-Fi and
+cellular, then an unlisted Wi-Fi, with the app in the background. Check
+system VPN status, member traffic and the selected exit after reconnecting.
+
 ## Core updates
 
 The iOS build compiles the packet extension from the same native
@@ -55,7 +98,7 @@ flutter build ios --release --no-codesign
 sh ios/export.sh
 ```
 
-AirDrop `build/Xtrim-Mesh-0.1.9.zip`. Extract the single IPA on the
+AirDrop `build/Xtrim-Mesh-0.1.14.zip`. Extract the single IPA on the
 iPhone, then open it in the signing app. The local ad hoc
 signatures preserve the entitlement templates. For installation sign
 both the host and the embedded AxisTunnel.appex with compatible profiles
@@ -121,6 +164,8 @@ Run the status transport and provider serialization tests on macOS from `platfor
 
 ```sh
 mkdir -p build
+clang -Wall -Werror -fobjc-arc -framework Foundation -framework NetworkExtension test/guard.m -o build/guard-test
+build/guard-test
 clang -Wall -Wextra -Werror -fobjc-arc -framework Foundation vendor/axis/platform/ios/tests/status.m -o build/status-test
 build/status-test
 clang -Os -Werror -fobjc-arc -Ivendor/axis/platform/ios -framework Foundation -framework NetworkExtension vendor/axis/platform/ios/tests/report.m -o build/report-test

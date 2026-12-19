@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -83,9 +84,14 @@ class _DashboardState extends State<Dashboard> {
   Timer? timer;
   bool polling = false, busy = false, joined = false;
   String state = 'off', address = '', message = '';
+  bool automatic = false, purity = false, strict = false;
+  bool guardInactive = false;
+  bool get managed => automatic || purity;
+  String get manualHint => purity ? '切换出口前请先退出纯良模式。' : '切换出口前请先关闭自动守护。';
+  List<String> trusted = [];
   List<Device> devices = [];
   String selected = '', core = '';
-  String? pendingExit;
+  ({String id, bool purity})? pendingExit;
   Device? get gateway => devices.where((d) => d.exitId == selected).firstOrNull;
   double? sampleTime;
   int rx = 0, tx = 0;
@@ -94,21 +100,32 @@ class _DashboardState extends State<Dashboard> {
   bool get running => state == 'up' || state == 'starting';
   bool get missingReport => state == 'up' && address.isEmpty;
   bool get online => state == 'up' && devices.any((d) => d.active);
-  String get label => switch (state) {
-    'up' =>
-      missingReport
-          ? 'VPN 已启动'
-          : selected.isNotEmpty && gateway?.active != true
-          ? '等待出口'
-          : online
-          ? '已连接'
-          : '等待对端',
-    'starting' => '连接中',
-    'stopping' => '断开中',
-    _ => '未连接',
-  };
+  String get label => purity && !strict
+      ? '请检查设置'
+      : switch (state) {
+          'up' =>
+            missingReport
+                ? 'VPN 已启动'
+                : selected.isNotEmpty && gateway?.active != true
+                ? '等待出口'
+                : online
+                ? '已连接'
+                : '等待对端',
+          'starting' => '连接中',
+          'stopping' => '断开中',
+          _ => '未连接',
+        };
   String get hint {
+    if (guardInactive) return '自动守护未运行。请打开设置并重新保存，或关闭自动守护。';
+    if (purity && !strict) return '纯良设置未生效。请退出纯良模式，再从出口节点重新开启。';
     if (message.isNotEmpty) return message;
+    if (purity) {
+      if (state != 'up') return '纯良尚未连接，当前无法确认防泄漏保护。';
+      if (missingReport) return '等待纯良隧道确认，暂时无法核实出口状态。';
+      if (gateway == null) return '出口授权已失效。纯良保留全局路由，暂停上网。';
+      if (!gateway!.active) return '纯良正在等待出口恢复，国内外访问均可能中断。';
+      return '纯良模式 · 国内外 IPv4 和系统 DNS 经 ${gateway!.name}。IPv6 不转发。';
+    }
     if (state == 'starting') return '正在验证网络身份并启动 VPN。';
     if (missingReport) return '暂未收到 VPN 扩展的设备信息，正在重试。';
     if (state == 'up' && selected.isNotEmpty) {
@@ -119,6 +136,7 @@ class _DashboardState extends State<Dashboard> {
     }
     if (state == 'up' && !online) return 'VPN 已启动，等待收到设备的认证数据。';
     if (online) return '仅网络成员地址通过 Xtrim。';
+    if (automatic) return '受信任的 Wi-Fi 下断开 VPN，其他网络自动连接。';
     return joined ? '已保留网络身份，可以重新连接。' : '请使用网络管理员提供的一次性邀请加入。';
   }
 
@@ -145,7 +163,12 @@ class _DashboardState extends State<Dashboard> {
 
   String failure(Object e) => switch (e is PlatformException ? e.code : '') {
     'androidPermission' => '未获 VPN 授权，请在系统提示中允许连接。',
+    'wifiPermission' => '识别受信任 Wi-Fi 需要精确位置权限。也可清空名单，让所有网络都连接 VPN。',
+    'wifiLocation' => '请打开系统定位服务后再保存，或清空受信任名单。',
     'androidStart' => 'VPN 未能启动，请检查系统的 VPN 设置。',
+    'guard' => '守护设置未保存，请检查系统 VPN 配置后重试。',
+    'purity' => '请在设置中检查纯良状态，退出纯良模式后才能手动操作。',
+    'automatic' => '请先关闭自动守护再手动操作。',
     'permission' => '无法配置 VPN，请检查签名权限并允许添加 VPN。',
     'extension' => '未找到 VPN 扩展，请检查安装包和扩展签名。',
     'busy' => 'VPN 正在切换，请稍后重试。',
@@ -165,7 +188,12 @@ class _DashboardState extends State<Dashboard> {
       if (!mounted || busy || request != generation || s == null) return;
       setState(() {
         final next = s['state'] as String;
-        if (next == 'off' && running) {
+        automatic = s['guard'] == true;
+        guardInactive = s['guardInactive'] == true;
+        purity = s['purity'] == true;
+        strict = s['strict'] == true;
+        trusted = List<String>.from(s['trusted'] ?? []);
+        if (next == 'off' && running && !managed) {
           message = joined
               ? '连接已中断，请检查网络和成员资格。'
               : '未能加入，请检查邀请是否有效、邀请方是否在线及 VPN 权限。';
@@ -220,6 +248,7 @@ class _DashboardState extends State<Dashboard> {
       }
     } finally {
       polling = false;
+      if (managed) pendingExit = null;
       if (mounted && state == 'off' && pendingExit != null) await toggle();
     }
   }
@@ -231,7 +260,7 @@ class _DashboardState extends State<Dashboard> {
   }
 
   Future<void> toggle() async {
-    if (busy || state == 'stopping') return;
+    if (busy || state == 'stopping' || managed) return;
     String? invitation;
     final stop = running;
     if (!stop && !joined) {
@@ -248,7 +277,9 @@ class _DashboardState extends State<Dashboard> {
       if (!stop) pendingExit = null;
       await channel.invokeMethod<void>(
         stop ? 'stop' : 'start',
-        stop || choice == null ? invitation : {'selected': choice},
+        stop || choice == null
+            ? invitation
+            : {'selected': choice.id, if (choice.purity) 'purity': true},
       );
       if (mounted) {
         setState(() {
@@ -315,6 +346,217 @@ class _DashboardState extends State<Dashboard> {
     ]);
   }
 
+  Future<void> openSettings() async {
+    if (purity) {
+      final leave = await sheet<bool>('纯良模式', [
+        Text(hint),
+        const Text('所有 Wi-Fi 和蜂窝网络都请求连接。受信任名单已暂停。系统必要流量可能例外。手动关闭 VPN 后无法保护。'),
+        const Text('退出后将断开 VPN 并恢复手动控制，网络可以直连。'),
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('退出纯良并断开'),
+        ),
+      ]);
+      if (leave != true || !mounted || busy) return;
+      generation++;
+      setState(() => busy = true);
+      try {
+        await channel.invokeMethod<void>('endPurity');
+        if (mounted) {
+          setState(() {
+            state = 'stopping';
+            address = '';
+            devices = [];
+            message = '';
+          });
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(failure(e))));
+        }
+      } finally {
+        if (mounted) {
+          setState(() => busy = false);
+          await refresh();
+        }
+      }
+      return;
+    }
+    var enabled = automatic;
+    final names = [...trusted];
+    var input = '';
+    String? error;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: const Text('设置'), centerTitle: true),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
+              child: StatefulBuilder(
+                builder: (context, update) {
+                  void save() async {
+                    final next = [...names];
+                    if (input.isNotEmpty) {
+                      if (input.trim().isEmpty ||
+                          utf8.encode(input).length > 32) {
+                        update(() => error = '名称不能为空，最多 32 字节');
+                        return;
+                      }
+                      if (next.contains(input)) {
+                        update(() => error = '已添加这个 Wi-Fi');
+                        return;
+                      }
+                      next.add(input);
+                    }
+                    if (busy || !mounted) return;
+                    generation++;
+                    setState(() => busy = true);
+                    update(() => error = null);
+                    try {
+                      await channel.invokeMethod<void>('guard', {
+                        'enabled': enabled,
+                        'trusted': next,
+                      });
+                      if (!mounted) return;
+                      setState(() {
+                        automatic = enabled;
+                        trusted = next;
+                        message = '';
+                      });
+                      if (context.mounted &&
+                          ModalRoute.of(context)!.isCurrent) {
+                        Navigator.pop(context, true);
+                      }
+                    } catch (e) {
+                      if (context.mounted) update(() => error = failure(e));
+                    } finally {
+                      if (mounted) {
+                        setState(() => busy = false);
+                        if (context.mounted) update(() {});
+                      }
+                    }
+                  }
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      panel(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                secondary: const Icon(Icons.shield_outlined),
+                                title: const Text(
+                                  '自动守护',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                                value: enabled,
+                                onChanged: busy || !joined
+                                    ? null
+                                    : (v) => update(() => enabled = v),
+                              ),
+                              const Text('受信任的 Wi-Fi 下断开 VPN，其他网络自动连接。'),
+                              if (!joined)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 10),
+                                  child: Text('请先在首页加入网络，再开启自动守护。'),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (joined) ...[
+                        const SizedBox(height: 16),
+                        const Text('纯良模式需在设备列表中点选在线出口开启。请先关闭自动守护。'),
+                        const SizedBox(height: 24),
+                        panel(
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  '受信任的 Wi-Fi',
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text('同名 Wi-Fi 也会被信任，请避免添加常见名称。'),
+                                if (Theme.of(context).platform ==
+                                    TargetPlatform.android)
+                                  const Text(
+                                    'Android 需要精确位置权限才能识别 Wi-Fi 名称。无法识别时仍连接 VPN。',
+                                  ),
+                                for (final name in names)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(name),
+                                    trailing: IconButton(
+                                      tooltip: '移除',
+                                      icon: const Icon(
+                                        Icons.remove_circle_outline,
+                                      ),
+                                      onPressed: busy
+                                          ? null
+                                          : () => update(
+                                              () => names.remove(name),
+                                            ),
+                                    ),
+                                  ),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  enabled: !busy,
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  smartQuotesType: SmartQuotesType.disabled,
+                                  smartDashesType: SmartDashesType.disabled,
+                                  decoration: const InputDecoration(
+                                    labelText: '添加 Wi-Fi 名称',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  onChanged: (v) => update(() {
+                                    input = v;
+                                    error = null;
+                                  }),
+                                ),
+                                if (enabled && names.isEmpty && input.isEmpty)
+                                  const Text('列表为空，所有网络都会自动连接 VPN。'),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (error != null)
+                          Text(
+                            error!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: busy ? null : save,
+                          child: Text(busy ? '保存中…' : '保存'),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (saved == true && mounted) await refresh();
+  }
+
   Future<void> choose() async {
     if (!joined && !running) {
       await toggle();
@@ -334,7 +576,11 @@ class _DashboardState extends State<Dashboard> {
             onPressed: () => copy(address),
           ),
         ),
-      if (selected.isNotEmpty && !busy && (state == 'up' || state == 'off'))
+      if (managed && selected.isNotEmpty) Text(manualHint),
+      if (!managed &&
+          selected.isNotEmpty &&
+          !busy &&
+          (state == 'up' || state == 'off'))
         exitAction(
           current: true,
           onPressed: () => Navigator.pop(context, true),
@@ -343,12 +589,13 @@ class _DashboardState extends State<Dashboard> {
     if (mounted && clear == true) await switchExit('');
   }
 
-  Future<void> switchExit(String id) async {
+  Future<void> switchExit(String id, {bool protect = false}) async {
+    if (managed) return;
     if (busy || (state != 'up' && state != 'off')) return;
     if (id.isNotEmpty && !devices.any((d) => d.exitId == id && d.active)) {
       return;
     }
-    pendingExit = id;
+    pendingExit = (id: id, purity: protect);
     await toggle();
   }
 
@@ -428,7 +675,7 @@ class _DashboardState extends State<Dashboard> {
 
   Future<void> details(Device d) async {
     final current = d.exitId == selected;
-    final copied = await sheet<bool>(d.name, [
+    final action = await sheet<String>(d.name, [
       for (final row in [
         ('所在网络', network),
         ('连接方式', route(d)),
@@ -448,23 +695,41 @@ class _DashboardState extends State<Dashboard> {
         ),
       if (d.exitId != null) ...[
         const SizedBox(height: 12),
-        const Text('出口可查看和转发 IPv4 流量及系统 DNS。IPv6 仍走本地。切换时 VPN 会短暂断开。'),
-        exitAction(
-          current: current,
-          onPressed: current || d.active
-              ? () => Navigator.pop(context, false)
-              : null,
-        ),
+        if (managed)
+          Text(manualHint)
+        else ...[
+          const Text('普通出口可查看和转发 IPv4 流量及系统 DNS。IPv6 仍走本地。切换时 VPN 会短暂断开。'),
+          exitAction(
+            current: current,
+            onPressed: current || d.active
+                ? () => Navigator.pop(context, 'exit')
+                : null,
+          ),
+          if (d.active) ...[
+            const SizedBox(height: 16),
+            const Text(
+              '纯良模式会在所有网络上自动连接此出口，国内也走出口。出口掉线可能断网，局域网、推送和 IPv6 可能不可用。重连期间保护有空窗。',
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(context, 'purity'),
+              icon: const Icon(Icons.shield_outlined),
+              label: const Text('开启纯良并重连'),
+            ),
+          ],
+        ],
       ],
       const SizedBox(height: 18),
       FilledButton.icon(
-        onPressed: () => Navigator.pop(context, true),
+        onPressed: () => Navigator.pop(context, 'copy'),
         icon: const Icon(Icons.copy_rounded, size: 18),
         label: const Text('复制地址'),
       ),
     ]);
-    if (mounted && copied == false) await switchExit(current ? '' : d.exitId!);
-    if (mounted && copied == true) await copy(d.ip);
+    if (!mounted) return;
+    if (action == 'purity') await switchExit(d.exitId!, protect: true);
+    if (action == 'exit') await switchExit(current ? '' : d.exitId!);
+    if (action == 'copy') await copy(d.ip);
   }
 
   Color get ink => Theme.of(context).colorScheme.onSurface;
@@ -491,30 +756,17 @@ class _DashboardState extends State<Dashboard> {
           'assets/brand-${dark ? 'dark' : 'light'}.png',
           width: 44,
           height: 44,
-          excludeFromSemantics: true,
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Image.asset(
-            'assets/XtrimWordmark.png',
-            semanticLabel: 'Xtrim',
-            width: 122,
-            height: 16,
-            color: ink,
-            filterQuality: FilterQuality.high,
-          ),
+          semanticLabel: 'Xtrim',
         ),
         const Spacer(),
-        Container(
-          decoration: ShapeDecoration(
-            shape: cut,
-            color: ink.withValues(alpha: .08),
+        IconButton(
+          tooltip: '设置',
+          style: IconButton.styleFrom(
+            foregroundColor: ink,
+            minimumSize: const Size.square(44),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: const Text(
-            'Mesh',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
+          onPressed: busy ? null : openSettings,
+          icon: const Icon(Icons.settings_outlined),
         ),
       ],
     );
@@ -566,7 +818,7 @@ class _DashboardState extends State<Dashboard> {
                 Text(
                   label,
                   style: TextStyle(
-                    fontSize: missingReport ? 23 : 32,
+                    fontSize: missingReport || (purity && !strict) ? 23 : 32,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -619,10 +871,23 @@ class _DashboardState extends State<Dashboard> {
           shadowColor: Colors.black.withValues(alpha: .28),
           elevation: 4,
         ),
-        onPressed: busy || state == 'stopping' ? null : toggle,
-        icon: const Icon(Icons.power_settings_new_rounded, size: 24),
+        onPressed: busy || state == 'stopping'
+            ? null
+            : managed
+            ? openSettings
+            : toggle,
+        icon: Icon(
+          managed ? Icons.shield_outlined : Icons.power_settings_new_rounded,
+          size: 24,
+        ),
         label: Text(
-          running
+          purity
+              ? '纯良设置'
+              : automatic
+              ? guardInactive
+                    ? '检查守护设置'
+                    : '自动守护中'
+              : running
               ? '断开连接'
               : joined
               ? '连接网络'
@@ -703,81 +968,110 @@ class _DashboardState extends State<Dashboard> {
   @override
   Widget build(BuildContext context) {
     final count = devices.where((d) => d.active).length;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              children: [
-                LinkStage(
-                  online: online,
-                  child: Column(
-                    children: [brand, const SizedBox(height: 16), connection],
+    final top = MediaQuery.viewPaddingOf(context).top;
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+    final content = SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            children: [
+              LinkStage(
+                online: online,
+                child: Column(
+                  children: [brand, const SizedBox(height: 16), connection],
+                ),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Transform(
+                    transform: Matrix4.skewX(.45),
+                    child: Container(
+                      width: 9,
+                      height: 8,
+                      color: ink,
+                      margin: const EdgeInsets.only(left: 4),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Transform(
-                      transform: Matrix4.skewX(.45),
-                      child: Container(
-                        width: 9,
-                        height: 8,
-                        color: ink,
-                        margin: const EdgeInsets.only(left: 4),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      '网络设备',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        '网络设备',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      missingReport
-                          ? '状态同步中'
-                          : state == 'up'
-                          ? '$count / ${devices.length} 在线'
-                          : state == 'off'
-                          ? '已断开'
-                          : label,
-                      style: TextStyle(color: muted, fontSize: 13),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (devices.isNotEmpty)
-                  panel(
-                    Column(
-                      children: [
-                        for (final d in devices) ...[
-                          if (d != devices.first)
-                            Divider(
-                              height: 1,
-                              indent: 62,
-                              color: Theme.of(context).dividerColor,
-                            ),
-                          deviceRow(d),
-                        ],
+                  ),
+                  Text(
+                    missingReport
+                        ? '状态同步中'
+                        : state == 'up'
+                        ? '$count / ${devices.length} 在线'
+                        : state == 'off'
+                        ? '已断开'
+                        : label,
+                    style: TextStyle(color: muted, fontSize: 13),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (devices.isNotEmpty)
+                panel(
+                  Column(
+                    children: [
+                      for (final d in devices) ...[
+                        if (d != devices.first)
+                          Divider(
+                            height: 1,
+                            indent: 62,
+                            color: Theme.of(context).dividerColor,
+                          ),
+                        deviceRow(d),
                       ],
-                    ),
+                    ],
                   ),
-                const SizedBox(height: 16),
-                Text(
-                  hint,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: muted),
                 ),
-              ],
-            ),
+              const SizedBox(height: 16),
+              Text(
+                hint,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: muted),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+    // iOS exposes safe insets, not island bounds. Only draw in the tall
+    // portrait status bar. The controls and hit targets stay in SafeArea.
+    return Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          content,
+          if (Theme.of(context).platform == TargetPlatform.iOS &&
+              portrait &&
+              top >= 59)
+            Positioned(
+              top: top - 30 - 6,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: Image.asset(
+                    'assets/XtrimWordmark.png',
+                    excludeFromSemantics: true,
+                    height: 12,
+                    color: ink,
+                    filterQuality: FilterQuality.high,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

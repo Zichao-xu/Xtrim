@@ -98,6 +98,8 @@ jobs:
       - name: Build Xtrim for iPhone
         if: matrix.target == 'ios'
         run: |
+          clang -Wall -Werror -fobjc-arc -framework Foundation -framework NetworkExtension test/guard.m -o "$RUNNER_TEMP/guard-test"
+          "$RUNNER_TEMP/guard-test"
           flutter build ios --release --no-codesign --no-pub --build-number="$GITHUB_RUN_NUMBER"
           sh ios/export.sh
       - name: Build Xtrim for Android

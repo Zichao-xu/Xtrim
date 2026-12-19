@@ -45,11 +45,41 @@ key for updates. For development use `flutter run` on an ARM64 device.
    becomes unreachable and the default route remains captured until the user
    clears the selection in **我的网络**. Check member traffic again.
 
+## Automatic guard and Purity
+
+After joining, open **设置** to enable **自动守护**. A matching Wi-Fi name
+disconnects the VPN. Other networks, including unknown names, request a
+connection. An empty list trusts nothing. Android requires precise location
+permission and location services for Wi-Fi names. Xtrim only asks when
+enabling a nonempty list. Matching is local. A name cannot authenticate a
+network. Disable automatic control before changing exits manually.
+
+With automatic guard off, open an authorized online exit and choose
+**开启纯良并重连**. Purity ignores the saved Wi-Fi list, keeps the selected
+exit pinned, routes IPv4 and system DNS through it, and leaves Android's IPv6
+block in effect. With the tunnel up, withdrawing the role keeps the default
+route captured without forwarding to another exit. **纯良设置 → 退出纯良并断开**
+returns to manual control and retains the list.
+
+Both modes use the foreground VPN service and request restart after boot
+or update when VPN consent is still valid. Android system lockdown is not
+enabled. The app excludes its own transport. Boot, reconnection, a stopped
+service or loss of authorization can leave traffic outside the VPN. If a
+saved rule is inactive, reopen settings to restore it. Device-specific
+background limits and location restrictions can affect automatic behavior.
+
 ## Preview coverage
 
-Android 15 ARM64 emulation passed admission, two-way member packets, short
-background use, reconnect, exit routing, DNS and live withdrawal. After
-clearing data and enrolling again at the same address, one run stalled until
-the administrator revoked the previous identity. The cause is unconfirmed.
-Android 9 ARM64 emulation covered launch, consent and invalid input only.
-Physical devices, long background sessions and cellular handover remain open.
+Android 15 ARM64 emulation covered admission, two-way member packets,
+guard with an empty list, switching between trusted Wi-Fi and simulated
+mobile data in the background, and manual control. Purity tests covered
+DNS and IPv4 to a controlled destination, the IPv6 unreachable route,
+withdrawal, restoration and exit. After reboot, an early DNS query failed
+before the peer reconnected. Later queries succeeded. The cellular test
+checked VPN activation, not peer traffic across a real carrier network.
+
+Android 9 ARM64 emulation covered launch, settings, consent and invalid
+input only. Physical devices, actual IPv6 traffic and long background
+sessions remain open. A prior run after clearing data and enrolling again
+at the same address stalled until the administrator revoked the previous
+identity. The cause is unconfirmed.

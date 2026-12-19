@@ -1,111 +1,215 @@
 package org.axisnetwork.xtrim;
 
 import android.app.*;
-import android.content.Context;
-import android.content.Intent;
+import android.content.*;
+import android.content.pm.ServiceInfo;
 import android.net.VpnService;
 import android.os.*;
 import android.system.OsConstants;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import org.json.JSONArray;
+import static org.axisnetwork.xtrim.Guard.*;
 
 public final class MeshService extends VpnService {
     static { System.loadLibrary("axis"); }
     private native void runMesh(String home, String invitation, String selected);
     private static native void stopMesh();
 
-    // One process and one worker. Only the main thread changes the lifecycle.
-    // Keep invitations out of intents, saved state, preferences and notifications.
+    // Only the main thread owns the lifecycle. No invitation goes into an Intent.
     private static String state = "off", ticket;
     private static MeshService owner;
     private static Map<String, Object> report;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private Guard guard;
+    private boolean wanted, worker, protectedSession;
+    private String pinned;
 
     private static String selection(Context context) {
-        return context.getSharedPreferences("mesh", MODE_PRIVATE).getString("exit", "");
+        return prefs(context).getString("exit", "");
+    }
+
+    private static boolean joined(Context context) {
+        return new File(context.getNoBackupFilesDir(), "network").isFile();
     }
 
     static Map<String, Object> status(Context context) {
+        String mode = mode(context), selected = selection(context);
+        boolean purity = PURITY.equals(mode);
         Map<String, Object> value = report == null ? new HashMap<>() : new HashMap<>(report);
         value.put("state", state);
-        value.put("saved", new File(context.getNoBackupFilesDir(), "network").isFile());
-        value.put("selected", selection(context));
+        value.put("saved", joined(context));
+        value.put("selected", selected);
+        value.put("trusted", names(context));
+        value.put("guard", !MANUAL.equals(mode));
+        value.put("purity", purity);
+        value.put("strict", purity && owner != null && owner.protectedSession &&
+            selected.equals(owner.pinned) && report != null && state.equals("up"));
+        value.put("guardInactive", AUTO.equals(mode) && owner == null);
         return value;
     }
 
-    static String connect(Context context, String invite, String selected) {
-        if (!state.equals("off")) return "busy";
-        if (selected != null && !selected.isEmpty() && !selected.matches("[0-9a-f]{64}"))
-            return "androidStart";
+    private static boolean launch(Context context) {
         try {
             context.startForegroundService(new Intent(context, MeshService.class));
-            if (selected != null)
-                context.getSharedPreferences("mesh", MODE_PRIVATE).edit().putString("exit", selected).apply();
-            ticket = invite;
-            state = "starting";
-            return null;
-        } catch (RuntimeException e) {
-            return "androidStart";
+            return true;
+        } catch (RuntimeException e) { return false; }
+    }
+
+    public static final class Boot extends BroadcastReceiver {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (owner == null && !MANUAL.equals(mode(context))
+                && joined(context) && prepare(context) == null) launch(context);
         }
     }
 
-    static void disconnect() {
-        if (state.equals("off") || state.equals("stopping")) return;
-        state = "stopping";
-        report = null;
+    static String guard(Context context, boolean enabled, List<String> names) {
+        if (PURITY.equals(mode(context))) return "purity";
+        if (!joined(context)) return "guard";
+        for (String name : names)
+            if (name == null || name.trim().isEmpty() || name.getBytes(StandardCharsets.UTF_8).length > 32)
+                return "guard";
+        if ((enabled || owner != null) && !launch(context)) return "guard";
+        prefs(context).edit().putString("mode", enabled ? AUTO : MANUAL)
+            .putString("wifi", new JSONArray(names).toString()).apply();
+        return null;
+    }
+
+    static String connect(Context context, String invite, String selected, boolean purity) {
+        if (!MANUAL.equals(mode(context))) return "automatic";
+        if (!state.equals("off")) return "busy";
+        if (purity && (!joined(context) || selected == null || selected.isEmpty())) return "purity";
+        if (selected != null && !selected.isEmpty() && !selected.matches("[0-9a-f]{64}"))
+            return "androidStart";
+        if (!launch(context)) return "androidStart";
+        if (selected != null)
+            prefs(context).edit().putString("exit", selected).putString("mode", purity ? PURITY : MANUAL).apply();
+        ticket = invite;
+        state = "starting";
+        return null;
+    }
+
+    static String stop(Context context, boolean leavePurity) {
+        if (leavePurity) {
+            if (!PURITY.equals(mode(context))) return "guard";
+            prefs(context).edit().putString("mode", MANUAL).apply();
+        } else if (!MANUAL.equals(mode(context))) return "automatic";
         ticket = null;
-        if (owner != null) stopMesh();
+        if (owner != null) owner.shutdown();
+        else state = "off";
+        return null;
+    }
+
+    private void foreground(boolean wifi) {
+        String channel = "mesh";
+        getSystemService(NotificationManager.class).createNotificationChannel(
+            new NotificationChannel(channel, "VPN", NotificationManager.IMPORTANCE_LOW));
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+            PendingIntent.FLAG_IMMUTABLE);
+        Notification notification = new Notification.Builder(this, channel)
+            .setSmallIcon(R.drawable.vpn).setContentTitle("Xtrim VPN")
+            .setContentText("点按查看连接状态和设置").setContentIntent(open).setOngoing(true).build();
+        if (Build.VERSION.SDK_INT < 29) {
+            startForeground(1, notification);
+            return;
+        }
+        int vpn = Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED : 0;
+        // Reboot or a revoked permission may prevent location access. Unknown networks stay protected.
+        if (wifi) {
+            try {
+                startForeground(1, notification, vpn | ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+                return;
+            } catch (SecurityException ignored) {}
+        }
+        startForeground(1, notification, vpn);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
-        if (owner != null) return START_NOT_STICKY;
-        String invitation = ticket;
-        ticket = null;
+        String mode = mode(this);
+        boolean managed = !MANUAL.equals(mode);
         try {
-            if (!state.equals("starting") || prepare(this) != null) {
-                finishSession();
+            if (prepare(this) != null || (!managed && state.equals("off") && owner == null)) {
+                shutdown();
                 return START_NOT_STICKY;
             }
-            String channel = "mesh";
-            getSystemService(NotificationManager.class).createNotificationChannel(
-                new NotificationChannel(channel, "VPN", NotificationManager.IMPORTANCE_LOW));
-            PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
-                PendingIntent.FLAG_IMMUTABLE);
-            startForeground(1, new Notification.Builder(this, channel)
-                .setSmallIcon(R.drawable.vpn).setContentTitle("Xtrim VPN")
-                .setContentText("点按查看连接状态或断开").setContentIntent(open).setOngoing(true).build());
-            String home = getNoBackupFilesDir().getAbsolutePath();
-            String exit = selection(this);
+            List<String> names = AUTO.equals(mode) ? names(this) : Collections.emptyList();
+            foreground(!names.isEmpty());
             owner = this;
-            new Thread(() -> {
-                try { runMesh(home, invitation, exit.isEmpty() ? null : exit); }
-                finally { main.post(this::finishSession); }
-            }, "AXIS").start();
+            if (guard == null) guard = new Guard(this);
+            if (managed) guard.watch(names, main);
+            else {
+                guard.close();
+                // Turning off guard restores manual control without changing a live tunnel.
+                if (state.equals("off")) shutdown();
+                else setWanted(!state.equals("stopping"));
+            }
+            return managed ? START_STICKY : START_NOT_STICKY;
         } catch (RuntimeException e) {
-            finishSession();
+            shutdown();
+            return START_NOT_STICKY;
         }
-        return START_NOT_STICKY;
     }
 
-    private void finishSession() {
-        owner = null;
-        report = null;
+    void setWanted(boolean connect) {
+        wanted = connect;
+        if (!connect) {
+            if (worker && !state.equals("stopping")) {
+                state = "stopping";
+                report = null;
+                stopMesh();
+            } else if (!worker) state = "off";
+            return;
+        }
+        if (worker) return;
+        worker = true;
+        state = "starting";
+        protectedSession = PURITY.equals(mode(this));
+        pinned = selection(this);
+        String home = getNoBackupFilesDir().getAbsolutePath();
+        String invitation = ticket;
+        ticket = null;
+        new Thread(() -> {
+            try { runMesh(home, invitation, pinned.isEmpty() ? null : pinned); }
+            finally { main.post(this::finished); }
+        }, "AXIS").start();
+    }
+
+    private void finished() {
+        boolean restart = wanted && state.equals("stopping");
+        worker = false;
         state = "off";
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        stopSelf();
+        report = null;
+        if (restart) setWanted(true);
+        else if (MANUAL.equals(mode(this)) || wanted || guard == null) shutdown();
     }
 
-    @Override public void onRevoke() { main.post(() -> { if (owner == this) disconnect(); }); }
+    private void shutdown() {
+        if (guard != null) guard.close();
+        guard = null;
+        ticket = null;
+        setWanted(false);
+        if (!worker) {
+            if (owner == this) owner = null;
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+        }
+    }
+
+    @Override public void onRevoke() { main.post(() -> { if (owner == this) shutdown(); }); }
     @Override public void onDestroy() {
-        if (owner == this) disconnect();
+        if (owner == this) shutdown();
         super.onDestroy();
     }
 
-    // Called on the Mesh worker. The native poll loop owns the detached fd.
+    // The C worker polls the detached TUN directly. Xtrim's transport must stay outside its own routes.
     private int establish(String local, String[] peers, String dns, int mtu) {
         try {
+            if (protectedSession && (dns == null || pinned.isEmpty())) return -1;
             Builder vpn = new Builder().setSession("Xtrim").setMtu(mtu).addAddress(local, 32)
-                .allowFamily(OsConstants.AF_INET6).addDisallowedApplication(getPackageName());
+                .addDisallowedApplication(getPackageName());
+            // Android blocks an unconfigured address family unless explicitly allowed.
+            if (!protectedSession) vpn.allowFamily(OsConstants.AF_INET6);
             for (String ip : peers) vpn.addRoute(ip, 32);
             if (dns != null) vpn.addRoute("0.0.0.0", 0).addDnsServer(dns);
             try (ParcelFileDescriptor tun = vpn.establish()) {

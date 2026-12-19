@@ -1,6 +1,6 @@
 #import <Flutter/Flutter.h>
 #import "../../vendor/axis/platform/ios/AxisStatus.h"
-#import <NetworkExtension/NetworkExtension.h>
+#import "Guard.h"
 
 @interface AxisBridge : NSObject <FlutterPlugin>
 @property(nonatomic,strong) NETunnelProviderManager *manager;
@@ -18,7 +18,14 @@ static FlutterError *failure(NSString *code) {
 + (void)registerWithRegistrar:(NSObject<FlutterPluginRegistrar> *)registrar {
     FlutterMethodChannel *channel = [FlutterMethodChannel methodChannelWithName:@"xtrim/mesh"
                                                               binaryMessenger:registrar.messenger];
-    [registrar addMethodCallDelegate:[AxisBridge new] channel:channel];
+    AxisBridge *bridge = [AxisBridge new];
+    [registrar addMethodCallDelegate:bridge channel:channel];
+    [NSNotificationCenter.defaultCenter addObserver:bridge selector:@selector(invalidate:)
+        name:NEVPNConfigurationChangeNotification object:nil];
+}
+
+- (void)invalidate:(NSNotification *)notification {
+    self.manager = nil;
 }
 
 - (void)status:(FlutterResult)result {
@@ -34,28 +41,79 @@ static FlutterError *failure(NSString *code) {
     if (session.status == NEVPNStatusConnected && ![prefs boolForKey:@"joined"])
         [prefs setBool:YES forKey:@"joined"];
     NETunnelProviderProtocol *protocol = (id)self.manager.protocolConfiguration;
-    NSDictionary *base = @{@"state":state, @"selected":protocol.providerConfiguration[@"selected"] ?: @"", @"saved":@([prefs boolForKey:@"joined"])};
+    NSMutableDictionary *base = [@{
+        @"state":state, @"selected":protocol.providerConfiguration[@"selected"] ?: @"",
+        @"saved":@([prefs boolForKey:@"joined"]),
+        @"guard":@(self.manager.enabled && self.manager.onDemandEnabled),
+        @"purity":@(purityRequested(protocol)),
+        @"strict":@(self.manager.enabled && self.manager.onDemandEnabled &&
+                     purityConfigured(protocol, self.manager.onDemandRules)),
+        @"trusted":protocol.providerConfiguration[@"pausedWiFi"] ?:
+                    self.manager.onDemandRules.firstObject.SSIDMatch ?: @[]
+    } mutableCopy];
     if (![state isEqual:@"up"]) return result(base);
     NSDictionary *config = protocol.providerConfiguration;
-    if (!config[@"key"]) return result(@{@"state":state, @"saved":@YES, @"reconnect":@YES});
+    if (!config[@"key"]) {
+        base[@"reconnect"] = @YES;
+        return result(base);
+    }
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSData *data = readStatus(config);
         NSDictionary *reply = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL] : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (session.status != NEVPNStatusConnected) return result(base);
-            result(reply ?: base);
+            if (reply && [base[@"purity"] boolValue] && ![base[@"selected"] isEqual:reply[@"selected"]]) {
+                base[@"strict"] = @NO;
+                return result(base);
+            }
+            if (reply) [base addEntriesFromDictionary:reply];
+            result(base);
         });
     });
 }
 
 - (void)run:(FlutterMethodCall *)call result:(FlutterResult)result provider:(NSString *)identifier {
     if ([call.method isEqual:@"status"]) return [self status:result];
+    NETunnelProviderManager *manager = self.manager;
+    NETunnelProviderProtocol *old = (id)manager.protocolConfiguration;
+    if ([call.method isEqual:@"endPurity"]) {
+        if (!purityRequested(old)) return result(failure(@"guard"));
+        manager.onDemandRules = guardRules(old.providerConfiguration[@"pausedWiFi"]);
+        manager.onDemandEnabled = NO;
+        configurePurity(old, nil, NO);
+        manager.protocolConfiguration = old;
+        [manager saveToPreferencesWithCompletionHandler:^(NSError *error) {
+            self.manager = nil;
+            if (error) return result(failure(@"guard"));
+            [manager.connection stopVPNTunnel];
+            result(nil);
+        }];
+        return;
+    }
+    if (purityRequested(old)) return result(failure(@"purity"));
+    if ([call.method isEqual:@"guard"]) {
+        NSArray *names = call.arguments[@"trusted"];
+        if (!manager.protocolConfiguration || ![names isKindOfClass:NSArray.class])
+            return result(failure(@"guard"));
+        for (NSString *name in names)
+            if (![name isKindOfClass:NSString.class] || !name.length ||
+                [name lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > 32)
+                return result(failure(@"guard"));
+        manager.onDemandRules = guardRules(names);
+        manager.onDemandEnabled = [call.arguments[@"enabled"] boolValue];
+        if (manager.onDemandEnabled) manager.enabled = YES;
+        [manager saveToPreferencesWithCompletionHandler:^(NSError *error) {
+            self.manager = nil;
+            result(error ? failure(@"guard") : nil);
+        }];
+        return;
+    }
+    if (manager.enabled && manager.onDemandEnabled) return result(failure(@"automatic"));
     if ([call.method isEqual:@"stop"]) {
         [self.manager.connection stopVPNTunnel];
         return result(nil);
     }
     if (![call.method isEqual:@"start"]) return result(FlutterMethodNotImplemented);
-    NETunnelProviderManager *manager = self.manager;
     if (manager.connection.status != NEVPNStatusDisconnected &&
         manager.connection.status != NEVPNStatusInvalid) return result(failure(@"busy"));
     NETunnelProviderProtocol *p = [NETunnelProviderProtocol new];
@@ -63,7 +121,7 @@ static FlutterError *failure(NSString *code) {
     p.serverAddress = @"Xtrim Mesh";
     NSMutableDictionary *config = [newStatusConfig() mutableCopy];
     if (!config) return result(failure(@"start"));
-    NETunnelProviderProtocol *old = (id)manager.protocolConfiguration;
+    BOOL purity = [call.arguments isKindOfClass:NSDictionary.class] && [call.arguments[@"purity"] boolValue];
     NSString *selected = [call.arguments isKindOfClass:NSDictionary.class]
         ? call.arguments[@"selected"] : old.providerConfiguration[@"selected"];
     if (selected && ![selected isKindOfClass:NSString.class]) return result(failure(@"start"));
@@ -72,16 +130,34 @@ static FlutterError *failure(NSString *code) {
         config[@"selected"] = selected;
     }
     p.providerConfiguration = config;
+    if (purity) {
+        if (!configurePurity(p, manager.onDemandRules.firstObject.SSIDMatch, YES))
+            return result(failure(@"start"));
+        manager.onDemandRules = guardRules(@[]);
+        manager.onDemandEnabled = YES;
+    }
     manager.protocolConfiguration = p;
     manager.localizedDescription = @"Xtrim";
     manager.enabled = YES;
     NSString *ticket = [call.arguments isKindOfClass:NSString.class] ? call.arguments : nil;
     [manager saveToPreferencesWithCompletionHandler:^(NSError *error) {
+        self.manager = nil;
         if (error) return result(failure(@"permission"));
         [manager loadFromPreferencesWithCompletionHandler:^(NSError *loadError) {
             NSDictionary *options = ticket.length ? @{@"invitation":ticket} : nil;
             NETunnelProviderSession *session = (id)manager.connection;
-            if (loadError || ![session startTunnelWithOptions:options andReturnError:NULL])
+            if (loadError) return result(failure(@"start"));
+            if (purity) {
+                NETunnelProviderProtocol *saved = (id)manager.protocolConfiguration;
+                if (!manager.enabled || !manager.onDemandEnabled ||
+                    !purityConfigured(saved, manager.onDemandRules) ||
+                    ![selected isEqual:saved.providerConfiguration[@"selected"]])
+                    return result(failure(@"purity"));
+                // On Demand may already have started the new configuration.
+                if (session.status == NEVPNStatusConnected || session.status == NEVPNStatusConnecting ||
+                    session.status == NEVPNStatusReasserting) return result(nil);
+            }
+            if (![session startTunnelWithOptions:options andReturnError:NULL])
                 return result(failure(@"start"));
             result(nil);
         }];
