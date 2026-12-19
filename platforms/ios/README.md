@@ -45,6 +45,7 @@ See [the AXIS license](vendor/AXIS-LICENSE). The first build
 needs network access. From `platforms/ios` run
 
 ```sh
+sh vendor/fetch-axis.sh
 flutter pub get
 dart analyze lib test
 flutter test

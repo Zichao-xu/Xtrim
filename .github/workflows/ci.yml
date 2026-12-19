@@ -76,6 +76,8 @@ jobs:
           FLUTTER_SUPPRESS_ANALYTICS: 'true'
         run: |
           export PATH="$GITHUB_WORKSPACE/flutter-sdk/bin:$PATH"
+          # Xcode checks the vendored sources before its build phases run.
+          sh vendor/fetch-axis.sh
           flutter pub get --enforce-lockfile
           dart analyze
           flutter test --no-pub
