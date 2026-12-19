@@ -4,6 +4,40 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('Android consent denial keeps the join action available', (
+    tester,
+  ) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('xtrim/mesh'),
+      (call) async {
+        if (call.method == 'start') {
+          throw PlatformException(code: 'androidPermission');
+        }
+        return {'state': 'off', 'saved': false};
+      },
+    );
+    await tester.pumpWidget(const XtrimApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加入网络'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '4158493600');
+    await tester.tap(find.text('加入并连接'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('未获 VPN 授权'), findsOneWidget);
+    expect(find.textContaining('签名'), findsNothing);
+    await tester.tap(find.text('加入网络'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).obscureText,
+      isTrue,
+    );
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+      isEmpty,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('signed exit selection, revocation and clearing', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 568);

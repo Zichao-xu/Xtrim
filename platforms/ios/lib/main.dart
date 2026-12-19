@@ -144,6 +144,8 @@ class _DashboardState extends State<Dashboard> {
   }
 
   String failure(Object e) => switch (e is PlatformException ? e.code : '') {
+    'androidPermission' => '未获 VPN 授权，请在系统提示中允许连接。',
+    'androidStart' => 'VPN 未能启动，请检查系统的 VPN 设置。',
     'permission' => '无法配置 VPN，请检查签名权限并允许添加 VPN。',
     'extension' => '未找到 VPN 扩展，请检查安装包和扩展签名。',
     'busy' => 'VPN 正在切换，请稍后重试。',

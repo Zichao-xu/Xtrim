@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prepare the exact AXIS source used by the iOS extension.
+# Prepare the exact AXIS source used by both mobile platforms.
 set -eu
 cd "$(dirname "$0")"
 rev=1febef022043e6047da0d2b3fcc73c0a7e7ab696

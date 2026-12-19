@@ -1,5 +1,7 @@
 # Xtrim for iPhone
 
+The [Android preview](android/README.md) builds from this same Flutter project.
+
 The shared Flutter dashboard controls an iOS packet tunnel. Native Mesh
 accepts a private invitation and verifies the signed roster. AXIS handles
 the authenticated connection. The extension stores its identity in its
