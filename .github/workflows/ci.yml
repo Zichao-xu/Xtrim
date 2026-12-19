@@ -56,8 +56,17 @@ jobs:
       - name: Verify native light and dark brand artwork
         run: zsh ../../tests/branding/check-appearance.sh build/Build/Products/Debug/Xtrim.app build/brand-checks
 
-  ios-build:
-    runs-on: macos-latest
+  mobile:
+    name: ${{ matrix.target }}-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: ios, runner: macos-latest }
+          - { target: android, runner: ubuntu-latest }
+    runs-on: ${{ matrix.runner }}
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
     defaults:
       run:
         working-directory: platforms/ios
@@ -71,15 +80,28 @@ jobs:
           path: flutter-sdk
           fetch-depth: 0
           persist-credentials: false
-      - name: Build Xtrim for iPhone from the pinned AXIS revision
-        env:
-          FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      - uses: actions/setup-java@v4
+        if: matrix.target == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare the shared mobile project
         run: |
-          export PATH="$GITHUB_WORKSPACE/flutter-sdk/bin:$PATH"
+          echo "$GITHUB_WORKSPACE/flutter-sdk/bin" >> "$GITHUB_PATH"
           # Xcode checks the vendored sources before its build phases run.
           sh vendor/fetch-axis.sh
+      - name: Verify the shared Flutter dashboard
+        run: |
           flutter pub get --enforce-lockfile
           dart analyze
           flutter test --no-pub
+      - name: Build Xtrim for iPhone
+        if: matrix.target == 'ios'
+        run: |
           flutter build ios --release --no-codesign --no-pub --build-number="$GITHUB_RUN_NUMBER"
           sh ios/export.sh
+      - name: Build Xtrim for Android
+        if: matrix.target == 'android'
+        run: |
+          flutter build apk --release --target-platform android-arm64 --no-pub --build-number="$GITHUB_RUN_NUMBER"
+          unzip -tq build/app/outputs/flutter-apk/app-release.apk lib/arm64-v8a/libaxis.so
