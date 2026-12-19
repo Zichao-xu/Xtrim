@@ -1,7 +1,7 @@
 #include <iphlpapi.h>
 #include <process.h>
 #include <netioapi.h>
-HANDLE win_launch(const Card *, const char *, int, NET_LUID *);
+HANDLE win_launch(const Card *, const char *, const char *, NET_LUID *);
 void win_stop(void);
 int win_edit(const Card *, const char *, const char *, const uint8_t *);
 static HANDLE engine;
@@ -42,7 +42,7 @@ static void wait_address(const char *ip) {
     CHECK(0, "tunnel address is still tentative");
 }
 static void launch(const Card *self, const char *priv) {
-    engine = win_launch(self, priv, userspace || getenv("AXIS_MESH_USER") || getenv("AXIS_MESH_RECONNECT"), &adapter);
+    engine = win_launch(self, priv, user_reason(), &adapter);
     NET_IFINDEX index;
     CHECK(engine && !ConvertInterfaceLuidToIndex(&adapter, &index), "cannot start AXIS, run as administrator");
     wait_address(self->ip);

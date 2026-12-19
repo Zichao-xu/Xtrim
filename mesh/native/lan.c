@@ -5,7 +5,13 @@
 #include <time.h>
 char **mesh_argv;
 uint16_t tunnel_port;
-static int userspace;
+static const char *userspace; // why this network needs userspace: a reason name from core/tools/conf.h
+// The engine's userspace reason, or NULL for the kernel path (D016).
+static const char *user_reason(void) {
+    if (userspace) return userspace;
+    if (getenv("AXIS_MESH_USER")) return getenv("AXIS_MESH_USER");
+    return getenv("AXIS_MESH_RECONNECT") ? "no-driver" : NULL;
+}
 static volatile sig_atomic_t stopping, reload;
 #ifdef AXIS_PACKET_FLOW
 #include <ifaddrs.h>
@@ -60,7 +66,7 @@ static void cleanup(void) {
     // Runs after exit DNS and endpoint pins have been restored. Re-open the
     // signed network and let the normal startup recreate routes and sessions.
     if (!stopping && retry && !getenv("AXIS_MESH_RECONNECT")) {
-        fprintf(stderr, "AXIS Mesh: reconnecting in userspace\n");
+        fprintf(stderr, "AXIS Mesh: reconnecting in userspace (no-driver)\n");
         if (setenv("AXIS_MESH_RECONNECT", "1", 1)) _exit(1);
         execv(executable, mesh_argv);
         perror("AXIS Mesh restart");
@@ -178,7 +184,7 @@ static void launch(const Card *self, const char *priv) {
             _exit(1);
         if (dup2(fds[0], STDIN_FILENO) < 0)
             _exit(1);
-        if ((userspace || getenv("AXIS_MESH_RECONNECT")) && setenv("AXIS_MESH_USER", "1", 1))
+        if (user_reason() && setenv("AXIS_MESH_USER", user_reason(), 1))
             _exit(1);
 #ifdef __linux__
         execl(sibling, "axis-tun", "-R", (char *)0);
@@ -601,7 +607,7 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
 #endif
     for (int i = 0; i < p->count; i++)
         CHECK(!via || strcmp(via, p->nodes[i].ip), "endpoint overlaps membership");
-    userspace = p->count - 1 > AXIS_KIF_PEERS || (gateway >= 0 && p->count > 2);
+    userspace = p->count - 1 > AXIS_KIF_PEERS ? "peer-limit" : NULL;
 #ifdef __APPLE__
     outbound = bridge || (!options.iface && (via || !strcmp(p->info[me].endpoint, "-")));
 #endif
