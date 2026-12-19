@@ -39,9 +39,9 @@ cache cannot run an iOS packet extension.
 
 Use Flutter 3.41.9, Xcode with the iOS SDK, and the pinned dependencies
 from AXIS. The build runs `vendor/fetch-axis.sh` to verify and unpack
-the source archive and apply `vendor/ios.patch`. This patch carries Mesh
-and Apple compatibility changes pending upstream integration. It is
-covered by [the AXIS license](vendor/AXIS-LICENSE). The first build
+the pinned [AXIS source](https://github.com/Zichao-xu/AXIS/commit/d3b2b8a6ca0b264272b9fac8b066b36f8e979ae1).
+The app uses its native iOS adapter and Mesh implementation directly.
+See [the AXIS license](vendor/AXIS-LICENSE). The first build
 needs network access. From `platforms/ios` run
 
 ```sh
@@ -101,7 +101,7 @@ from `platforms/ios`. In a disposable Linux arm64 guest with TUN,
 iproute2 and ping, run as root
 
 ```sh
-sh native/tests/traffic.sh "$PWD/vendor/axis/mesh/native/build/pq/aarch64-linux-musl/axis-mesh" "$PWD/build/lab/flow-test"
+sh vendor/axis/platform/ios/tests/traffic.sh "$PWD/vendor/axis/mesh/native/build/pq/aarch64-linux-musl/axis-mesh" "$PWD/build/lab/flow-test"
 ```
 
 The guest substitutes TUN for the Apple packet interface. The test covers
@@ -117,6 +117,6 @@ Run the status transport and provider serialization tests on macOS from `platfor
 mkdir -p build
 clang -Wall -Wextra -Werror -fobjc-arc -framework Foundation native/tests/status.m -o build/status-test
 build/status-test
-clang -Os -Werror -fobjc-arc -Inative -framework Foundation -framework NetworkExtension native/tests/report.m -o build/report-test
+clang -Os -Werror -fobjc-arc -Ivendor/axis/platform/ios -framework Foundation -framework NetworkExtension native/tests/report.m -o build/report-test
 build/report-test
 ```
