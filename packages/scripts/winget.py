@@ -61,6 +61,7 @@ Moniker: axis
 ReleaseNotesUrl: {base}/releases/tag/{tag}"""),
         "installer": (".installer", """InstallerType: zip
 NestedInstallerType: portable
+ArchiveBinariesDependOnPath: true
 Commands:
 - axis
 Installers:
@@ -82,28 +83,34 @@ def submit(tag, folder):
     version = tag[1:]
     branch = f"codex/axis-{tag}"
     head = FORK.split("/")[0] + ":" + branch
-    if api(UPSTREAM, f"pulls?state=all&head={head}"):
-        print("Submission already exists for", tag)
+    existing = api(UPSTREAM, f"pulls?state=all&head={head}")
+    if existing:
+        pr = existing[0]
+        if pr["state"] == "closed" and not pr["merged_at"]:
+            raise ValueError("Submission was closed without merging: " + pr["html_url"])
+        print(pr["html_url"])
         return
-    base = api(UPSTREAM, "commits/master")
-    title = f"New version: {PACKAGE} version {version}"
+    title = f"Update: {PACKAGE} to {version}"
     entries = [dict(path=f"{ROOT}/{version}/{p.name}", mode="100644", type="blob",
                     content=p.read_text()) for p in sorted(folder.glob("*.yaml"))]
     if len(entries) != 3:
         raise ValueError("Expected exactly three manifests")
-    tree = api(FORK, "git/trees", base_tree=base["commit"]["tree"]["sha"], tree=entries)
-    if tree["sha"] == base["commit"]["tree"]["sha"]:
-        print("Already published", tag)
-        return
+    ref = "refs/heads/" + branch
     refs = api(FORK, "git/matching-refs/heads/" + branch)
-    if any(r["ref"] == "refs/heads/" + branch for r in refs):
-        if api(FORK, "commits/" + branch)["commit"]["tree"]["sha"] != tree["sha"]:
-            raise ValueError("Existing submission branch differs. Review before retrying.")
-    else:
+    retry = any(r["ref"] == ref for r in refs)
+    base = api(FORK, "commits/" + branch) if retry else api(UPSTREAM, "commits/master")
+    tree = api(FORK, "git/trees", base_tree=base["commit"]["tree"]["sha"], tree=entries)
+    unchanged = tree["sha"] == base["commit"]["tree"]["sha"]
+    if retry and not unchanged:
+        raise ValueError("Existing submission branch differs. Review before retrying.")
+    if not retry:
+        if unchanged:
+            print("Already published", tag)
+            return
         commit = api(FORK, "git/commits", message=title, parents=[base["sha"]], tree=tree["sha"])
-        api(FORK, "git/refs", ref="refs/heads/" + branch, sha=commit["sha"])
+        api(FORK, "git/refs", ref=ref, sha=commit["sha"])
     pr = api(UPSTREAM, "pulls", title=title, head=head, base="master",
-             body=f"Update the AXIS portable x64 and ARM64 clients to [{tag}](https://github.com/{SOURCE}/releases/tag/{tag}). Both ZIPs were checked against SHA256SUMS. No driver installation.")
+             body=f"Publish the AXIS portable x64 and ARM64 clients for [{tag}](https://github.com/{SOURCE}/releases/tag/{tag}). Both ZIPs were checked against SHA256SUMS. No driver installation.")
     print(pr["html_url"])
 
 
