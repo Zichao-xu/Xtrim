@@ -1,6 +1,9 @@
 #define _GNU_SOURCE
 #include "transport.h"
 #include "axis_kif.h"
+#ifdef __linux__
+#include "../../core/tools/rtnl.h"
+#endif
 #include <signal.h>
 #include <time.h>
 char **mesh_argv;
@@ -221,22 +224,23 @@ static void configure_peer(const Card *c, int index, const char *endpoint, int r
     axis_wipe(msg, sizeof msg);
 }
 static void network_change(const char *operation, const char *cidr, int local) {
+#ifdef __linux__
+    int del = !strcmp(operation, "delete");
+    CHECK(!rt_set(local ? (del ? RTM_DELADDR : RTM_NEWADDR) : (del ? RTM_DELROUTE : RTM_NEWROUTE),
+                  if_nametoindex(device), cidr, NULL), "cannot change peer route");
+#else
     pid_t child = fork();
     if (!child) {
-#ifdef __APPLE__
         if (local)
             execl("/sbin/ifconfig", "ifconfig", device, "inet", cidr,
                   !strcmp(operation, "add") ? "alias" : "-alias", (char *)0);
         else execl("/sbin/route", "route", "-n", operation, "-net", cidr, "-interface", device, (char *)0);
-#else
-        if (local) execlp("ip", "ip", "address", operation, cidr, "dev", device, (char *)0);
-        else execlp("ip", "ip", "route", operation, cidr, "dev", device, "proto", "static", (char *)0);
-#endif
         _exit(127);
     }
     int status;
     CHECK(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status),
           "cannot change peer route");
+#endif
 }
 #endif
 static void add_route(const char *cidr) { network_change("add", cidr, 0); }

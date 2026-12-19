@@ -1,6 +1,10 @@
 static const char help[] =
     "AXIS  /  Post-quantum IP tunnel and Mesh\n"
     "\n"
+    "  axis create                           create a network and run it in the background\n"
+    "  axis invite [SECONDS]                 print a one-use ticket (default 600 s) and wait\n"
+    "  axis join                             paste a ticket, join and run in the background\n"
+    "\n"
     "  axis                                  interactive UI, or status if piped\n"
     "  axis status|show|paths|ip|doctor [IFACE] [--json]\n"
     "  axis peer list [IFACE] | peer show KEY_PREFIX [IFACE]\n"

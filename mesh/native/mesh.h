@@ -19,6 +19,7 @@
 #define fsync _commit
 int win_input(const char *, int);
 int win_private_dir(const char *, int);
+int win_service(int (*)(void));
 int win_lock(const char *, int);
 int win_absolute(const char *);
 #endif

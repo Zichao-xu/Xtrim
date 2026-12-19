@@ -7,7 +7,8 @@
 int win_absolute(const char *p) {
     return *p == '/' || *p == '\\' || (*p && p[1] == ':' && (p[2] == '/' || p[2] == '\\'));
 }
-// Only the current principal, Administrators and SYSTEM may access secrets.
+// Only the current principal, Administrators and SYSTEM may access secrets. New directories grant
+// SYSTEM and Administrators only, so an elevated administrator and the service share them (D017).
 static PSID principal(void) {
     static union { TOKEN_USER user; BYTE storage[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE]; } info;
     HANDLE token;
@@ -38,12 +39,9 @@ static int private_acl(HANDLE h) {
     return ok;
 }
 int win_private_dir(const char *path, int reuse) {
-    char *sid, dacl[512];
     SECURITY_ATTRIBUTES sa = {.nLength = sizeof sa};
-    if (!ConvertSidToStringSidA(principal(), &sid)) return -1;
-    snprintf(dacl, sizeof dacl, "D:P(A;OICI;FA;;;%s)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", sid);
-    LocalFree(sid);
-    if (!ConvertStringSecurityDescriptorToSecurityDescriptorA(dacl, SDDL_REVISION_1, &sa.lpSecurityDescriptor, NULL)) return -1;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorA("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", SDDL_REVISION_1,
+                                                              &sa.lpSecurityDescriptor, NULL)) return -1;
     int ok = CreateDirectoryA(path, &sa) || (reuse && GetLastError() == ERROR_ALREADY_EXISTS);
     LocalFree(sa.lpSecurityDescriptor);
     if (!ok) return -1;

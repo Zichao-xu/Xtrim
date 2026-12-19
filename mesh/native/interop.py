@@ -73,15 +73,15 @@ with tempfile.TemporaryDirectory() as tmp:
     run("--home", "wrong", "hub-init", "192.0.2.1")
     run("--home", "wrong", "hub", "full", error="not in this signed network")
     assert not (folder / "wrong/network").exists()
-    run("--home", "1", "join", "full", "--relay-only", "--stun", "192.0.2.1:3478", error="relay-only")
-    run("--home", "1", "join", "full", "--stun", "127.0.0.1:3478", error="invalid STUN")
-    run("--home", "1", "join", "full", "--turn-file", error="unsupported WAN")
+    run("--home", "1", "connect", "full", "--relay-only", "--stun", "192.0.2.1:3478", error="relay-only")
+    run("--home", "1", "connect", "full", "--stun", "127.0.0.1:3478", error="invalid STUN")
+    run("--home", "1", "connect", "full", "--turn-file", error="unsupported WAN")
     key = folder / "1/node.pq"
     secret = key.read_bytes()
     damaged = bytearray(secret)
     damaged[32+2560] ^= 1
     key.write_bytes(damaged)
-    run("--home", "1", "join", "full", error="cannot open signed peer keys")
+    run("--home", "1", "connect", "full", error="cannot open signed peer keys")
     assert not (folder / "1/network").exists()
     key.write_bytes(secret)
     for i in range(1, 18):
@@ -99,13 +99,13 @@ with tempfile.TemporaryDirectory() as tmp:
     for dest, version, admin, error in (("old", 1, "admin", "stale"), ("fork", 2, "admin", "conflicting"),
                                          ("other", 3, "different", "administrator changed")):
         sign(dest, cards[:2], version, admin)
-        run("--home", "1", "up", "test", dest, error=error)
+        run("--home", "1", "connect", "--lan", "test", dest, error=error)
     sign("revoked", cards[1:3], 3)
-    run("--home", "1", "up", "test", "revoked", error="not in this signed network")
-    run("--home", "1", "up", "test", error="not in this signed network")
-    run("--home", "1", "join", "full", error="stale")
+    run("--home", "1", "connect", "--lan", "test", "revoked", error="not in this signed network")
+    run("--home", "1", "connect", "--lan", "test", error="not in this signed network")
+    run("--home", "1", "connect", "full", error="stale")
     (folder / "1/network.db").touch()
-    run("--home", "1", "up", "test", error="new private home")
+    run("--home", "1", "connect", "--lan", "test", error="new private home")
     print("Enrollment, all member envelopes, tampering, pinning and revocation passed")
 
     run("--home", "creator", "create", "first")

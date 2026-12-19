@@ -178,8 +178,9 @@ if [ "$1" = enable ]; then
         expected=10.203.77.2
         if [ "$group" = 1 ]; then expected=$(echo "$peers" | tail -n 1); fi
         "$service" enable >&2 && "$service" start >&2 || return 1
+        hex=$(echo "$expected" | awk -F. '{printf "%02X%02X%02X%02X", $4, $3, $2, $1}')
         for i in 1 2 3 4 5; do
-            if ip -4 route show "$expected/32" | grep -q 'dev axis0 '; then
+            if awk -v h="$hex" '$1 == "axis0" && $2 == h && $8 == "FFFFFFFF" {f = 1} END {exit !f}' /proc/net/route; then
                 return 0
             fi
             sleep 1

@@ -57,20 +57,19 @@ The existing signed formats remain valid. Format 4 supports 2–17 members
 and an optional dedicated hub. Format 5 supports 2–100 members with a map.
 LAN beacons retain the 17-member limit. A volunteer uses the existing
 bounded relay pool (34 incoming streams including pending logins).
-Exit and subnet routes require static endpoints. The old
-`up DEVICE [NETWORK]` and `join [NETWORK]` commands use the same connection
-loop. Use `connect` for new deployments.
+Exit and subnet routes require static endpoints.
 
 Extract the archive for your architecture to a protected directory.
 Keep the two symlinks. The single static executable runs Mesh by default
 and the AXIS tunnel engine when invoked as axis-tun.
-Linux needs root for startup, TUN, procfs, a shell and iproute2.
+Linux needs root for startup, TUN, procfs and a shell; interfaces and routes
+use netlink, so no iproute2 or ip-full is needed.
 No Python, pip, OpenSSH, external crypto library or database is required.
 
 On Windows run the extracted `axis.exe` as administrator to connect.
 Keep `axis-mesh.exe` and `wintun.dll` beside it. The default private home is
-`%LOCALAPPDATA%\AXIS-Mesh`. Let the client create it. Use the same account
-for enrollment and connection. On Linux the default is `/var/lib/axis-mesh-pq`
+`%ProgramData%\AXIS-Mesh`, open to Administrators and SYSTEM so the `axis`
+service can use it. Let the client create it. On Linux the default is `/var/lib/axis-mesh-pq`
 or `/etc/axis-mesh-pq` with the OpenWrt gateway package.
 
 ## Link a client to OpenWrt

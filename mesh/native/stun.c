@@ -1,4 +1,5 @@
 #include "transport.h"
+#include <pthread.h>
 #ifndef _WIN32
 #include <netdb.h>
 #endif
@@ -47,10 +48,11 @@ void stun_add(const char *spec) {
 }
 
 // Two independent providers suffice to tolerate a single outage.
-// Resolve once at startup, never inside the transport polling loop.
+// Resolve at startup, never inside the transport polling loop. Names that
+// fail before the network is up resolve again on a thread (discovery_refresh).
 enum { PROVIDERS = 2 };
 static Addr brokers[PROVIDERS], discovery[4];
-static int initialized, nbrokers, nservers;
+static int initialized, nbrokers, nservers, missed;
 static int services(Addr *out, int cap, const char *list, int preset) {
     if (!list || !*list) return 0;
     int n = 0;
@@ -70,7 +72,7 @@ static int services(Addr *out, int cap, const char *list, int preset) {
             long portnum = strtol(sep, NULL, 10);
             if (portnum < 1 || portnum > 65535) continue;
             struct addrinfo hint = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM}, *res;
-            if (getaddrinfo(spec, NULL, &hint, &res)) continue;
+            if (getaddrinfo(spec, NULL, &hint, &res)) { missed = 1; continue; }
             a = (Addr){.v4 = *(struct sockaddr_in *)res->ai_addr};
             freeaddrinfo(res);
             *port(&a) = htons(portnum);
@@ -82,6 +84,35 @@ static int services(Addr *out, int cap, const char *list, int preset) {
     }
     return n;
 }
+static const char *lists[2];
+static int presets[2], retrying, fresh, ready_servers, ready_brokers;
+static Addr ready[4 + PROVIDERS];
+static pthread_mutex_t resolved = PTHREAD_MUTEX_INITIALIZER;
+static void *resolver(void *unused) {
+    (void)unused;
+    for (int done = 0; !done;) {
+        sleep(PATH_LEASE_MS / 1000);
+        Addr r[4 + PROVIDERS];
+        int ns = services(r, 4, lists[0], presets[0]), nb = services(r + 4, PROVIDERS, lists[1], presets[1]);
+        pthread_mutex_lock(&resolved);
+        done = ns && nb;
+        if (done) memcpy(ready, r, sizeof r), ready_servers = ns, ready_brokers = nb, fresh = 1;
+        pthread_mutex_unlock(&resolved);
+    }
+    return NULL;
+}
+// The main loop adopts a later resolution once; 1 if it did
+int discovery_refresh(void) {
+    int got = 0;
+    pthread_mutex_lock(&resolved);
+    if (fresh) {
+        memcpy(discovery, ready, sizeof discovery), memcpy(brokers, ready + 4, sizeof brokers);
+        nservers = ready_servers, nbrokers = ready_brokers, fresh = 0, got = 1;
+    }
+    pthread_mutex_unlock(&resolved);
+    if (got) fprintf(stderr, "Discovery endpoints resolved: %d STUN, %d encrypted address channels\n", nservers, nbrokers);
+    return got;
+}
 void discovery_init(void) {
     if (initialized) return;
     initialized = 1;
@@ -92,15 +123,18 @@ void discovery_init(void) {
         CHECK(!memcmp(consent, "yes", 3), "invalid local internet consent");
     }
     const char *stun = getenv("AXIS_INVITE_STUN"), *mqtt = getenv("AXIS_HINT_MQTT");
-    if (enabled && !stun) nservers = services(discovery, sizeof discovery / sizeof *discovery,
-        "stun.cloudflare.com:3478,stun.l.google.com:19302,"
-        "stun.miwifi.com:3478,stun.chat.bilibili.com:3478", 1);
-    else nservers = services(discovery, 4, stun, 0);
-    if (enabled && !mqtt) nbrokers = services(brokers, PROVIDERS,
-        "test.mosquitto.org:1883,broker.emqx.io:1883", 1);
-    else nbrokers = services(brokers, PROVIDERS, mqtt, 0);
+    lists[0] = enabled && !stun ? "stun.cloudflare.com:3478,stun.l.google.com:19302,"
+                                  "stun.miwifi.com:3478,stun.chat.bilibili.com:3478" : stun;
+    lists[1] = enabled && !mqtt ? "test.mosquitto.org:1883,broker.emqx.io:1883" : mqtt;
+    presets[0] = enabled && !stun, presets[1] = enabled && !mqtt;
+    nservers = services(discovery, 4, lists[0], presets[0]);
+    nbrokers = services(brokers, PROVIDERS, lists[1], presets[1]);
     if (enabled || stun || mqtt)
         fprintf(stderr, "Discovery endpoints: %d STUN, %d encrypted address channels\n", nservers, nbrokers);
+    pthread_t t;
+    if (missed && (!nservers || !nbrokers) && lists[0] && *lists[0] && lists[1] && *lists[1] &&
+        !pthread_create(&t, NULL, resolver, NULL))
+        pthread_detach(t), retrying = 1;
 }
 #include "signal_path.h"
 static unsigned word(const uint8_t *b) { return (b[0] << 8) | b[1]; }
@@ -311,9 +345,10 @@ int invite_mapping(int fd, uint8_t endpoint[6]) {
 
 void signal_paths(void) {
     if (!options.automatic || network->count < 2 || udp[0] < 0) return;
+    if (started_pair == 2 && discovery_refresh()) started_pair = 0; // skipped before the names resolved
     if (!started_pair) {
         started_pair = 1;
-        if (!nservers || !nbrokers || configured) return;
+        if (!nservers || !nbrokers || configured) { started_pair = retrying && !configured ? 2 : 1; return; }
         // Neighbors in signed order agree on the same edges. Bound
         // public subscriptions independently of total membership.
         int n = network->count;
