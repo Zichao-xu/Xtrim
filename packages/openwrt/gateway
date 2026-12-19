@@ -8,7 +8,7 @@ service=/etc/init.d/axis-mesh
 die() { echo "AXIS: $*" >&2; exit 1; }
 case "${1:-}" in
     card) exec "$mesh" --home "$home" init "${2:-10.203.77.1}" ;;
-    group|enable|off|upgrade-dns) ;;
+    group|enable|off|sync) ;;
     *) die 'use axis gateway card, group, enable or off' ;;
 esac
 [ -z "$(uci changes firewall)" ] || die 'pending firewall changes'
@@ -33,10 +33,8 @@ if [ "$1" = group ]; then
     hints='Signed exit ready'
     touch "$home/managed"
     set -- enable
-elif [ "$1" = upgrade-dns ]; then
+elif [ "$1" = sync ]; then
     [ -f "$home/managed" ] || exit 0
-    [ "$(uci -q get firewall.axispq_zone.name || true)" = axispq ] || exit 0
-    uci -q get firewall.axispq_dns_local >/dev/null && exit 0
 elif [ "$1" = enable ]; then
     [ -f "$home/node.pq" ] || die 'request a card first'
     tmp=$(mktemp -d "$home/import.XXXXXX")
@@ -61,6 +59,22 @@ else
     [ -f "$home/managed" ] || die 'no managed gateway'
     "$service" stop || true
     "$service" disable || true
+fi
+# Automatic paths listen on HUB_PORT. Static pairs and direct groups
+# listen on the native engine port. Only an owner-enabled gateway opens WAN.
+need_dns=0
+if [ "$1" != off ]; then
+    roster=$("$mesh" --home "$home" peers --json)
+    case "$(echo "$roster" | jsonfilter -e '@.format')" in
+        4|5) port=42100 ;;
+        6|7) port=42421 ;;
+        *) die 'unknown signed format' ;;
+    esac
+    if [ "$1" = sync ]; then
+        if [ "$(uci -q get firewall.axispq_zone.name || true)" = axispq ] &&
+           ! uci -q get firewall.axispq_dns_local >/dev/null; then need_dns=1; fi
+        if [ "$need_dns" = 0 ] && [ "$(uci -q get firewall.axispq_in.dest_port || true)" = "$port" ]; then exit 0; fi
+    fi
 fi
 backup=$(mktemp)
 cp -p /etc/config/firewall "$backup"
@@ -96,23 +110,27 @@ set firewall.axispq_dns.target='ACCEPT'
 RULES
 }
 configure() {
-    if [ "$1" = upgrade-dns ]; then
-        dns_rule
-        return $?
+    if [ "$1" = sync ]; then
+        uci -q delete firewall.axispq_in || true
+    else
+        for key in $sections; do
+            uci -q delete "firewall.$key" || true
+        done
     fi
-    for key in $sections; do
-        uci -q delete "firewall.$key" || true
-    done
-    [ "$1" = enable ] || return 0
-    uci batch <<'RULES' || return 1
+    [ "$1" != off ] || return 0
+    uci batch <<RULES || return 1
 set firewall.axispq_in=rule
 set firewall.axispq_in.name='AXIS Mesh UDP'
 set firewall.axispq_in.src='wan'
 set firewall.axispq_in.family='ipv4'
 set firewall.axispq_in.proto='udp'
-set firewall.axispq_in.dest_port='42100'
+set firewall.axispq_in.dest_port='$port'
 set firewall.axispq_in.target='ACCEPT'
 RULES
+    if [ "$1" = sync ]; then
+        if [ "$need_dns" = 1 ]; then dns_rule || return 1; fi
+        return 0
+    fi
     # A pre-existing AXIS zone remains under the administrator's control.
     case " $(uci -q get firewall.axis.device || true) " in
         *' axis+ '*|*' axis0 '*) return 0 ;;

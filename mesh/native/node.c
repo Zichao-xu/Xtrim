@@ -3,9 +3,15 @@
 // Retain the Python preview's bounded probe cadence and authenticated path lease.
 enum { INTERVAL = 350, LEASE = PATH_LEASE_MS, DEADLINE = 3 * INTERVAL };
 typedef struct {
+    uint8_t nonce[32];
+    int64_t sent;
+} Challenge;
+typedef struct {
     Addr announced, endpoint, pending, last;
-    uint8_t nonce[32], extra[32];
-    int64_t expires, lan_until, deadline, probe, next_hint, pending_until, sent;
+    // Keep one challenge per cadence inside the existing path deadline.
+    Challenge probes[DEADLINE / INTERVAL];
+    uint8_t extra[32];
+    int64_t expires, lan_until, deadline, probe, next_hint, pending_until;
     uint64_t received, seq;
     int mapped, outstanding, answers, misses;
     double rtt, loss;
@@ -13,6 +19,9 @@ typedef struct {
 typedef struct {
     int fd, known, active, shared;
     unsigned cursor;
+#ifdef AXIS_PACKET_FLOW
+    int64_t indirect_until;
+#endif
     char hint[32];
     uint8_t boot[16];
     Addr fallback;
@@ -21,6 +30,9 @@ typedef struct {
 static Link links[SLOTS];
 static int64_t refresh, started;
 static uint64_t packets, bytes;
+#ifdef AXIS_PACKET_FLOW
+uint64_t flow_sent;
+#endif
 static int interval = INTERVAL;
 static struct {
     int fd, seconds, ack;
@@ -86,7 +98,9 @@ void node_close(void) {
 }
 
 const char *bridge_endpoint(int i, const char *ip) {
-    if (!relay && ip) {
+    // Directory peers must prove a Mesh path. Static engine fallback
+    // would forward traffic after a path expired, even across networks.
+    if (!relay && ip && !directory_group(network)) {
         Addr *a = &links[i].fallback;
         a->v4.sin_family = AF_INET;
         a->v4.sin_port = htons(42100);
@@ -213,10 +227,11 @@ void outgoing(int i) {
             return;
         if (n > 2048 || from.sin_addr.s_addr != tunnel.sin_addr.s_addr) continue;
         if (from.sin_port != tunnel_port && !lane_packet(b + 32, n)) continue;
-        if (l->active >= 0)
-            send_udp(l->active, &l->paths[l->active].endpoint, b + 32, n);
-        else {
-            if (l->known && candidate_send(i, b + 32, n)) continue;
+        if (l->active >= 0) {
+            Path *path = &l->paths[l->active];
+            if (now >= path->deadline || now >= path->expires ||
+                !send_udp(l->active, &path->endpoint, b + 32, n)) continue;
+        } else if (!l->known || !candidate_send(i, b + 32, n)) {
             // Never try to reach the relay through its own inner stream.
             if ((options.share && online(i)) || (inner_seed == i && upstream == i)) continue;
             Stream *dst = online(i);
@@ -225,8 +240,16 @@ void outgoing(int i) {
                 continue;
             }
             memcpy(b, members[dst ? local_id : i].key, 32);
-            queue(dst ? dst : streams, 'F', b, n + 32);
+            Stream *target = dst ? dst : streams;
+            size_t before = target->queued;
+            queue(target, 'F', b, n + 32);
+            if (target->fail || target->queued == before) continue;
         }
+#ifdef AXIS_PACKET_FLOW
+        if (l->active < 0) l->indirect_until = now + LEASE;
+        if (n > AXIS_OVERHEAD && axis_msg_type(b + 32, n) == AXIS_MSG_DATA)
+            flow_sent += n - AXIS_OVERHEAD;
+#endif
     }
 }
 // Automatic peers bind to the admin fingerprint and admission-specific
@@ -403,19 +426,23 @@ void node_frame(Stream *s, uint8_t *b, size_t n) {
 }
 static void probe(int i, int f, Path *p) {
     uint8_t b[100], msg[192];
-    if (p->outstanding)
+    while (p->outstanding && (p->outstanding == DEADLINE / INTERVAL ||
+           now - p->probes[p->outstanding - 1].sent >= DEADLINE)) {
+        p->outstanding--;
         p->loss = 0.8 * p->loss + 0.2;
-    p->outstanding = 1;
-    p->sent = now;
+    }
+    memmove(p->probes + 1, p->probes, p->outstanding * sizeof(Challenge));
+    p->outstanding++;
+    p->probes[0].sent = now;
     p->answers = 0;
     p->misses++;
     p->probe = now + (p->misses >= 10 ? 5000 : INTERVAL);
-    randombytes(p->nonce, 32);
+    randombytes(p->probes[0].nonce, 32);
     if (options.automatic && now >= p->deadline && p->misses % 2) {
         // The receiving side may have no usable hint for this NATed peer.
         // Authenticate before requesting a return-path check. No stable ID.
         memcpy(b, "AXQ6", 4);
-        memcpy(b + 4, p->nonce, 32);
+        memcpy(b + 4, p->probes[0].nonce, 32);
         randombytes(b + 36, 32);
         memcpy(msg, b, 68);
         memcpy(msg + 68, members[i].key, 32);
@@ -423,7 +450,7 @@ static void probe(int i, int f, Path *p) {
         check_send(f, &p->endpoint, b, 100);
     } else if (!links[i].known || p->misses % 2) {
         memcpy(b, "AXP3", 4);
-        memcpy(b + 4, p->nonce, 32);
+        memcpy(b + 4, p->probes[0].nonce, 32);
         check_send(f, &p->endpoint, b, 36);
     } else {
         memcpy(b, "AXH3", 4);
@@ -431,7 +458,7 @@ static void probe(int i, int f, Path *p) {
         p->seq++;
         for (int k = 0; k < 8; k++)
             b[27 - k] = (uint8_t)(p->seq >> (k * 8));
-        memcpy(b + 28, p->nonce, 32);
+        memcpy(b + 28, p->probes[0].nonce, 32);
         size_t o = prefix(msg);
         memcpy(msg + o, links[i].boot, 16);
         memcpy(msg + o + 16, b, 60);
@@ -471,10 +498,16 @@ void node_tick(void) {
             select_path(i);
             if (directory_group(network)) pair_tick(i);
             Path *v4 = &links[i].paths[0];
-            if (options.automatic && network->nodes[i].alternate[0][0] && !v4->mapped &&
-                now >= v4->deadline && v4->misses >= 10 && now < v4->expires) {
-                v4->expires = 0;
-                try_hints(i);
+            if (options.automatic && !v4->mapped && now >= v4->deadline &&
+                now < v4->expires) {
+                // A departed LAN cannot recover by probing its private address.
+                // Reuse signed hints without waiting for the entire lease.
+                int departed = now >= v4->probe && !usable_v4(ipbytes(&v4->endpoint));
+                if (departed || (network->nodes[i].alternate[0][0] && v4->misses >= 10)) {
+                    if (departed) v4->lan_until = 0;
+                    v4->expires = 0;
+                    try_hints(i);
+                }
             }
             candidate_tick(i, links[i].active >= 0);
             for (int f = 0; f < 2; f++) {
@@ -534,11 +567,14 @@ static void hint(int i, int f, Path *p, Addr *addr, const uint8_t *b) {
     send_udp(f, addr, challenge, sizeof challenge);
 }
 static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) {
-    if (alt ? (now >= p->pending_until || now < p->deadline || !equal(addr, &p->pending))
-            : !p->outstanding)
-        return;
-    if (memcmp(b + 4, alt ? p->extra : p->nonce, 32))
-        return;
+    int match = 0;
+    if (alt) {
+        if (now >= p->pending_until || now < p->deadline || !equal(addr, &p->pending) ||
+            memcmp(b + 4, p->extra, 32)) return;
+    } else {
+        while (match < p->outstanding && memcmp(b + 4, p->probes[match].nonce, 32)) match++;
+        if (match == p->outstanding || now - p->probes[match].sent >= DEADLINE) return;
+    }
     uint8_t msg[128];
     size_t o = prefix(msg);
     memcpy(msg + o, members[local_id].key, 32);
@@ -549,19 +585,24 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
         p->endpoint = *addr;
         printf("%s verified peer-reflexive port\n", network->nodes[i].ip);
     } else {
-        double sample = now - p->sent;
+        double sample = now - p->probes[match].sent;
         p->rtt = p->rtt ? 0.75 * p->rtt + 0.25 * sample : sample;
+        for (int j = match + 1; j < p->outstanding; j++)
+            p->loss = 0.8 * p->loss + 0.2;
         p->loss *= 0.8;
     }
     if (p->last.sa.sa_family && !equal(&p->last, addr))
         printf("%s verified endpoint change\n", network->nodes[i].ip);
     p->last = *addr;
-    p->misses = p->outstanding = 0;
+    // Retire the authenticated challenge and all older ones. A changed
+    // endpoint must never inherit pending challenges from its predecessor.
+    p->outstanding = alt ? 0 : match;
+    p->misses = 0;
     p->pending_until = 0;
     int cadence = f || (options.automatic && i != upstream) ? INTERVAL : interval;
     p->deadline = now + cadence + 2 * INTERVAL;
     p->expires = now + LEASE;
-    p->probe = p->sent + cadence;
+    p->probe = p->probes[0].sent + cadence;
     select_path(i);
 }
 void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
@@ -659,3 +700,27 @@ void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
         }
     }
 }
+
+#ifdef AXIS_PACKET_FLOW
+int flow_latency(int i) {
+    const Link *l = links + i;
+    if (l->active < 0) return now < l->indirect_until ? -1 : 0;
+    double ms = l->paths[l->active].rtt;
+    return ms > 0 ? (ms < 1 ? 1 : (int)(ms + 0.5)) : -1;
+}
+
+void flow_node_close(void) {
+    if (network) node_close();
+    for (int i = 0; i < SLOTS; i++) {
+        if (*links[i].hint && links[i].fd >= 0) socket_close(links[i].fd);
+        forget_exchange(i);
+    }
+    axis_wipe(links, sizeof links);
+    axis_wipe(paired, sizeof paired);
+    axis_wipe(previous, sizeof previous);
+    idle.fd = -1;
+    idle.seconds = 5;
+    interval = INTERVAL;
+    refresh = started = retry_hints = packets = bytes = flow_sent = 0;
+}
+#endif

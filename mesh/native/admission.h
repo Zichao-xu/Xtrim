@@ -131,7 +131,7 @@ static void commit_change(int busy) {
         CHECK(!memcmp(&b, &next, sizeof b), "local update unconfirmed; check signed members");
     } else persist(&next);
 }
-static void revoke_member(const char *ip, int busy) {
+static void change_member(const char *ip, int busy, const char *endpoint) {
     read_bundle("network", &b, 1);
     verify(&b);
     int i = member_index(&b.p, ip);
@@ -140,16 +140,27 @@ static void revoke_member(const char *ip, int busy) {
     admin_key(&admin, "admin.vault", 0);
     next = b;
     Policy *p = &next.p;
-    int count = --p->count;
-    memmove(p->nodes + i, p->nodes + i + 1, (count - i) * sizeof(Card));
-    memmove(p->info + i, p->info + i + 1, (count - i) * sizeof(MemberInfo));
-    memset(p->nodes + count, 0, sizeof(Card));
-    memset(p->info + count, 0, sizeof(MemberInfo));
-    if (!directory_group(p)) memset(p->boxes + count, 0, sizeof(Box));
-    else p->delegation = (Delegation){0};
+    if (endpoint) {
+        CHECK(directory_group(p) && !pledged(p), "need format 7 without an outstanding offline invitation");
+        MemberInfo *info = &p->info[i];
+        int disable = !strcmp(endpoint, "off");
+        CHECK(strlen(endpoint) < sizeof info->endpoint && strcmp(endpoint, "-"), "expected exit IPv4 endpoint");
+        memset(info->endpoint, 0, sizeof info->endpoint);
+        strcpy(info->endpoint, disable ? "-" : endpoint);
+        strcpy(info->role, disable ? "peer" : "exit");
+    } else {
+        int count = --p->count;
+        memmove(p->nodes + i, p->nodes + i + 1, (count - i) * sizeof(Card));
+        memmove(p->info + i, p->info + i + 1, (count - i) * sizeof(MemberInfo));
+        memset(p->nodes + count, 0, sizeof(Card));
+        memset(p->info + count, 0, sizeof(MemberInfo));
+        if (!directory_group(p)) memset(p->boxes + count, 0, sizeof(Box));
+        else p->delegation = (Delegation){0};
+    }
     seal_roster(&next, &admin, &b.p);
     commit_change(busy);
-    puts("Signed withdrawal. Offline peers must receive the update before they can enforce it.");
+    puts(endpoint ? "Signed exit role updated. Forwarding and DNS require separate gateway configuration."
+                  : "Signed withdrawal. Offline peers must receive the update before they can enforce it.");
 }
 #include "offline.h"
 static void invite(int64_t seconds, int busy, int offline, int worker) {
@@ -323,12 +334,15 @@ static void invite(int64_t seconds, int busy, int offline, int worker) {
     axis_wipe(&t, sizeof t);
     CHECK(0, "invitation expired");
 }
-static void accept_invitation(void) {
+static void accept_invitation(const char *invitation) {
     CHECK(access("network", F_OK) && errno == ENOENT, "already joined");
     Ticket t = {0};
     PrivateInvite v = {0};
     char text[2 * sizeof v + 3];
-    password(text, sizeof text, "Invitation: ");
+    if (invitation) {
+        CHECK(strlen(invitation) < sizeof text, "invalid invitation length");
+        strcpy(text, invitation);
+    } else password(text, sizeof text, "Invitation: ");
     int mapped = strlen(text) == sizeof t * 2;
     int assisted = strlen(text) == offsetof(Ticket, mapped) * 2;
     int offline = strlen(text) == sizeof v * 2;
@@ -398,6 +412,9 @@ static void accept_invitation(void) {
         int sent = 0;
         int pending[2] = {-1, -1};
         while (!ok && millis() < deadline && (uint64_t)time(NULL) < expiry(&t)) {
+#ifdef AXIS_PACKET_FLOW
+            if (flow_stopping()) break;
+#endif
             signal_tick(&local_hint, NULL);
             if (millis() >= retry) {
                 for (int f = 0; f < FAMILIES; f++) {
@@ -467,6 +484,9 @@ static void accept_invitation(void) {
     uint8_t pin[32], digest[32];
     axis_sha3(pin, b.p.admin, sizeof b.p.admin);
     CHECK(managed_group(&b.p) && !memcmp(pin, t.admin, 32), "administrator mismatch");
+#ifdef AXIS_PACKET_FLOW
+    CHECK(directory_group(&b.p), "requires managed format 7");
+#endif
     axis_wipe(&t, sizeof t);
     verify(&b);
     CHECK(!offline || (directory_group(&b.p) && b.p.delegation.claimed &&

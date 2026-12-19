@@ -7,7 +7,13 @@ char **mesh_argv;
 uint16_t tunnel_port;
 static int userspace;
 static volatile sig_atomic_t stopping, reload;
-#ifdef _WIN32
+#ifdef AXIS_PACKET_FLOW
+#include <ifaddrs.h>
+void configure_peer(const Card *, int, const char *, int, const char *);
+static void network_change(const char *operation, const char *cidr, int local) {
+    // apply_members refreshes the entire provider configuration once.
+}
+#elif defined(_WIN32)
 #include "win_control.h"
 #else
 #include <dirent.h>
@@ -240,12 +246,17 @@ int retained(const Policy *a, int i, const Policy *b) {
         if (!strcmp(a->nodes[i].key, b->nodes[j].key) &&
             !memcmp(&a->nodes[i].auth, &b->nodes[j].auth, sizeof(Public)) &&
             (!managed_group(a) || !memcmp(a->nodes[i].admission, b->nodes[j].admission, 32)) &&
-            !strcmp(a->info[i].endpoint, b->info[j].endpoint)) return j;
+            (directory_group(a) || !strcmp(a->info[i].endpoint, b->info[j].endpoint))) return j;
     return -1;
 }
 // Identity, not roster order, owns a live slot. Remove revoked peers
 // before allowing a new key to claim their former address.
 void apply_members(const Policy *old, int me, const Policy *next, int self) {
+#ifdef AXIS_PACKET_FLOW
+    // A role-only change leaves all member addresses intact.
+    extern void flow_refresh(void);
+    flow_refresh();
+#endif
     char host[24], endpoint[32];
     for (int i = 0; i < old->count; i++) {
         if (i == me) continue;
@@ -490,6 +501,7 @@ void lan_receive(const Policy *p, int local, const uint8_t *digest, const uint8_
         }
     }
 }
+#ifndef AXIS_PACKET_FLOW
 void start_tunnel(const Card *self, const char *priv) {
     setbuf(stdout, NULL);
 #ifdef _WIN32
@@ -580,10 +592,8 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
     const char *via = options.via, *selected = options.selected;
     int gateway = options.exit_v4 ? 1 - me : -1;
     if (selected) {
-        for (int i = 0; i < p->count; i++)
-            if (!strcmp(p->nodes[i].key, selected) || !strcmp(p->nodes[i].ip, selected))
-                gateway = i;
-        CHECK(gateway >= 0 && gateway != me && !strcmp(p->info[gateway].role, "exit"),
+        gateway = exit_member(p, me, selected);
+        CHECK(gateway >= 0,
               "select another signed exit with axis peers");
     }
 #ifndef _WIN32
@@ -654,6 +664,7 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
     else printf("Signed peer routes ready: %d members.\n", p->count);
 }
 
+#endif
 static int private_v4(uint32_t h) {
     return (h >> 24) == 10 || (h >> 20) == 0xac1 || (h >> 16) == 0xc0a8 || (h >> 22) == 0x191;
 }
@@ -700,6 +711,9 @@ int public_ipv4(Addr *a) {
 
 // Reuse the admission event loop in a short-lived child. No vault,
 // passphrase, bearer seed or socket descriptor crosses the exec boundary.
+#ifdef AXIS_PACKET_FLOW
+int worker_running(int action) { return 0; } // no delegated administrator
+#else
 int worker_running(int action) {
 #ifdef _WIN32
     static HANDLE child;
@@ -740,3 +754,4 @@ int worker_running(int action) {
     return child > 0;
 #endif
 }
+#endif

@@ -29,24 +29,55 @@ test -f "$d/refreshed"
 
 sed -e "s|/etc/axis-mesh-pq|$d|g;s|/usr/sbin/dnsmasq|$d/service|g;s|/usr/lib/axis-mesh/gateway|gateway_mock|g" axis.init >"$d/init"
 . "$d/init"
-procd_open_instance() { test "$1" = exit_dns; }
+procd_open_instance() { :; }
 procd_set_param() { echo "$*" >>"$d/params"; }
 procd_close_instance() { :; }
+gateway_mock() { test "$1" = sync && echo sync >>"$d/sync"; }
+echo test >"$d/network"
+start_service
+test "$(cat "$d/sync")" = sync
+# Exercise actual gateway configuration against an isolated fake firewall.
+sed -e "s|/etc/axis-mesh-pq|$d|g;s|/usr/lib/axis-mesh/axis-mesh|$d/mesh|g;s|/etc/config/firewall|$d/firewall|g" gateway >"$d/gateway"
+touch "$d/firewall"
+cat >"$d/mesh" <<'EOF'
+#!/bin/sh
+case "$4" in --json) echo "$format" ;; *) echo '192.0.2.2 self' ;; esac
+EOF
+chmod +x "$d/mesh"
 uci() {
-    case "$3" in
-        firewall.axispq_zone.name) echo "$zone" ;;
-        firewall.axispq_dns_local) test -f "$d/rule" ;;
-        *) exit 1 ;;
+    case "$1" in
+        changes|commit) return 0 ;;
+        batch) cat >>"$d/config" ;;
+        -q) case "$3" in
+            firewall.axispq_zone.name) echo "$zone" ;;
+            firewall.axispq_in.dest_port) echo "$current" ;;
+            firewall.axispq_dns_local) test -f "$d/rule" ;;
+            *) return 1 ;;
+        esac ;;
     esac
 }
-gateway_mock() { test "$1" = upgrade-dns && echo added >>"$d/rule"; }
+fw4() { :; }
+jsonfilter() { cat; }
+run_sync() ( set -- sync; . "$d/gateway" )
+export format
 zone=custom
-start_exit_dns
-test ! -e "$d/rule"
+current=42100
+format=4
+run_sync
+test ! -e "$d/config"
+format=7
+run_sync
+hub=$(sed -n 's/.*HUB_PORT = \([0-9]*\).*/\1/p' ../../mesh/native/wan.h)
+grep -q "axispq_in.dest_port='$hub'" "$d/config"
+! grep -q 'axispq_dns' "$d/config"
+current=$hub
 zone=axispq
-start_exit_dns
-start_exit_dns
-test "$(cat "$d/rule")" = added
+run_sync
+grep -q "axispq_dns_local.src_dip='192.0.2.2'" "$d/config"
+touch "$d/rule"
+: >"$d/config"
+run_sync
+test ! -s "$d/config"
 port=$(sed -n 's/.*ExitDNSPort = \([0-9]*\).*/\1/p' ../../mesh/native/exit_dns.c)
 test -n "$port"
 grep -q "dest_port='$port'" gateway

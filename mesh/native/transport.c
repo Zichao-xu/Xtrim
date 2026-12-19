@@ -330,9 +330,8 @@ static void accept_hub(int f) {
         }
     socket_close(fd);
 }
-void send_udp(int f, Addr *a, const void *data, size_t len) {
-    if (udp[f] >= 0)
-        sendto(udp[f], data, len, 0, &a->sa, addrsize(f));
+int send_udp(int f, Addr *a, const void *data, size_t len) {
+    return udp[f] >= 0 && sendto(udp[f], data, len, 0, &a->sa, addrsize(f)) == (int)len;
 }
 static void incoming(int f) {
     for (int i = 0; i < 64; i++) {
@@ -461,7 +460,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
             if (nseeds && !streams->active && now >= retry_at) connect_seed();
             node_tick();
         }
-        struct pollfd pf[CHANNELS];
+        struct pollfd pf[CHANNELS + 2];
         int n = 0, delay = dynamic ? 50 : 500;
         for (int i = 0; i < slots; i++) {
             Stream *s = streams + i;
@@ -494,6 +493,11 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
             sync = n;
             pf[n++] = (struct pollfd){sync_fd, POLLIN, 0};
         }
+#ifdef AXIS_PACKET_FLOW
+        extern void flow_poll(struct pollfd *);
+        flow_poll(pf+n);
+        n += 2;
+#endif
         if (poll(pf, n, delay) < 0) {
             CHECK(errno == EINTR, "poll failed");
             continue;
@@ -521,5 +525,23 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
             local = local_id;
         }
     }
+#ifndef AXIS_PACKET_FLOW
     if (!server && dynamic) node_close();
+#endif
 }
+#ifdef AXIS_PACKET_FLOW
+void flow_transport_close(void) {
+    if (streams) reset_controls();
+    free(streams);
+    streams = NULL;
+    slots = nseeds = retry_at = 0;
+    for (int f = 0; f < 2; f++) {
+        if (udp[f] >= 0) socket_close(udp[f]);
+        udp[f] = -1;
+    }
+    network = NULL;
+    identity_key = NULL;
+    digest = NULL;
+    axis_wipe(members, sizeof members);
+}
+#endif

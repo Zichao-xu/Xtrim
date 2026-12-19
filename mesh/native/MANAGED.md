@@ -4,6 +4,47 @@ New networks use format 7. Existing format 6 networks keep their original enroll
 vectors are unchanged. Use matching clients for all members. Formats 4
 and 5 retain their original envelope, KDF and routing behavior.
 
+## Member hostnames
+
+Format 7 peers share the system hostname on existing authenticated
+heartbeats inside the member tunnel. Both sides advertise support with
+block index one on V, S and I notices before including a name. Older
+peers receive header-only notices. No public lookup or DNS entry is used.
+
+Xtrim displays the live name and falls back to the roster when none is
+available. Hostnames are self-reported labels, never identities or exit
+permissions. Only ASCII letters, digits, dots, underscores and hyphens
+fit this display field, up to 63 bytes. Renames propagate automatically.
+The in-memory labels reset on a roster change or tunnel restart.
+
+## Exit authorization
+
+Use matching builds on all nodes. On the administrator, grant an existing
+format 7 member the exit role and a reachable fallback IPv4 endpoint.
+Use the member address first. The second address is outside the tunnel.
+This replaces the fallback. Turning the role off also clears the fallback.
+Format 7 uses this address for authenticated path discovery only. A lost
+path no longer sends payloads directly to the static engine port.
+Finish outstanding delegated invitations first.
+
+```sh
+axis mesh --home ./alice set-exit 10.77.0.1 192.0.2.1
+axis mesh --home ./alice set-exit 10.77.0.1 off
+```
+
+The existing signed roster distributes the change. Offline clients enforce
+it after sync. The gateway owner must separately configure forwarding,
+return routing or NAT, and TCP/UDP DNS on the member address at port 53.
+Restrict forwarding and DNS to trusted clients. The phone user must select
+the exit explicitly. The gateway can inspect forwarded traffic and DNS.
+Desktop automatic paths still require independent outer route protection
+before they can consume a default route.
+
+On an owner-enabled OpenWrt gateway, AXIS synchronizes its IPv4 WAN
+UDP rule at service start using the signed format. Formats 6 and 7
+use the Mesh listener. Formats 4 and 5 use the static engine listener.
+This rule opens neither DNS nor management services.
+
 ## Run
 
 Use a private state directory for each device. Run with tunnel privileges.

@@ -1,6 +1,6 @@
-# AXIS App
+# Xtrim
 
-AXIS App is the client for AXIS private networks. Its goal is to make devices and services reachable under stable names and explicit access rules, across locations and operating systems.
+Xtrim is the client for AXIS private networks. Its goal is to make devices and services reachable under stable names and explicit access rules, across locations and operating systems.
 
 ## Product direction
 
@@ -18,9 +18,13 @@ Flutter and Dart provide a shared graphical interface and connection model. The 
 - [AXIS Platform](../platform/README.md#system-integrations) handles native tunnel integration and packaging by system.
 - [AXIS Mesh](mesh.md) handles enrollment, peer configuration, and path selection.
 
-## Open decision
+## iPhone integration
 
-Xtrim, the existing native macOS WireGuard client, is the product AXIS was started for. Decide whether AXIS App replaces Xtrim, or Xtrim becomes the macOS client of AXIS App's connection model, before building a second macOS interface. Until then, the Flutter choice covers the other platforms and is not final for macOS.
+[Xtrim for iPhone](../app/gui/README.md) connects the Flutter dashboard to a packet tunnel extension. The extension runs native Mesh and AXIS for one managed format 7 network. By default only signed IPv4 member addresses enter the tunnel. A user can opt into an administrator-authorized [IPv4 exit](../app/gui/README.md#exit-nodes).
+
+## macOS integration
+
+The [Flutter client](../app/gui) uses the Xtrim name and artwork. The existing native macOS client remains separate. Whether to integrate AXIS into that client or use Flutter on macOS remains open.
 
 The app shows what the core and Mesh report. It does not add connection logic, retry policy, or path selection of its own.
 

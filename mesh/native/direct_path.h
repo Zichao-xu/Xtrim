@@ -6,12 +6,18 @@ static void try_hints(int i) {
     for (int f = 0; f < FAMILIES; f++) {
         if (udp[f] < 0 || now < l->paths[f].expires) continue;
         const uint8_t *ip = f ? h->v6 : h->v4;
+        uint8_t endpoint[4];
         if (!f) {
             const Card *c = network->nodes + i;
-            unsigned count = 1 + sizeof c->alternate / sizeof c->alternate[0];
+            // A signed directory endpoint joins the same authenticated
+            // probe rotation as card hints. It never receives blind payload.
+            unsigned slots = 1 + sizeof c->alternate / sizeof c->alternate[0];
+            int extra = directory_group(network) &&
+                        inet_pton(AF_INET, network->info[i].endpoint, endpoint) == 1;
+            unsigned count = slots + extra;
             for (unsigned j = 0; j < count; j++) {
                 unsigned k = l->cursor++ % count;
-                ip = k ? c->alternate[k-1] : h->v4;
+                ip = k == slots ? endpoint : k ? c->alternate[k-1] : h->v4;
                 if (usable_v4(ip)) break;
             }
         }

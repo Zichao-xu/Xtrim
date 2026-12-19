@@ -19,18 +19,42 @@ static struct {
     int64_t notify, retry, expires;
     uint8_t have[BLOCKS];
     Wire copy;
-} sync_state;
+} sync_state = {.peer = -1};
+// Only paired format 7 peers can advertise names. The signed directory
+// remains immutable. Forget index-based state whenever membership changes.
+typedef char Hostname[sizeof(((MemberInfo *)0)->name)];
+static Hostname local_host, peer_host[SLOTS];
+static uint8_t accepts_host[SLOTS];
+const char *member_name(int i) {
+    return peer_host[i][0] ? peer_host[i] : b.p.info[i].name;
+}
+static int valid_host(const uint8_t *s, size_t n) {
+    if (!n || n >= sizeof(Hostname)) return 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned c = s[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+              (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_')) return 0;
+    }
+    return 1;
+}
+static int heartbeat(int kind) { return kind == 'V' || kind == 'S' || kind == 'I'; }
 static int sync_fd = -1;
 static int helper = -1;
 static int64_t helper_until;
 // The LAN discovery port is free in automatic mode. HUB_PORT is bound
 // on all outer interfaces, including the local tunnel address.
+#ifdef AXIS_PACKET_FLOW
+#include "inner.h"
+#else
 enum { SYNC_PORT = HUB_PORT - 1 };
+#endif
 
 static void sync_reset(void) {
     if (sync_fd >= 0) socket_close(sync_fd);
     sync_fd = sync_state.peer = -1;
     sync_state.notify = 0;
+    memset(peer_host, 0, sizeof peer_host);
+    memset(accepts_host, 0, sizeof accepts_host);
     helper = -1;
     unlink("invite-helper");
 }
@@ -53,6 +77,16 @@ static void sync_send(int i, int kind, uint64_t rev, int index) {
     Sync s = {.magic = {'A','X','S','6'}, .kind = kind, .block = {index >> 8, index}};
     for (int j = 0; j < 8; j++) s.rev[j] = rev >> (8*j);
     size_t n = HEADER;
+    // The otherwise unused heartbeat block index signals support. Older
+    // peers accept index one but require a header-only notice.
+    if (directory_group(&b.p) && heartbeat(kind)) {
+        s.block[1] = 1;
+        if (accepts_host[i]) {
+            size_t len = strlen(local_host);
+            memcpy(s.data, local_host, len);
+            n += len;
+        }
+    }
     if (kind == 'G') {
         memcpy(s.data, &notice, sizeof notice);
         n += sizeof notice;
@@ -66,7 +100,11 @@ static void sync_send(int i, int kind, uint64_t rev, int index) {
     }
     struct sockaddr_in dest = member_addr(i);
     sync_mac(s.mac, i, &s, n);
+#ifdef AXIS_PACKET_FLOW
+    flow_notice(dest.sin_addr, &s, n);
+#else
     sendto(sync_fd, (const char *)&s, n, 0, (struct sockaddr *)&dest, sizeof dest);
+#endif
 }
 static void sync_request(void) {
     // Retry holes, then slide one slot per valid response. A partially
@@ -95,11 +133,13 @@ int roster_poll(void) {
         }
     }
     if (sync_fd < 0) {
+#ifndef AXIS_PACKET_FLOW
         struct sockaddr_in src = member_addr(current);
         int fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
         CHECK(fd >= 0 && !bind(fd, (struct sockaddr *)&src, sizeof src), "cannot bind membership sync");
         sync_fd = fd;
         sync_state.peer = -1;
+#endif
     }
     if (options.invitations) relay_tick();
     if (helper >= 0 && t >= helper_until) {
@@ -107,6 +147,10 @@ int roster_poll(void) {
         unlink("invite-helper");
     }
     if (t >= sync_state.notify) {
+        if (directory_group(&b.p) &&
+            (gethostname(local_host, sizeof local_host) ||
+             !valid_host((uint8_t *)local_host, strnlen(local_host, sizeof local_host))))
+            local_host[0] = 0;
         int ready = redemption_notice();
         for (int i = 0; i < b.p.count; i++) {
             if (i == current) continue;
@@ -124,8 +168,13 @@ void roster_receive(void) {
     for (int budget = 0; budget < WINDOW; budget++) {
         Sync s;
         struct sockaddr_in addr;
+#ifdef AXIS_PACKET_FLOW
+        if (budget) break;
+        int n = flow_read_notice(&addr, &s, sizeof s);
+#else
         socklen_t len = sizeof addr;
         int n = recvfrom(sync_fd, (char *)&s, sizeof s, 0, (struct sockaddr *)&addr, &len);
+#endif
         if (n < 0) break;
         if (n < HEADER || addr.sin_port != htons(SYNC_PORT) || memcmp(s.magic, "AXS6", 4)) continue;
         int i = member_index(&b.p, inet_ntoa(addr.sin_addr));
@@ -137,6 +186,16 @@ void roster_receive(void) {
         for (int j = 7; j >= 0; j--) rev = (rev << 8) | s.rev[j];
         int j = 256 * s.block[0] + s.block[1];
         if (j >= BLOCKS || rev > INT64_MAX) continue;
+        if (directory_group(&b.p) && heartbeat(s.kind)) {
+            size_t len = n - HEADER;
+            if (j > 1 || (len && (!j || !valid_host(s.data, len)))) continue;
+            accepts_host[i] = j;
+            if (rev == ours) {
+                memcpy(peer_host[i], s.data, len);
+                peer_host[i][len] = 0;
+            }
+            n = HEADER;
+        }
         if (directory_group(&b.p) && rev == ours) {
             if (s.kind == 'E' && n == HEADER) note_offer(i);
             if (s.kind == 'G' && n == HEADER+sizeof(Ready) && pledged(&b.p) && designated(&b.p) == i &&

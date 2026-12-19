@@ -23,11 +23,18 @@ int win_lock(const char *, int);
 int win_absolute(const char *);
 #endif
 
+#ifdef AXIS_PACKET_FLOW
+int flow_stopping(void);
+_Noreturn void flow_fail(void);
+#define MESH_FAIL() flow_fail()
+#else
+#define MESH_FAIL() exit(1)
+#endif
 #define CHECK(x, msg)                                                                                   \
     do {                                                                                                \
         if (!(x)) {                                                                                     \
             fprintf(stderr, "AXIS Mesh: %s\n", msg);                                                    \
-            exit(1);                                                                                    \
+            MESH_FAIL();                                                                                    \
         }                                                                                               \
     } while (0)
 enum { LIMIT = 17, LEGACY = LIMIT + 1, V6_SLOTS = 100, SLOTS = AXIS_KIF_PEERS + 1 };
@@ -66,6 +73,12 @@ typedef struct {
     union { Box boxes[V6_SLOTS]; Delegation delegation; };
     MemberInfo info[SLOTS];
 } Policy;
+static inline int exit_member(const Policy *p, int me, const char *id) {
+    for (int i = 0; id && i < p->count; i++)
+        if (i != me && !strcmp(p->info[i].role, "exit") &&
+            (!strcmp(id, p->nodes[i].key) || !strcmp(id, p->nodes[i].ip))) return i;
+    return -1;
+}
 static inline int directory_group(const Policy *p) { return !memcmp(p->magic, "AXISPQ7", 8); }
 static inline int managed_group(const Policy *p) { return directory_group(p) || !memcmp(p->magic, "AXISPQ6", 8); }
 typedef struct {

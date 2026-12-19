@@ -496,6 +496,20 @@ static void up(const char *dir, int server) {
     axis_wipe(&k, sizeof k);
     axis_wipe(priv, sizeof priv);
 }
+#ifdef AXIS_PACKET_FLOW
+void flow_member(const char *invitation) {
+    options = (Options){0};
+    signer = NULL;
+    sync_reset();
+    signal(SIGPIPE, SIG_IGN);
+    if (access("network", F_OK)) {
+        CHECK(errno == ENOENT && invitation, "invitation required");
+        discovery_init();
+        accept_invitation(invitation);
+    }
+    up(NULL, 0);
+}
+#else
 int main(int argc, char **argv) {
 #ifdef _WIN32
     WSADATA w;
@@ -527,6 +541,7 @@ int main(int argc, char **argv) {
              "DIR] sign OUTPUT CARD CARD... [--version N] [--map FILE]\n  axis-mesh verify NETWORK\n  axis-mesh enroll NETWORK");
         puts("  internet on|off (opt in to public STUN and encrypted address exchange)");
         puts("  connect --redeem (permit offline redemption) | invite-offline VALID_SECONDS");
+        puts("  set-exit MEMBER_IP ENDPOINT_IPV4|off");
         puts("  invite VALID_SECONDS | accept (private invitation on stdin) | revoke MEMBER_IP");
         puts("  create OUTPUT [ENDPOINT] | recover VAULT [NETWORK] | sign OUTPUT --previous NETWORK [--map FILE] CARD...");
         puts("  Signing unlocks for one operation with a passphrase from stdin and locks automatically.");
@@ -574,6 +589,7 @@ int main(int argc, char **argv) {
     int connect_cmd = legacy_up || !strcmp(argv[1], "join") || !strcmp(argv[1], "connect");
     int server = !strcmp(argv[1], "hub");
     const char *dir = NULL;
+    int setting_exit = argc == 4 && !strcmp(argv[1], "set-exit");
     int withdrawing = argc == 3 && !strcmp(argv[1], "revoke");
     int offline = argc == 3 && !strcmp(argv[1], "invite-offline");
     int worker = argc == 2 && !strcmp(argv[1], "redeem-pending");
@@ -592,7 +608,7 @@ int main(int argc, char **argv) {
     // roster. Vault creation is exclusive. Importing a roster still
     // requires sole ownership of the home.
     int local_recovery = argc == 3 && !strcmp(argv[1], "recover");
-    CHECK(!busy || issuing || withdrawing || local_recovery, "home already in use");
+    CHECK(!busy || issuing || withdrawing || setting_exit || local_recovery, "home already in use");
     // Resolve command-line paths before entering the private state directory.
     static char paths[SLOTS + 6][PATH_MAX];
     CHECK(argc <= SLOTS + 8, "too many arguments");
@@ -695,10 +711,10 @@ int main(int argc, char **argv) {
         up(dir, server);
     } else if (issuing)
         invite(worker ? 0 : version(argv[2]), busy, offline, worker);
-    else if (withdrawing)
-        revoke_member(argv[2], busy);
+    else if (withdrawing || setting_exit)
+        change_member(argv[2], busy, setting_exit ? argv[3] : NULL);
     else if (!strcmp(argv[1], "accept") && argc == 2) {
-        accept_invitation();
+        accept_invitation(NULL);
         up(NULL, 0);
     } else if (!strcmp(argv[1], "create") && (argc == 3 || argc == 4))
         create_network(argv[2], argc == 4 ? argv[3] : "-");
@@ -714,3 +730,4 @@ int main(int argc, char **argv) {
         CHECK(0, "unsupported command or arguments; see --help");
     return 0;
 }
+#endif
