@@ -599,8 +599,7 @@ static int mesh_main(int argc, char **argv) {
     }
     enroll_exit = !strcmp(argv[1], "enroll-exit");
     enroll = enroll_exit || !strcmp(argv[1], "enroll");
-    int legacy_up = !strcmp(argv[1], "up");
-    int connect_cmd = legacy_up || !strcmp(argv[1], "join") || !strcmp(argv[1], "connect");
+    int connect_cmd = !strcmp(argv[1], "connect");
     int server = !strcmp(argv[1], "hub");
     const char *dir = NULL;
     int setting_exit = argc == 4 && !strcmp(argv[1], "set-exit");
@@ -627,10 +626,6 @@ static int mesh_main(int argc, char **argv) {
     static char paths[SLOTS + 6][PATH_MAX];
     CHECK(argc <= SLOTS + 8, "too many arguments");
     for (int i = 2; i < argc; i++) {
-        if (connect_cmd && legacy_up && i == 2) {
-            options.iface = argv[i];
-            continue;
-        }
         if ((server || connect_cmd) && !strcmp(argv[i], "--check-udp")) {
             options.check_udp = 1;
             continue;
@@ -720,7 +715,6 @@ static int mesh_main(int argc, char **argv) {
     }
     if (issuing || !strcmp(argv[1], "accept")) discovery_init();
     if (connect_cmd || enroll || server) {
-        CHECK(!legacy_up || options.iface, "up requires a LAN adapter");
         CHECK(!enroll || dir, "enroll requires a signed directory");
         up(dir, server);
     } else if (issuing)
