@@ -1,4 +1,4 @@
-# Xtrim for iPhone
+# Xtrim for iPhone and iPad
 
 The [Android preview](android/README.md) builds from this same Flutter project.
 
@@ -14,6 +14,23 @@ Start with reachable peers on the same LAN. Physical iPhone admission passed on 
 Build 0.1.9 (10) displayed live peer hostnames on an iPhone. Paired
 members share system hostnames inside the tunnel. Names are labels only.
 Long-running background and cellular performance need further testing.
+
+## Larger windows and controllers
+
+On iPad and Android tablets, the connection controls and the device list
+share a row in wide windows. Portrait and narrow multitasking windows keep a
+single column. Details open in a centered dialog on larger screens.
+
+The dashboard accepts touch, keyboard and directional input. In the two-column
+layout, Right moves from the connection controls to the first device. Up and
+Down move through the list, Left returns to the connection action. Enter or A
+activates the selected control. Escape or B closes the current page. With a
+single-line field focused, Up and Down leave it and the keyboard's Next action
+moves to the next control. Enter text with the system or an external keyboard.
+
+On iOS and iPadOS, the system Game Controller framework supplies the D-pad,
+left stick and A/B button presses. Compact controllers use A/X. The iOS build
+does not target tvOS.
 
 ## Exit nodes
 
