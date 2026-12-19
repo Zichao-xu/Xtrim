@@ -13,9 +13,9 @@ Mesh uses the userspace engine. If the driver fails during a session, Mesh
 reconnects once in userspace and rebuilds routes from the signed network.
 Traffic can pause during reconnection. Restart Mesh to retry the driver.
 
-Matching drivers support 100 remote peers. Update the service and driver
-together. A client selecting a default exit in a group of three or more also
-uses userspace to enforce source ownership across overlapping routes.
+Matching drivers support 100 remote peers and default exits in groups of any
+size: the driver checks each packet's source against the longest matching
+route across all members. Update the service and driver together.
 
 ## Connect members
 

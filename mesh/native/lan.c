@@ -607,7 +607,7 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
 #endif
     for (int i = 0; i < p->count; i++)
         CHECK(!via || strcmp(via, p->nodes[i].ip), "endpoint overlaps membership");
-    userspace = p->count - 1 > AXIS_KIF_PEERS ? "peer-limit" : gateway >= 0 && p->count > 2 ? "exit-gateway" : NULL;
+    userspace = p->count - 1 > AXIS_KIF_PEERS ? "peer-limit" : NULL;
 #ifdef __APPLE__
     outbound = bridge || (!options.iface && (via || !strcmp(p->info[me].endpoint, "-")));
 #endif
