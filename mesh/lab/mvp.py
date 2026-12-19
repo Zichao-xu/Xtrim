@@ -36,7 +36,7 @@ def exercise(binary, tmp, devices, ips, ns, cmd, launch, stop, ping):
             reference if n == "c" else binary,
             "--home",
             tmp / n,
-            *(args or ("up", devices[n])),
+            *(args or ("connect", "--lan", devices[n])),
             *(() if resume else (bundle,)),
         )
 
