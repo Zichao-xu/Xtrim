@@ -1,5 +1,5 @@
 // Build the provider on macOS and exercise its actual JSON encoder.
-#import "../../../app/gui/ios/Tunnel/AxisTunnel.m"
+#import "../AxisTunnel.m"
 #include <assert.h>
 
 int flow_run(PacketFlow io, const char *home, const char *invitation) { abort(); }

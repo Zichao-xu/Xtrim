@@ -20,11 +20,11 @@ Flutter and Dart provide a shared graphical interface and connection model. The 
 
 ## iPhone integration
 
-[Xtrim for iPhone](../app/gui/README.md) connects the Flutter dashboard to a packet tunnel extension. The extension runs native Mesh and AXIS for one managed format 7 network. By default only signed IPv4 member addresses enter the tunnel. A user can opt into an administrator-authorized [IPv4 exit](../app/gui/README.md#exit-nodes).
+[Xtrim for iPhone](https://github.com/Zichao-xu/Xtrim/tree/main/platforms/ios) connects the Flutter dashboard to a packet tunnel extension. The app lives in the Xtrim repository. The provider, status transport and packet adapter live in [`platform/ios`](../platform/ios). The extension runs native Mesh and AXIS for one managed format 7 network. By default only signed IPv4 member addresses enter the tunnel. A user can opt into an administrator-authorized [IPv4 exit](../mesh/native/MANAGED.md#exit-authorization).
 
 ## macOS integration
 
-The [Flutter client](../app/gui) uses the Xtrim name and artwork. The existing native macOS client remains separate. Whether to integrate AXIS into that client or use Flutter on macOS remains open.
+The Flutter client uses the Xtrim name and artwork. The existing native macOS client remains separate. Whether to integrate AXIS into that client or use Flutter on macOS remains open.
 
 The app shows what the core and Mesh report. It does not add connection logic, retry policy, or path selection of its own.
 

@@ -1,5 +1,5 @@
 // Exercise the exact provider and client code on Apple's socket stack.
-#import "../../../app/gui/ios/Tunnel/AxisStatus.h"
+#import "../AxisStatus.h"
 #include <assert.h>
 
 static void checkClient(NSDictionary *config, NSData *sample) {
