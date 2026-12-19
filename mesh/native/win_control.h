@@ -16,6 +16,36 @@ static BOOL WINAPI mesh_ctrl(DWORD type) {
     else stopping = 1;
     return TRUE;
 }
+// The background service (D017): the service manager's stop ends the run as Ctrl+C does, and the
+// output goes to %ProgramData%\AXIS\axis.log.
+static SERVICE_STATUS_HANDLE service_handle;
+static int (*service_body)(void);
+static void service_state(DWORD state, DWORD code) {
+    SERVICE_STATUS s = {SERVICE_WIN32_OWN_PROCESS, state, state == SERVICE_RUNNING ? SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN : 0, code, 0, 0, 0};
+    SetServiceStatus(service_handle, &s);
+}
+static DWORD WINAPI service_ctrl(DWORD control, DWORD type, void *data, void *context) {
+    (void)type, (void)data, (void)context;
+    if (control == SERVICE_CONTROL_STOP || control == SERVICE_CONTROL_SHUTDOWN) stopping = 1, service_state(SERVICE_STOP_PENDING, 0);
+    return NO_ERROR;
+}
+static void WINAPI service_main(DWORD argc, char **argv) {
+    char dir[MAX_PATH], log[MAX_PATH + 16];
+    (void)argc, (void)argv;
+    if (!(service_handle = RegisterServiceCtrlHandlerExA("", service_ctrl, NULL))) return;
+    ExpandEnvironmentStringsA("%ProgramData%\\AXIS", dir, sizeof dir);
+    CreateDirectoryA(dir, NULL);
+    snprintf(log, sizeof log, "%s\\axis.log", dir);
+    if (freopen(log, "a", stdout)) setvbuf(stdout, NULL, _IONBF, 0);
+    if (freopen(log, "a", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
+    service_state(SERVICE_RUNNING, 0);
+    service_state(SERVICE_STOPPED, (DWORD)service_body());
+}
+int win_service(int (*body)(void)) {
+    SERVICE_TABLE_ENTRYA table[] = {{"", service_main}, {NULL, NULL}};
+    service_body = body;
+    return StartServiceCtrlDispatcherA(table) ? 0 : 1;
+}
 static int alive(void) { return WaitForSingleObject(engine, 0) == WAIT_TIMEOUT; }
 static void cleanup(void) {
     while (route_count) DeleteIpForwardEntry2(&installed_routes[--route_count]);

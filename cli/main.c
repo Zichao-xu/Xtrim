@@ -306,14 +306,14 @@ static int service(char *cmd, char *name) {
     char unit[270];
     const char *verb = eq(cmd, "up") ? "start" : eq(cmd, "down") ? "stop" : cmd;
 #ifdef _WIN32
-    snprintf(unit, sizeof unit, "AxisTunnel$%s", name);
+    snprintf(unit, sizeof unit, eq(name, "axis") ? "%s" : "AxisTunnel$%s", name); // axis: the Mesh service (D017)
     if (eq(cmd, "logs") || eq(cmd, "restart")) {
         char script[512];
         snprintf(script, sizeof script,
                  eq(cmd, "logs") ? "Get-Content -Tail 80 -LiteralPath (Join-Path $env:ProgramData "
                                    "'AXIS\\%s.log') -ErrorAction Stop"
-                                 : "Restart-Service -Name 'AxisTunnel$%s' -ErrorAction Stop",
-                 name);
+                                 : "Restart-Service -Name '%s' -ErrorAction Stop",
+                 eq(cmd, "logs") ? name : unit);
         return run(args("powershell.exe", "-NoProfile", "-Command", script));
     }
     return run(args("sc.exe", (char *)verb, unit));
@@ -347,7 +347,14 @@ static int service(char *cmd, char *name) {
 // axis up|down|restart|logs manage it without an argument.
 static int install_service(void) {
 #ifdef _WIN32
-    return error("Windows service registration is not available yet; run axis connect");
+    char bin[4200];
+    snprintf(bin, sizeof bin, "\"%s\" /service", mesh);
+    char quiet[4096]; // replace a previous definition; a missing one is not an error
+    child(args("sc.exe", "stop", "axis"), quiet, sizeof quiet, 1, -1);
+    child(args("sc.exe", "delete", "axis"), quiet, sizeof quiet, 1, -1);
+    return run(args("sc.exe", "create", "axis", "binPath=", bin, "start=", "auto", "DisplayName=", "AXIS Mesh")) ||
+           run(args("sc.exe", "failure", "axis", "reset=", "60", "actions=", "restart/1000/restart/2000/restart/5000")) ||
+           run(args("sc.exe", "failureflag", "axis", "1")) || run(args("sc.exe", "start", "axis"));
 #else
     if (strpbrk(mesh, "\"\\<>& \n"))
         return error("install AXIS in a path without spaces or quotes");
@@ -375,7 +382,8 @@ static int install_service(void) {
     if (!f || fputs(text, f) < 0 || fclose(f) || chmod(file, 0644))
         return error("cannot write the service definition");
 #ifdef __APPLE__
-    run(args("launchctl", "bootout", "system/axis")); // replace a previous definition
+    char quiet[4096]; // replace a previous definition; a missing one is not an error
+    child(args("launchctl", "bootout", "system/axis"), quiet, sizeof quiet, 1, -1);
     return run(args("launchctl", "bootstrap", "system", (char *)file));
 #else
     return run(args("systemctl", "daemon-reload")) || run(args("systemctl", "enable", "axis.service")) ||

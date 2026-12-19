@@ -47,12 +47,16 @@ This rule opens neither DNS nor management services.
 
 ## Run
 
+`axis create`, `axis invite` and `axis join` run these steps with the default
+home and install the background service ([client guide](../../app/README.md#form-a-network)).
+The commands below keep explicit homes for tests and several networks on one device.
+
 Use a private state directory for each device. Run with tunnel privileges.
 On Windows use an elevated terminal and the bundled client. On Unix use
 the same owner for every command. Run these commands on the creating device.
 
 ```sh
-axis mesh --home ./alice create ./initial
+axis mesh --home ./alice create
 axis mesh --home ./alice connect
 ```
 
@@ -71,9 +75,9 @@ axis mesh --home ./bob accept
 ```
 
 Acceptance generates a device identity, checks the administrator pin
-and signed enrollment, saves the roster, then starts the tunnel.
-A joined device may still lack a verified path. Check actual application
-traffic. After a restart use `axis mesh --home ./bob connect`.
+and signed enrollment and saves the roster. Start the tunnel with
+`axis mesh --home ./bob connect`. A joined device may still lack a
+verified path. Check actual application traffic.
 `peers` lists signed membership only. To withdraw a member use
 `axis mesh --home ./alice revoke MEMBER_IP`. Offline members enforce the
 withdrawal only after receiving a newer roster. A disconnected subgroup
@@ -84,7 +88,7 @@ For relay consent, a member can start its own connection with
 tunnel and use the existing member relay. Internet discovery is off by default.
 All members need direct or relayed reachability to exchange changes.
 Use one administrator writer at a time. There is no distributed fork
-resolution. The initial export does not track subsequent revisions.
+resolution. `create OUTPUT` also exports the first roster; that copy does not track later revisions.
 
 ## Single invitation with the administrator offline
 

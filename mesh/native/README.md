@@ -70,8 +70,9 @@ No Python, pip, OpenSSH, external crypto library or database is required.
 
 On Windows run the extracted `axis.exe` as administrator to connect.
 Keep `axis-mesh.exe` and `wintun.dll` beside it. The default private home is
-`%LOCALAPPDATA%\AXIS-Mesh`. Let the client create it. Use the same account
-for enrollment and connection. On Linux the default is `/var/lib/axis-mesh-pq`
+`%ProgramData%\AXIS-Mesh`, open to Administrators and SYSTEM so the `axis`
+service can use it. Let the client create it. A home made earlier in
+`%LOCALAPPDATA%\AXIS-Mesh` keeps working for its user until moved. On Linux the default is `/var/lib/axis-mesh-pq`
 or `/etc/axis-mesh-pq` with the OpenWrt gateway package.
 
 ## Link a client to OpenWrt

@@ -510,7 +510,21 @@ void flow_member(const char *invitation) {
     up(NULL, 0);
 }
 #else
+static int mesh_main(int argc, char **argv);
+#ifdef _WIN32
+static char *service_args[3];
+static int service_run(void) { return mesh_main(2, service_args); }
+#endif
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    if (argc == 2 && !strcmp(argv[1], "/service")) { // started by the service manager: connect (D017)
+        service_args[0] = argv[0], service_args[1] = "connect";
+        return win_service(service_run);
+    }
+#endif
+    return mesh_main(argc, argv);
+}
+static int mesh_main(int argc, char **argv) {
 #ifdef _WIN32
     WSADATA w;
     CHECK(!WSAStartup(MAKEWORD(2,2), &w), "Winsock unavailable");
