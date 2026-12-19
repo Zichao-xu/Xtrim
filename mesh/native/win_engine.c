@@ -32,8 +32,9 @@ static void drain(km *k, axis_aip *table, int port) {
     SetEvent(done);
 }
 static DWORD WINAPI serve(void *unused) { return run("axis-mesh"); }
-HANDLE win_launch(const Card *self, const char *priv, int user, NET_LUID *adapter) {
-    config.kernel = user ? PATH_USER : PATH_AUTO;
+HANDLE win_launch(const Card *self, const char *priv, const char *user, NET_LUID *adapter) {
+    config.kernel = PATH_AUTO;
+    if (user && leave_kernel_named(&config, user)) return NULL;
     config.table_off = config.dup = config.naddr = 1;
     config.port = 42100;
     unhex(config.priv, priv);
