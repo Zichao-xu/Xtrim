@@ -1,10 +1,10 @@
 # AXIS packages
 
 The [release workflow](../.github/workflows/release.yml) packages Linux distributions, including OpenWrt, alongside the portable clients. Merging code into main automatically creates
-the next numbered prerelease (v6 to v7, package version 7.0.0). Documentation
+the next numbered prerelease (for example v7 after v6, package version 7.0.0). Documentation
 changes skip publication. Explicit numeric tags are also supported. A stable
-release requires manual promotion. The publisher validates all twelve native
-packages before creating the tag and syncing all six repositories.
+release requires manual promotion. The publisher validates every native
+package before creating the tag and syncing the repositories.
 
 ## Choose a package
 
@@ -25,12 +25,12 @@ on RPM, ip-full on OpenWrt). The OpenWrt package uses
 `/etc/axis-mesh-pq` for persistent state by default. Check /run and TUN on the
 target and follow the [enrollment guide](../mesh/native/README.md).
 
-## Signed preview repositories
+## Signed package repositories
 
 [AXIS package repositories](https://zichao-xu.github.io/AXIS/) follow
 the highest published numeric release, including prereleases. Remove any
 legacy Python preview feeds before switching. Direct GitHub downloads are
-unsigned. Check SHA256SUMS (SHA256SUMS-linux for v6) for those files.
+unsigned. Check SHA256SUMS for those files.
 
 As root, with wget and CA certificates installed, review and run the
 [setup script](https://zichao-xu.github.io/AXIS/setup.sh) once per device.
@@ -51,7 +51,7 @@ wget -O /tmp/axis-setup.sh https://zichao-xu.github.io/AXIS/setup.sh && sh /tmp/
 | OpenWrt apk | x86_64, aarch64_cortex-a53 | `apk add axis` | `apk update && apk upgrade axis` |
 
 The [publisher](../.github/workflows/release.yml) runs after release creation.
-It reuses all twelve native assets, verifies checksums, signs the repositories and checks
+It reuses all native assets, verifies checksums, signs the repositories and checks
 all signatures and [public key digests](feeds/keys.sha256) before one Pages
 deployment. Package signatures use each system's native format. AXIS session
 authentication is independent. No signing tools or Python are added to clients.
@@ -66,13 +66,13 @@ Adding a package type requires updating both the builder and the publisher.
 ## Checks and local builds
 
 The [read-only CI check](../.github/workflows/packages.yml) repackages
-published v6 inputs when packaging changes. It tests the Debian amd64
+a pinned published release when packaging changes. It tests the Debian amd64
 install, pairing and removal. OpenWrt APK checks use disposable roots
 with a placeholder ip-full dependency. They cannot validate real routers.
 
 On a disposable Ubuntu builder with sudo, place the two Linux ZIPs,
 two Mesh tarballs and SHA256SUMS from a single approved release together.
-From that directory run `bash /path/to/AXIS/packages/scripts/release.sh v6`
+From that directory run `bash /path/to/AXIS/packages/scripts/release.sh TAG`
 with the matching tag. Output goes to a fresh native directory. The runner verifies pinned nFPM and Alpine tool archives before use.
 
 With Python 3.10+, nFPM 2.45.2, apk-tools 3, Bash, dpkg-deb, bsdtar,

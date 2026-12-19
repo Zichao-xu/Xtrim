@@ -1,10 +1,10 @@
-# AXIS Mesh PQ preview
+# AXIS Mesh native client
 
-See the [managed Mesh preview](MANAGED.md) for one-use admission,
-automatic paths and signed roster updates. Signing now reads the admin
-passphrase from the terminal or standard input, including legacy groups.
+See [managed Mesh](MANAGED.md) for one-use admission, automatic paths
+and signed roster updates. Signing reads the administrator passphrase
+from the terminal or standard input.
 
-Mesh formats 4 and 5 require AXIS E047 (wire 247). For multi-exit groups
+Use matching AXIS builds on every member and driver. For multi-exit groups
 see [direct groups](#direct-groups-and-exit-selection).
 
 Mesh prefers the matching AXIS kernel driver for tunnel traffic. Discovery,
@@ -13,8 +13,8 @@ Mesh uses the userspace engine. If the driver fails during a session, Mesh
 reconnects once in userspace and rebuilds routes from the signed network.
 Traffic can pause during reconnection. Restart Mesh to retry the driver.
 
-Matching drivers support 100 remote slots. Update both the service and
-driver before exceeding the older 16-slot capacity. A client selecting a default exit in a group of three or more also
+Matching drivers support 100 remote peers. Update the service and driver
+together. A client selecting a default exit in a group of three or more also
 uses userspace to enforce source ownership across overlapping routes.
 
 ## Connect members
@@ -57,13 +57,13 @@ The existing signed formats remain valid. Format 4 supports 2–17 members
 and an optional dedicated hub. Format 5 supports 2–100 members with a map.
 LAN beacons retain the 17-member limit. A volunteer uses the existing
 bounded relay pool (34 incoming streams including pending logins).
-Exit and subnet routes currently require static endpoints. The old
+Exit and subnet routes require static endpoints. The old
 `up DEVICE [NETWORK]` and `join [NETWORK]` commands use the same connection
 loop. Use `connect` for new deployments.
 
 Extract the archive for your architecture to a protected directory.
 Keep the two symlinks. The single static executable runs Mesh by default
-and the managed AXIS E047 tunnel engine when invoked as axis-tun.
+and the AXIS tunnel engine when invoked as axis-tun.
 Linux needs root for startup, TUN, procfs, a shell and iproute2.
 No Python, pip, OpenSSH, external crypto library or database is required.
 
@@ -78,7 +78,7 @@ or `/etc/axis-mesh-pq` with the OpenWrt gateway package.
 Install the matching client ZIP and OpenWrt `axis` package. Keep the entire
 ZIP together. Use a trusted router with a verified SSH host key, root SSH
 access, fw4, standard lan/wan zones, WAN masquerading and an unused axis0.
-The two-member preview reserves 10.203.77.1 and 10.203.77.2. Check that
+Link reserves 10.203.77.1 and 10.203.77.2. Check that
 they are free. Use a fresh default Mesh home on each device.
 
 On the client, replace ROUTER with the SSH destination you already trust.
@@ -103,7 +103,7 @@ address. Elsewhere it uses the WAN IPv4 recorded at link time and routes
 the home subnet after a successful ping. Stop with Ctrl-C. Reconnect
 after moving networks. Run link again to refresh a changed WAN address.
 Overlapping home and remote networks, upstream NAT without a port forward,
-and automatic relay fallback are outside this direct preview.
+and automatic relay fallback are outside link.
 
 For an IPv4 exit, run `axis connect --exit-v4` instead. This trusts the peer
 for all IPv4 source addresses and installs two /1 routes until disconnect.
@@ -263,7 +263,7 @@ Use `connect wan --relay-only` to disable direct UDP. Otherwise, optional
 `--stun IPv4:PORT` flags query up to four trusted observers. This shares
 your UDP address with them. Reports are diagnostic only. The hub sees
 member addresses and traffic timing. AXIS encrypts tunnel traffic end
-to end. The hub channel uses AXIS E047 over TCP
+to end. The hub channel uses AXIS over TCP
 with ephemeral ML-KEM-768 and a required pair secret. ML-DSA-44 signs the public cards, the
 administrator policy and both login proofs bound to AXIS CONF.
 
@@ -335,14 +335,14 @@ between edits. Invalid signatures and stale versions are ignored.
 Removal of the local identity stops its tunnel. Unchanged identities
 keep established sessions and use new pair secrets for future handshakes.
 Keep edits within the running engine's capacity. Restart when crossing
-the 16-remote-peer kernel limit. This preview supports host routes and
-does not support swapping two occupied addresses in a single update.
+the driver's remote-peer capacity. Live updates carry host routes and
+cannot swap two occupied addresses in a single update.
 
 ## Enrollment and trust
 
 Start a new group with fresh homes on every host. Keep existing keys and
-rollback records intact. Old Python, SSHSIG and TLS configurations cannot
-join this preview. Verify each public card with its owner before signing.
+rollback records intact. Configurations from the retired Python, SSHSIG
+and TLS implementations cannot join. Verify each public card with its owner before signing.
 A signature on a card proves possession of the signing key only.
 
 The trusted administrator generates a different 256-bit secret per pair.
@@ -352,14 +352,14 @@ all encrypted rows. Provision offline on a trusted machine. A compromised
 issuer can impersonate members. The hub receives only its own row.
 
 Each node derives separate tunnel and probe keys from its pair secrets
-and the signed policy digest. AXIS E047 uses the tunnel key in its PSK slot.
+and the signed policy digest. AXIS uses the tunnel key in its PSK slot.
 Member control streams derive a separate key with the existing AXIS KDF
 using the tunnel PSK and the label `AXIS member control` without a trailing
 NUL. This separates the stream and tunnel handshake contexts for the same
 two identities. Dedicated hub credentials retain their original derivation.
 UDP discovery and path checks use HMAC-SHA3-256. These keys rotate on a
 new policy. They are separate from the session traffic keys. No large
-signature travels in a UDP probe. This profile is experimental.
+signature travels in a UDP probe.
 
 ## Build
 

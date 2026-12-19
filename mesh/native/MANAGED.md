@@ -276,7 +276,7 @@ permissions. A ticket or signed roster cannot install these files.
 
 ## Coverage
 
-The [historical checklist](../README.md#implementation-checklist) has 35
+The [historical checklist](../AUDIT.md#implementation-checklist) has 35
 runtime entries. Four milestones track previous acceptance. Four
 allocation experiments stay in the lab. Four defensive reviews remain
 reviews. The following rows describe triggers and limitations, not

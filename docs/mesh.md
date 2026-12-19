@@ -1,6 +1,6 @@
 # AXIS Mesh
 
-See the [implementation checklist](../mesh/README.md) and [Linux guide](../mesh/native/README.md) for current support. This document describes the target design.
+See the [implementation checklist](../mesh/AUDIT.md#implementation-checklist) and [Linux guide](../mesh/native/README.md) for current support. This document describes the target design.
 
 AXIS Mesh keeps peers connected for [AXIS](..). It decides who may connect and finds paths between them. Peers keep their identity and private address as networks change.
 
