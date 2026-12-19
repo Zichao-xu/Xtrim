@@ -36,17 +36,14 @@ static int live_table(Live *c, int index, const char *replacement, axis_aip *nex
         }
         if (!n) return EINVAL;
     }
-    // Install the exit last. Only exact member hosts may override it.
-    // The table becomes immutable until tunnel teardown.
-    int exit = replacement && !strcmp(replacement, "0.0.0.0/1,128.0.0.0/1");
-    // Never let a withdrawal expose a more specific route to another owner.
+    // Only an exit's two IPv4 halves may contain other prefixes: longest match decides (spec 8).
+    // Any other overlap could let a withdrawal hand a more specific route to another owner.
     for (size_t i = 0; i < next->n; i++) {
         axis_aip_entry *a = &next->e[i];
         if (!a->bits) return EINVAL;
         for (size_t j = i + 1; j < next->n; j++) {
             axis_aip_entry *b = &next->e[j]; // sorted longest first
-            if (exit && !a->v6 && !b->v6 && a->bits == 32 && b->bits == 1 &&
-                b->peer == &c->dev->peers[index]) continue;
+            if (!b->v6 && b->bits == 1) continue;
             if (prefix_overlap(a, b)) return EEXIST;
         }
     }
@@ -54,8 +51,6 @@ static int live_table(Live *c, int index, const char *replacement, axis_aip *nex
 }
 
 static int live_edit(Live *c, const uint8_t pub[32], axis_endpoint *ep, char *text, const uint8_t *psk) {
-    for (int i = 0; i < *c->npeers; i++)
-        if (c->aips[i] && !strcmp(c->aips[i], "0.0.0.0/1,128.0.0.0/1")) return EBUSY;
     int i, added = 0, err = EINVAL;
     axis_aip next = {0};
     char *copy = text ? strdup(text) : NULL;

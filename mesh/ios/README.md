@@ -3,7 +3,7 @@
 The iOS adapter runs native Mesh and AXIS inside a Network Extension packet
 tunnel provider. It handles one managed format 7 network and routes only
 signed IPv4 member addresses unless the user selects an authorized
-[exit](../../mesh/native/MANAGED.md#exit-authorization).
+[exit](../../mesh/native/MANAGED.md#exit-and-subnet-authorization).
 
 - `flow.c`, `flow.h` and `inner.h` connect the Mesh poll loop to one packet interface.
 - `AxisTunnel.m` is the `NEPacketTunnelProvider`.

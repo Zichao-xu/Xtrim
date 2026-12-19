@@ -221,33 +221,7 @@ static void action(const Action *m, int json, char *iface, Peer *p) {
             continue;
         if (n >= MAX_ARGS - 4 || allocated >= MAX_ARGS - 2)
             goto done;
-        if (strstr(f, "Private Mesh directory")) {
-            memmove(v + 4, v + 2, (n - 2) * sizeof *v);
-            v[2] = "--home";
-            v[3] = s;
-            n += 2;
-            continue;
-        }
-        if (strstr(f, "Trusted LAN"))
-            v[n++] = "--lan";
-        if (strstr(f, "Member relay IP")) {
-            if (eq(s, "share")) {
-                v[n++] = "--share-relay";
-                continue;
-            }
-            v[n++] = "--via-member";
-        }
-        if (strstr(f, "Member seed"))
-            v[n++] = "--seed";
-        if (strstr(f, "Offer relay"))
-            v[n++] = "--assist";
-        if (strstr(f, "Hub card ("))
-            v[n++] = "--hub";
-        if (strstr(f, "Membership version"))
-            v[n++] = "--version";
         v[n++] = s;
-        if (strstr(f, "Another member card"))
-            i--;
     }
     if (strchr(m->flags, '!')) {
         char *a = prompt("Type y and press Enter to confirm", "");

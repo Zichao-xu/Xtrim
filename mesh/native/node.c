@@ -11,7 +11,7 @@ typedef struct {
     // Keep one challenge per cadence inside the existing path deadline.
     Challenge probes[DEADLINE / INTERVAL];
     uint8_t extra[32];
-    int64_t expires, lan_until, deadline, probe, next_hint, pending_until;
+    int64_t expires, deadline, probe, next_hint, pending_until;
     uint64_t received, seq;
     int mapped, outstanding, answers, misses;
     double rtt, loss;
@@ -24,7 +24,6 @@ typedef struct {
 #endif
     char hint[32];
     uint8_t boot[16];
-    Addr fallback;
     Path paths[2];
 } Link;
 static Link links[SLOTS];
@@ -42,9 +41,10 @@ static struct {
 
 // A disposable tuple isolates the silent interval from traffic on the live path.
 static void sample(Addr *target, uint8_t *token) {
-    if (!options.idle || !idle.seconds || idle.fd >= 0 || upstream < 0) return;
+    if (!idle.seconds || idle.fd >= 0 || upstream < 0) return;
     int fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
     if (fd < 0) return;
+    outer_socket(fd, 0);
     uint8_t request[33] = {idle.seconds};
     memcpy(request + 1, token, 32);
     if (connect(fd, &target->sa, addrsize(0)) || send(fd, request, 33, 0) != 33) {
@@ -90,24 +90,13 @@ void node_close(void) {
     candidate_close();
     mapping_close();
     if (idle.fd >= 0) socket_close(idle.fd);
-    if (options.check_udp && started && now > started) {
+    if (started && now > started) {
         double hour = 3600000.0 / (now - started);
         printf("UDP path checks sent %llu packets %llu payload bytes, %.0f packets %.0f bytes per hour estimated\n",
                (unsigned long long)packets, (unsigned long long)bytes, packets * hour, bytes * hour);
     }
 }
 
-const char *bridge_endpoint(int i, const char *ip) {
-    // Directory peers must prove a Mesh path. Static engine fallback
-    // would forward traffic after a path expired, even across networks.
-    if (!relay && ip && !directory_group(network)) {
-        Addr *a = &links[i].fallback;
-        a->v4.sin_family = AF_INET;
-        a->v4.sin_port = htons(42100);
-        CHECK(inet_pton(AF_INET, ip, ipbytes(a)) == 1, "invalid direct endpoint");
-    }
-    return links[i].hint;
-}
 int tunnel_fd(int i) { return links[i].fd; }
 static struct sockaddr_in tunnel;
 
@@ -188,15 +177,10 @@ static void select_path(int i) {
         if (best < 0 || score[f] < score[best])
             best = f;
     }
-    // Keep IPv6 warm for immediate fallback on managed networks.
-    if (options.automatic && score[0] >= 0) best = 0;
+    // Keep IPv6 warm for immediate fallback.
+    if (score[0] >= 0) best = 0;
     if (best == l->active)
         return;
-    if (!options.automatic && best >= 0 && l->active >= 0 && score[l->active] >= 0) {
-        double gain = score[l->active] - score[best];
-        if (gain < 5 || gain < score[l->active] * 0.2)
-            return;
-    }
     if (l->active == 0 && l->paths[0].mapped && now >= l->paths[0].deadline) {
         puts("mapped path withdrawn");
         l->paths[0].mapped = 0;
@@ -235,10 +219,7 @@ void outgoing(int i) {
             // Never try to reach the relay through its own inner stream.
             if ((options.share && online(i)) || (inner_seed == i && upstream == i)) continue;
             Stream *dst = online(i);
-            if (!dst && (!streams->active || streams->peer < 0 || !l->known)) {
-                if (l->fallback.sa.sa_family) send_udp(0, &l->fallback, b + 32, n);
-                continue;
-            }
+            if (!dst && (!streams->active || streams->peer < 0 || !l->known)) continue;
             memcpy(b, members[dst ? local_id : i].key, 32);
             Stream *target = dst ? dst : streams;
             size_t before = target->queued;
@@ -273,13 +254,13 @@ static void authenticate(Stream *s, uint8_t *challenge) {
     axis_sha3(s->challenge, msg, o + 112);
     queue(s, 'A', data, sizeof data);
 }
-void advertise(int i, int f, const uint8_t *data, int lan) {
+void advertise(int i, int f, const uint8_t *data) {
     Addr a = {0};
     a.sa.sa_family = family(f);
     int len = f ? 16 : 4;
     memcpy(ipbytes(&a), data, len);
     memcpy(port(&a), data + len, 2);
-    if (!*port(&a) || !valid_address(&a) || (network->hub && equal(&a, hubs + f)) || udp[f] < 0)
+    if (!*port(&a) || !valid_address(&a) || udp[f] < 0)
         return;
     for (int j = 0; j < network->count; j++) {
         if (!f && !strcmp(network->nodes[j].ip, inet_ntoa(a.v4.sin_addr)))
@@ -289,36 +270,18 @@ void advertise(int i, int f, const uint8_t *data, int lan) {
             return;
     }
     Path *p = &links[i].paths[f];
-    if (!lan && now < p->lan_until) return;
     if (!equal(&a, &p->announced) || now >= p->expires) {
         p->announced = p->endpoint = a;
         p->deadline = p->probe = p->pending_until = p->outstanding = p->misses = 0;
         p->rtt = p->loss = 0;
     }
     p->expires = now + LEASE;
-    if (lan) {
-        // An authenticated, nonce-bound LAN reply already proves the
-        // on-link address. Native engines do not speak WAN probes.
-        p->lan_until = now + 2 * LAN_WINDOW_MS;
-        if (*port(&a) == htons(42100))
-            p->expires = p->probe = p->deadline = p->lan_until;
-    }
     select_path(i);
 }
 void available(int i, const uint8_t *boot) {
     Link *l = links + i;
-    if (l->known && !memcmp(l->boot, boot, 16)) return;
-    if (options.automatic) {
-        memcpy(l->boot, boot, 16);
-        l->known = 1;
-        return;
-    }
-    if (l->known) install(network->nodes + i, i, l->hint, NULL);
     memcpy(l->boot, boot, 16);
     l->known = 1;
-    memset(l->paths, 0, sizeof l->paths);
-    l->active = -1;
-    printf("%s available via %s\n", network->nodes[i].ip, online(i) || (streams->active && streams->peer >= 0) ? "relay" : "LAN");
 }
 static void diagnostic(Stream *s, const uint8_t *data) {
     const char *state[] = {"", "outbound unseen, return unknown",
@@ -364,28 +327,24 @@ void node_frame(Stream *s, uint8_t *b, size_t n) {
         }
         s->peer = local_id;
         refresh = 0;
-        puts(upstream == network->count ? "Hub connected" : "Member seed connected");
+        puts("Member seed connected");
         return;
     }
     if (*b == 'W' && n == 1) { mapping_refresh(); return; }
-    if (*b == 'D' && n == 1 + sizeof(UdpReport) && options.check_udp) {
+    if (*b == 'D' && n == 1 + sizeof(UdpReport)) {
         diagnostic(s, b + 1);
         return;
     }
     if ((*b == 'K' || *b == '6') && n == 33) {
         int f = *b == '6';
-        Addr outer;
-        Addr *target = upstream == network->count ? hubs + f : &s->address;
-        if (options.automatic) {
-            if (!observed_peer(upstream, f, &outer)) return;
-            target = &outer;
-        }
-        if (!f && options.check_udp && target->sa.sa_family == AF_INET) {
+        Addr outer, *target = &outer;
+        if (!observed_peer(upstream, f, &outer)) return;
+        if (!f && target->sa.sa_family == AF_INET) {
             if (s->check.report.status == UDP_CONFIRMED) sample(target, b + 1);
             memcpy(s->check.token, b + 1, 32);
             s->check.issued = 1;
         }
-        if (!relay && (options.automatic || upstream != inner_seed) && target->sa.sa_family == family(f))
+        if (target->sa.sa_family == family(f))
             send_udp(f, target, b + 1, 32);
         return;
     }
@@ -398,29 +357,19 @@ void node_frame(Stream *s, uint8_t *b, size_t n) {
     if (*b == 'N' && n == 49) {
         // A volunteer can suggest paths but must not tear down someone
         // else's live direct session by announcing a different boot ID.
-        if (!options.automatic && upstream != network->count && i != upstream && l->active >= 0) return;
         available(i, b + 33);
-        if (!directory_group(network) || paired[i]) candidate_start(i, b + 33);
-        if (i == upstream && i != inner_seed && !relay) {
-            uint8_t addr[18];
-            int len = s->f ? 16 : 4;
-            memcpy(addr, ipbytes(&s->address), len);
-            memcpy(addr + len, port(&s->address), 2);
-            advertise(i, s->f, addr, 0);
-        }
-    } else if (*b == 'X' && l->known && (options.tcp || options.ice || options.automatic))
+        if (paired[i]) candidate_start(i, b + 33);
+    } else if (*b == 'X' && l->known)
         candidate_receive(i, b + 33, n - 33);
     else if (*b == 'F' && l->known && n > 33 && n <= 2081) {
         static int reported;
         if (upstream == inner_seed && !reported) { puts("member relay received ciphertext"); reported = 1; }
         deliver(i, b + 33, n - 33);
     }
-    else if (!relay && l->known && (((*b == 'E' || *b == 'M') && n == 39) || (*b == 'V' && n == 51))) {
-        if (options.automatic) {
-            int f = *b == 'V';
-            if (now < l->paths[f].deadline || (!f && !usable_v4(b + 33))) return;
-        }
-        advertise(i, *b == 'V', b + 33, 0);
+    else if (l->known && (((*b == 'E' || *b == 'M') && n == 39) || (*b == 'V' && n == 51))) {
+        int f = *b == 'V';
+        if (now < l->paths[f].deadline || (!f && !usable_v4(b + 33))) return;
+        advertise(i, f, b + 33);
         if (*b != 'V') l->paths[0].mapped = *b == 'M';
     }
 }
@@ -438,7 +387,7 @@ static void probe(int i, int f, Path *p) {
     p->misses++;
     p->probe = now + (p->misses >= 10 ? 5000 : INTERVAL);
     randombytes(p->probes[0].nonce, 32);
-    if (options.automatic && now >= p->deadline && p->misses % 2) {
+    if (now >= p->deadline && p->misses % 2) {
         // The receiving side may have no usable hint for this NATed peer.
         // Authenticate before requesting a return-path check. No stable ID.
         memcpy(b, "AXQ6", 4);
@@ -471,7 +420,7 @@ static void probe(int i, int f, Path *p) {
 #endif
 #include "direct_path.h"
 void node_tick(void) {
-    if (options.automatic && now >= retry_hints) {
+    if (now >= retry_hints) {
         for (int i = 0; i < network->count; i++) {
             if (i == local_id) continue;
             if (retry_hints && links[i].active < 0 && !(links[i].known && streams->active && streams->peer >= 0))
@@ -483,28 +432,23 @@ void node_tick(void) {
     if (streams->active && upstream == inner_seed && links[upstream].active < 0) streams->fail = 1;
     measure();
     mapping_tick();
-    if (!relay) {
-        signal_paths();
-        stun_tick();
-    }
+    signal_paths();
+    stun_tick();
     if (streams->active && streams->peer >= 0 && now >= refresh) {
         queue(streams, 'K', NULL, 0);
         refresh = now + 1000;
     }
-    if (relay)
-        return;
     for (int i = 0; i < network->count; i++)
-        if (links[i].known || (options.automatic && i != local_id)) {
+        if (i != local_id) {
             select_path(i);
-            if (directory_group(network)) pair_tick(i);
+            pair_tick(i);
             Path *v4 = &links[i].paths[0];
-            if (options.automatic && !v4->mapped && now >= v4->deadline &&
+            if (!v4->mapped && now >= v4->deadline &&
                 now < v4->expires) {
                 // A departed LAN cannot recover by probing its private address.
                 // Reuse signed hints without waiting for the entire lease.
                 int departed = now >= v4->probe && !usable_v4(ipbytes(&v4->endpoint));
                 if (departed || (network->nodes[i].alternate[0][0] && v4->misses >= 10)) {
-                    if (departed) v4->lan_until = 0;
                     v4->expires = 0;
                     try_hints(i);
                 }
@@ -521,7 +465,7 @@ static void answer(int i, int f, Path *p, const uint8_t *nonce) {
     // A joining device can finish adapter setup after we have backed off.
     // Restore the normal probe cadence on its signed tuple, never trust
     // the inbound probe as evidence and never exceed the normal rate.
-    if (options.automatic && p->probe > now + INTERVAL && !p->answers)
+    if (p->probe > now + INTERVAL && !p->answers)
         p->probe = now + INTERVAL;
     if (p->answers >= 3)
         return;
@@ -599,16 +543,16 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
     p->outstanding = alt ? 0 : match;
     p->misses = 0;
     p->pending_until = 0;
-    int cadence = f || (options.automatic && i != upstream) ? INTERVAL : interval;
+    int cadence = f || i != upstream ? INTERVAL : interval;
     p->deadline = now + cadence + 2 * INTERVAL;
     p->expires = now + LEASE;
     p->probe = p->probes[0].sent + cadence;
     select_path(i);
 }
 void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
-    if (!f && n == 32 && options.check_udp && streams->active && streams->check.issued) {
-        Addr base = upstream == network->count ? hubs[0] : streams->address;
-        if (options.automatic && !observed_peer(upstream, 0, &base)) return;
+    if (!f && n == 32 && streams->active && streams->check.issued) {
+        Addr base;
+        if (!observed_peer(upstream, 0, &base)) return;
         for (int i = 0; i < 2; i++) {
             Addr src = base;
             if (i) memcpy(ipbytes(&src), streams->check.report.other_ip, 4);
@@ -624,24 +568,14 @@ void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
         return;
     Addr outer;
     if (n == 32 && streams->active && streams->peer >= 0 &&
-        (options.automatic ? observed_peer(upstream, f, &outer) && equal(a, &outer) :
-         equal(a, upstream == network->count ? hubs + f : &streams->address))) {
+        observed_peer(upstream, f, &outer) && equal(a, &outer)) {
         if (streams->peer >= 0)
             queue(streams, 'U', b, 32);
         return;
     }
     if (!*port(a) || n < 4)
         return;
-    // A static peer speaks E047 directly. The core authenticates every
-    // packet. A matching address alone never establishes a dynamic path.
-    if (!f && b[0] >= 1 && b[0] <= 6)
-        for (int i = 0; i < network->count; i++)
-            if (same_ip(a, &links[i].fallback) &&
-                (*port(a) == *port(&links[i].fallback) || lane_packet(b, n))) {
-                deliver(i, b, n);
-                return;
-            }
-    if (options.automatic && n == 100 && !memcmp(b, "AXQ6", 4) && valid_address(a)) {
+    if (n == 100 && !memcmp(b, "AXQ6", 4) && valid_address(a)) {
         // Bound pre-authentication work across the whole group to the
         // normal probe budget, including requests with no matching tag.
         static int64_t window;
@@ -678,7 +612,7 @@ void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
     }
     for (int i = 0; i < network->count; i++) {
         Path *p = &links[i].paths[f];
-        if (options.automatic && now < p->pending_until && equal(a, &p->pending) &&
+        if (now < p->pending_until && equal(a, &p->pending) &&
             n == 68 && !memcmp(b, "AXR3", 4) && (exact < 0 || exact == i)) {
             reply(i, f, p, a, b, 1);
             return;
@@ -689,8 +623,6 @@ void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
             hint(i, f, p, a, b);
         else if (n == 68 && !memcmp(b, "AXR3", 4))
             reply(i, f, p, a, b, exact != i);
-        else if (exact != i && now < p->lan_until && *port(&p->endpoint) == htons(42100) && lane_packet(b, n))
-            deliver(i, b, n);
         else if (exact == i) {
             if (n == 36 && !memcmp(b, "AXP3", 4))
                 answer(i, f, p, b + 4);

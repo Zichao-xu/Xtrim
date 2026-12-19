@@ -1,54 +1,160 @@
-"""Signed exit in isolated namespaces. Substitute only the host resolver setter."""
+"""Format 7 exit and gateway subnet: signed roles, the desktop's choice, traffic and withdrawal.
+
+A creates the network and is the gateway: an "internet" host W behind it (NAT) and a LAN host L
+on its signed subnet. B reaches A only through its default route, chooses A as its exit and must
+keep its outer Mesh path on the uplink after the exit's default routes appear. C uses the subnet
+without an exit. No physical uplink or outside service.
+"""
+import json
+import subprocess as sp
 import sys
 import time
+from pathlib import Path
 
 
 def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
-    net = root / "group"
-    for n in "ab":
-        (root / (n + ".card")).write_text(cmd(binary, "--home", root / n, "init", ips[n]))
-    table = root / "map"
-    table.write_text(f"{ips['a']} exit 192.0.2.1 exit\n{ips['b']} client - peer\n")
-    cmd(binary, "--home", root / "admin", "sign", net, "--map", table, root / "a.card", root / "b.card")
-    resolver = root / "resolvectl"
-    resolver.write_text('#!/bin/sh\necho "$@" >> "$0.log"\n')
-    resolver.chmod(0o700)
+    def run(n, *args, data=None, ok=True):
+        p = sp.run(["ip", "netns", "exec", ns[n], binary, "--home", root/n, *args],
+                   input=data, capture_output=True, text=True, timeout=15)
+        assert (p.returncode == 0) == ok, (args, p.stdout, p.stderr)
+        return p.stdout if ok else p.stderr
 
-    def start(n, log, *args):
-        return launch(n, log, "unshare", "--mount", "--propagation", "private",
-                      "sh", "-ec", 'mount --bind "$1" /run/axis; PATH="$2:$PATH"; shift 2; exec "$@"',
-                      "test", root / (n + "-run"), root, binary, "--home", root / n,
-                      "connect", net, *args)
+    def log(n):
+        return (root/(n+".log")).read_text()
 
-    def wait(log, message):
-        for _ in range(200):
-            if message in (root / log).read_text():
-                return
-            time.sleep(.05)
-        raise AssertionError((root / log).read_text())
+    def wait(test, timeout=25):
+        end = time.monotonic() + timeout
+        while not test():
+            if time.monotonic() > end:
+                raise AssertionError({p.name: p.read_text()[-900:] for p in root.glob("*.log")})
+            time.sleep(.1)
 
-    start("a", "exit.log")
-    wait("exit.log", "Signed peer routes ready")
-    client = start("b", "reject.log", "--exit-node", ips["a"])
-    assert client.wait(timeout=12) != 0
-    wait("reject.log", "exit DNS unavailable")
-    assert not (root / "resolvectl.log").exists()
-    # Answer the client's root NS probe on the exit's signed address.
-    launch("a", "dns.log", sys.executable, "-c", """
-import socket, sys
+    # A fake resolvconf records the exit DNS change instead of editing the guest's resolver.
+    tools = root/"tools"
+    tools.mkdir()
+    (tools/"resolvconf").write_text('#!/bin/sh\necho "$@" >> "$AXIS_TEST_DNS"; cat >> "$AXIS_TEST_DNS"\n')
+    (tools/"resolvconf").chmod(0o755)
+
+    def tunnel(n, *args, ticket="/dev/null"):
+        return launch(n, n+".log", "unshare", "--mount", "--propagation", "private", "sh", "-ec",
+                      'mount --bind "$1" /run/axis; export PATH="$2:$PATH" AXIS_TEST_DNS="$3"; shift 3; '
+                      'if [ "$4" = accept ]; then "$@" < "$0"; set -- "$1" "$2" "$3" connect; fi; exec "$@"',
+                      ticket, root/(n+"-run"), tools, root/(n+".dns"), binary, "--home", root/n, *args)
+
+    def member_ip(n):
+        rows = json.loads(run(n, "peers", "--json"))["members"]
+        return next(row["ip"] for row in rows if row["self"])
+
+    def reach(n, dest):
+        return sp.run(["ip", "netns", "exec", ns[n], "ping", "-n", "-c1", "-W1", "-I", ips[n], dest],
+                      stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=3).returncode == 0
+
+    def route(n, dest):
+        return cmd("ip", "-n", ns[n], "route", "get", dest)
+
+    # B moves to another subnet: its only way to A's addresses is a default route.
+    cmd("ip", "-n", ns["b"], "addr", "flush", "dev", devices["b"])
+    cmd("ip", "-n", ns["b"], "addr", "add", "198.18.0.2/24", "dev", devices["b"])
+    # W, the outside host, and L, a host on A's LAN. Only A forwards; it masquerades towards W.
+    for n, net, peer in (("w", "198.51.100", "tow"), ("l", "192.168.77", "tol")):
+        ns[n] = ns["a"][:-1] + n
+        cmd("ip", "netns", "add", ns[n])
+        cmd("ip", "link", "add", peer, "netns", ns["a"], "type", "veth", "peer", n + "a", "netns", ns[n])
+        cmd("ip", "-n", ns["a"], "addr", "add", net + ".1/24", "dev", peer)
+        cmd("ip", "-n", ns[n], "addr", "add", net + ".2/24", "dev", n + "a")
+        for side, dev in (("a", peer), (n, n + "a"), (n, "lo")):
+            cmd("ip", "-n", ns[side], "link", "set", dev, "up")
+    cmd("ip", "-n", ns["l"], "route", "add", "default", "via", "192.168.77.1")
+    cmd("ip", "netns", "exec", ns["a"], "sysctl", "-qw", "net.ipv4.ip_forward=1")
+    nft = ("ip", "netns", "exec", ns["a"], "nft")
+    cmd(*nft, "add", "table", "ip", "exit")
+    cmd(*nft, "add", "chain", "ip", "exit", "post", "{ type nat hook postrouting priority srcnat; }")
+    cmd(*nft, "add", "rule", "ip", "exit", "post", "oifname", "tow", "masquerade")
+    try:
+        # The exit answers DNS on its member address, as the OpenWrt gateway does on port 53.
+        launch("a", "dns.log", sys.executable, "-c", r"""
+import socket
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-s.bind((sys.argv[1], 53))
-q, src = s.recvfrom(512)
-s.sendto(q[:2] + b'\\x83\\x80' + q[4:], src)
-""", ips["a"])
-    client = start("b", "client.log", "--exit-node", ips["a"])
-    wait("client.log", "Routing IPv4")
-    route = ("ip", "-n", ns["b"], "route", "show")
-    for prefix in ("0.0.0.0/1", "128.0.0.0/1"):
-        assert prefix in cmd(*route)
-    assert not ping("b", "b", "a")
-    stop(client)
-    assert not any(line.split()[0].endswith("/1") for line in cmd(*route).splitlines())
-    lines = (root / "resolvectl.log").read_text().splitlines()
-    assert lines == ["status", f"dns axis0 {ips['a']}", "domain axis0 ~.", "revert axis0"], lines
-    print("Signed exit, DNS rejection, traffic and cleanup passed")
+s.bind(("0.0.0.0", 53))
+print("ready", flush=True)
+while True:
+    q, src = s.recvfrom(512)
+    if len(q) >= 17:
+        s.sendto(q[:2] + b"\x81\x80" + q[4:6] + b"\x00\x01\x00\x00\x00\x00" + q[12:17] +
+                 b"\xc0\x0c\x00\x02\x00\x01\x00\x00\x00\x3c\x00\x01\x00", src)
+""")
+        wait(lambda: "ready" in log("dns"))
+
+        run("a", "create", root/"net", data="fixture\n")
+        ips["a"] = member_ip("a")
+        # G routes between B's subnet and A's segment; neither end is on-link with the other.
+        ns["g"] = ns["a"][:-1] + "g"
+        cmd("ip", "netns", "add", ns["g"])
+        cmd("ip", "link", "add", "tog", "netns", ns["a"], "type", "veth", "peer", "ga", "netns", ns["g"])
+        cmd("ip", "-n", ns["a"], "link", "set", "tog", "master", devices["a"])
+        for addr in ("198.18.0.1/24", "192.0.2.9/24"):
+            cmd("ip", "-n", ns["g"], "addr", "add", addr, "dev", "ga")
+        for side, dev in (("a", "tog"), ("g", "ga"), ("g", "lo")):
+            cmd("ip", "-n", ns[side], "link", "set", dev, "up")
+        cmd("ip", "netns", "exec", ns["g"], "sysctl", "-qw", "net.ipv4.ip_forward=1")
+        cmd("ip", "-n", ns["a"], "route", "add", "198.18.0.0/24", "via", "192.0.2.9")
+        cmd("ip", "-n", ns["b"], "route", "add", "default", "via", "198.18.0.1")
+        tunnel("a", "connect")
+        wait(lambda: "Signed peer routes ready" in log("a"))
+
+        def admit(n):
+            ticket = root/(n+".ticket")
+            server = launch("a", "invite-"+n+".log", "sh", "-ec",
+                            'echo fixture | "$1" --home "$2" invite 20 > "$3"', "mesh", binary, root/"a", ticket)
+            wait(lambda: ticket.exists() and ticket.stat().st_size > 0)
+            proc = tunnel(n, "accept", ticket=ticket)
+            wait(lambda: "Signed peer routes ready" in log(n))
+            assert server.wait(timeout=10) == 0
+            ips[n] = member_ip(n)
+            wait(lambda: not ping(n, n, "a"))
+            return proc
+
+        b = admit("b")
+        admit("c")
+        print("Two members joined; B reaches A only through its default route", flush=True)
+
+        run("b", "exit", ips["a"], ok=False)  # not yet a signed exit
+        run("a", "set-subnet", ips["a"], "10.0.0.0/8", data="fixture\n", ok=False)  # contains members
+        run("a", "set-subnet", ips["a"], "192.168.77.1/24", data="fixture\n", ok=False)  # not a base
+        run("a", "set-exit", ips["a"], "192.0.2.1", data="fixture\n")
+        run("a", "set-subnet", ips["a"], "192.168.77.0/24", data="fixture\n")
+        for n in "bc":
+            wait(lambda: any(r["exit"] and r["subnet"] == "192.168.77.0/24"
+                             for r in json.loads(run(n, "peers", "--json"))["members"]))
+        wait(lambda: reach("c", "192.168.77.2"))
+        assert "axis" in route("c", "192.168.77.2") and not reach("c", "198.51.100.2")
+        print("Signed subnet routed on C without an exit; outside stays unreachable", flush=True)
+
+        run("b", "exit", ips["a"])
+        stop(b)
+        b = tunnel("b", "connect")
+        wait(lambda: "Routing IPv4 and system DNS via " + ips["a"] in log("b"))
+        dns = (root/"b.dns").read_text()
+        assert "nameserver " + ips["a"] in dns, dns
+        # Unbound sockets now route A's outer address into the tunnel; Mesh's bound sockets do not.
+        assert "axis" in route("b", "192.0.2.1"), route("b", "192.0.2.1")
+        wait(lambda: reach("b", "198.51.100.2") and reach("b", "192.168.77.2"))
+        time.sleep(6)  # beyond two path probe intervals and a notice: the outer path must hold
+        assert reach("b", "198.51.100.2") and not ping("b", "b", "a")
+        assert [l for l in log("b").splitlines() if l.startswith(ips["a"] + " IPv")][-1].endswith(" direct")
+        print("Exit on B: outside host through NAT, LAN through the subnet, outer path kept on the uplink",
+              flush=True)
+
+        run("a", "set-exit", ips["a"], "off", data="fixture\n")
+        wait(lambda: "Selected exit withdrawn" in log("b"))
+        wait(lambda: not reach("b", "198.51.100.2"))
+        assert not ping("b", "b", "a") and reach("b", "192.168.77.2")
+        run("a", "set-subnet", ips["a"], "off", data="fixture\n")
+        wait(lambda: not reach("c", "192.168.77.2"))
+        assert not ping("c", "c", "a")
+        print("Withdrawn exit blocks outside traffic; withdrawn subnet is unrouted; members stay reachable",
+              flush=True)
+    finally:
+        for n in "wlg":
+            if n in ns:
+                sp.run(["ip", "netns", "del", ns[n]], check=False)

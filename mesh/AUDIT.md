@@ -6,10 +6,15 @@ Native Mesh has **39 of 39 native implementation checks**
 and **4 of 4 defensive reviews** complete. The [milestones](#project-milestones)
 are counted separately. The [Python results](https://github.com/Zichao-xu/AXIS-mesh/blob/2e8cfc9/AUDIT.md#historical-python-results) are retained for comparison.
 
-LAN refers
-to [three.py](lab/three.py) with [the packaged CLI](lab/mvp.py). WAN
-refers to [wan.py](lab/wan.py) with the native executable. Measurements
-include [field and controlled trials](research/README.md#native-measurements). The fleet-wide success target remains unverified.
+This evidence predates the single format ([D017](../docs/kb/decisions/D017-one-way-to-form-a-network.md)).
+The rows that cite a WAN mode (`--v6`, `--multi`, `--pcp` and the rest) and the LAN
+rows were measured with the dedicated hub, seeds and LAN beacons, which are
+removed; their lab modes are in git history at commit 2843a71 (`mesh/lab/wan.py`,
+`mesh/lab/mvp.py`). The path mechanisms remain in format 7, but those rows
+are not re-verified on it. Format 7 lab coverage today: [three.py](lab/three.py)
+`--managed`, `--managed-v6`, `--managed-offline`, `--exit` and [wan.py](lab/wan.py)
+`--invite-nat`, `--invite-remap`, `--invite-hints`. Measurements include
+[field and controlled trials](research/README.md#native-measurements). The fleet-wide success target remains unverified.
 
 | Item | Mesh status | Native evidence or remaining check |
 |---|---|---|

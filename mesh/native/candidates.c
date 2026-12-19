@@ -19,7 +19,7 @@ static void offer_key(axis_aead *a, int i, const uint8_t *from, const uint8_t *t
     axis_wipe(key, sizeof key);
 }
 void offer(int i, const void *data, size_t n) {
-    if (directory_group(network) && !has_pair(i)) return;
+    if (!has_pair(i)) return;
     if (!streams->active || streams->peer < 0 || n > 1024 || i == upstream) return;
     uint8_t b[32 + 4 + 8 + 1024 + 16] = {0};
     memcpy(b, members[i].key, 32);
@@ -51,6 +51,7 @@ static void prepare(int i) {
     if (tcp[i]) return;
     int fd = nonblock(socket(AF_INET, SOCK_STREAM, 0));
     if (fd < 0) return;
+    outer_socket(fd, 0);
     Addr a = {0};
     a.sa.sa_family = AF_INET;
     socklen_t n = addrsize(0);
@@ -75,10 +76,10 @@ void candidate_start(int i, const uint8_t *boot) {
         memcpy(remote[i].boot, boot, 16);
     }
     if (!options.turn) ice_start(i);
-    if (options.tcp && i != upstream && (!options.automatic || !options.share)) prepare(i);
+    if (i != upstream && !options.share) prepare(i);
 }
 void candidate_receive(int i, uint8_t *b, size_t n) {
-    if (directory_group(network) && !has_pair(i)) return;
+    if (!has_pair(i)) return;
     if (n < 29 || n > 1052) return;
     uint64_t seq = 0;
     for (int j = 4; j < 12; j++) seq = (seq << 8) | b[j];
@@ -92,14 +93,14 @@ void candidate_receive(int i, uint8_t *b, size_t n) {
     if (err) return;
     remote[i].received = seq;
     ice_receive(i, data, n);
-    if (options.tcp && n == 35 && data[0] == 'T') {
+    if (n == 35 && data[0] == 'T') {
         Direct *p = tcp[i];
         if (!p || p->connecting) return;
         Addr addr = {0};
         addr.v4.sin_family = AF_INET;
         memcpy(ipbytes(&addr), b, 4);
         memcpy(port(&addr), data + 1, 2);
-        if (options.automatic && !usable_v4(ipbytes(&addr))) return;
+        if (!usable_v4(ipbytes(&addr))) return;
         if (!valid_address(&addr) || ntohs(*port(&addr)) < 1024) return;
         for (int k = 0; k < network->count; k++)
             if (!strcmp(network->nodes[k].ip, inet_ntoa(addr.v4.sin_addr))) return;
@@ -156,7 +157,7 @@ void candidate_tick(int i, int direct) {
     // disappears. Managed peers exchange notices even when apps are idle.
     // With a live relay, stop using an unresponsive candidate after two
     // missed notices. Retire redundant standby streams like ICE lanes.
-    if (p && options.automatic && streams->active && streams->peer >= 0 &&
+    if (p && streams->active && streams->peer >= 0 &&
         (direct || (p->ready && now - p->last_frame >= 2 * NOTICE_MS))) {
         if (!direct) puts("TCP candidate silent, returning to member relay");
         release(i);

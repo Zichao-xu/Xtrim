@@ -4,34 +4,16 @@
 // Both sockets are local and send only to a verified return address.
 static int alternate[2] = {-1, -1};
 static UdpReport sources;
-void filter_init(Addr primary) {
-    // With a wildcard Mesh socket, let routing select the same local
-    // address for the independent source-port test. The second-IP test
-    // still requires a separate address with the original port available.
-    if (options.automatic) {
-        Addr a = {.v4.sin_family = AF_INET};
-        socklen_t n = addrsize(0);
-        int fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
-        if (fd < 0) return;
-        if (bind(fd, &a.sa, n) || getsockname(fd, &a.sa, &n)) { socket_close(fd); return; }
-        alternate[0] = fd;
-        memcpy(sources.other_port, port(&a), 2);
-        return;
-    }
-    Addr other = primary;
-    CHECK(primary.sa.sa_family == AF_INET &&
-          inet_pton(AF_INET, options.filter_ip, ipbytes(&other)) == 1 &&
-          valid_address(&other) && !same_ip(&primary, &other), "expected a second local IPv4");
-    *port(&primary) = 0;
-    for (int i = 0; i < 2; i++) {
-        Addr *a = i ? &other : &primary;
-        socklen_t n = addrsize(0);
-        int fd = alternate[i] = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
-        CHECK(fd >= 0 && !bind(fd, &a->sa, n) && !getsockname(fd, &a->sa, &n),
-              "cannot bind diagnostic source");
-    }
-    memcpy(sources.other_port, port(&primary), 2);
-    memcpy(sources.other_ip, ipbytes(&other), 4);
+// Let routing select the same local address for the independent source-port test.
+void filter_init(void) {
+    Addr a = {.v4.sin_family = AF_INET};
+    socklen_t n = addrsize(0);
+    int fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
+    if (fd < 0) return;
+    outer_socket(fd, 0);
+    if (bind(fd, &a.sa, n) || getsockname(fd, &a.sa, &n)) { socket_close(fd); return; }
+    alternate[0] = fd;
+    memcpy(sources.other_port, port(&a), 2);
 }
 void filter_tag(uint8_t *out, int peer, const uint8_t *token, int source) {
     uint8_t msg[37] = "AXF4";
@@ -103,10 +85,8 @@ static void login(Stream *s, uint8_t *b, size_t n) {
         return;
     }
     queue(s, 'Y', proof, sizeof proof);
-    if (local_id >= 0) {
-        available(id, s->instance);
-        announce(s, local_id, instance);
-    }
+    available(id, s->instance);
+    announce(s, local_id, instance);
     for (int i = 0; i < network->count; i++) {
         Stream *other = online(i);
         if (other && i != id) {
@@ -121,7 +101,7 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
         return;
     }
     if (*b == 'M' && n == 7) {
-        if (options.check_udp && (b[5] || b[6])) {
+        if (b[5] || b[6]) {
             memcpy(s->mapped, b + 1, 6);
             s->mapped_until = now + 3000;
         }
@@ -143,7 +123,7 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
         for (int f = 0; f < 2; f++)
             if (udp[f] >= 0) {
                 Observation *o = &s->obs[f];
-                if (!f && options.check_udp) report(s, o);
+                if (!f) report(s, o);
                 randombytes(o->token, 32);
                 o->issued = 1;
                 queue(s, f ? '6' : 'K', o->token, 32);
@@ -155,7 +135,7 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
             if (!o->observed || axis_ct_compare(o->proof, b + 1, 32))
                 continue;
             o->observed = 0;
-            if (!f && options.check_udp) {
+            if (!f) {
                 o->confirmed = 1;
                 for (int k = 0; k < 2 && alternate[k] >= 0; k++) {
                     uint8_t proof[32];
@@ -171,7 +151,6 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
             memcpy(endpoint + 32 + len, port(&o->address), 2);
             int mapped = !f && s->mapped_until > now && !memcmp(s->mapped, endpoint + 32, 4);
             if (mapped) memcpy(endpoint + 36, s->mapped + 4, 2);
-            if (local_id >= 0 && !options.automatic) advertise(s->peer, f, endpoint + 32, 0);
             for (int j = 0; j < network->count; j++) {
                 Stream *to = online(j);
                 if (to && to != s)
@@ -191,9 +170,7 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
             if (*b == 'X') {
                 memset(b + 33, 0, 4);
                 Addr a;
-                if (options.automatic && options.share) {
-                    if (observed_peer(s->peer, 0, &a)) memcpy(b + 33, ipbytes(&a), 4);
-                } else if (!s->f) memcpy(b + 33, ipbytes(&s->address), 4);
+                if (observed_peer(s->peer, 0, &a)) memcpy(b + 33, ipbytes(&a), 4);
             }
             queue(dst, b[0], b + 1, n - 1);
         }
@@ -202,11 +179,10 @@ void hub_frame(Stream *s, uint8_t *b, size_t n) {
 }
 static int observation_source(Stream *s, int f, Addr *addr) {
     Addr a;
-    if (options.automatic) return observed_peer(s->peer, f, &a) && same_ip(&a, addr);
-    return f != s->f || same_ip(&s->address, addr);
+    return observed_peer(s->peer, f, &a) && same_ip(&a, addr);
 }
 void hub_udp(int f, Addr *addr, uint8_t *b, size_t n) {
-    if (!f && n == 33 && options.check_udp && (*b == 5 || *b == 15)) {
+    if (!f && n == 33 && (*b == 5 || *b == 15)) {
         for (int i = 1; i < slots; i++) {
             Stream *s = streams + i;
             if (!s->active || s->peer < 0 || s->due || !observation_source(s, 0, addr) ||

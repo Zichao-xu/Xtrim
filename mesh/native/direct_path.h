@@ -12,8 +12,7 @@ static void try_hints(int i) {
             // A signed directory endpoint joins the same authenticated
             // probe rotation as card hints. It never receives blind payload.
             unsigned slots = 1 + sizeof c->alternate / sizeof c->alternate[0];
-            int extra = directory_group(network) &&
-                        inet_pton(AF_INET, network->info[i].endpoint, endpoint) == 1;
+            int extra = inet_pton(AF_INET, network->info[i].endpoint, endpoint) == 1;
             unsigned count = slots + extra;
             for (unsigned j = 0; j < count; j++) {
                 unsigned k = l->cursor++ % count;
@@ -27,6 +26,6 @@ static void try_hints(int i) {
         uint16_t port = htons(HUB_PORT);
         memcpy(candidate, ip, n);
         memcpy(candidate + n, &port, 2);
-        advertise(i, f, candidate, 0);
+        advertise(i, f, candidate);
     }
 }

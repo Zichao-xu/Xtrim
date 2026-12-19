@@ -41,7 +41,7 @@ static int heartbeat(int kind) { return kind == 'V' || kind == 'S' || kind == 'I
 static int sync_fd = -1;
 static int helper = -1;
 static int64_t helper_until;
-// The LAN discovery port is free in automatic mode. HUB_PORT is bound
+// The former LAN discovery port is free. HUB_PORT is bound
 // on all outer interfaces, including the local tunnel address.
 #ifdef AXIS_PACKET_FLOW
 #include "inner.h"
@@ -69,17 +69,16 @@ static struct sockaddr_in member_addr(int i) {
 }
 static void sync_mac(uint8_t *mac, int i, const Sync *s, size_t n) {
     const uint8_t *data = (const uint8_t *)s + 32;
-    if (directory_group(&b.p)) axis_hmac(mac, psk[i], 32, "AXIS sync v7", 12, data, n-32);
-    else tag(mac, i, data, n-32);
+    axis_hmac(mac, psk[i], 32, "AXIS sync v7", 12, data, n-32);
 }
 static void sync_send(int i, int kind, uint64_t rev, int index) {
-    if (directory_group(&b.p) && !has_pair(i)) return;
+    if (!has_pair(i)) return;
     Sync s = {.magic = {'A','X','S','6'}, .kind = kind, .block = {index >> 8, index}};
     for (int j = 0; j < 8; j++) s.rev[j] = rev >> (8*j);
     size_t n = HEADER;
     // The otherwise unused heartbeat block index signals support. Older
     // peers accept index one but require a header-only notice.
-    if (directory_group(&b.p) && heartbeat(kind)) {
+    if (heartbeat(kind)) {
         s.block[1] = 1;
         if (accepts_host[i]) {
             size_t len = strlen(local_host);
@@ -147,8 +146,7 @@ int roster_poll(void) {
         unlink("invite-helper");
     }
     if (t >= sync_state.notify) {
-        if (directory_group(&b.p) &&
-            (gethostname(local_host, sizeof local_host) ||
+        if ((gethostname(local_host, sizeof local_host) ||
              !valid_host((uint8_t *)local_host, strnlen(local_host, sizeof local_host))))
             local_host[0] = 0;
         int ready = redemption_notice();
@@ -178,7 +176,7 @@ void roster_receive(void) {
         if (n < 0) break;
         if (n < HEADER || addr.sin_port != htons(SYNC_PORT) || memcmp(s.magic, "AXS6", 4)) continue;
         int i = member_index(&b.p, inet_ntoa(addr.sin_addr));
-        if (i < 0 || i == current || (directory_group(&b.p) && !has_pair(i))) continue;
+        if (i < 0 || i == current || (!has_pair(i))) continue;
         uint8_t mac[32];
         sync_mac(mac, i, &s, n);
         if (axis_ct_compare(mac, s.mac, 32)) continue;
@@ -186,7 +184,7 @@ void roster_receive(void) {
         for (int j = 7; j >= 0; j--) rev = (rev << 8) | s.rev[j];
         int j = 256 * s.block[0] + s.block[1];
         if (j >= BLOCKS || rev > INT64_MAX) continue;
-        if (directory_group(&b.p) && heartbeat(s.kind)) {
+        if (heartbeat(s.kind)) {
             size_t len = n - HEADER;
             if (j > 1 || (len && (!j || !valid_host(s.data, len)))) continue;
             accepts_host[i] = j;
@@ -196,7 +194,7 @@ void roster_receive(void) {
             }
             n = HEADER;
         }
-        if (directory_group(&b.p) && rev == ours) {
+        if (rev == ours) {
             if (s.kind == 'E' && n == HEADER) note_offer(i);
             if (s.kind == 'G' && n == HEADER+sizeof(Ready) && pledged(&b.p) && designated(&b.p) == i &&
                 !memcmp(s.data, b.p.delegation.grant.serial, 32) && access("confirmed", F_OK))

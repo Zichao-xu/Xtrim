@@ -15,7 +15,9 @@ AXIS Mesh keeps peers connected for [AXIS](..). It decides who may connect and f
 
 ## Membership
 
-Administrators sign membership and address assignments. Peers verify policy locally and exchange signed endpoint records. Known peers and self-hosted seeds help devices find each other. Established peers keep connecting without an always-on coordinator.
+One signed format (format 7, [D017](kb/decisions/D017-one-way-to-form-a-network.md)). Administrators sign membership, address assignments and member roles: an exit, and a private subnet behind a member. Peers verify policy locally and exchange signed endpoint records. Consenting members help devices find each other. Established peers keep connecting without an always-on coordinator.
+
+A role routes nothing by itself. A device opts in to an exit; members route a signed subnet unless it is local to them. While an exit carries a device's default routes, Mesh keeps its own outer sockets on the uplink, so a path never runs inside its own tunnel.
 
 ## Candidate sources
 
