@@ -88,7 +88,7 @@ with socket.socket(socket.AF_INET6 if ':' in sys.argv[2] else socket.AF_INET, so
 """, token, address)
         proc = launch(
             n, n+".log", "unshare", "--mount", "--propagation", "private", "sh", "-ec",
-            'mount --bind "$1" /run/axis; exec "$2" --home "$3" accept < "$4"',
+            'mount --bind "$1" /run/axis; "$2" --home "$3" accept < "$4"; exec "$2" --home "$3" connect',
             "mesh", root/(n+"-run"), binary, root/n, token)
         wait(lambda: "Signed peer routes ready" in (root/(n+".log")).read_text())
         assert proc.poll() is None and server.wait(timeout=5) == 0
@@ -131,7 +131,7 @@ with socket.socket(socket.AF_INET6 if ':' in sys.argv[2] else socket.AF_INET, so
             invite = root/"offline.ticket"
             invite.write_text(issued)
             return launch("c", "c.log", "unshare", "--mount", "--propagation", "private",
-                          "sh", "-ec", 'mount --bind "$1" /run/axis; exec "$2" --home "$3" accept < "$4"',
+                          "sh", "-ec", 'mount --bind "$1" /run/axis; "$2" --home "$3" accept < "$4"; exec "$2" --home "$3" connect',
                           "mesh", root/"c-run", binary, root/"c", invite)
         wrong = bytearray.fromhex(issued)
         wrong[-1] ^= 1  # valid bootstrap key, wrong invitation signing key

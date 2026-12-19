@@ -34,7 +34,7 @@ static void create_network(const char *path, const char *endpoint) {
     administrator(&k);
     seal_roster(&b, &k, NULL);
     persist(&b);
-    publish(path, &b);
+    if (path) publish(path, &b);
     printf("Joined as %s. Administrator locked. Back up admin.vault privately.\n", c->ip);
 }
 static void recover(const char *file, const char *dir) {

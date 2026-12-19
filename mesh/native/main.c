@@ -543,7 +543,7 @@ int main(int argc, char **argv) {
         puts("  connect --redeem (permit offline redemption) | invite-offline VALID_SECONDS");
         puts("  set-exit MEMBER_IP ENDPOINT_IPV4|off");
         puts("  invite VALID_SECONDS | accept (private invitation on stdin) | revoke MEMBER_IP");
-        puts("  create OUTPUT [ENDPOINT] | recover VAULT [NETWORK] | sign OUTPUT --previous NETWORK [--map FILE] CARD...");
+        puts("  create [OUTPUT [ENDPOINT]] | recover VAULT [NETWORK] | sign OUTPUT --previous NETWORK [--map FILE] CARD...");
         puts("  Signing unlocks for one operation with a passphrase from stdin and locks automatically.");
         puts("  axis connect [NETWORK] [--via IPv4] [--lan DEVICE] [--seed MEMBER_IP@ADDRESS] [--assist ADDRESS]");
         puts("  --tcp | --ice-net CIDR [--turn-file ABSOLUTE_PATH] | --idle-test");
@@ -714,10 +714,9 @@ int main(int argc, char **argv) {
     else if (withdrawing || setting_exit)
         change_member(argv[2], busy, setting_exit ? argv[3] : NULL);
     else if (!strcmp(argv[1], "accept") && argc == 2) {
-        accept_invitation(NULL);
-        up(NULL, 0);
-    } else if (!strcmp(argv[1], "create") && (argc == 3 || argc == 4))
-        create_network(argv[2], argc == 4 ? argv[3] : "-");
+        accept_invitation(NULL); // the service or connect starts the tunnel (D017)
+    } else if (!strcmp(argv[1], "create") && argc <= 4)
+        create_network(argc >= 3 ? argv[2] : NULL, argc == 4 ? argv[3] : "-");
     else if (!strcmp(argv[1], "recover") && (argc == 3 || argc == 4))
         recover(argv[2], argc == 4 ? argv[3] : NULL);
     else if (!strcmp(argv[1], "init") && argc == 3) {

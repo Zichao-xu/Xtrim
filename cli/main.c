@@ -324,7 +324,8 @@ static int service(char *cmd, char *name) {
     (void)verb;
     snprintf(unit, sizeof unit, "system/%s", name);
     if (eq(cmd, "logs"))
-        return run(args("/usr/bin/log", "show", "--last", "10m", "--predicate", "process == \"axis-tun\""));
+        return eq(name, "axis") ? run(args("tail", "-n", "80", "/var/log/axis.log"))
+                                : run(args("/usr/bin/log", "show", "--last", "10m", "--predicate", "process == \"axis-tun\""));
     if (eq(cmd, "down"))
         return run(args("launchctl", "kill", "SIGTERM", unit));
     if (eq(cmd, "restart"))
@@ -341,6 +342,69 @@ static int service(char *cmd, char *name) {
 #endif
 #endif
 }
+// The one background service (D017): every system runs the same command, axis-mesh connect, from
+// boot, restarts it when it stops and keeps its output in the system log. The name is "axis", so
+// axis up|down|restart|logs manage it without an argument.
+static int install_service(void) {
+#ifdef _WIN32
+    return error("Windows service registration is not available yet; run axis connect");
+#else
+    if (strpbrk(mesh, "\"\\<>& \n"))
+        return error("install AXIS in a path without spaces or quotes");
+    char text[2048];
+#ifdef __APPLE__
+    const char *file = "/Library/LaunchDaemons/axis.plist";
+    snprintf(text, sizeof text,
+             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+             "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+             "<plist version=\"1.0\"><dict>\n<key>Label</key><string>axis</string>\n"
+             "<key>ProgramArguments</key><array><string>%s</string><string>connect</string></array>\n"
+             "<key>RunAtLoad</key><true/>\n<key>KeepAlive</key><true/>\n"
+             "<key>StandardOutPath</key><string>/var/log/axis.log</string>\n"
+             "<key>StandardErrorPath</key><string>/var/log/axis.log</string>\n</dict></plist>\n", mesh);
+#else
+    if (!access("/etc/init.d/axis-mesh", X_OK)) // OpenWrt: the package's procd service
+        return run(args("/etc/init.d/axis-mesh", "enable")) || run(args("/etc/init.d/axis-mesh", "restart"));
+    const char *file = "/etc/systemd/system/axis.service";
+    snprintf(text, sizeof text,
+             "[Unit]\nDescription=AXIS Mesh\nWants=network-online.target\nAfter=network-online.target\n\n"
+             "[Service]\nExecStart=%s connect\nRestart=always\nRestartSec=5\n\n"
+             "[Install]\nWantedBy=multi-user.target\n", mesh);
+#endif
+    FILE *f = fopen(file, "w");
+    if (!f || fputs(text, f) < 0 || fclose(f) || chmod(file, 0644))
+        return error("cannot write the service definition");
+#ifdef __APPLE__
+    run(args("launchctl", "bootout", "system/axis")); // replace a previous definition
+    return run(args("launchctl", "bootstrap", "system", (char *)file));
+#else
+    return run(args("systemctl", "daemon-reload")) || run(args("systemctl", "enable", "axis.service")) ||
+           run(args("systemctl", "restart", "axis.service"));
+#endif
+#endif
+}
+// axis create | invite [SECONDS] | join: the one way to form a network (D017)
+static int onboard(int n, char **v) {
+#if !defined(_WIN32) && !defined(__APPLE__)
+    if (geteuid())
+        return error("run as root, for example with sudo");
+#endif
+    if (eq(*v, "invite")) {
+        // A ticket is single-use and the inviter answers it while waiting: ten minutes for one person
+        // to pass a line along. Choose another lifetime in seconds.
+        char *life = n == 2 ? v[1] : "600";
+        return n > 2 || !numeric(life, INT_MAX) || !atoi(life) ? bad() : run(args(mesh, "invite", life));
+    }
+    if (n != 1)
+        return bad();
+    int rc = run(args(mesh, eq(*v, "create") ? "create" : "accept"));
+    if (rc)
+        return rc;
+    if (install_service())
+        return error("enrolled, but the background service did not start; run axis up");
+    puts("AXIS now runs in the background and starts at boot: axis status shows it, axis down stops it.");
+    return 0;
+}
 static int cli(int n, char **v) {
 #ifdef __linux__
     if (n > 1 && eq(*v, "mesh") && eq(v[1], "gateway")) { v++; n--; }
@@ -349,7 +413,8 @@ static int cli(int n, char **v) {
         return access(*v, X_OK) ? error("gateway integration is not installed") : foreground(v);
     }
 #endif
-    if (n && (eq(*v, "mesh") || eq(*v, "connect") || eq(*v, "peers") || eq(*v, "link"))) {
+    if (n && (eq(*v, "mesh") || eq(*v, "connect") || eq(*v, "peers") || eq(*v, "link") || eq(*v, "create") ||
+              eq(*v, "invite") || eq(*v, "join"))) {
         if (access(mesh, 0))
             return error("install the AXIS bundle with Mesh support");
         if (eq(*v, "link"))
@@ -363,6 +428,8 @@ static int cli(int n, char **v) {
             return foreground(a);
         }
 #endif
+        if (eq(*v, "create") || eq(*v, "invite") || eq(*v, "join"))
+            return onboard(n, v);
         if (eq(*v, "connect") && (n == 1 || (n == 2 && eq(v[1], "--exit-v4"))))
             return linked(n, v);
         if (eq(*v, "mesh")) {
