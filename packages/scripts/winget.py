@@ -13,7 +13,7 @@ UPSTREAM = "microsoft/winget-pkgs"
 FORK = "Zichao-xu/winget-pkgs"
 PACKAGE = "Zichao-xu.AXIS"
 ROOT = "manifests/z/Zichao-xu/AXIS"
-SCHEMA = "1.28.0"
+SCHEMA = "1.10.0"
 
 
 def api(repo, path, **body):
