@@ -2,8 +2,8 @@
 # Prepare the exact AXIS source used by the iOS extension.
 set -eu
 cd "$(dirname "$0")"
-rev=d3b2b8a6ca0b264272b9fac8b066b36f8e979ae1
-sha=b8faaf817a98f0244051d894dfc2b9e7c82ebf756c83051246194d52cce4888d
+rev=1febef022043e6047da0d2b3fcc73c0a7e7ab696
+sha=528f24df0021d80ea3c74ad749ed5d07a4bc590ca863899dacf4f398057ff201
 if [ -d axis ]; then
     [ "$(cat axis/.revision)" = "$rev" ] && exit 0
     echo 'Move the old vendor/axis cache aside and retry.' >&2

@@ -90,7 +90,7 @@
 		4484337AB7E9DD432BF7EB44 /* pq_asm.S */ = {isa = PBXFileReference; includeInIndex = 1; name = pq_asm.S; path = src/pq_asm.S; sourceTree = "<group>"; };
 		51EA0B99CDBAAD2B15C4C19F /* aes-gcm-armv8_64-ios64.S */ = {isa = PBXFileReference; includeInIndex = 1; name = "aes-gcm-armv8_64-ios64.S"; path = "arch/aarch64/aes-gcm-armv8_64-ios64.S"; sourceTree = "<group>"; };
 		5A116F98DDACFFD576ED5BDA /* AxisBridge.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = AxisBridge.m; sourceTree = "<group>"; };
-		5C2E0FCDE104C967EE9BDFFC /* AxisTunnel.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = AxisTunnel.m; sourceTree = "<group>"; };
+		5C2E0FCDE104C967EE9BDFFC /* AxisTunnel.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = AxisTunnel.m; path = ../../vendor/axis/platform/ios/AxisTunnel.m; sourceTree = "<group>"; };
 		5F17D2E9864DDA59B6C42B43 /* handshake.c */ = {isa = PBXFileReference; includeInIndex = 1; name = handshake.c; path = src/handshake.c; sourceTree = "<group>"; };
 		6871CBEE9DD5CDEF3A330671 /* Axis.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Axis.entitlements; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };

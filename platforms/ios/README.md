@@ -39,7 +39,7 @@ cache cannot run an iOS packet extension.
 
 Use Flutter 3.41.9, Xcode with the iOS SDK, and the pinned dependencies
 from AXIS. The build runs `vendor/fetch-axis.sh` to verify and unpack
-the pinned [AXIS source](https://github.com/Zichao-xu/AXIS/commit/d3b2b8a6ca0b264272b9fac8b066b36f8e979ae1).
+the pinned [AXIS source](https://github.com/Zichao-xu/AXIS/commit/1febef022043e6047da0d2b3fcc73c0a7e7ab696).
 The app uses its native iOS adapter and Mesh implementation directly.
 See [the AXIS license](vendor/AXIS-LICENSE). The first build
 needs network access. From `platforms/ios` run
@@ -111,12 +111,15 @@ private-to-public handover, prevention of packet feedback, offline
 accounting, live exit withdrawal and member revocation. It requires
 UTS namespaces, nsenter, iptables and Linux tc with sch_netem for the 500 ms delay regression.
 
+The packet tunnel provider, status transport and their tests live in
+AXIS [`platform/ios`](https://github.com/Zichao-xu/AXIS/tree/main/platform/ios).
+This app keeps only the Flutter interface, the host bridge, signing and export.
 Run the status transport and provider serialization tests on macOS from `platforms/ios` with
 
 ```sh
 mkdir -p build
-clang -Wall -Wextra -Werror -fobjc-arc -framework Foundation native/tests/status.m -o build/status-test
+clang -Wall -Wextra -Werror -fobjc-arc -framework Foundation vendor/axis/platform/ios/tests/status.m -o build/status-test
 build/status-test
-clang -Os -Werror -fobjc-arc -Ivendor/axis/platform/ios -framework Foundation -framework NetworkExtension native/tests/report.m -o build/report-test
+clang -Os -Werror -fobjc-arc -Ivendor/axis/platform/ios -framework Foundation -framework NetworkExtension vendor/axis/platform/ios/tests/report.m -o build/report-test
 build/report-test
 ```

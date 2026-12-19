@@ -1,5 +1,5 @@
 #import <Flutter/Flutter.h>
-#import "../Tunnel/AxisStatus.h"
+#import "../../vendor/axis/platform/ios/AxisStatus.h"
 #import <NetworkExtension/NetworkExtension.h>
 
 @interface AxisBridge : NSObject <FlutterPlugin>

@@ -55,3 +55,29 @@ jobs:
       - run: xcodebuild -project WgSense.xcodeproj -scheme WgSense -configuration Debug build -destination 'platform=macOS' CODE_SIGN_IDENTITY="-" -derivedDataPath build
       - name: Verify native light and dark brand artwork
         run: zsh ../../tests/branding/check-appearance.sh build/Build/Products/Debug/Xtrim.app build/brand-checks
+
+  ios-build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: platforms/ios
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with:
+          repository: flutter/flutter
+          ref: 00b0c91f06209d9e4a41f71b7a512d6eb3b9c694 # 3.41.9
+          path: flutter-sdk
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build Xtrim for iPhone from the pinned AXIS revision
+        env:
+          FLUTTER_SUPPRESS_ANALYTICS: 'true'
+        run: |
+          export PATH="$GITHUB_WORKSPACE/flutter-sdk/bin:$PATH"
+          flutter pub get --enforce-lockfile
+          dart analyze
+          flutter test --no-pub
+          flutter build ios --release --no-codesign --no-pub --build-number="$GITHUB_RUN_NUMBER"
+          sh ios/export.sh
