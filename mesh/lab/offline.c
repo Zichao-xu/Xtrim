@@ -99,7 +99,7 @@ static int consume(Certificate *c, const uint8_t *root, const Entry *entry, cons
 #include "offline-pair.h"
 
 int main(void) {
-    enum { N = V6_SLOTS }; // one admitted device beyond the old roster boundary
+    enum { N = SLOTS - 1 }; // the admitted device fills the last slot
     static SigningKey peers[N];
     static Entry entries[N];
     int online[N] = {0};

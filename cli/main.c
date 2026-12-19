@@ -299,7 +299,6 @@ static int endpoint(const char *s, char *host, char *service) {
 #include "profile.h"
 #include "status.h"
 #include "terminal.h"
-#include "gateway.h"
 static int service(char *cmd, char *name) {
     if (!name_ok(name) || strlen(name) > 240)
         return bad();
@@ -421,12 +420,10 @@ static int cli(int n, char **v) {
         return access(*v, X_OK) ? error("gateway integration is not installed") : foreground(v);
     }
 #endif
-    if (n && (eq(*v, "mesh") || eq(*v, "connect") || eq(*v, "peers") || eq(*v, "link") || eq(*v, "create") ||
+    if (n && (eq(*v, "mesh") || eq(*v, "connect") || eq(*v, "peers") || eq(*v, "exit") || eq(*v, "create") ||
               eq(*v, "invite") || eq(*v, "join"))) {
         if (access(mesh, 0))
             return error("install the AXIS bundle with Mesh support");
-        if (eq(*v, "link"))
-            return n == 2 ? link_gateway(v[1]) : bad();
 #ifdef __APPLE__
         if (!eq(*v, "mesh") && geteuid()) {
             v[-1] = self;
@@ -438,8 +435,9 @@ static int cli(int n, char **v) {
 #endif
         if (eq(*v, "create") || eq(*v, "invite") || eq(*v, "join"))
             return onboard(n, v);
-        if (eq(*v, "connect") && (n == 1 || (n == 2 && eq(v[1], "--exit-v4"))))
-            return linked(n, v);
+        // This device's exit: a signed exit member, or off. The background service applies it.
+        if (eq(*v, "exit"))
+            return n != 2 ? bad() : run(args(mesh, "exit", v[1])) || service("restart", "axis");
         if (eq(*v, "mesh")) {
             v++;
             n--;

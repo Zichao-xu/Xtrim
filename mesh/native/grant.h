@@ -22,16 +22,16 @@ static int approved(const Bundle *v, const Claim *c) {
            !axis_dsa_verify(d->device, c, sizeof *c, "AXIS claim v7", c->auth.pk);
 }
 static MemberInfo peer_info(const Card *card) {
-    MemberInfo m = {.role="peer", .endpoint="-"};
+    MemberInfo m = {.role="peer", .endpoint="-", .subnet="-"};
     snprintf(m.name, sizeof m.name, "member-%.12s", card->key);
     return m;
 }
 static int root_signature(Bundle *v) {
-    return !axis_dsa_verify(v->sig, encoded(v), policy_size(&v->p), purpose_policy(&v->p), v->p.admin);
+    return !axis_dsa_verify(v->sig, encoded(v), policy_size(&v->p), DIRECTORY, v->p.admin);
 }
 static int verified_signature(Bundle *v) {
     Policy *p = &v->p;
-    if (!directory_group(p) || !p->delegation.claimed) return root_signature(v);
+    if (!p->delegation.claimed) return root_signature(v);
     Delegation *d = &p->delegation;
     int j = p->count - 1, agent = designated(p);
     if (d->claimed != 1 || j < 1 || agent < 0 || agent >= j || p->version[20]) return 0;

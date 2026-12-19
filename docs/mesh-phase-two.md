@@ -48,15 +48,15 @@ bootstrap, KEM pairing, revocation or checkpoint reconciliation.
 
 ## Scale and compatibility
 
-New managed networks use format 7. A signed checkpoint occupies 16,286
-bytes with one member and 293,686 with 101. The directory grows linearly.
+New managed networks use format 7. A signed checkpoint occupies 16,304
+bytes with one member and 295,604 with 101 (2,793 per member). The directory grows linearly.
 Live pairing requires state per reachable peer. Fully connected networks
 still have quadratic aggregate cost. The current ceiling is one local
 member plus 100 remote driver slots. Revisions retain a fixed 711,563-byte
 transport envelope for the existing bounded transfer code. Smaller disk
-records therefore do not yet save network bandwidth. Formats 4–6 retain
-their encodings. Use matching clients and drivers. There is no automatic
-conversion of existing managed groups.
+records therefore do not yet save network bandwidth. Clients read only
+format 7 ([D017](kb/decisions/D017-one-way-to-form-a-network.md)); create
+networks from earlier formats again. Use matching clients and drivers.
 
 The administrator signs the reservation as part of a checkpoint. A
 delegated update may append one peer and advance the revision by one.

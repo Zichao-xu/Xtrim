@@ -1,5 +1,6 @@
 #!/bin/sh
-# Only trusted signed members. Leave existing zones and policies intact.
+# Open this router for its signed roles only: the exit role forwards to WAN
+# with exit DNS, a signed subnet forwards to LAN. Leave other zones intact.
 set -eu
 umask 077
 home=/etc/axis-mesh-pq
@@ -7,75 +8,28 @@ mesh=/usr/lib/axis-mesh/axis-mesh
 service=/etc/init.d/axis-mesh
 die() { echo "AXIS: $*" >&2; exit 1; }
 case "${1:-}" in
-    card) exec "$mesh" --home "$home" init "${2:-10.203.77.1}" ;;
-    group|enable|off|sync) ;;
-    *) die 'use axis gateway card, group, enable or off' ;;
+    on|off|sync) ;;
+    *) die 'use axis gateway on, off or sync' ;;
 esac
 [ -z "$(uci changes firewall)" ] || die 'pending firewall changes'
 command -v fw4 >/dev/null || die 'requires OpenWrt fw4'
 # Own only named sections created by this command.
-sections='axispq_in axispq_zone axispq_ping axispq_lan axispq_wan axispq_dns axispq_dns_local'
+sections='axispq_in axispq_zone axispq_lan axispq_wan axispq_dns axispq_dns_local'
 for key in $sections; do
     if uci -q get "firewall.$key" >/dev/null; then
         [ -f "$home/managed" ] || die "reserved section in use: $key"
     fi
 done
-group=0
-if [ "$1" = group ]; then
-    [ "$#" = 2 ] || die 'use axis gateway group TRUSTED_DIRECTORY'
-    "$mesh" verify "$2" >&2
-    [ -f "$home/node.pq" ] || die 'request a card first'
-    "$service" running && die 'stop the gateway before replacing membership'
-    "$mesh" --home "$home" enroll-exit "$2"
-    peers=$("$mesh" --home "$home" peers | awk '$2 == "peer" {print $1}')
-    [ -n "$peers" ] || die 'missing group members'
-    group=1
-    hints='Signed exit ready'
-    touch "$home/managed"
-    set -- enable
-elif [ "$1" = sync ]; then
-    [ -f "$home/managed" ] || exit 0
-elif [ "$1" = enable ]; then
-    [ -f "$home/node.pq" ] || die 'request a card first'
-    tmp=$(mktemp -d "$home/import.XXXXXX")
-    trap 'rm -rf "$tmp"' EXIT
-    dd bs=1 count=1312 of="$tmp/admin.pub" 2>/dev/null
-    cat >"$tmp/members.pq"
-    "$mesh" verify "$tmp" >&2
-    if [ -s "$home/network" ]; then
-        cmp -s "$home/network" "$tmp/members.pq" || die 'already enrolled in another network'
-    else
-        "$mesh" --home "$home" enroll "$tmp"
-    fi
-    "$mesh" --home "$home" peers | grep -q '^10\.203\.77\.2  peer$' || die 'unexpected member'
-    lan=$(ubus call network.interface.lan status)
-    wan=$(ubus call network.interface.wan status)
-    hints=$(printf '%s %s %s' "$(echo "$lan" | jsonfilter -e '@["ipv4-address"][0].address')" \
-        "$(echo "$lan" | jsonfilter -e '@["ipv4-address"][0].mask')" \
-        "$(echo "$wan" | jsonfilter -e '@["ipv4-address"][0].address')")
-    case "$hints" in ' '*|*'  '*) die 'missing IPv4 LAN' ;; esac
-    touch "$home/managed"
-else
-    [ -f "$home/managed" ] || die 'no managed gateway'
-    "$service" stop || true
-    "$service" disable || true
-fi
-# Automatic paths listen on HUB_PORT. Static pairs and direct groups
-# listen on the native engine port. Only an owner-enabled gateway opens WAN.
-need_dns=0
-if [ "$1" != off ]; then
-    roster=$("$mesh" --home "$home" peers --json)
-    case "$(echo "$roster" | jsonfilter -e '@.format')" in
-        4|5) port=42100 ;;
-        6|7) port=42421 ;;
-        *) die 'unknown signed format' ;;
-    esac
-    if [ "$1" = sync ]; then
-        if [ "$(uci -q get firewall.axispq_zone.name || true)" = axispq ] &&
-           ! uci -q get firewall.axispq_dns_local >/dev/null; then need_dns=1; fi
-        if [ "$need_dns" = 0 ] && [ "$(uci -q get firewall.axispq_in.dest_port || true)" = "$port" ]; then exit 0; fi
-    fi
-fi
+case "$1" in
+    on) [ -s "$home/network" ] || die 'join a network first with axis join' ;;
+    sync) [ -f "$home/managed" ] || exit 0 ;;
+    off) [ -f "$home/managed" ] || die 'no managed gateway' ;;
+esac
+# peers: ADDRESS self|peer NAME ROLE SUBNET ID
+self=''
+[ "$1" = off ] || self=$("$mesh" --home "$home" peers | awk '$2 == "self" {print $1, $4, $5}')
+[ "$1" = off ] || [ -n "$self" ] || die 'this router is not a signed member'
+set -- "$1" $self
 backup=$(mktemp)
 cp -p /etc/config/firewall "$backup"
 rollback() {
@@ -85,16 +39,41 @@ rollback() {
     fw4 reload || true
 }
 trap 'rollback; exit 1' HUP INT TERM
-dns_rule() {
-    # Systems without a DNS port setting use the same listener via the
-    # signed exit's own IPv4 only. Never intercept forwarded DNS queries.
-    address=$("$mesh" --home "$home" peers | awk '$2 == "self" {print $1}')
-    [ -n "$address" ] || return 1
-    uci batch <<RULES
+configure() {
+    for key in $sections; do
+        uci -q delete "firewall.$key" || true
+    done
+    [ "$1" != off ] || return 0
+    uci batch <<RULES || return 1
+set firewall.axispq_in=rule
+set firewall.axispq_in.name='AXIS Mesh UDP'
+set firewall.axispq_in.src='wan'
+set firewall.axispq_in.family='ipv4'
+set firewall.axispq_in.proto='udp'
+set firewall.axispq_in.dest_port='42421'
+set firewall.axispq_in.target='ACCEPT'
+RULES
+    # A pre-existing AXIS zone remains under the administrator's control.
+    case " $(uci -q get firewall.axis.device || true) " in
+        *' axis+ '*|*' axis0 '*) return 0 ;;
+    esac
+    uci batch <<'RULES' || return 1
+set firewall.axispq_zone=zone
+set firewall.axispq_zone.name='axispq'
+add_list firewall.axispq_zone.device='axis0'
+set firewall.axispq_zone.input='REJECT'
+set firewall.axispq_zone.forward='REJECT'
+set firewall.axispq_zone.output='ACCEPT'
+set firewall.axispq_zone.mtu_fix='1'
+RULES
+    if [ "$3" = exit ]; then
+        # Clients query the exit's own address on port 53; dnsmasq answers on 42153 (axis.init).
+        # Never intercept forwarded DNS queries.
+        uci batch <<RULES || return 1
 set firewall.axispq_dns_local=redirect
 set firewall.axispq_dns_local.name='AXIS local exit DNS'
 set firewall.axispq_dns_local.src='axispq'
-set firewall.axispq_dns_local.src_dip='$address'
+set firewall.axispq_dns_local.src_dip='$2'
 set firewall.axispq_dns_local.src_dport='53'
 set firewall.axispq_dns_local.family='ipv4'
 set firewall.axispq_dns_local.proto='tcp udp'
@@ -108,55 +87,11 @@ set firewall.axispq_dns.proto='tcp udp'
 set firewall.axispq_dns.dest_port='42153'
 set firewall.axispq_dns.target='ACCEPT'
 RULES
-}
-configure() {
-    if [ "$1" = sync ]; then
-        uci -q delete firewall.axispq_in || true
-    else
-        for key in $sections; do
-            uci -q delete "firewall.$key" || true
-        done
     fi
-    [ "$1" != off ] || return 0
-    uci batch <<RULES || return 1
-set firewall.axispq_in=rule
-set firewall.axispq_in.name='AXIS Mesh UDP'
-set firewall.axispq_in.src='wan'
-set firewall.axispq_in.family='ipv4'
-set firewall.axispq_in.proto='udp'
-set firewall.axispq_in.dest_port='$port'
-set firewall.axispq_in.target='ACCEPT'
-RULES
-    if [ "$1" = sync ]; then
-        if [ "$need_dns" = 1 ]; then dns_rule || return 1; fi
-        return 0
-    fi
-    # A pre-existing AXIS zone remains under the administrator's control.
-    case " $(uci -q get firewall.axis.device || true) " in
-        *' axis+ '*|*' axis0 '*) return 0 ;;
-    esac
-    uci batch <<'RULES' || return 1
-set firewall.axispq_zone=zone
-set firewall.axispq_zone.name='axispq'
-add_list firewall.axispq_zone.device='axis0'
-set firewall.axispq_zone.input='REJECT'
-set firewall.axispq_zone.forward='REJECT'
-set firewall.axispq_zone.output='ACCEPT'
-set firewall.axispq_zone.mtu_fix='1'
-set firewall.axispq_ping=rule
-set firewall.axispq_ping.src='axispq'
-set firewall.axispq_ping.src_ip='10.203.77.2'
-set firewall.axispq_ping.proto='icmp'
-set firewall.axispq_ping.target='ACCEPT'
-RULES
-    dns_rule || return 1
-    zones="lan wan"
-    if [ "$group" = 1 ]; then
-        # Cryptokey routing accepts only each signed peer's unique /32.
-        uci -q delete firewall.axispq_ping.src_ip || return 1
-        zones=wan
-    fi
-    for zone in $zones; do
+    # Cryptokey routing accepts only each signed member's /32 as a source.
+    for zone in wan lan; do
+        if [ "$zone" = wan ] && [ "$3" != exit ]; then continue; fi
+        if [ "$zone" = lan ] && [ "$4" = - ]; then continue; fi
         uci batch <<RULES || return 1
 set firewall.axispq_$zone=rule
 set firewall.axispq_$zone.src='axispq'
@@ -164,37 +99,17 @@ set firewall.axispq_$zone.dest='$zone'
 set firewall.axispq_$zone.proto='all'
 set firewall.axispq_$zone.target='ACCEPT'
 RULES
-        if [ "$group" = 0 ]; then
-            uci set "firewall.axispq_$zone.src_ip=10.203.77.2" || return 1
-        fi
     done
 }
-if ! configure "$1" || ! fw4 check >&2 || ! uci commit firewall >&2 || ! fw4 reload >&2; then
+if ! configure "$@" || ! fw4 check >&2 || ! uci commit firewall >&2 || ! fw4 reload >&2; then
     rollback
     die 'firewall update failed'
 fi
-if [ "$1" = enable ]; then
-    ready() {
-        expected=10.203.77.2
-        if [ "$group" = 1 ]; then expected=$(echo "$peers" | tail -n 1); fi
-        "$service" enable >&2 && "$service" start >&2 || return 1
-        hex=$(echo "$expected" | awk -F. '{printf "%02X%02X%02X%02X", $4, $3, $2, $1}')
-        for i in 1 2 3 4 5; do
-            if awk -v h="$hex" '$1 == "axis0" && $2 == h && $8 == "FFFFFFFF" {f = 1} END {exit !f}' /proc/net/route; then
-                return 0
-            fi
-            sleep 1
-        done
-        return 1
-    }
-    if ! ready; then
-        "$service" stop || true
-        "$service" disable || true
-        rollback
-        die 'cannot start gateway'
-    fi
-    printf '%s\n' "$hints"
-elif [ "$1" = off ]; then
-    rm -f "$home/managed"
-fi
 rm -f "$backup"
+case "$1" in
+    on)
+        touch "$home/managed"
+        "$service" restart >&2 || die 'cannot restart the AXIS service'
+        echo "Gateway on for signed role $3, subnet $4" ;;
+    off) rm -f "$home/managed" ;;
+esac

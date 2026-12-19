@@ -40,17 +40,13 @@ void start_tunnel(const Card *self, const char *priv) {
     tunnel_port = addr.sin_port;
     gate = (axis_load){.limit = handshake_capacity() / 2};
 }
-void routes(const Policy *p, int me, char *priv, const char *(*bridge)(int, const char *)) {
-    CHECK(bridge && options.automatic && directory_group(p), "requires managed format 7");
+void routes(const Policy *p, int me, char *priv) {
     start_tunnel(p->nodes + me, priv);
     axis_wipe(priv, 65);
     node_init();
-    for (int i=0; i<p->count; i++) {
-        const char *ip = p->info[i].endpoint;
-        if (i != me) bridge(i, *ip && *ip != '-' ? ip : NULL);
-    }
     dirty = 1;
 }
+void outer_socket(int fd, int f) {} // the provider's sockets bypass its own tunnel routes
 
 static void rebuild_allowed(void);
 void configure_peer(const Card *card, int index, const char *endpoint, int reset, const char *cidr) {

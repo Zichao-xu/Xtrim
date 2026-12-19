@@ -163,7 +163,13 @@ with socket.socket(socket.AF_INET6 if ':' in sys.argv[2] else socket.AF_INET, so
         c = tunnel("c", "connect")
         wait(lambda: not ping("b", "b", "c"))
         a = tunnel("a", "connect")
-        wait(lambda: len(members("a")) == 3)
+        wait(lambda: len(members("a")) == 3 and
+             len({(root/n/"network").read_bytes() for n in "abc"}) == 1)
+        # The administrator's first edit after a delegated admission is its checkpoint (E055 M1).
+        for n in "cab":
+            for op, value in (("set-subnet", "192.168.77.0/24"), ("set-exit", "192.0.2.1")):
+                run("a", op, ips[n], value, data="fixture\n")
+                run("a", op, ips[n], "off", data="fixture\n")
         run("a", "revoke", ips["c"], data="fixture\n")
         wait(lambda: len(members("b")) == 2)
         wait(lambda: not ping("a", "a", "b"))

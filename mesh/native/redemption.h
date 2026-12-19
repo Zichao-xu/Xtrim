@@ -6,7 +6,7 @@ static Ready notice;
 static int candidate = -1;
 static int64_t offer_until;
 static int pledged(const Policy *p) {
-    return directory_group(p) && !p->delegation.claimed && designated(p) >= 0 &&
+    return !p->delegation.claimed && designated(p) >= 0 &&
            valid_until(p->delegation.grant.until) > (uint64_t)time(NULL);
 }
 static void local_record(const char *name, const void *data, size_t n) {
@@ -43,7 +43,7 @@ static void redemption_reset(void) {
     unlink("redeemer");
     unlink("confirmed");
     unlink("ready");
-    if (!directory_group(&next.p) || !next.p.delegation.claimed ||
+    if (!next.p.delegation.claimed ||
         memcmp(next.p.delegation.grant.serial, b.p.delegation.grant.serial, 32)) stop_worker();
 }
 static void note_offer(int i) {

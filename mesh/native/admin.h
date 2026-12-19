@@ -57,22 +57,13 @@ static Vault admin_key(SigningKey *k, const char *source, int create) {
     CHECK(!rc && !axis_aead_init(&a, key), "admin key derivation failed");
     axis_wipe(key, sizeof key);
     if (create) {
-        struct stat st;
-        if (!lstat("admin.pq", &st)) read_exact("admin.pq", k, sizeof *k, 1);
-        else {
-            CHECK(errno == ENOENT, "cannot check legacy administrator");
-            generate_key(k);
-        }
+        generate_key(k);
         axis_aead_seal(&a, 0, v.magic, sizeof v.magic, v.data, (uint8_t *)k, sizeof *k, v.tag);
     } else
         rc = axis_aead_open(&a, 0, v.magic, sizeof v.magic, (uint8_t *)k, v.data, sizeof *k, v.tag);
     axis_aead_wipe(&a);
     CHECK(!rc, "administrator locked: incorrect passphrase or damaged backup");
-    if (create) {
-        save_exact("admin.vault", &v, sizeof v);
-        if (!access("admin.pq", F_OK))
-            fputs("Legacy admin.pq remains. Verify your backup and remove the plaintext securely.\n", stderr);
-    }
+    if (create) save_exact("admin.vault", &v, sizeof v);
     return v;
 }
 static void administrator(SigningKey *k) {

@@ -152,7 +152,7 @@ void mapping_tick(void) {
     if (!options.mapping) return;
     if (!started) {
         // An approved gateway is useful only with an outside witness.
-        if (options.automatic && (!streams->active || streams->peer < 0 ||
+        if ((!streams->active || streams->peer < 0 ||
             streams->check.report.status != UDP_CONFIRMED)) return;
         gw.router.v4.sin_family = AF_INET;
         gw.router.v4.sin_port = htons(5351);

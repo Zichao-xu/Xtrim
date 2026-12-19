@@ -37,51 +37,41 @@ echo test >"$d/network"
 start_service
 test "$(cat "$d/sync")" = sync
 # Exercise actual gateway configuration against an isolated fake firewall.
-sed -e "s|/etc/axis-mesh-pq|$d|g;s|/usr/lib/axis-mesh/axis-mesh|$d/mesh|g;s|/etc/config/firewall|$d/firewall|g" gateway >"$d/gateway"
+sed -e "s|/etc/axis-mesh-pq|$d|g;s|/usr/lib/axis-mesh/axis-mesh|$d/mesh|g;s|/etc/config/firewall|$d/firewall|g;s|/etc/init.d/axis-mesh|$d/service|g" gateway >"$d/gateway"
 touch "$d/firewall"
-cat >"$d/mesh" <<'EOF'
-#!/bin/sh
-case "$4" in --json) echo "$format" ;; *) echo '192.0.2.2 self' ;; esac
-EOF
+printf '#!/bin/sh\necho "192.0.2.2 self member-1 $role $subnet 00"\n' >"$d/mesh"
 chmod +x "$d/mesh"
 uci() {
     case "$1" in
         changes|commit) return 0 ;;
         batch) cat >>"$d/config" ;;
-        -q) case "$3" in
-            firewall.axispq_zone.name) echo "$zone" ;;
-            firewall.axispq_in.dest_port) echo "$current" ;;
-            firewall.axispq_dns_local) test -f "$d/rule" ;;
-            *) return 1 ;;
-        esac ;;
+        -q) return 1 ;;
     esac
 }
 fw4() { :; }
-jsonfilter() { cat; }
-run_sync() ( set -- sync; . "$d/gateway" )
-export format
-zone=custom
-current=42100
-format=4
-run_sync
+run() ( set -- "$1"; . "$d/gateway" )
+export role subnet
+role=peer subnet=-
+rm -f "$d/managed"
+run sync
 test ! -e "$d/config"
-format=7
-run_sync
+printf '#!/bin/sh\nexit 0\n' >"$d/service"
+run on >/dev/null
 hub=$(sed -n 's/.*HUB_PORT = \([0-9]*\).*/\1/p' ../../mesh/native/wan.h)
 grep -q "axispq_in.dest_port='$hub'" "$d/config"
-! grep -q 'axispq_dns' "$d/config"
-current=$hub
-zone=axispq
-run_sync
-grep -q "axispq_dns_local.src_dip='192.0.2.2'" "$d/config"
-touch "$d/rule"
+! grep -q 'axispq_dns\|axispq_wan\|axispq_lan' "$d/config"
 : >"$d/config"
-run_sync
-test ! -s "$d/config"
+role=exit subnet=192.168.1.0/24
+run sync
+grep -q "axispq_dns_local.src_dip='192.0.2.2'" "$d/config"
+grep -q "axispq_wan.dest='wan'" "$d/config"
+grep -q "axispq_lan.dest='lan'" "$d/config"
 port=$(sed -n 's/.*ExitDNSPort = \([0-9]*\).*/\1/p' ../../mesh/native/exit_dns.c)
 test -n "$port"
 grep -q "dest_port='$port'" gateway
 grep -q -- "--interface=axis0 --except-interface=lo --bind-dynamic --port=$port .*--server=127.0.0.1" "$d/params"
-grep -Fq "axispq_dns_local.src_dip='\$address'" gateway
 grep -Fq "axispq_dns_local.src_dport='53'" gateway
 grep -Fq "axispq_dns_local.dest_port='$port'" gateway
+run off
+test ! -f "$d/managed"
+echo "OpenWrt lifecycle and gateway roles passed"
