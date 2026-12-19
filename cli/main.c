@@ -358,7 +358,7 @@ static int install_service(void) {
 #else
     if (strpbrk(mesh, "\"\\<>& \n"))
         return error("install AXIS in a path without spaces or quotes");
-    char text[2048];
+    char text[sizeof mesh + 1024]; // the definition around the engine path
 #ifdef __APPLE__
     const char *file = "/Library/LaunchDaemons/axis.plist";
     snprintf(text, sizeof text,
