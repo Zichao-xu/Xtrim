@@ -3,6 +3,7 @@
 #include "axis/allowedips.h"
 #include "flow.h"
 #include "inner.h"
+#include "capacity.h"
 #include <setjmp.h>
 #include <stdatomic.h>
 #include <time.h>
@@ -11,7 +12,8 @@ static PacketFlow io;
 static axis_device dev;
 static axis_aip allowed;
 static int udp_fd = -1, dirty;
-static uint64_t received, reported, window, capacity, handshakes;
+static uint64_t received, reported;
+static axis_load gate;
 static atomic_int stopped, used;
 static jmp_buf failed;
 static uint64_t now_ns(void) {
@@ -19,7 +21,6 @@ static uint64_t now_ns(void) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
 }
-#include "capacity.h"
 
 _Noreturn void flow_fail(void) { longjmp(failed, 1); }
 int flow_stopping(void) { return atomic_load(&stopped); }
@@ -37,7 +38,7 @@ void start_tunnel(const Card *self, const char *priv) {
     CHECK(udp_fd >= 0 && !bind(udp_fd, (void *)&addr, len) &&
           !getsockname(udp_fd, (void *)&addr, &len), "cannot bind local bridge");
     tunnel_port = addr.sin_port;
-    capacity = handshake_capacity() / 2;
+    gate = (axis_load){.limit = handshake_capacity() / 2};
 }
 void routes(const Policy *p, int me, char *priv, const char *(*bridge)(int, const char *)) {
     CHECK(bridge && options.automatic && directory_group(p), "requires managed format 7");
@@ -167,9 +168,8 @@ static void incoming_wire(uint8_t *buf,size_t n,axis_endpoint *from) {
     axis_out out={0};
     uint32_t index;
     if (axis_msg_type(buf,n)!=AXIS_MSG_DATA) {
-        if (t-window>=1000000000) window=t,handshakes=0;
         int rc;
-        axis_device_control(&dev,t,++handshakes>capacity,buf,n,from,&out,&rc);
+        axis_device_control(&dev,t,under_load(&gate,t),buf,n,from,&out,&rc);
         emit(NULL,&out);
         return;
     }
@@ -268,7 +268,7 @@ int flow_run(PacketFlow callbacks,const char *home,const char *invitation) {
     if (udp_fd>=0) close(udp_fd);
     close(io.fd);
     udp_fd = -1;
-    received = reported = window = handshakes = dirty = 0;
+    received = reported = dirty = 0;
     int rc = atomic_exchange(&stopped,0) ? 0 : -1;
     atomic_store(&used,0);
     return rc;
