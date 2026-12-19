@@ -8,7 +8,7 @@ from pathlib import Path
 class Checklist(unittest.TestCase):
     def test_status(self):
         root = Path(__file__).resolve().parents[1]
-        readme = (root / "README.md").read_text()
+        full = (root / "AUDIT.md").read_text()
         audit = (root / "AUDIT.md").read_text().split("## Per-item status", 1)[1].split("\n## ", 1)[0]
         rows = dict(
             re.findall(
@@ -17,7 +17,7 @@ class Checklist(unittest.TestCase):
                 re.MULTILINE,
             )
         )
-        before, after = readme.split("## Implementation checklist")
+        before, after = full.split("## Implementation checklist")
         milestones = re.findall(r"^- \[([ x])\]", before, re.MULTILINE)
         self.assertEqual(len(milestones), 4)
         self.assertEqual(len(rows), 43)
@@ -29,7 +29,7 @@ class Checklist(unittest.TestCase):
             ("Defensive reviews", reviews, 4),
         ):
             self.assertIn(f"| {label} | {count} | {total-count} |", before)
-        self.assertIn(f"**{readme.count('- [ ]')} open**", before)
+        self.assertIn(f"**{full.count('- [ ]')} open**", before)
         self.assertIn(f"**{done} of 39 native implementation checks**", audit)
         self.assertIn(f"**{reviews} of 4 defensive reviews**", audit)
         items = re.findall(r"^- \[([ x])\] \*\*(.*?)\.\*\*", after, re.MULTILINE)
@@ -40,4 +40,4 @@ class Checklist(unittest.TestCase):
                 mark == "x", rows.pop(name) in {"implemented", "reviewed"}, name
             )
         self.assertFalse(rows)
-        self.assertIn(f"**{readme.count('- [x]')}/47 checked**", before)
+        self.assertIn(f"**{full.count('- [x]')}/47 checked**", before)
