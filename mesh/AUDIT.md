@@ -6,7 +6,7 @@ Native Mesh has **39 of 39 native implementation checks**
 and **4 of 4 defensive reviews** complete. The [milestones](#project-milestones)
 are counted separately. The [Python results](https://github.com/Zichao-xu/AXIS-mesh/blob/2e8cfc9/AUDIT.md#historical-python-results) are retained for comparison.
 
-The [v3 handoff](HANDOFF.md) records the runs on Linux arm64. LAN refers
+LAN refers
 to [three.py](lab/three.py) with [the packaged CLI](lab/mvp.py). WAN
 refers to [wan.py](lab/wan.py) with the native executable. Measurements
 include [field and controlled trials](research/README.md#native-measurements). The fleet-wide success target remains unverified.
