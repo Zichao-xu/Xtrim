@@ -1,10 +1,11 @@
 #pragma once
 static const char *mesh_home(void) {
 #ifdef _WIN32
+    // Machine-wide (D017): an administrator and the service, running as SYSTEM, share one home.
     static char path[MAX_PATH];
-    const char *local = getenv("LOCALAPPDATA");
-    if (!local || !*local || snprintf(path, sizeof path, "%s/AXIS-Mesh", local) >= MAX_PATH) {
-        fprintf(stderr, "AXIS: invalid local application directory\n");
+    const char *data = getenv("ProgramData");
+    if (!data || !*data || snprintf(path, sizeof path, "%s/AXIS-Mesh", data) >= MAX_PATH) {
+        fprintf(stderr, "AXIS: invalid program data directory\n");
         exit(1);
     }
     return path;

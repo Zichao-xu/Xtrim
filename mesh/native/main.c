@@ -510,7 +510,21 @@ void flow_member(const char *invitation) {
     up(NULL, 0);
 }
 #else
+static int mesh_main(int argc, char **argv);
+#ifdef _WIN32
+static char *service_args[3];
+static int service_run(void) { return mesh_main(2, service_args); }
+#endif
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    if (argc == 2 && !strcmp(argv[1], "/service")) { // started by the service manager: connect (D017)
+        service_args[0] = argv[0], service_args[1] = "connect";
+        return win_service(service_run);
+    }
+#endif
+    return mesh_main(argc, argv);
+}
+static int mesh_main(int argc, char **argv) {
 #ifdef _WIN32
     WSADATA w;
     CHECK(!WSAStartup(MAKEWORD(2,2), &w), "Winsock unavailable");
@@ -543,7 +557,7 @@ int main(int argc, char **argv) {
         puts("  connect --redeem (permit offline redemption) | invite-offline VALID_SECONDS");
         puts("  set-exit MEMBER_IP ENDPOINT_IPV4|off");
         puts("  invite VALID_SECONDS | accept (private invitation on stdin) | revoke MEMBER_IP");
-        puts("  create OUTPUT [ENDPOINT] | recover VAULT [NETWORK] | sign OUTPUT --previous NETWORK [--map FILE] CARD...");
+        puts("  create [OUTPUT [ENDPOINT]] | recover VAULT [NETWORK] | sign OUTPUT --previous NETWORK [--map FILE] CARD...");
         puts("  Signing unlocks for one operation with a passphrase from stdin and locks automatically.");
         puts("  axis connect [NETWORK] [--via IPv4] [--lan DEVICE] [--seed MEMBER_IP@ADDRESS] [--assist ADDRESS]");
         puts("  --tcp | --ice-net CIDR [--turn-file ABSOLUTE_PATH] | --idle-test");
@@ -585,8 +599,7 @@ int main(int argc, char **argv) {
     }
     enroll_exit = !strcmp(argv[1], "enroll-exit");
     enroll = enroll_exit || !strcmp(argv[1], "enroll");
-    int legacy_up = !strcmp(argv[1], "up");
-    int connect_cmd = legacy_up || !strcmp(argv[1], "join") || !strcmp(argv[1], "connect");
+    int connect_cmd = !strcmp(argv[1], "connect");
     int server = !strcmp(argv[1], "hub");
     const char *dir = NULL;
     int setting_exit = argc == 4 && !strcmp(argv[1], "set-exit");
@@ -613,10 +626,6 @@ int main(int argc, char **argv) {
     static char paths[SLOTS + 6][PATH_MAX];
     CHECK(argc <= SLOTS + 8, "too many arguments");
     for (int i = 2; i < argc; i++) {
-        if (connect_cmd && legacy_up && i == 2) {
-            options.iface = argv[i];
-            continue;
-        }
         if ((server || connect_cmd) && !strcmp(argv[i], "--check-udp")) {
             options.check_udp = 1;
             continue;
@@ -706,7 +715,6 @@ int main(int argc, char **argv) {
     }
     if (issuing || !strcmp(argv[1], "accept")) discovery_init();
     if (connect_cmd || enroll || server) {
-        CHECK(!legacy_up || options.iface, "up requires a LAN adapter");
         CHECK(!enroll || dir, "enroll requires a signed directory");
         up(dir, server);
     } else if (issuing)
@@ -714,10 +722,9 @@ int main(int argc, char **argv) {
     else if (withdrawing || setting_exit)
         change_member(argv[2], busy, setting_exit ? argv[3] : NULL);
     else if (!strcmp(argv[1], "accept") && argc == 2) {
-        accept_invitation(NULL);
-        up(NULL, 0);
-    } else if (!strcmp(argv[1], "create") && (argc == 3 || argc == 4))
-        create_network(argv[2], argc == 4 ? argv[3] : "-");
+        accept_invitation(NULL); // the service or connect starts the tunnel (D017)
+    } else if (!strcmp(argv[1], "create") && argc <= 4)
+        create_network(argc >= 3 ? argv[2] : NULL, argc == 4 ? argv[3] : "-");
     else if (!strcmp(argv[1], "recover") && (argc == 3 || argc == 4))
         recover(argv[2], argc == 4 ? argv[3] : NULL);
     else if (!strcmp(argv[1], "init") && argc == 3) {

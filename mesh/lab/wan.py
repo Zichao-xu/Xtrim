@@ -140,7 +140,7 @@ def start(n, restore=False):
         reference if n in ref_nodes else app,
         "--home",
         root / n,
-        "hub" if n == "h" else "join",
+        "hub" if n == "h" else "connect",
         *(() if restore else (bundle,)),
         *(
             ("--ice-net", "10.8.0.0/16" if multi else "10.0.0.0/16")

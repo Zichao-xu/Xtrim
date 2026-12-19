@@ -4,6 +4,18 @@ AXIS uses ML-DSA-44 for signed identity cards, ML-KEM-768 for pairing and sessio
 
 From an extracted AXIS package, run `./axis` on macOS or Linux and `.\axis.exe` on Windows. Press **m** for actions and **q** on the dashboard to quit. Use `axis version` to check the build. Keep the entire extracted directory together. Windows driver instructions are in the bundled README.
 
+## Form a network
+
+The same three commands on Linux (including OpenWrt), macOS and Windows, as root or administrator ([D017](../docs/kb/decisions/D017-one-way-to-form-a-network.md)):
+
+```sh
+axis create          # on the first device: a new network and its administrator passphrase
+axis invite          # on that device: one single-use ticket line, valid 600 s; it waits for the recipient
+axis join            # on the new device: paste the ticket line
+```
+
+`create` and `join` install one background service named `axis` that starts at boot, restarts when it stops and returns the terminal: a systemd unit, the OpenWrt procd service, a launchd daemon or a Windows service. Output goes to the system log (`axis logs`); `axis status` shows the tunnel, `axis down` and `axis up` stop and start it. Send the ticket privately. `axis invite SECONDS` chooses another lifetime.
+
 ## Mesh on Linux, macOS and Windows
 
 Run `axis mesh` for usage. In the [Mesh guide](../mesh/native/README.md),
