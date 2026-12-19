@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/Zichao-xu/Xtrim/releases/latest"><strong>下载 macOS 版</strong></a> ·
+  <a href="platforms/ios">iPhone 客户端源码</a> ·
   <a href="#开始使用">开始使用</a> ·
   <a href="#常见问题">常见问题</a> ·
   <a href="https://github.com/Zichao-xu/Xtrim/releases">更新记录</a> ·

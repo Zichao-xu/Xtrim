@@ -1,0 +1,764 @@
+diff --git a/core/src/pq.c b/core/src/pq.c
+index 0f34f40..c9803cb 100644
+--- a/core/src/pq.c
++++ b/core/src/pq.c
+@@ -13,7 +13,12 @@ static int getentropy(void *out, size_t n) { // BCryptGenRandom: the system's pr
+ }
+ #else
+ #if defined(__APPLE__)
++#if __has_include(<sys/random.h>)
+ #include <sys/random.h>
++#else
++#include <Security/SecRandom.h>
++static int getentropy(void *out, size_t n) { return SecRandomCopyBytes(kSecRandomDefault, n, out); }
++#endif
+ #endif
+ #include <unistd.h>
+ #endif
+diff --git a/mesh/native/admission.h b/mesh/native/admission.h
+index cd811aa..a28e749 100644
+--- a/mesh/native/admission.h
++++ b/mesh/native/admission.h
+@@ -131,7 +131,7 @@ static void commit_change(int busy) {
+         CHECK(!memcmp(&b, &next, sizeof b), "local update unconfirmed; check signed members");
+     } else persist(&next);
+ }
+-static void revoke_member(const char *ip, int busy) {
++static void change_member(const char *ip, int busy, const char *endpoint) {
+     read_bundle("network", &b, 1);
+     verify(&b);
+     int i = member_index(&b.p, ip);
+@@ -140,16 +140,27 @@ static void revoke_member(const char *ip, int busy) {
+     admin_key(&admin, "admin.vault", 0);
+     next = b;
+     Policy *p = &next.p;
+-    int count = --p->count;
+-    memmove(p->nodes + i, p->nodes + i + 1, (count - i) * sizeof(Card));
+-    memmove(p->info + i, p->info + i + 1, (count - i) * sizeof(MemberInfo));
+-    memset(p->nodes + count, 0, sizeof(Card));
+-    memset(p->info + count, 0, sizeof(MemberInfo));
+-    if (!directory_group(p)) memset(p->boxes + count, 0, sizeof(Box));
+-    else p->delegation = (Delegation){0};
++    if (endpoint) {
++        CHECK(directory_group(p) && !pledged(p), "need format 7 without an outstanding offline invitation");
++        MemberInfo *info = &p->info[i];
++        int disable = !strcmp(endpoint, "off");
++        CHECK(strlen(endpoint) < sizeof info->endpoint && strcmp(endpoint, "-"), "expected exit IPv4 endpoint");
++        memset(info->endpoint, 0, sizeof info->endpoint);
++        strcpy(info->endpoint, disable ? "-" : endpoint);
++        strcpy(info->role, disable ? "peer" : "exit");
++    } else {
++        int count = --p->count;
++        memmove(p->nodes + i, p->nodes + i + 1, (count - i) * sizeof(Card));
++        memmove(p->info + i, p->info + i + 1, (count - i) * sizeof(MemberInfo));
++        memset(p->nodes + count, 0, sizeof(Card));
++        memset(p->info + count, 0, sizeof(MemberInfo));
++        if (!directory_group(p)) memset(p->boxes + count, 0, sizeof(Box));
++        else p->delegation = (Delegation){0};
++    }
+     seal_roster(&next, &admin, &b.p);
+     commit_change(busy);
+-    puts("Signed withdrawal. Offline peers must receive the update before they can enforce it.");
++    puts(endpoint ? "Signed exit role updated. Forwarding and DNS require separate gateway configuration."
++                  : "Signed withdrawal. Offline peers must receive the update before they can enforce it.");
+ }
+ #include "offline.h"
+ static void invite(int64_t seconds, int busy, int offline, int worker) {
+@@ -323,12 +334,15 @@ static void invite(int64_t seconds, int busy, int offline, int worker) {
+     axis_wipe(&t, sizeof t);
+     CHECK(0, "invitation expired");
+ }
+-static void accept_invitation(void) {
++static void accept_invitation(const char *invitation) {
+     CHECK(access("network", F_OK) && errno == ENOENT, "already joined");
+     Ticket t = {0};
+     PrivateInvite v = {0};
+     char text[2 * sizeof v + 3];
+-    password(text, sizeof text, "Invitation: ");
++    if (invitation) {
++        CHECK(strlen(invitation) < sizeof text, "invalid invitation length");
++        strcpy(text, invitation);
++    } else password(text, sizeof text, "Invitation: ");
+     int mapped = strlen(text) == sizeof t * 2;
+     int assisted = strlen(text) == offsetof(Ticket, mapped) * 2;
+     int offline = strlen(text) == sizeof v * 2;
+@@ -398,6 +412,9 @@ static void accept_invitation(void) {
+         int sent = 0;
+         int pending[2] = {-1, -1};
+         while (!ok && millis() < deadline && (uint64_t)time(NULL) < expiry(&t)) {
++#ifdef AXIS_PACKET_FLOW
++            if (flow_stopping()) break;
++#endif
+             signal_tick(&local_hint, NULL);
+             if (millis() >= retry) {
+                 for (int f = 0; f < FAMILIES; f++) {
+@@ -467,6 +484,9 @@ static void accept_invitation(void) {
+     uint8_t pin[32], digest[32];
+     axis_sha3(pin, b.p.admin, sizeof b.p.admin);
+     CHECK(managed_group(&b.p) && !memcmp(pin, t.admin, 32), "administrator mismatch");
++#ifdef AXIS_PACKET_FLOW
++    CHECK(directory_group(&b.p), "requires managed format 7");
++#endif
+     axis_wipe(&t, sizeof t);
+     verify(&b);
+     CHECK(!offline || (directory_group(&b.p) && b.p.delegation.claimed &&
+diff --git a/mesh/native/direct_path.h b/mesh/native/direct_path.h
+index 85d1d16..a095056 100644
+--- a/mesh/native/direct_path.h
++++ b/mesh/native/direct_path.h
+@@ -6,12 +6,18 @@ static void try_hints(int i) {
+     for (int f = 0; f < FAMILIES; f++) {
+         if (udp[f] < 0 || now < l->paths[f].expires) continue;
+         const uint8_t *ip = f ? h->v6 : h->v4;
++        uint8_t endpoint[4];
+         if (!f) {
+             const Card *c = network->nodes + i;
+-            unsigned count = 1 + sizeof c->alternate / sizeof c->alternate[0];
++            // A signed directory endpoint joins the same authenticated
++            // probe rotation as card hints. It never receives blind payload.
++            unsigned slots = 1 + sizeof c->alternate / sizeof c->alternate[0];
++            int extra = directory_group(network) &&
++                        inet_pton(AF_INET, network->info[i].endpoint, endpoint) == 1;
++            unsigned count = slots + extra;
+             for (unsigned j = 0; j < count; j++) {
+                 unsigned k = l->cursor++ % count;
+-                ip = k ? c->alternate[k-1] : h->v4;
++                ip = k == slots ? endpoint : k ? c->alternate[k-1] : h->v4;
+                 if (usable_v4(ip)) break;
+             }
+         }
+diff --git a/mesh/native/lan.c b/mesh/native/lan.c
+index 992719a..036b54c 100644
+--- a/mesh/native/lan.c
++++ b/mesh/native/lan.c
+@@ -7,7 +7,13 @@ char **mesh_argv;
+ uint16_t tunnel_port;
+ static int userspace;
+ static volatile sig_atomic_t stopping, reload;
+-#ifdef _WIN32
++#ifdef AXIS_PACKET_FLOW
++#include <ifaddrs.h>
++void configure_peer(const Card *, int, const char *, int, const char *);
++static void network_change(const char *operation, const char *cidr, int local) {
++    // apply_members refreshes the entire provider configuration once.
++}
++#elif defined(_WIN32)
+ #include "win_control.h"
+ #else
+ #include <dirent.h>
+@@ -240,12 +246,17 @@ int retained(const Policy *a, int i, const Policy *b) {
+         if (!strcmp(a->nodes[i].key, b->nodes[j].key) &&
+             !memcmp(&a->nodes[i].auth, &b->nodes[j].auth, sizeof(Public)) &&
+             (!managed_group(a) || !memcmp(a->nodes[i].admission, b->nodes[j].admission, 32)) &&
+-            !strcmp(a->info[i].endpoint, b->info[j].endpoint)) return j;
++            (directory_group(a) || !strcmp(a->info[i].endpoint, b->info[j].endpoint))) return j;
+     return -1;
+ }
+ // Identity, not roster order, owns a live slot. Remove revoked peers
+ // before allowing a new key to claim their former address.
+ void apply_members(const Policy *old, int me, const Policy *next, int self) {
++#ifdef AXIS_PACKET_FLOW
++    // A role-only change leaves all member addresses intact.
++    extern void flow_refresh(void);
++    flow_refresh();
++#endif
+     char host[24], endpoint[32];
+     for (int i = 0; i < old->count; i++) {
+         if (i == me) continue;
+@@ -490,6 +501,7 @@ void lan_receive(const Policy *p, int local, const uint8_t *digest, const uint8_
+         }
+     }
+ }
++#ifndef AXIS_PACKET_FLOW
+ void start_tunnel(const Card *self, const char *priv) {
+     setbuf(stdout, NULL);
+ #ifdef _WIN32
+@@ -580,10 +592,8 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
+     const char *via = options.via, *selected = options.selected;
+     int gateway = options.exit_v4 ? 1 - me : -1;
+     if (selected) {
+-        for (int i = 0; i < p->count; i++)
+-            if (!strcmp(p->nodes[i].key, selected) || !strcmp(p->nodes[i].ip, selected))
+-                gateway = i;
+-        CHECK(gateway >= 0 && gateway != me && !strcmp(p->info[gateway].role, "exit"),
++        gateway = exit_member(p, me, selected);
++        CHECK(gateway >= 0,
+               "select another signed exit with axis peers");
+     }
+ #ifndef _WIN32
+@@ -654,6 +664,7 @@ void routes(const Policy *p, int me, char *private_seed, const char *(*bridge)(i
+     else printf("Signed peer routes ready: %d members.\n", p->count);
+ }
+
++#endif
+ static int private_v4(uint32_t h) {
+     return (h >> 24) == 10 || (h >> 20) == 0xac1 || (h >> 16) == 0xc0a8 || (h >> 22) == 0x191;
+ }
+@@ -700,6 +711,9 @@ int public_ipv4(Addr *a) {
+
+ // Reuse the admission event loop in a short-lived child. No vault,
+ // passphrase, bearer seed or socket descriptor crosses the exec boundary.
++#ifdef AXIS_PACKET_FLOW
++int worker_running(int action) { return 0; } // no delegated administrator
++#else
+ int worker_running(int action) {
+ #ifdef _WIN32
+     static HANDLE child;
+@@ -740,3 +754,4 @@ int worker_running(int action) {
+     return child > 0;
+ #endif
+ }
++#endif
+diff --git a/mesh/native/main.c b/mesh/native/main.c
+index e78726d..9153175 100644
+--- a/mesh/native/main.c
++++ b/mesh/native/main.c
+@@ -496,6 +496,20 @@ static void up(const char *dir, int server) {
+     axis_wipe(&k, sizeof k);
+     axis_wipe(priv, sizeof priv);
+ }
++#ifdef AXIS_PACKET_FLOW
++void flow_member(const char *invitation) {
++    options = (Options){0};
++    signer = NULL;
++    sync_reset();
++    signal(SIGPIPE, SIG_IGN);
++    if (access("network", F_OK)) {
++        CHECK(errno == ENOENT && invitation, "invitation required");
++        discovery_init();
++        accept_invitation(invitation);
++    }
++    up(NULL, 0);
++}
++#else
+ int main(int argc, char **argv) {
+ #ifdef _WIN32
+     WSADATA w;
+@@ -527,6 +541,7 @@ int main(int argc, char **argv) {
+              "DIR] sign OUTPUT CARD CARD... [--version N] [--map FILE]\n  axis-mesh verify NETWORK\n  axis-mesh enroll NETWORK");
+         puts("  internet on|off (opt in to public STUN and encrypted address exchange)");
+         puts("  connect --redeem (permit offline redemption) | invite-offline VALID_SECONDS");
++        puts("  set-exit MEMBER_IP ENDPOINT_IPV4|off");
+         puts("  invite VALID_SECONDS | accept (private invitation on stdin) | revoke MEMBER_IP");
+         puts("  create OUTPUT [ENDPOINT] | recover VAULT [NETWORK] | sign OUTPUT --previous NETWORK [--map FILE] CARD...");
+         puts("  Signing unlocks for one operation with a passphrase from stdin and locks automatically.");
+@@ -574,6 +589,7 @@ int main(int argc, char **argv) {
+     int connect_cmd = legacy_up || !strcmp(argv[1], "join") || !strcmp(argv[1], "connect");
+     int server = !strcmp(argv[1], "hub");
+     const char *dir = NULL;
++    int setting_exit = argc == 4 && !strcmp(argv[1], "set-exit");
+     int withdrawing = argc == 3 && !strcmp(argv[1], "revoke");
+     int offline = argc == 3 && !strcmp(argv[1], "invite-offline");
+     int worker = argc == 2 && !strcmp(argv[1], "redeem-pending");
+@@ -592,7 +608,7 @@ int main(int argc, char **argv) {
+     // roster. Vault creation is exclusive. Importing a roster still
+     // requires sole ownership of the home.
+     int local_recovery = argc == 3 && !strcmp(argv[1], "recover");
+-    CHECK(!busy || issuing || withdrawing || local_recovery, "home already in use");
++    CHECK(!busy || issuing || withdrawing || setting_exit || local_recovery, "home already in use");
+     // Resolve command-line paths before entering the private state directory.
+     static char paths[SLOTS + 6][PATH_MAX];
+     CHECK(argc <= SLOTS + 8, "too many arguments");
+@@ -695,10 +711,10 @@ int main(int argc, char **argv) {
+         up(dir, server);
+     } else if (issuing)
+         invite(worker ? 0 : version(argv[2]), busy, offline, worker);
+-    else if (withdrawing)
+-        revoke_member(argv[2], busy);
++    else if (withdrawing || setting_exit)
++        change_member(argv[2], busy, setting_exit ? argv[3] : NULL);
+     else if (!strcmp(argv[1], "accept") && argc == 2) {
+-        accept_invitation();
++        accept_invitation(NULL);
+         up(NULL, 0);
+     } else if (!strcmp(argv[1], "create") && (argc == 3 || argc == 4))
+         create_network(argv[2], argc == 4 ? argv[3] : "-");
+@@ -714,3 +730,4 @@ int main(int argc, char **argv) {
+         CHECK(0, "unsupported command or arguments; see --help");
+     return 0;
+ }
++#endif
+diff --git a/mesh/native/mesh.h b/mesh/native/mesh.h
+index 9edaaf4..f5ce2b0 100644
+--- a/mesh/native/mesh.h
++++ b/mesh/native/mesh.h
+@@ -23,11 +23,18 @@ int win_lock(const char *, int);
+ int win_absolute(const char *);
+ #endif
+
++#ifdef AXIS_PACKET_FLOW
++int flow_stopping(void);
++_Noreturn void flow_fail(void);
++#define MESH_FAIL() flow_fail()
++#else
++#define MESH_FAIL() exit(1)
++#endif
+ #define CHECK(x, msg)                                                                                   \
+     do {                                                                                                \
+         if (!(x)) {                                                                                     \
+             fprintf(stderr, "AXIS Mesh: %s\n", msg);                                                    \
+-            exit(1);                                                                                    \
++            MESH_FAIL();                                                                                    \
+         }                                                                                               \
+     } while (0)
+ enum { LIMIT = 17, LEGACY = LIMIT + 1, V6_SLOTS = 100, SLOTS = AXIS_KIF_PEERS + 1 };
+@@ -66,6 +73,12 @@ typedef struct {
+     union { Box boxes[V6_SLOTS]; Delegation delegation; };
+     MemberInfo info[SLOTS];
+ } Policy;
++static inline int exit_member(const Policy *p, int me, const char *id) {
++    for (int i = 0; id && i < p->count; i++)
++        if (i != me && !strcmp(p->info[i].role, "exit") &&
++            (!strcmp(id, p->nodes[i].key) || !strcmp(id, p->nodes[i].ip))) return i;
++    return -1;
++}
+ static inline int directory_group(const Policy *p) { return !memcmp(p->magic, "AXISPQ7", 8); }
+ static inline int managed_group(const Policy *p) { return directory_group(p) || !memcmp(p->magic, "AXISPQ6", 8); }
+ typedef struct {
+diff --git a/mesh/native/node.c b/mesh/native/node.c
+index ba3686d..4f300ab 100644
+--- a/mesh/native/node.c
++++ b/mesh/native/node.c
+@@ -2,10 +2,16 @@
+
+ // Retain the Python preview's bounded probe cadence and authenticated path lease.
+ enum { INTERVAL = 350, LEASE = PATH_LEASE_MS, DEADLINE = 3 * INTERVAL };
++typedef struct {
++    uint8_t nonce[32];
++    int64_t sent;
++} Challenge;
+ typedef struct {
+     Addr announced, endpoint, pending, last;
+-    uint8_t nonce[32], extra[32];
+-    int64_t expires, lan_until, deadline, probe, next_hint, pending_until, sent;
++    // Keep one challenge per cadence inside the existing path deadline.
++    Challenge probes[DEADLINE / INTERVAL];
++    uint8_t extra[32];
++    int64_t expires, lan_until, deadline, probe, next_hint, pending_until;
+     uint64_t received, seq;
+     int mapped, outstanding, answers, misses;
+     double rtt, loss;
+@@ -13,6 +19,9 @@ typedef struct {
+ typedef struct {
+     int fd, known, active, shared;
+     unsigned cursor;
++#ifdef AXIS_PACKET_FLOW
++    int64_t indirect_until;
++#endif
+     char hint[32];
+     uint8_t boot[16];
+     Addr fallback;
+@@ -21,6 +30,9 @@ typedef struct {
+ static Link links[SLOTS];
+ static int64_t refresh, started;
+ static uint64_t packets, bytes;
++#ifdef AXIS_PACKET_FLOW
++uint64_t flow_sent;
++#endif
+ static int interval = INTERVAL;
+ static struct {
+     int fd, seconds, ack;
+@@ -86,7 +98,9 @@ void node_close(void) {
+ }
+
+ const char *bridge_endpoint(int i, const char *ip) {
+-    if (!relay && ip) {
++    // Directory peers must prove a Mesh path. Static engine fallback
++    // would forward traffic after a path expired, even across networks.
++    if (!relay && ip && !directory_group(network)) {
+         Addr *a = &links[i].fallback;
+         a->v4.sin_family = AF_INET;
+         a->v4.sin_port = htons(42100);
+@@ -213,10 +227,11 @@ void outgoing(int i) {
+             return;
+         if (n > 2048 || from.sin_addr.s_addr != tunnel.sin_addr.s_addr) continue;
+         if (from.sin_port != tunnel_port && !lane_packet(b + 32, n)) continue;
+-        if (l->active >= 0)
+-            send_udp(l->active, &l->paths[l->active].endpoint, b + 32, n);
+-        else {
+-            if (l->known && candidate_send(i, b + 32, n)) continue;
++        if (l->active >= 0) {
++            Path *path = &l->paths[l->active];
++            if (now >= path->deadline || now >= path->expires ||
++                !send_udp(l->active, &path->endpoint, b + 32, n)) continue;
++        } else if (!l->known || !candidate_send(i, b + 32, n)) {
+             // Never try to reach the relay through its own inner stream.
+             if ((options.share && online(i)) || (inner_seed == i && upstream == i)) continue;
+             Stream *dst = online(i);
+@@ -225,8 +240,16 @@ void outgoing(int i) {
+                 continue;
+             }
+             memcpy(b, members[dst ? local_id : i].key, 32);
+-            queue(dst ? dst : streams, 'F', b, n + 32);
++            Stream *target = dst ? dst : streams;
++            size_t before = target->queued;
++            queue(target, 'F', b, n + 32);
++            if (target->fail || target->queued == before) continue;
+         }
++#ifdef AXIS_PACKET_FLOW
++        if (l->active < 0) l->indirect_until = now + LEASE;
++        if (n > AXIS_OVERHEAD && axis_msg_type(b + 32, n) == AXIS_MSG_DATA)
++            flow_sent += n - AXIS_OVERHEAD;
++#endif
+     }
+ }
+ // Automatic peers bind to the admin fingerprint and admission-specific
+@@ -403,19 +426,23 @@ void node_frame(Stream *s, uint8_t *b, size_t n) {
+ }
+ static void probe(int i, int f, Path *p) {
+     uint8_t b[100], msg[192];
+-    if (p->outstanding)
++    while (p->outstanding && (p->outstanding == DEADLINE / INTERVAL ||
++           now - p->probes[p->outstanding - 1].sent >= DEADLINE)) {
++        p->outstanding--;
+         p->loss = 0.8 * p->loss + 0.2;
+-    p->outstanding = 1;
+-    p->sent = now;
++    }
++    memmove(p->probes + 1, p->probes, p->outstanding * sizeof(Challenge));
++    p->outstanding++;
++    p->probes[0].sent = now;
+     p->answers = 0;
+     p->misses++;
+     p->probe = now + (p->misses >= 10 ? 5000 : INTERVAL);
+-    randombytes(p->nonce, 32);
++    randombytes(p->probes[0].nonce, 32);
+     if (options.automatic && now >= p->deadline && p->misses % 2) {
+         // The receiving side may have no usable hint for this NATed peer.
+         // Authenticate before requesting a return-path check. No stable ID.
+         memcpy(b, "AXQ6", 4);
+-        memcpy(b + 4, p->nonce, 32);
++        memcpy(b + 4, p->probes[0].nonce, 32);
+         randombytes(b + 36, 32);
+         memcpy(msg, b, 68);
+         memcpy(msg + 68, members[i].key, 32);
+@@ -423,7 +450,7 @@ static void probe(int i, int f, Path *p) {
+         check_send(f, &p->endpoint, b, 100);
+     } else if (!links[i].known || p->misses % 2) {
+         memcpy(b, "AXP3", 4);
+-        memcpy(b + 4, p->nonce, 32);
++        memcpy(b + 4, p->probes[0].nonce, 32);
+         check_send(f, &p->endpoint, b, 36);
+     } else {
+         memcpy(b, "AXH3", 4);
+@@ -431,7 +458,7 @@ static void probe(int i, int f, Path *p) {
+         p->seq++;
+         for (int k = 0; k < 8; k++)
+             b[27 - k] = (uint8_t)(p->seq >> (k * 8));
+-        memcpy(b + 28, p->nonce, 32);
++        memcpy(b + 28, p->probes[0].nonce, 32);
+         size_t o = prefix(msg);
+         memcpy(msg + o, links[i].boot, 16);
+         memcpy(msg + o + 16, b, 60);
+@@ -471,10 +498,16 @@ void node_tick(void) {
+             select_path(i);
+             if (directory_group(network)) pair_tick(i);
+             Path *v4 = &links[i].paths[0];
+-            if (options.automatic && network->nodes[i].alternate[0][0] && !v4->mapped &&
+-                now >= v4->deadline && v4->misses >= 10 && now < v4->expires) {
+-                v4->expires = 0;
+-                try_hints(i);
++            if (options.automatic && !v4->mapped && now >= v4->deadline &&
++                now < v4->expires) {
++                // A departed LAN cannot recover by probing its private address.
++                // Reuse signed hints without waiting for the entire lease.
++                int departed = now >= v4->probe && !usable_v4(ipbytes(&v4->endpoint));
++                if (departed || (network->nodes[i].alternate[0][0] && v4->misses >= 10)) {
++                    if (departed) v4->lan_until = 0;
++                    v4->expires = 0;
++                    try_hints(i);
++                }
+             }
+             candidate_tick(i, links[i].active >= 0);
+             for (int f = 0; f < 2; f++) {
+@@ -534,11 +567,14 @@ static void hint(int i, int f, Path *p, Addr *addr, const uint8_t *b) {
+     send_udp(f, addr, challenge, sizeof challenge);
+ }
+ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) {
+-    if (alt ? (now >= p->pending_until || now < p->deadline || !equal(addr, &p->pending))
+-            : !p->outstanding)
+-        return;
+-    if (memcmp(b + 4, alt ? p->extra : p->nonce, 32))
+-        return;
++    int match = 0;
++    if (alt) {
++        if (now >= p->pending_until || now < p->deadline || !equal(addr, &p->pending) ||
++            memcmp(b + 4, p->extra, 32)) return;
++    } else {
++        while (match < p->outstanding && memcmp(b + 4, p->probes[match].nonce, 32)) match++;
++        if (match == p->outstanding || now - p->probes[match].sent >= DEADLINE) return;
++    }
+     uint8_t msg[128];
+     size_t o = prefix(msg);
+     memcpy(msg + o, members[local_id].key, 32);
+@@ -549,19 +585,24 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt)
+         p->endpoint = *addr;
+         printf("%s verified peer-reflexive port\n", network->nodes[i].ip);
+     } else {
+-        double sample = now - p->sent;
++        double sample = now - p->probes[match].sent;
+         p->rtt = p->rtt ? 0.75 * p->rtt + 0.25 * sample : sample;
++        for (int j = match + 1; j < p->outstanding; j++)
++            p->loss = 0.8 * p->loss + 0.2;
+         p->loss *= 0.8;
+     }
+     if (p->last.sa.sa_family && !equal(&p->last, addr))
+         printf("%s verified endpoint change\n", network->nodes[i].ip);
+     p->last = *addr;
+-    p->misses = p->outstanding = 0;
++    // Retire the authenticated challenge and all older ones. A changed
++    // endpoint must never inherit pending challenges from its predecessor.
++    p->outstanding = alt ? 0 : match;
++    p->misses = 0;
+     p->pending_until = 0;
+     int cadence = f || (options.automatic && i != upstream) ? INTERVAL : interval;
+     p->deadline = now + cadence + 2 * INTERVAL;
+     p->expires = now + LEASE;
+-    p->probe = p->sent + cadence;
++    p->probe = p->probes[0].sent + cadence;
+     select_path(i);
+ }
+ void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
+@@ -659,3 +700,27 @@ void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
+         }
+     }
+ }
++
++#ifdef AXIS_PACKET_FLOW
++int flow_latency(int i) {
++    const Link *l = links + i;
++    if (l->active < 0) return now < l->indirect_until ? -1 : 0;
++    double ms = l->paths[l->active].rtt;
++    return ms > 0 ? (ms < 1 ? 1 : (int)(ms + 0.5)) : -1;
++}
++
++void flow_node_close(void) {
++    if (network) node_close();
++    for (int i = 0; i < SLOTS; i++) {
++        if (*links[i].hint && links[i].fd >= 0) socket_close(links[i].fd);
++        forget_exchange(i);
++    }
++    axis_wipe(links, sizeof links);
++    axis_wipe(paired, sizeof paired);
++    axis_wipe(previous, sizeof previous);
++    idle.fd = -1;
++    idle.seconds = 5;
++    interval = INTERVAL;
++    refresh = started = retry_hints = packets = bytes = flow_sent = 0;
++}
++#endif
+diff --git a/mesh/native/sync.h b/mesh/native/sync.h
+index f078d0f..395dbeb 100644
+--- a/mesh/native/sync.h
++++ b/mesh/native/sync.h
+@@ -19,18 +19,42 @@ static struct {
+     int64_t notify, retry, expires;
+     uint8_t have[BLOCKS];
+     Wire copy;
+-} sync_state;
++} sync_state = {.peer = -1};
++// Only paired format 7 peers can advertise names. The signed directory
++// remains immutable. Forget index-based state whenever membership changes.
++typedef char Hostname[sizeof(((MemberInfo *)0)->name)];
++static Hostname local_host, peer_host[SLOTS];
++static uint8_t accepts_host[SLOTS];
++const char *member_name(int i) {
++    return peer_host[i][0] ? peer_host[i] : b.p.info[i].name;
++}
++static int valid_host(const uint8_t *s, size_t n) {
++    if (!n || n >= sizeof(Hostname)) return 0;
++    for (size_t i = 0; i < n; i++) {
++        unsigned c = s[i];
++        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
++              (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_')) return 0;
++    }
++    return 1;
++}
++static int heartbeat(int kind) { return kind == 'V' || kind == 'S' || kind == 'I'; }
+ static int sync_fd = -1;
+ static int helper = -1;
+ static int64_t helper_until;
+ // The LAN discovery port is free in automatic mode. HUB_PORT is bound
+ // on all outer interfaces, including the local tunnel address.
++#ifdef AXIS_PACKET_FLOW
++#include "inner.h"
++#else
+ enum { SYNC_PORT = HUB_PORT - 1 };
++#endif
+
+ static void sync_reset(void) {
+     if (sync_fd >= 0) socket_close(sync_fd);
+     sync_fd = sync_state.peer = -1;
+     sync_state.notify = 0;
++    memset(peer_host, 0, sizeof peer_host);
++    memset(accepts_host, 0, sizeof accepts_host);
+     helper = -1;
+     unlink("invite-helper");
+ }
+@@ -53,6 +77,16 @@ static void sync_send(int i, int kind, uint64_t rev, int index) {
+     Sync s = {.magic = {'A','X','S','6'}, .kind = kind, .block = {index >> 8, index}};
+     for (int j = 0; j < 8; j++) s.rev[j] = rev >> (8*j);
+     size_t n = HEADER;
++    // The otherwise unused heartbeat block index signals support. Older
++    // peers accept index one but require a header-only notice.
++    if (directory_group(&b.p) && heartbeat(kind)) {
++        s.block[1] = 1;
++        if (accepts_host[i]) {
++            size_t len = strlen(local_host);
++            memcpy(s.data, local_host, len);
++            n += len;
++        }
++    }
+     if (kind == 'G') {
+         memcpy(s.data, &notice, sizeof notice);
+         n += sizeof notice;
+@@ -66,7 +100,11 @@ static void sync_send(int i, int kind, uint64_t rev, int index) {
+     }
+     struct sockaddr_in dest = member_addr(i);
+     sync_mac(s.mac, i, &s, n);
++#ifdef AXIS_PACKET_FLOW
++    flow_notice(dest.sin_addr, &s, n);
++#else
+     sendto(sync_fd, (const char *)&s, n, 0, (struct sockaddr *)&dest, sizeof dest);
++#endif
+ }
+ static void sync_request(void) {
+     // Retry holes, then slide one slot per valid response. A partially
+@@ -95,11 +133,13 @@ int roster_poll(void) {
+         }
+     }
+     if (sync_fd < 0) {
++#ifndef AXIS_PACKET_FLOW
+         struct sockaddr_in src = member_addr(current);
+         int fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
+         CHECK(fd >= 0 && !bind(fd, (struct sockaddr *)&src, sizeof src), "cannot bind membership sync");
+         sync_fd = fd;
+         sync_state.peer = -1;
++#endif
+     }
+     if (options.invitations) relay_tick();
+     if (helper >= 0 && t >= helper_until) {
+@@ -107,6 +147,10 @@ int roster_poll(void) {
+         unlink("invite-helper");
+     }
+     if (t >= sync_state.notify) {
++        if (directory_group(&b.p) &&
++            (gethostname(local_host, sizeof local_host) ||
++             !valid_host((uint8_t *)local_host, strnlen(local_host, sizeof local_host))))
++            local_host[0] = 0;
+         int ready = redemption_notice();
+         for (int i = 0; i < b.p.count; i++) {
+             if (i == current) continue;
+@@ -124,8 +168,13 @@ void roster_receive(void) {
+     for (int budget = 0; budget < WINDOW; budget++) {
+         Sync s;
+         struct sockaddr_in addr;
++#ifdef AXIS_PACKET_FLOW
++        if (budget) break;
++        int n = flow_read_notice(&addr, &s, sizeof s);
++#else
+         socklen_t len = sizeof addr;
+         int n = recvfrom(sync_fd, (char *)&s, sizeof s, 0, (struct sockaddr *)&addr, &len);
++#endif
+         if (n < 0) break;
+         if (n < HEADER || addr.sin_port != htons(SYNC_PORT) || memcmp(s.magic, "AXS6", 4)) continue;
+         int i = member_index(&b.p, inet_ntoa(addr.sin_addr));
+@@ -137,6 +186,16 @@ void roster_receive(void) {
+         for (int j = 7; j >= 0; j--) rev = (rev << 8) | s.rev[j];
+         int j = 256 * s.block[0] + s.block[1];
+         if (j >= BLOCKS || rev > INT64_MAX) continue;
++        if (directory_group(&b.p) && heartbeat(s.kind)) {
++            size_t len = n - HEADER;
++            if (j > 1 || (len && (!j || !valid_host(s.data, len)))) continue;
++            accepts_host[i] = j;
++            if (rev == ours) {
++                memcpy(peer_host[i], s.data, len);
++                peer_host[i][len] = 0;
++            }
++            n = HEADER;
++        }
+         if (directory_group(&b.p) && rev == ours) {
+             if (s.kind == 'E' && n == HEADER) note_offer(i);
+             if (s.kind == 'G' && n == HEADER+sizeof(Ready) && pledged(&b.p) && designated(&b.p) == i &&
+diff --git a/mesh/native/transport.c b/mesh/native/transport.c
+index 33edf4c..41c8c0b 100644
+--- a/mesh/native/transport.c
++++ b/mesh/native/transport.c
+@@ -330,9 +330,8 @@ static void accept_hub(int f) {
+         }
+     socket_close(fd);
+ }
+-void send_udp(int f, Addr *a, const void *data, size_t len) {
+-    if (udp[f] >= 0)
+-        sendto(udp[f], data, len, 0, &a->sa, addrsize(f));
++int send_udp(int f, Addr *a, const void *data, size_t len) {
++    return udp[f] >= 0 && sendto(udp[f], data, len, 0, &a->sa, addrsize(f)) == (int)len;
+ }
+ static void incoming(int f) {
+     for (int i = 0; i < 64; i++) {
+@@ -461,7 +460,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
+             if (nseeds && !streams->active && now >= retry_at) connect_seed();
+             node_tick();
+         }
+-        struct pollfd pf[CHANNELS];
++        struct pollfd pf[CHANNELS + 2];
+         int n = 0, delay = dynamic ? 50 : 500;
+         for (int i = 0; i < slots; i++) {
+             Stream *s = streams + i;
+@@ -494,6 +493,11 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
+             sync = n;
+             pf[n++] = (struct pollfd){sync_fd, POLLIN, 0};
+         }
++#ifdef AXIS_PACKET_FLOW
++        extern void flow_poll(struct pollfd *);
++        flow_poll(pf+n);
++        n += 2;
++#endif
+         if (poll(pf, n, delay) < 0) {
+             CHECK(errno == EINTR, "poll failed");
+             continue;
+@@ -521,5 +525,23 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
+             local = local_id;
+         }
+     }
++#ifndef AXIS_PACKET_FLOW
+     if (!server && dynamic) node_close();
++#endif
+ }
++#ifdef AXIS_PACKET_FLOW
++void flow_transport_close(void) {
++    if (streams) reset_controls();
++    free(streams);
++    streams = NULL;
++    slots = nseeds = retry_at = 0;
++    for (int f = 0; f < 2; f++) {
++        if (udp[f] >= 0) socket_close(udp[f]);
++        udp[f] = -1;
++    }
++    network = NULL;
++    identity_key = NULL;
++    digest = NULL;
++    axis_wipe(members, sizeof members);
++}
++#endif
+diff --git a/mesh/native/transport.h b/mesh/native/transport.h
+index 3dcde93..32945ed 100644
+--- a/mesh/native/transport.h
++++ b/mesh/native/transport.h
+@@ -88,6 +88,7 @@ void hub_frame(Stream *, uint8_t *, size_t);
+ void hub_udp(int, Addr *, uint8_t *, size_t);
+ int roster_poll(void);
+ void roster_receive(void);
++const char *member_name(int i);
+ int retained(const Policy *, int, const Policy *);
+ void volunteer(int);
+ void reset_controls(void);
+@@ -100,7 +101,7 @@ int observed_peer(int, int, Addr *);
+ void node_close(void);
+ int tunnel_fd(int);
+ void outgoing(int);
+-void send_udp(int, Addr *, const void *, size_t);
++int send_udp(int, Addr *, const void *, size_t);
+ void stun_reset(void);
+ void stun_tick(void);
+ int stun_receive(Addr *, const uint8_t *, size_t);
