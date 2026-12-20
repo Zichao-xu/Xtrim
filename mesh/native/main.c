@@ -231,6 +231,14 @@ static void up(void) {
     CHECK(!options.redeem || !options.invitations, "redemption requires a member without invitation forwarding");
     authorized_paths();
     discovery_init();
+    // A member with a public IPv4 source offers its relay by default; members behind NAT find it.
+    if (!options.share && !options.member) {
+        Hints h;
+        Addr a = {.v4.sin_family = AF_INET};
+        gather_hints(&h);
+        memcpy(ipbytes(&a), h.v4, 4);
+        if (public_ipv4(&a)) options.share = 1, puts("Public address: offering member relay");
+    }
     CHECK(!options.turn || options.ice || !strcmp(options.turn, "allow-turn"), "--turn-file requires --ice-net");
     CHECK(!options.share || !options.member, "choose one relay role");
     CHECK(options.mapping ? (options.gateway && options.lease) : (!options.gateway && !options.lease),

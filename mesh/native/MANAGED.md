@@ -87,8 +87,8 @@ verified path. Check actual application traffic.
 withdrawal only after receiving a newer roster. A disconnected subgroup
 can retain stale permissions.
 
-For relay consent, a member can start its own connection with
-`--share-relay`. Clients discover the offer over an existing authenticated
+A member whose IPv4 source is public offers its relay by default; any
+other member can start its own connection with `--share-relay`. Clients discover the offer over an existing authenticated
 tunnel and use the existing member relay. Internet discovery is on by default.
 All members need direct or relayed reachability to exchange changes.
 Use one administrator writer at a time. There is no distributed fork
@@ -166,6 +166,16 @@ Signed address hints disclose local interface addresses to members.
 The creator also signs additional non-private IPv4 addresses at creation.
 Hints can go stale. Only fresh authenticated answers validate paths.
 Default routes and DNS change only for a chosen exit.
+
+## Automatic paths
+
+Basic use needs only `create`, `invite` and `join`. Without a direct path
+to a member, a device sends an authenticated request to every private
+on-link IPv4 broadcast address every 15 seconds; a member on the same
+network probes its source, with or without internet access. While a
+member is unreachable, the encrypted address exchange below restarts at
+most once a minute, so devices that changed networks find each other.
+Every path still needs a fresh authenticated answer.
 
 ## Internet discovery
 

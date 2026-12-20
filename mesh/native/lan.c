@@ -509,6 +509,26 @@ int usable_v4(const uint8_t raw[4]) {
     freeifaddrs(list);
     return match;
 }
+// Offline LAN discovery: send one authenticated request to every private on-link
+// IPv4 broadcast address. Only members can verify it; paths still need a fresh proof.
+void lan_seek(int fd, const uint8_t *b, size_t n) {
+    static int enabled;
+    int on = 1;
+    if (!enabled) enabled = !setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (const char *)&on, sizeof on);
+    struct ifaddrs *list;
+    if (!enabled || getifaddrs(&list)) return;
+    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
+        if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != AF_INET ||
+            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
+        struct sockaddr_in to = *(struct sockaddr_in *)it->ifa_addr;
+        uint32_t mask = ((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr;
+        if (!private_v4(ntohl(to.sin_addr.s_addr)) || !mask || mask == 0xffffffff) continue;
+        to.sin_addr.s_addr |= ~mask;
+        to.sin_port = htons(HUB_PORT);
+        sendto(fd, (const char *)b, n, 0, (struct sockaddr *)&to, sizeof to);
+    }
+    freeifaddrs(list);
+}
 // Only additional global-scope IPv4 addresses fit for remote reachability.
 // Use the signed card's existing spare bytes, without enlarging the roster.
 void gather_alternates(Card *c) {

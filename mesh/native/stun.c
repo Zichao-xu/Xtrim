@@ -340,6 +340,13 @@ int invite_mapping(int fd, uint8_t endpoint[6]) {
 }
 
 
+// After a network change, restart the encrypted address exchange while a member stays unreachable.
+void signal_retry(void) {
+    static int64_t last;
+    if (started_pair != 1 || signal_active() || !nservers || !nbrokers || now < last + 60000) return;
+    last = now;
+    stun_reset();
+}
 void signal_paths(void) {
     if (!options.automatic || network->count < 2 || udp[0] < 0) return;
     if (started_pair == 2 && discovery_refresh()) started_pair = 0; // skipped before the names resolved
