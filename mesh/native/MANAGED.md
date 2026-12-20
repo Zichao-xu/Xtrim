@@ -87,8 +87,8 @@ verified path. Check actual application traffic.
 withdrawal only after receiving a newer roster. A disconnected subgroup
 can retain stale permissions.
 
-A member whose IPv4 source is public offers its relay by default; any
-other member can start its own connection with `--share-relay`. Clients discover the offer over an existing authenticated
+For relay consent, a member can start its own connection with
+`--share-relay`. Clients discover the offer over an existing authenticated
 tunnel and use the existing member relay. Internet discovery is on by default.
 All members need direct or relayed reachability to exchange changes.
 Use one administrator writer at a time. There is no distributed fork
