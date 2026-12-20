@@ -37,6 +37,22 @@ the repository. All APKs use the shared version code so sideloaded updates
 can switch between universal and single-ABI packages without clearing data.
 For development use `flutter run` on a supported device.
 
+## Tablets and Android TV
+
+The same APK supports phones, tablets and compatible 64-bit Android TV and
+Google TV devices. Pick Xtrim in the TV launcher. The system must support
+VPN authorization. A touchscreen, controller and Wi-Fi are all optional.
+See [larger windows and controllers](../README.md#larger-windows-and-controllers)
+for shared navigation. A remote uses the D-pad, OK and Back. A controller
+uses Android directional events and A/B. A held OK must not activate the
+next page. Enter an invitation with the system keyboard or a compatible
+remote keyboard, then confirm in Xtrim and approve the system VPN prompt.
+
+Check the launcher banner, initial focus, every dialog and the Wi-Fi editor
+with no touch input. Test portrait, landscape and narrow windows on a tablet.
+Repeat with an enrolled device and a list longer than the screen, then verify
+that closing details returns focus to the selected row.
+
 ## Connection checks
 
 1. Follow the [administrator setup](../README.md#first-connection) with the
@@ -80,6 +96,14 @@ saved rule is inactive, reopen settings to restore it. Device-specific
 background limits and location restrictions can affect automatic behavior.
 
 ## Preview coverage
+
+Android TV 14 ARM64 emulation covered launcher discovery, D-pad and A/B
+events, system VPN consent, enrollment, peer details, guard controls and
+manual reconnection. Two isolated emulators used local port forwarding.
+Probes during setup timed out. After authentication, both directions passed
+before and after reconnect. The Android 15 tablet emulator covered rotation
+and the invitation dialog. Physical controllers, phones, tablets, Google TV
+and TV hardware are untested in this run.
 
 On an Android 15 ARM64 emulator, installing the universal APK over the ARM64
 APK and switching back preserved the enrolled identity. Each manual reconnect

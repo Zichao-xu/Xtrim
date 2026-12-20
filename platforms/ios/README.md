@@ -1,4 +1,4 @@
-# Xtrim for iPhone
+# Xtrim for iPhone and iPad
 
 The [Android preview](android/README.md) builds from this same Flutter project.
 
@@ -8,12 +8,32 @@ the authenticated connection. The extension stores its identity in its
 private Application Support directory, excluded from backup. The app
 does not save the invitation in the VPN configuration.
 
+Use matching AXIS clients. Recreate networks signed before the subnet field
+was added, then join with a new invitation.
+
 This build supports one managed format 7 network. By default it routes
 only IPv4 member addresses. It can use one signed exit at a time. Public discovery is off by default.
 Start with reachable peers on the same LAN. Physical iPhone admission passed on build 0.1.1 (2). Status and LAN traffic passed on 0.1.4 (5).
 Build 0.1.9 (10) displayed live peer hostnames on an iPhone. Paired
 members share system hostnames inside the tunnel. Names are labels only.
 Long-running background and cellular performance need further testing.
+
+## Larger windows and controllers
+
+On iPad and Android tablets, the connection controls and the device list
+share a row in wide windows. Portrait and narrow multitasking windows keep a
+single column. Details open in a centered dialog on larger screens.
+
+The dashboard accepts touch, keyboard and directional input. In the two-column
+layout, Right moves from the connection controls to the first device. Up and
+Down move through the list, Left returns to the connection action. Enter or A
+activates the selected control. Escape or B closes the current page. With a
+single-line field focused, Up and Down leave it and the keyboard's Next action
+moves to the next control. Enter text with the system or an external keyboard.
+
+On iOS and iPadOS, the system Game Controller framework supplies the D-pad,
+left stick and A/B button presses. Compact controllers use A/X. The iOS build
+does not target tvOS.
 
 ## Exit nodes
 
@@ -84,7 +104,7 @@ cache cannot run an iOS packet extension.
 
 Use Flutter 3.41.9, Xcode with the iOS SDK, and the pinned dependencies
 from AXIS. The build runs `vendor/fetch-axis.sh` to verify and unpack
-the pinned [AXIS source](https://github.com/Zichao-xu/AXIS/commit/1febef022043e6047da0d2b3fcc73c0a7e7ab696).
+the pinned [AXIS source](https://github.com/Zichao-xu/AXIS/commit/27d9cab34370731164d9ef5b4e168d111dfdba33).
 The app uses its native iOS adapter and Mesh implementation directly.
 See [the AXIS license](vendor/AXIS-LICENSE). The first build
 needs network access. From `platforms/ios` run

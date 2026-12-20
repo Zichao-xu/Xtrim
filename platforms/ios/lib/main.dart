@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-void main() => runApp(const XtrimApp());
+import 'controls.dart';
+
+void main(List<String> args) => runApp(XtrimApp(tv: args.contains('tv')));
 
 const cut = BeveledRectangleBorder(
   borderRadius: BorderRadius.only(
@@ -19,6 +21,16 @@ ThemeData appearance(Brightness brightness) {
   final ink = dark ? Colors.white : const Color(0xff141414);
   final surface = dark ? const Color(0xff1e1f21) : Colors.white;
   return ThemeData(
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        side: BorderSide(color: Colors.white.withValues(alpha: .28)),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        side: BorderSide(color: ink.withValues(alpha: .24)),
+      ),
+    ),
     brightness: brightness,
     scaffoldBackgroundColor: dark
         ? const Color(0xff0e0f10)
@@ -50,7 +62,8 @@ ThemeData appearance(Brightness brightness) {
 }
 
 class XtrimApp extends StatelessWidget {
-  const XtrimApp({super.key});
+  const XtrimApp({super.key, this.tv = false});
+  final bool tv;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Xtrim',
@@ -60,7 +73,8 @@ class XtrimApp extends StatelessWidget {
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: appearance(Brightness.light),
     darkTheme: appearance(Brightness.dark),
-    home: const Dashboard(),
+    builder: (_, child) => NavigationControls(tv: tv, child: child!),
+    home: Dashboard(tv: tv),
   );
 }
 
@@ -73,12 +87,41 @@ typedef Device = ({
 });
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key});
+  const Dashboard({super.key, this.tv = false});
+  final bool tv;
   @override
   State<Dashboard> createState() => _DashboardState();
 }
 
+// A geometric search from the low connection button skips the first rows
+// in a long list. Cross columns at predictable anchors, then scroll normally.
+class _PaneTraversal extends ReadingOrderTraversalPolicy {
+  final action = FocusNode();
+  final peers = FocusNode(skipTraversal: true);
+
+  @override
+  bool inDirection(FocusNode currentNode, TraversalDirection direction) {
+    if (direction == TraversalDirection.right && !peers.hasFocus) {
+      final first = peers.traversalDescendants.firstOrNull;
+      if (first != null) {
+        requestFocusCallback(first);
+        return true;
+      }
+    }
+    if (direction == TraversalDirection.left &&
+        peers.hasFocus &&
+        action.canRequestFocus) {
+      requestFocusCallback(action);
+      return true;
+    }
+    return super.inDirection(currentNode, direction);
+  }
+}
+
 class _DashboardState extends State<Dashboard> {
+  final panes = _PaneTraversal();
+  // Reparent the same controls on rotation so the focused button keeps its ink state.
+  final stageKey = GlobalKey();
   static const channel = MethodChannel('xtrim/mesh');
   static const network = '我的网络';
   Timer? timer;
@@ -158,6 +201,8 @@ class _DashboardState extends State<Dashboard> {
   @override
   void dispose() {
     timer?.cancel();
+    panes.action.dispose();
+    panes.peers.dispose();
     super.dispose();
   }
 
@@ -310,13 +355,18 @@ class _DashboardState extends State<Dashboard> {
     String input = '';
     String? error;
     return sheet<String>('加入网络', [
-      const Text('粘贴管理员生成的私密邀请。首次连接时，请允许 Xtrim 添加 VPN 配置。'),
+      Text(
+        widget.tv
+            ? '可用手机遥控器的键盘粘贴一次性邀请。首次连接时，请允许 Xtrim 添加 VPN 配置。'
+            : '粘贴管理员生成的私密邀请。首次连接时，请允许 Xtrim 添加 VPN 配置。',
+      ),
       const SizedBox(height: 16),
       StatefulBuilder(
         builder: (context, update) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextField(
+              textInputAction: TextInputAction.next,
               obscureText: true,
               autocorrect: false,
               enableSuggestions: false,
@@ -392,162 +442,192 @@ class _DashboardState extends State<Dashboard> {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (context) => Scaffold(
-          appBar: AppBar(title: const Text('设置'), centerTitle: true),
+          appBar: AppBar(
+            title: const Text('设置'),
+            centerTitle: true,
+            leading: joined
+                ? null
+                : IconButton(
+                    autofocus: true,
+                    tooltip: '返回',
+                    icon: const BackButtonIcon(),
+                    onPressed: () => Navigator.maybePop(context),
+                  ),
+          ),
           body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
-              child: StatefulBuilder(
-                builder: (context, update) {
-                  void save() async {
-                    final next = [...names];
-                    if (input.isNotEmpty) {
-                      if (input.trim().isEmpty ||
-                          utf8.encode(input).length > 32) {
-                        update(() => error = '名称不能为空，最多 32 字节');
-                        return;
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
+                  child: StatefulBuilder(
+                    builder: (context, update) {
+                      void save() async {
+                        final next = [...names];
+                        if (input.isNotEmpty) {
+                          if (input.trim().isEmpty ||
+                              utf8.encode(input).length > 32) {
+                            update(() => error = '名称不能为空，最多 32 字节');
+                            return;
+                          }
+                          if (next.contains(input)) {
+                            update(() => error = '已添加这个 Wi-Fi');
+                            return;
+                          }
+                          next.add(input);
+                        }
+                        if (busy || !mounted) return;
+                        generation++;
+                        setState(() => busy = true);
+                        update(() => error = null);
+                        try {
+                          await channel.invokeMethod<void>('guard', {
+                            'enabled': enabled,
+                            'trusted': next,
+                          });
+                          if (!mounted) return;
+                          setState(() {
+                            automatic = enabled;
+                            trusted = next;
+                            message = '';
+                          });
+                          if (context.mounted &&
+                              ModalRoute.of(context)!.isCurrent) {
+                            Navigator.pop(context, true);
+                          }
+                        } catch (e) {
+                          if (context.mounted) update(() => error = failure(e));
+                        } finally {
+                          if (mounted) {
+                            setState(() => busy = false);
+                            if (context.mounted) update(() {});
+                          }
+                        }
                       }
-                      if (next.contains(input)) {
-                        update(() => error = '已添加这个 Wi-Fi');
-                        return;
-                      }
-                      next.add(input);
-                    }
-                    if (busy || !mounted) return;
-                    generation++;
-                    setState(() => busy = true);
-                    update(() => error = null);
-                    try {
-                      await channel.invokeMethod<void>('guard', {
-                        'enabled': enabled,
-                        'trusted': next,
-                      });
-                      if (!mounted) return;
-                      setState(() {
-                        automatic = enabled;
-                        trusted = next;
-                        message = '';
-                      });
-                      if (context.mounted &&
-                          ModalRoute.of(context)!.isCurrent) {
-                        Navigator.pop(context, true);
-                      }
-                    } catch (e) {
-                      if (context.mounted) update(() => error = failure(e));
-                    } finally {
-                      if (mounted) {
-                        setState(() => busy = false);
-                        if (context.mounted) update(() {});
-                      }
-                    }
-                  }
 
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      panel(
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                secondary: const Icon(Icons.shield_outlined),
-                                title: const Text(
-                                  '自动守护',
-                                  style: TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                                value: enabled,
-                                onChanged: busy || !joined
-                                    ? null
-                                    : (v) => update(() => enabled = v),
-                              ),
-                              const Text('受信任的 Wi-Fi 下断开 VPN，其他网络自动连接。'),
-                              if (!joined)
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 10),
-                                  child: Text('请先在首页加入网络，再开启自动守护。'),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (joined) ...[
-                        const SizedBox(height: 16),
-                        const Text('纯良模式需在设备列表中点选在线出口开启。请先关闭自动守护。'),
-                        const SizedBox(height: 24),
-                        panel(
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  '受信任的 Wi-Fi',
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.bold),
-                                ),
-                                const SizedBox(height: 8),
-                                const Text('同名 Wi-Fi 也会被信任，请避免添加常见名称。'),
-                                if (Theme.of(context).platform ==
-                                    TargetPlatform.android)
-                                  const Text(
-                                    'Android 需要精确位置权限才能识别 Wi-Fi 名称。无法识别时仍连接 VPN。',
-                                  ),
-                                for (final name in names)
-                                  ListTile(
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          panel(
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SwitchListTile(
+                                    autofocus: joined,
                                     contentPadding: EdgeInsets.zero,
-                                    title: Text(name),
-                                    trailing: IconButton(
-                                      tooltip: '移除',
-                                      icon: const Icon(
-                                        Icons.remove_circle_outline,
-                                      ),
-                                      onPressed: busy
-                                          ? null
-                                          : () => update(
-                                              () => names.remove(name),
-                                            ),
+                                    secondary: const Icon(
+                                      Icons.shield_outlined,
                                     ),
+                                    title: const Text(
+                                      '自动守护',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    value: enabled,
+                                    onChanged: busy || !joined
+                                        ? null
+                                        : (v) => update(() => enabled = v),
                                   ),
-                                const SizedBox(height: 12),
-                                TextField(
-                                  enabled: !busy,
-                                  autocorrect: false,
-                                  enableSuggestions: false,
-                                  smartQuotesType: SmartQuotesType.disabled,
-                                  smartDashesType: SmartDashesType.disabled,
-                                  decoration: const InputDecoration(
-                                    labelText: '添加 Wi-Fi 名称',
-                                    border: OutlineInputBorder(),
-                                  ),
-                                  onChanged: (v) => update(() {
-                                    input = v;
-                                    error = null;
-                                  }),
+                                  const Text('受信任的 Wi-Fi 下断开 VPN，其他网络自动连接。'),
+                                  if (!joined)
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 10),
+                                      child: Text('请先在首页加入网络，再开启自动守护。'),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (joined) ...[
+                            const SizedBox(height: 16),
+                            const Text('纯良模式需在设备列表中点选在线出口开启。请先关闭自动守护。'),
+                            const SizedBox(height: 24),
+                            panel(
+                              Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      '受信任的 Wi-Fi',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    const Text('同名 Wi-Fi 也会被信任，请避免添加常见名称。'),
+                                    if (Theme.of(context).platform ==
+                                        TargetPlatform.android)
+                                      const Text(
+                                        'Android 需要精确位置权限才能识别 Wi-Fi 名称。无法识别时仍连接 VPN。',
+                                      ),
+                                    for (final name in names)
+                                      ListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Text(name),
+                                        trailing: IconButton(
+                                          tooltip: '移除',
+                                          icon: const Icon(
+                                            Icons.remove_circle_outline,
+                                          ),
+                                          onPressed: busy
+                                              ? null
+                                              : () => update(
+                                                  () => names.remove(name),
+                                                ),
+                                        ),
+                                      ),
+                                    const SizedBox(height: 12),
+                                    TextField(
+                                      enabled: !busy,
+                                      textInputAction: TextInputAction.next,
+                                      autocorrect: false,
+                                      enableSuggestions: false,
+                                      smartQuotesType: SmartQuotesType.disabled,
+                                      smartDashesType: SmartDashesType.disabled,
+                                      decoration: const InputDecoration(
+                                        labelText: '添加 Wi-Fi 名称',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      onChanged: (v) => update(() {
+                                        input = v;
+                                        error = null;
+                                      }),
+                                    ),
+                                    if (enabled &&
+                                        names.isEmpty &&
+                                        input.isEmpty)
+                                      const Text('列表为空，所有网络都会自动连接 VPN。'),
+                                  ],
                                 ),
-                                if (enabled && names.isEmpty && input.isEmpty)
-                                  const Text('列表为空，所有网络都会自动连接 VPN。'),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
-                        if (error != null)
-                          Text(
-                            error!,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
+                            if (error != null)
+                              Text(
+                                error!,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: busy ? null : save,
+                              child: Text(busy ? '保存中…' : '保存'),
                             ),
-                          ),
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          onPressed: busy ? null : save,
-                          child: Text(busy ? '保存中…' : '保存'),
-                        ),
-                      ],
-                    ],
-                  );
-                },
+                          ],
+                        ],
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
           ),
@@ -612,48 +692,67 @@ class _DashboardState extends State<Dashboard> {
       );
   }
 
-  Future<T?> sheet<T>(String title, List<Widget> children) =>
-      showModalBottomSheet<T>(
-        context: context,
-        useSafeArea: true,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder: (context) => SafeArea(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              22,
-              0,
-              22,
-              24 + MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '关闭',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
+  Future<T?> sheet<T>(String title, List<Widget> children) {
+    Widget contents(BuildContext context) => SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                const SizedBox(height: 16),
-                ...children,
-              ],
+              ),
+              IconButton(
+                tooltip: '关闭',
+                autofocus: true,
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ...children,
+        ],
+      ),
+    );
+    if (MediaQuery.sizeOf(context).shortestSide >= 600 || widget.tv) {
+      return showDialog<T>(
+        context: context,
+        builder: (context) => Dialog(
+          shape: cut,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: contents(context),
             ),
           ),
         ),
       );
+    }
+    return showModalBottomSheet<T>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: contents(context),
+        ),
+      ),
+    );
+  }
 
   Widget exitAction({
     required bool current,
@@ -665,7 +764,6 @@ class _DashboardState extends State<Dashboard> {
         shape: cut,
         minimumSize: const Size(0, 48),
         foregroundColor: ink,
-        side: BorderSide(color: ink.withValues(alpha: .24)),
       ),
       onPressed: onPressed,
       icon: const Icon(Icons.sync_rounded, size: 18),
@@ -758,6 +856,16 @@ class _DashboardState extends State<Dashboard> {
           height: 44,
           semanticLabel: 'Xtrim',
         ),
+        if (MediaQuery.sizeOf(context).shortestSide >= 600 || widget.tv)
+          Padding(
+            padding: const EdgeInsets.only(left: 10),
+            child: Image.asset(
+              'assets/XtrimWordmark.png',
+              height: 14,
+              color: ink,
+              excludeFromSemantics: true,
+            ),
+          ),
         const Spacer(),
         IconButton(
           tooltip: '设置',
@@ -858,6 +966,8 @@ class _DashboardState extends State<Dashboard> {
       ),
       const SizedBox(height: 24),
       ElevatedButton.icon(
+        focusNode: panes.action,
+        autofocus: true,
         style: ElevatedButton.styleFrom(
           shape: cut,
           minimumSize: const Size(0, 56),
@@ -867,7 +977,6 @@ class _DashboardState extends State<Dashboard> {
             alpha: Theme.of(context).brightness == Brightness.dark ? .14 : .68,
           ),
           surfaceTintColor: Colors.transparent,
-          side: BorderSide(color: Colors.white.withValues(alpha: .28)),
           shadowColor: Colors.black.withValues(alpha: .28),
           elevation: 4,
         ),
@@ -900,6 +1009,7 @@ class _DashboardState extends State<Dashboard> {
   Widget deviceRow(Device d) {
     final active = d.active;
     return InkWell(
+      key: ValueKey(d.ip),
       onTap: () => details(d),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
@@ -970,79 +1080,132 @@ class _DashboardState extends State<Dashboard> {
     final count = devices.where((d) => d.active).length;
     final top = MediaQuery.viewPaddingOf(context).top;
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
-    final content = SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+    final status = LinkStage(
+      key: stageKey,
+      online: online,
+      child: Column(children: [brand, const SizedBox(height: 16), connection]),
+    );
+    List<Widget> members({bool wide = false}) => [
+      Row(
+        children: [
+          Transform(
+            transform: Matrix4.skewX(.45),
+            child: Container(
+              width: 9,
+              height: 8,
+              color: ink,
+              margin: const EdgeInsets.only(left: 4),
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              '网络设备',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+          ),
+          Text(
+            missingReport
+                ? '状态同步中'
+                : state == 'up'
+                ? '$count / ${devices.length} 在线'
+                : state == 'off'
+                ? '已断开'
+                : label,
+            style: TextStyle(color: muted, fontSize: 13),
+          ),
+        ],
+      ),
+      if (wide && devices.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 32),
+          child: Icon(Icons.devices_outlined, size: 56, color: muted),
+        ),
+      const SizedBox(height: 12),
+      if (devices.isNotEmpty)
+        panel(
+          Column(
             children: [
-              LinkStage(
-                online: online,
-                child: Column(
-                  children: [brand, const SizedBox(height: 16), connection],
-                ),
-              ),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  Transform(
-                    transform: Matrix4.skewX(.45),
-                    child: Container(
-                      width: 9,
-                      height: 8,
-                      color: ink,
-                      margin: const EdgeInsets.only(left: 4),
-                    ),
+              for (final d in devices) ...[
+                if (d != devices.first)
+                  Divider(
+                    height: 1,
+                    indent: 62,
+                    color: Theme.of(context).dividerColor,
                   ),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Text(
-                      '网络设备',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    missingReport
-                        ? '状态同步中'
-                        : state == 'up'
-                        ? '$count / ${devices.length} 在线'
-                        : state == 'off'
-                        ? '已断开'
-                        : label,
-                    style: TextStyle(color: muted, fontSize: 13),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (devices.isNotEmpty)
-                panel(
-                  Column(
-                    children: [
-                      for (final d in devices) ...[
-                        if (d != devices.first)
-                          Divider(
-                            height: 1,
-                            indent: 62,
-                            color: Theme.of(context).dividerColor,
-                          ),
-                        deviceRow(d),
-                      ],
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 16),
-              Text(
-                hint,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: muted),
-              ),
+                deviceRow(d),
+              ],
             ],
           ),
         ),
+      const SizedBox(height: 16),
+      Text(
+        hint,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 13, color: muted),
+      ),
+    ];
+    final content = SafeArea(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Keep at least a phone-width pane for each column, even in split view.
+          const margin = 16.0;
+          const gap = 32.0;
+          final wide =
+              box.maxWidth >= 2 * (320 + margin) + gap &&
+              box.maxWidth >= box.maxHeight &&
+              box.maxHeight >= 440;
+          if (!wide) {
+            final tablet = box.maxWidth >= 600 && box.maxHeight >= 600;
+            return Align(
+              alignment: tablet
+                  ? const Alignment(0, -.35)
+                  : Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: ListView(
+                  shrinkWrap: tablet,
+                  padding: const EdgeInsets.fromLTRB(margin, 12, margin, 24),
+                  children: [status, const SizedBox(height: 24), ...members()],
+                ),
+              ),
+            );
+          }
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1200),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: margin),
+                child: FocusTraversalGroup(
+                  policy: panes,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          clipBehavior: Clip.none,
+                          padding: const EdgeInsets.symmetric(vertical: 24),
+                          child: status,
+                        ),
+                      ),
+                      const SizedBox(width: gap),
+                      Expanded(
+                        child: Focus(
+                          focusNode: panes.peers,
+                          child: ListView(
+                            primary: false,
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.symmetric(vertical: 24),
+                            children: members(wide: true),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
     // iOS exposes safe insets, not island bounds. Only draw in the tall

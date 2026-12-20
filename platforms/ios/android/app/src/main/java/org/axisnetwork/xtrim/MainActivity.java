@@ -3,6 +3,7 @@ package org.axisnetwork.xtrim;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.location.LocationManager;
 import android.net.VpnService;
 import io.flutter.embedding.android.FlutterActivity;
@@ -15,6 +16,13 @@ public final class MainActivity extends FlutterActivity {
     private static final int VPN = 1, WIFI = 2;
     private MethodChannel.Result pending;
     private MethodCall request;
+
+    @Override public List<String> getDartEntrypointArgs() {
+        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK;
+        return mode == Configuration.UI_MODE_TYPE_TELEVISION ||
+            getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+            ? java.util.Collections.singletonList("tv") : null;
+    }
 
     @Override public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
