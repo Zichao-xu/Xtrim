@@ -25,7 +25,8 @@ def exercise(app, root, inside, launch, stop, wait, remap, hint_test):
         return launch(n, n+".log", "unshare", "--mount", "--propagation", "private",
                       "sh", "-ec", 'mount --bind "$1" /run/axis; shift; exec "$@"',
                       "mesh", root/(n+"-run"), "sh", "-ec",
-                      'exec "$@" < "$0"', ticket, app, "--home", root/n, *args)
+                      'if [ "$4" = accept ]; then "$@" < "$0"; set -- "$1" "$2" "$3" connect; fi; exec "$@" < "$0"',
+                      ticket, app, "--home", root/n, *args)
 
     def log(n):
         return (root/(n+".log")).read_text()

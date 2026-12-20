@@ -41,7 +41,7 @@ static int allowed(const char *host) {
 }
 void ice_init(void) {
     if (!options.ice && !options.turn) {
-        if (options.automatic) juice_set_log_level(JUICE_LOG_LEVEL_NONE);
+        juice_set_log_level(JUICE_LOG_LEVEL_NONE);
         return;
     }
     char addr[16], tail;
@@ -113,7 +113,7 @@ static void gather(int i, struct ifaddrs *it) {
         struct sockaddr_in *a = (struct sockaddr_in *)it->ifa_addr;
         inet_ntop(AF_INET, &a->sin_addr, l->address, sizeof l->address);
         if (!allowed(l->address)) { free(l); return; }
-        if (options.automatic && !options.ice &&
+        if (!options.ice &&
             memcmp(&a->sin_addr, network->nodes[local_id].hints.v4, 4)) { free(l); return; }
         cfg.bind_address = l->address;
         l->mask = ((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr;
@@ -135,8 +135,9 @@ static void gather(int i, struct ifaddrs *it) {
     ice[i].lanes = l;
 }
 void ice_start(int i) {
-    if ((!options.ice && !options.automatic) || i == upstream) return;
-    if (options.automatic && !options.ice && !options.turn && !usable_v4(network->nodes[i].hints.v4)) return;
+    // libjuice owns its sockets and cannot keep them on the uplink under an exit's default routes.
+    if (i == upstream || options.selected) return;
+    if (!options.ice && !options.turn && !usable_v4(network->nodes[i].hints.v4)) return;
     ice[i].enabled = 1;
     ice[i].retry = now + 15000;
     if (ice[i].lanes) return;
@@ -177,12 +178,12 @@ static int field(const char *s, size_t cap) {
 }
 void ice_receive(int i, const uint8_t *data, size_t n) {
     Candidate c;
-    if ((!options.ice && !options.automatic) || n != sizeof c || *data != (options.turn ? 'R' : 'I')) return;
+    if (n != sizeof c || *data != (options.turn ? 'R' : 'I')) return;
     memcpy(&c, data, n);
     if (c.host[15] || c.service[5] || !allowed(c.host) || !field(c.user, sizeof c.user) ||
         !field(c.password, sizeof c.password) || strspn(c.service, "0123456789") != strlen(c.service) ||
         atoi(c.service) < 1024 || atoi(c.service) > 65535) return;
-    if (options.automatic && !options.ice && !options.turn) {
+    if (!options.ice && !options.turn) {
         uint32_t ip = inet_addr(c.host);
         if (memcmp(&ip, network->nodes[i].hints.v4, 4)) return;
     }

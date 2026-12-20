@@ -46,8 +46,8 @@ Pull requests run validation only.
 Use arm64 (aarch64) or amd64 (x86_64) to match the device. The ARM router
 target is aarch64_cortex-a53. OpenWrt ships the same Linux terminal, tunnel and
 Mesh binaries and adds procd and gateway integration. All packages retain the axis-mesh alias. No Python
-runtime is required. Linux needs TUN, procfs, a shell and iproute2 (iproute
-on RPM, ip-full on OpenWrt). The OpenWrt package uses
+runtime is required. Linux needs TUN, procfs and a shell; the packages have no runtime
+dependencies. The OpenWrt package uses
 `/etc/axis-mesh-pq` for persistent state by default. Check /run and TUN on the
 target and follow the [enrollment guide](../mesh/native/README.md).
 
@@ -93,8 +93,7 @@ Adding a package type requires updating both the builder and the publisher.
 
 The [read-only CI check](../.github/workflows/packages.yml) repackages
 a pinned published release when packaging changes. It tests the Debian amd64
-install, pairing and removal. OpenWrt APK checks use disposable roots
-with a placeholder ip-full dependency. They cannot validate real routers.
+install, pairing and removal. OpenWrt APK checks use disposable roots. They cannot validate real routers.
 
 On a disposable Ubuntu builder with sudo, place the two Linux ZIPs,
 two Mesh tarballs and SHA256SUMS from a single approved release together.

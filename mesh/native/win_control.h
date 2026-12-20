@@ -6,15 +6,43 @@ void win_stop(void);
 int win_edit(const Card *, const char *, const char *, const uint8_t *);
 static HANDLE engine;
 static NET_LUID adapter;
-static DWORD lan_index;
 static MIB_UNICASTIPADDRESS_ROW added_address;
 static char device[16];
 static MIB_IPFORWARD_ROW2 installed_routes[2*SLOTS + 2];
 static size_t route_count;
 static BOOL WINAPI mesh_ctrl(DWORD type) {
-    if (type == CTRL_BREAK_EVENT && options.watch) reload = 1;
-    else stopping = 1;
+    stopping = 1;
     return TRUE;
+}
+// The background service (D017): the service manager's stop ends the run as Ctrl+C does, and the
+// output goes to %ProgramData%\AXIS\axis.log.
+static SERVICE_STATUS_HANDLE service_handle;
+static int (*service_body)(void);
+static void service_state(DWORD state, DWORD code) {
+    SERVICE_STATUS s = {SERVICE_WIN32_OWN_PROCESS, state, state == SERVICE_RUNNING ? SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN : 0, code, 0, 0, 0};
+    SetServiceStatus(service_handle, &s);
+}
+static DWORD WINAPI service_ctrl(DWORD control, DWORD type, void *data, void *context) {
+    (void)type, (void)data, (void)context;
+    if (control == SERVICE_CONTROL_STOP || control == SERVICE_CONTROL_SHUTDOWN) stopping = 1, service_state(SERVICE_STOP_PENDING, 0);
+    return NO_ERROR;
+}
+static void WINAPI service_main(DWORD argc, char **argv) {
+    char dir[MAX_PATH], log[MAX_PATH + 16];
+    (void)argc, (void)argv;
+    if (!(service_handle = RegisterServiceCtrlHandlerExA("", service_ctrl, NULL))) return;
+    ExpandEnvironmentStringsA("%ProgramData%\\AXIS", dir, sizeof dir);
+    CreateDirectoryA(dir, NULL);
+    snprintf(log, sizeof log, "%s\\axis.log", dir);
+    if (freopen(log, "a", stdout)) setvbuf(stdout, NULL, _IONBF, 0);
+    if (freopen(log, "a", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
+    service_state(SERVICE_RUNNING, 0);
+    service_state(SERVICE_STOPPED, (DWORD)service_body());
+}
+int win_service(int (*body)(void)) {
+    SERVICE_TABLE_ENTRYA table[] = {{"", service_main}, {NULL, NULL}};
+    service_body = body;
+    return StartServiceCtrlDispatcherA(table) ? 0 : 1;
 }
 static int alive(void) { return WaitForSingleObject(engine, 0) == WAIT_TIMEOUT; }
 static void cleanup(void) {
@@ -95,23 +123,6 @@ static void network_change(const char *operation, const char *cidr, int local) {
         CHECK(0, "missing peer route");
     }
 }
-static void pin(const char *via) {
-    SOCKADDR_INET ip = {.si_family = AF_INET}, src;
-    MIB_IPFORWARD_ROW2 best;
-    CHECK(inet_pton(AF_INET, via, &ip.Ipv4.sin_addr) == 1 &&
-          !GetBestRoute2(NULL, 0, NULL, &ip, 0, &best, &src) &&
-          best.InterfaceLuid.Value != adapter.Value, "cannot inspect endpoint route");
-    if (best.DestinationPrefix.PrefixLength == 32 || !best.NextHop.Ipv4.sin_addr.s_addr) return;
-    MIB_IPFORWARD_ROW2 row;
-    InitializeIpForwardEntry(&row);
-    row.InterfaceLuid = best.InterfaceLuid;
-    row.DestinationPrefix.Prefix = ip;
-    row.DestinationPrefix.PrefixLength = 32;
-    row.NextHop = best.NextHop;
-    row.Protocol = MIB_IPPROTO_NETMGMT;
-    row.Metric = 0;
-    insert_route(&row);
-}
 static int system_tool(const char *name, const char *const args[]) {
     char path[MAX_PATH];
     UINT size = GetSystemDirectoryA(path, sizeof path);
@@ -119,9 +130,6 @@ static int system_tool(const char *name, const char *const args[]) {
     strcat(path, "\\");
     strcat(path, name);
     return (int)_spawnv(_P_WAIT, path, args);
-}
-static int probe_gateway(const char *address) {
-    return !system_tool("ping.exe", (const char *[]){"ping", "-n", "3", "-w", "1000", address, NULL});
 }
 static int dns_change(const char *ip) {
     char name[32], address[32];
@@ -136,7 +144,6 @@ static void restore_dns(void) {
     if (dns_change(NULL)) fprintf(stderr, "AXIS Mesh: check tunnel DNS\n");
 }
 static void exit_dns(const char *address, const char *iface) {
-    CHECK(probe_dns(address, iface, 1), "exit DNS unavailable; upgrade the gateway first");
     // Never replace a custom static resolver on an existing driver adapter.
     GUID guid;
     WCHAR id[40], path[160], servers[2];

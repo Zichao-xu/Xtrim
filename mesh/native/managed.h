@@ -1,4 +1,4 @@
-// Network-local /32s in RFC 1918 space. At most SLOTS addresses can already be taken. Never install a subnet or a default route.
+// Network-local /32s in RFC 1918 space. At most SLOTS addresses can already be taken.
 static void assign_ip(char ip[16], const Policy *p) {
     uint8_t prefix[2];
     randombytes(prefix, sizeof prefix);
@@ -29,12 +29,13 @@ static void create_network(const char *path, const char *endpoint) {
     CHECK(strlen(endpoint) < sizeof info->endpoint, "invalid endpoint");
     strcpy(info->endpoint, endpoint);
     strcpy(info->role, "peer");
+    strcpy(info->subnet, "-");
     strcpy(info->name, "member-1");
     validate(p);
     administrator(&k);
     seal_roster(&b, &k, NULL);
     persist(&b);
-    publish(path, &b);
+    if (path) publish(path, &b);
     printf("Joined as %s. Administrator locked. Back up admin.vault privately.\n", c->ip);
 }
 static void recover(const char *file, const char *dir) {
@@ -54,7 +55,6 @@ static void recover(const char *file, const char *dir) {
     Vault v = admin_key(&k, file, 0);
     CHECK(!memcmp(k.auth.pk, b.p.admin, sizeof b.p.admin), "administrator mismatch");
     axis_wipe(&k, sizeof k);
-    CHECK(access("admin.pq", F_OK) && errno == ENOENT, "home already has a legacy administrator");
     save_exact("admin.vault", &v, sizeof v);
     if (dir) persist(&b);
     fingerprint(&b.p);

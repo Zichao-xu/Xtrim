@@ -15,8 +15,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "axis"
 ARCH = {"arm64": ("aarch64_cortex-a53", 183), "amd64": ("x86_64", 62)}
-DEPS = {"deb": "iproute2", "rpm": "iproute", "archlinux": "iproute2",
-        "apk": "iproute2", "ipk": "ip-full"}
+FORMATS = ["deb", "rpm", "archlinux", "apk", "ipk"]  # no runtime dependencies (D017)
 NOTICES = ["AXIS", "BoringSSL", "OpenSSL", "mldsa-native", "mlkem-native", "musl"]
 
 
@@ -106,17 +105,17 @@ def package(cpu, tree, out, keys, version, router=False):
     config = tree.parent / "config.json"
     dest = out / "openwrt" if router else out
     dest.mkdir(exist_ok=True)
-    for fmt, dep in DEPS.items():
+    config.write_text(json.dumps(cfg))
+    for fmt in FORMATS:
         if (fmt == "ipk") != router:
             continue
-        config.write_text(json.dumps(dict(cfg, depends=[dep])))
         subprocess.run([os.getenv("NFPM", "nfpm"), "package", "-p", fmt,
                         "-f", config, "-t", str(dest) + "/"], check=True)
     if not router:
         return
     target = dest / f"{NAME}-{version}-r1_{arch}.apk"
     info = dict(name=NAME, version=version+"-r1", arch=arch, description=cfg["description"],
-                license="MIT", origin=NAME, depends=DEPS["ipk"])
+                license="MIT", origin=NAME)
     args = [arg for k, v in info.items() for arg in ("--info", f"{k}:{v}")]
     apk = os.getenv("APK", "apk")
     subprocess.run([apk, "mkpkg", "--compat", "3.0.0", "--files", tree,

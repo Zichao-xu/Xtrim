@@ -80,33 +80,10 @@ with tempfile.TemporaryDirectory() as d:
         result("?", "Post-quantum IP tunnel and Mesh")
         if linux and (axis.parent / "lib/axis-mesh/axis-mesh").is_file():
             result("M", "axis mesh")
-            change("Nmember a\r10.77.0.1\r", "10.77.0.1")
-            for n in range(1, 4):
-                card = run("mesh", "--home", "member " + chr(96+n), "init", f"10.77.0.{n}")
-                (root / f"card {n}").write_text(card)
-
-            def enter_secret(password, expected, final=False):
-                assert not termios.tcgetattr(fd)[3] & termios.ECHO
-                os.write(fd, (password + "\n").encode())
-                output = wait_for(expected, result=final)
-                assert password.encode() not in output
-
-            def sign(directory, password, first=False, success=True):
-                send(f"Sissuer\r{directory}\rcard 1\rcard 2\rcard 3\r\r\r2\r", "Type y and press Enter")
-                send("y\r", "New admin passphrase:" if first else "Unlock administrator:")
-                if first:
-                    enter_secret(password, "Repeat passphrase:")
-                enter_secret(password, "Done." if success else "Failed.", final=True)
-                send("b", "AXIS  /  Actions")
-
-            sign("group", "menu-fixture", first=True)
-            sign("rejected", "incorrect-fixture", success=False)
-            assert not (root / "rejected/members.pq").exists()
-            sign("unlocked", "menu-fixture")
-            result("Cunlocked\r", "3 nodes")
-            result("Cgroup\r", "3 nodes")
-            send("Lmember b\rgroup\reth0\r10.77.0.1@192.0.2.1\r\r10.77.0.3\r", "Type y and press Enter")
-            send("\r", "AXIS  /  Actions")
+            # Format 7 is formed by create, invite and join; the menu verifies an exported roster.
+            sp.run([axis, "mesh", "--home", "issuer", "create", "group"], input="menu-fixture\n",
+                   text=True, check=True, capture_output=True, timeout=20)
+            result("Cgroup\r", "1 nodes")
         change("gkey file\r", "Enter Back")
         key = run("pubkey", "key file")
         result("ykey file\r", key)

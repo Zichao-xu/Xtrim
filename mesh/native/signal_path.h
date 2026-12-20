@@ -59,6 +59,7 @@ static int hint_box(Channel *bus, HintBox *box, HintMessage *hint, int seal) {
 static void channel_start(Addr a, int peer, const uint8_t secret[32], int role, int64_t end, uint64_t ticket_expiry) {
     int fd = nonblock(socket(AF_INET, SOCK_STREAM, 0));
     if (fd < 0) return;
+    outer_socket(fd, 0);
     if (connect(fd, &a.sa, addrsize(0)) && !socket_connecting()) {
         socket_close(fd);
         return;

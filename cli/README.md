@@ -4,15 +4,29 @@ AXIS uses ML-DSA-44 for signed identity cards, ML-KEM-768 for pairing and sessio
 
 From an extracted AXIS package, run `./axis` on macOS or Linux and `.\axis.exe` on Windows. Press **m** for actions and **q** on the dashboard to quit. Use `axis version` to check the build. Keep the entire extracted directory together. Windows driver instructions are in the bundled README.
 
+## Form a network
+
+The same three commands on Linux (including OpenWrt), macOS and Windows, as root or administrator ([D017](../docs/kb/decisions/D017-one-way-to-form-a-network.md)):
+
+```sh
+axis create          # on the first device: a new network and its administrator passphrase
+axis invite          # on that device: one single-use ticket line, valid 600 s; it waits for the recipient
+axis join            # on the new device: paste the ticket line
+```
+
+`create` and `join` install one background service named `axis` that starts at boot, restarts when it stops and returns the terminal: a systemd unit, the OpenWrt procd service, a launchd daemon or a Windows service. Output goes to the system log (`axis logs`); `axis status` shows the tunnel, `axis down` and `axis up` stop and start it. Send the ticket privately. `axis invite SECONDS` chooses another lifetime.
+
+An administrator signs roles with `axis mesh set-exit` and `axis mesh set-subnet`.
+On a device, `axis exit MEMBER_IP` sends IPv4 and DNS through a signed exit
+and `axis exit off` stops it. On an OpenWrt gateway run `axis gateway on`
+once after `axis join` ([exits and gateway subnets](../mesh/native/README.md#exits-and-gateway-subnets)).
+
 ## Mesh on Linux, macOS and Windows
 
-Run `axis mesh` for usage. In the [Mesh guide](../mesh/native/README.md),
-replace `./axis-mesh` with `./axis mesh` when using the bundled CLI.
-The dashboard menu includes member and hub cards, signing, verification,
-one Connect Mesh action and the optional hub. In Connect Mesh, leave the member relay field blank for the default, enter a trusted member IP for backup or enter `share` to volunteer. Use `axis connect` for
-[direct addresses, LAN discovery and member seeds](../mesh/native/README.md#connect-members). Enter one card path at a time,
-then submit an empty answer to finish the list. Verify the administrator
-key independently before joining. Keep the private engine under `lib` on Unix. On Windows keep `axis-mesh.exe` and `wintun.dll` next to `axis.exe`.
+Run `axis mesh` for usage and see the [Mesh guide](../mesh/native/README.md).
+The dashboard menu verifies a signed network, connects Mesh in the
+foreground and chooses this device's exit. Keep the private engine under
+`lib` on Unix. On Windows keep `axis-mesh.exe` and `wintun.dll` next to `axis.exe`.
 
 ## Build from source
 

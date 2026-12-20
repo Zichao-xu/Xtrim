@@ -24,11 +24,9 @@ SigLevel = Required DatabaseRequired
 [axis]
 Server = file://$site/arch/\$arch
 CONF
-sudo pacman --config "$tmp/pacman.conf" --root "$tmp/arch" --dbpath "$tmp/db" --cachedir "$tmp/cache" --gpgdir "$tmp/gpg" --noconfirm -Sy --assume-installed iproute2 axis
+sudo pacman --config "$tmp/pacman.conf" --root "$tmp/arch" --dbpath "$tmp/db" --cachedir "$tmp/cache" --gpgdir "$tmp/gpg" --noconfirm -Sy axis
 arch/usr/bin/axis version
 
 cp "$site/axis.rsa.pub" alpine/etc/apk/keys/
-apk mkpkg -I name:iproute2 -I version:1.0-r0 -I arch:x86_64 -o ip.apk
-sudo "$(command -v apk)" --root "$tmp/alpine" --initdb --allow-untrusted add --force-non-repository "$tmp/ip.apk"
-sudo "$(command -v apk)" --root "$tmp/alpine" --no-cache -X "$site/alpine" add axis
+sudo "$(command -v apk)" --root "$tmp/alpine" --initdb --no-cache -X "$site/alpine" add axis
 alpine/usr/bin/axis version

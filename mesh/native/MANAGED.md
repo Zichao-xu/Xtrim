@@ -1,8 +1,8 @@
 # Managed Mesh preview
 
-New networks use format 7. Existing format 6 networks keep their original enrollment and keys. AXIS E047 and its
-vectors are unchanged. Use matching clients for all members. Formats 4
-and 5 retain their original envelope, KDF and routing behavior.
+Format 7 is the only network format. AXIS E047 and its vectors are
+unchanged. Use matching clients for all members. Rosters signed by builds
+before the signed subnet field cannot be read; create those networks again.
 
 ## Member hostnames
 
@@ -17,10 +17,10 @@ permissions. Only ASCII letters, digits, dots, underscores and hyphens
 fit this display field, up to 63 bytes. Renames propagate automatically.
 The in-memory labels reset on a roster change or tunnel restart.
 
-## Exit authorization
+## Exit and subnet authorization
 
 Use matching builds on all nodes. On the administrator, grant an existing
-format 7 member the exit role and a reachable fallback IPv4 endpoint.
+member the exit role and a reachable fallback IPv4 endpoint.
 Use the member address first. The second address is outside the tunnel.
 This replaces the fallback. Turning the role off also clears the fallback.
 Format 7 uses this address for authenticated path discovery only. A lost
@@ -33,26 +33,34 @@ axis mesh --home ./alice set-exit 10.77.0.1 off
 ```
 
 The existing signed roster distributes the change. Offline clients enforce
-it after sync. The gateway owner must separately configure forwarding,
-return routing or NAT, and TCP/UDP DNS on the member address at port 53.
-Restrict forwarding and DNS to trusted clients. The phone user must select
-the exit explicitly. The gateway can inspect forwarded traffic and DNS.
-Desktop automatic paths still require independent outer route protection
-before they can consume a default route.
+it after sync. Each user selects the exit explicitly: `axis exit MEMBER_IP`
+on a desktop, the exit list in Xtrim on a phone. The gateway can inspect
+forwarded traffic and DNS. A desktop keeps Mesh's outer sockets on its
+uplink while an exit is chosen ([outer route protection](README.md#exits-and-gateway-subnets)).
 
-On an owner-enabled OpenWrt gateway, AXIS synchronizes its IPv4 WAN
-UDP rule at service start using the signed format. Formats 6 and 7
-use the Mesh listener. Formats 4 and 5 use the static engine listener.
-This rule opens neither DNS nor management services.
+A signed subnet (`axis mesh set-subnet MEMBER_IP 192.168.1.0/24`, or `off`)
+lets every member reach a private network behind that member. Members route
+it unless it overlaps one of their own attached networks.
+
+On OpenWrt, `axis gateway on` applies the router's signed roles to its
+firewall and the service re-applies them at every start: WAN UDP 42421,
+forwarding to WAN with exit DNS for the exit role, forwarding to LAN for a
+signed subnet. It opens no management service. Other gateways configure
+forwarding, return routing or NAT, and TCP/UDP DNS on the member address at
+port 53 themselves. Restrict forwarding and DNS to trusted clients.
 
 ## Run
+
+`axis create`, `axis invite` and `axis join` run these steps with the default
+home and install the background service ([client guide](../../app/README.md#form-a-network)).
+The commands below keep explicit homes for tests and several networks on one device.
 
 Use a private state directory for each device. Run with tunnel privileges.
 On Windows use an elevated terminal and the bundled client. On Unix use
 the same owner for every command. Run these commands on the creating device.
 
 ```sh
-axis mesh --home ./alice create ./initial
+axis mesh --home ./alice create
 axis mesh --home ./alice connect
 ```
 
@@ -71,9 +79,9 @@ axis mesh --home ./bob accept
 ```
 
 Acceptance generates a device identity, checks the administrator pin
-and signed enrollment, saves the roster, then starts the tunnel.
-A joined device may still lack a verified path. Check actual application
-traffic. After a restart use `axis mesh --home ./bob connect`.
+and signed enrollment and saves the roster. Start the tunnel with
+`axis mesh --home ./bob connect`. A joined device may still lack a
+verified path. Check actual application traffic.
 `peers` lists signed membership only. To withdraw a member use
 `axis mesh --home ./alice revoke MEMBER_IP`. Offline members enforce the
 withdrawal only after receiving a newer roster. A disconnected subgroup
@@ -84,7 +92,7 @@ For relay consent, a member can start its own connection with
 tunnel and use the existing member relay. Internet discovery is off by default.
 All members need direct or relayed reachability to exchange changes.
 Use one administrator writer at a time. There is no distributed fork
-resolution. The initial export does not track subsequent revisions.
+resolution. `create OUTPUT` also exports the first roster; that copy does not track later revisions.
 
 ## Single invitation with the administrator offline
 
@@ -113,9 +121,7 @@ backup separately. Use a strong unique passphrase. The portable Argon2id
 build uses 64 MiB, three passes and one lane. AES-256-GCM protects the
 vault. Signing and admission unlock for one operation. An invitation
 for direct admission stops working when its issuing process exits. A delegated ticket survives administrator shutdown.
-For scripts supply a newline-terminated secret on standard input. A
-legacy sign operation can import an existing plaintext `admin.pq`.
-The old file remains sensitive until its owner retires it.
+For scripts supply a newline-terminated secret on standard input.
 
 On a member with an up-to-date roster, even while connected, run
 `axis mesh --home ./bob recover /private/admin.vault`.
@@ -153,18 +159,13 @@ exchanges using their device signing keys and confirm both sides before
 installing a pair key. Discovery hints alone cannot establish a pair.
 See the [design and limits](../../docs/mesh-phase-two.md).
 
-In format 6 the administrator derives each pair
-secret from its random seed and the two IDs in node-key order. An edit
-recomputes the matrix and rewraps all rows. Retained pairs keep their
-secrets. Readmission changes the ID. A compromised admin backup plus
-passphrase and recorded rosters can reconstruct historical pair secrets.
-This trust consequence, the new admission exchange and synchronization
-are outside the existing transport proof. Do not treat them as audited.
+The admission exchange, pair exchange and synchronization are outside the
+existing transport proof. Do not treat them as audited.
 
 Signed address hints disclose local interface addresses to members.
 The creator also signs additional non-private IPv4 addresses at creation.
 Hints can go stale. Only fresh authenticated answers validate paths.
-No default route or DNS changes occur in this mode.
+Default routes and DNS change only for a chosen exit.
 
 ## Optional internet discovery (experimental)
 
@@ -286,7 +287,7 @@ independent field certifications.
 | --- | --- |
 | A1 Public IPv4 | Signed hints enter authenticated UDP checks. |
 | A2 IPv6 | Global IPv6 backs up IPv4 and stays under active verification. |
-| A3 LAN | On-link signed IPv4 hints work without internet access. Explicit LAN beacon mode remains separate. |
+| A3 LAN | On-link signed IPv4 hints work without internet access. |
 | A4 Multiple uplinks | Rotate through the creator's additional IPv4 hints after misses. Live enumeration on every member remains open. |
 | B1 UPnP IGD | Authorized automatic gateway fallback after PCP and NAT-PMP. |
 | B2 NAT-PMP | Tried when PCP fails. |

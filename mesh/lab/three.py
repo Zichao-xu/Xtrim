@@ -6,10 +6,9 @@ import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 
-from mvp import exercise
-
-if not __debug__ or sys.argv[2:] not in ([], ["--live"], ["--exit"], ["--managed"], ["--managed-v6"], ["--managed-offline"]) or len(sys.argv) < 2:
-    raise SystemExit("Run python3 lab/three.py PATH_TO_AXIS_MESH")
+modes = (["--exit"], ["--managed"], ["--managed-v6"], ["--managed-offline"])
+if not __debug__ or len(sys.argv) != 3 or sys.argv[2:] not in modes:
+    raise SystemExit("Run python3 lab/three.py PATH_TO_AXIS_MESH --managed|--managed-v6|--managed-offline|--exit")
 axis = Path(sys.argv[1]).resolve(strict=True)
 prefix = f"mesh{os.getpid()}"
 ns = {n: prefix + n for n in "abc"}
@@ -17,7 +16,7 @@ ips = {"a": "10.77.0.1", "b": "10.77.0.2", "c": "10.77.0.3", "new": "10.77.0.4"}
 
 
 def cmd(*args):
-    return sp.check_output(args, input="fixture\n" if "sign" in args else None, text=True, timeout=6).strip()
+    return sp.check_output(args, text=True, timeout=6).strip()
 
 
 def inside(n, *args):
@@ -100,8 +99,6 @@ with ExitStack() as stack:
             assert not cmd(*ip, family, "route", "show", "default")
     if sys.argv[2:] == ["--exit"]:
         from exit_routes import exercise
-    elif sys.argv[2:] in (["--managed"], ["--managed-v6"], ["--managed-offline"]):
+    else:
         from managed import exercise
-    elif sys.argv[2:]:
-        from live import exercise
     exercise(axis, tmp, interfaces, ips, ns, cmd, launch, stop, ping)

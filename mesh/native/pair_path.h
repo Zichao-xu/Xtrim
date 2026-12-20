@@ -119,7 +119,7 @@ static void activate(int i, PairState *s) {
 }
 static void pair_receive(int i, const uint8_t *raw, size_t n) {
     size_t h = offsetof(PairFrame,data);
-    if (!directory_group(network) || n < h || n > sizeof(PairFrame) || i == local_id) return;
+    if (n < h || n > sizeof(PairFrame) || i == local_id) return;
     PairFrame f;
     memcpy(&f, raw, n);
     memset(f.mac, 0, 32);
