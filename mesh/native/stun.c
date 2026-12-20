@@ -116,23 +116,20 @@ int discovery_refresh(void) {
 void discovery_init(void) {
     if (initialized) return;
     initialized = 1;
-    int enabled = !access("allow-internet", F_OK);
-    if (enabled) {
-        char consent[3];
-        read_exact("allow-internet", consent, 3, 1);
-        CHECK(!memcmp(consent, "yes", 3), "invalid local internet consent");
-    }
+    // Public discovery is on by default (D017); `internet off` disables the presets.
+    // An environment list replaces a preset, an empty one disables it.
     const char *stun = getenv("AXIS_INVITE_STUN"), *mqtt = getenv("AXIS_HINT_MQTT");
-    lists[0] = enabled && !stun ? "stun.cloudflare.com:3478,stun.l.google.com:19302,"
-                                  "stun.miwifi.com:3478,stun.chat.bilibili.com:3478" : stun;
-    lists[1] = enabled && !mqtt ? "test.mosquitto.org:1883,broker.emqx.io:1883" : mqtt;
-    presets[0] = enabled && !stun, presets[1] = enabled && !mqtt;
+    const char *off = access("no-internet", F_OK) ? NULL : "";
+    lists[0] = stun ? stun : off ? off : "stun.cloudflare.com:3478,stun.l.google.com:19302,"
+                                         "stun.miwifi.com:3478,stun.chat.bilibili.com:3478";
+    lists[1] = mqtt ? mqtt : off ? off : "test.mosquitto.org:1883,broker.emqx.io:1883";
+    presets[0] = !stun && !off, presets[1] = !mqtt && !off;
     nservers = services(discovery, 4, lists[0], presets[0]);
     nbrokers = services(brokers, PROVIDERS, lists[1], presets[1]);
-    if (enabled || stun || mqtt)
+    if (*lists[0] || *lists[1])
         fprintf(stderr, "Discovery endpoints: %d STUN, %d encrypted address channels\n", nservers, nbrokers);
     pthread_t t;
-    if (missed && (!nservers || !nbrokers) && lists[0] && *lists[0] && lists[1] && *lists[1] &&
+    if (missed && (!nservers || !nbrokers) && *lists[0] && *lists[1] &&
         !pthread_create(&t, NULL, resolver, NULL))
         pthread_detach(t), retrying = 1;
 }
@@ -343,6 +340,13 @@ int invite_mapping(int fd, uint8_t endpoint[6]) {
 }
 
 
+// After a network change, restart the encrypted address exchange while a member stays unreachable.
+void signal_retry(void) {
+    static int64_t last;
+    if (started_pair != 1 || signal_active() || !nservers || !nbrokers || now < last + 60000) return;
+    last = now;
+    stun_reset();
+}
 void signal_paths(void) {
     if (!options.automatic || network->count < 2 || udp[0] < 0) return;
     if (started_pair == 2 && discovery_refresh()) started_pair = 0; // skipped before the names resolved

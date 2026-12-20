@@ -419,12 +419,25 @@ static void probe(int i, int f, Path *p) {
 #include <ifaddrs.h>
 #endif
 #include "direct_path.h"
+// Without a direct path, ask the local network: a member there answers by probing the source.
+static void seek(int i) {
+    uint8_t b[100], msg[100];
+    memcpy(b, "AXL1", 4);
+    randombytes(b + 4, 64);
+    memcpy(msg, b, 68);
+    memcpy(msg + 68, members[i].key, 32);
+    tag(b + 68, i, msg, 100);
+    lan_seek(udp[0], b, sizeof b);
+}
 void node_tick(void) {
     if (now >= retry_hints) {
         for (int i = 0; i < network->count; i++) {
             if (i == local_id) continue;
-            if (retry_hints && links[i].active < 0 && !(links[i].known && streams->active && streams->peer >= 0))
+            if (retry_hints && links[i].active < 0 && !(links[i].known && streams->active && streams->peer >= 0)) {
                 printf("%s unreachable: no verified direct path or connected relay\n", network->nodes[i].ip);
+                signal_retry();
+            }
+            if (retry_hints && links[i].active < 0 && udp[0] >= 0) seek(i);
             try_hints(i);
         }
         retry_hints = now + LEASE;
@@ -575,7 +588,8 @@ void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
     }
     if (!*port(a) || n < 4)
         return;
-    if (n == 100 && !memcmp(b, "AXQ6", 4) && valid_address(a)) {
+    int local = !f && n == 100 && !memcmp(b, "AXL1", 4);
+    if (n == 100 && (local || !memcmp(b, "AXQ6", 4)) && valid_address(a)) {
         // Bound pre-authentication work across the whole group to the
         // normal probe budget, including requests with no matching tag.
         static int64_t window;
@@ -590,7 +604,12 @@ void node_udp(int f, Addr *a, uint8_t *b, size_t n) {
             Path *p = &links[i].paths[f];
             if (i == local_id || now < p->next_hint || !valid_tag(b + 68, i, msg, sizeof msg)) continue;
             p->next_hint = now + INTERVAL;
-            if (now >= p->deadline && now >= p->pending_until) {
+            if (local) { // a member on this network: probe its source like a signed hint
+                uint8_t candidate[6];
+                memcpy(candidate, ipbytes(a), 4);
+                memcpy(candidate + 4, port(a), 2);
+                if (links[i].active < 0 && usable_v4(candidate)) advertise(i, 0, candidate);
+            } else if (now >= p->deadline && now >= p->pending_until) {
                 uint8_t q[36] = "AXP3";
                 randombytes(p->extra, 32);
                 memcpy(q + 4, p->extra, 32);

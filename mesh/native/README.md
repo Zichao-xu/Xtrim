@@ -74,7 +74,8 @@ These options are opt-in. The tunnel still authenticates all data.
   owned by the running user (0600) containing one line of four fields
   `SERVER_IPV4 PORT USER PASSWORD`. Use a trusted UDP TURN server with
   long-term credentials. A verified direct path releases the allocation.
-- A member can use `--share-relay` to accept authenticated streams at its
+- A member whose own IPv4 source is public offers its relay by default.
+  Any member can use `--share-relay` to accept authenticated streams at its
   signed tunnel address. Others add `--via-member MEMBER_IP` as a backup.
   They need working direct paths to the volunteer.
 - `--mapping auto --gateway GATEWAY_IPV4 --lease SECONDS` requests an

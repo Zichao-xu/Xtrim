@@ -6,6 +6,10 @@ import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 
+# Isolated lab: no public discovery services unless a case sets its own fixtures.
+os.environ.setdefault("AXIS_INVITE_STUN", "")
+os.environ.setdefault("AXIS_HINT_MQTT", "")
+
 modes = (["--exit"], ["--managed"], ["--managed-v6"], ["--managed-offline"])
 if not __debug__ or len(sys.argv) != 3 or sys.argv[2:] not in modes:
     raise SystemExit("Run python3 lab/three.py PATH_TO_AXIS_MESH --managed|--managed-v6|--managed-offline|--exit")

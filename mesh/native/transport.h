@@ -132,3 +132,5 @@ void signal_stop(void);
 int signal_tick(const HintMessage *local, HintMessage *remote);
 int signal_active(void);
 void signal_paths(void);
+void signal_retry(void);
+void lan_seek(int fd, const uint8_t *b, size_t n);

@@ -87,9 +87,9 @@ verified path. Check actual application traffic.
 withdrawal only after receiving a newer roster. A disconnected subgroup
 can retain stale permissions.
 
-For relay consent, a member can start its own connection with
-`--share-relay`. Clients discover the offer over an existing authenticated
-tunnel and use the existing member relay. Internet discovery is off by default.
+A member whose IPv4 source is public offers its relay by default; any
+other member can start its own connection with `--share-relay`. Clients discover the offer over an existing authenticated
+tunnel and use the existing member relay. Internet discovery is on by default.
 All members need direct or relayed reachability to exchange changes.
 Use one administrator writer at a time. There is no distributed fork
 resolution. `create OUTPUT` also exports the first roster; that copy does not track later revisions.
@@ -167,27 +167,29 @@ The creator also signs additional non-private IPv4 addresses at creation.
 Hints can go stale. Only fresh authenticated answers validate paths.
 Default routes and DNS change only for a chosen exit.
 
-## Optional internet discovery (experimental)
+## Automatic paths
 
-For cross-network discovery, opt in separately on each device before
-starting the tunnel or issuing or accepting a ticket. This persists in
-the private home. No path arguments are needed.
+Basic use needs only `create`, `invite` and `join`. Without a direct path
+to a member, a device sends an authenticated request to every private
+on-link IPv4 broadcast address every 15 seconds; a member on the same
+network probes its source, with or without internet access. While a
+member is unreachable, the encrypted address exchange below restarts at
+most once a minute, so devices that changed networks find each other.
+Every path still needs a fresh authenticated answer.
 
-```sh
-axis mesh --home ./alice internet on
-axis mesh --home ./bob internet on
-```
+## Internet discovery
 
-Use `internet off` on a stopped home to remove consent. Public test
-services can see metadata and may be unavailable. Check their terms
-before use. The test preset queries Cloudflare, Google, Xiaomi and
+Cross-network discovery is on by default: `create`, `invite` and `join`
+need no extra step. `axis mesh internet off` on a stopped home disables
+the public presets; `internet on` restores the default. Public test services see addresses and timing, and
+may be unavailable. The preset queries Cloudflare, Google, Xiaomi and
 Bilibili STUN endpoints and tries both test.mosquitto.org and
 broker.emqx.io for encrypted address exchange. Resolve at startup only.
 A slow system resolver can delay startup. One common working broker
 suffices. No broker is needed for reachable direct invitations.
 
-Environment variables override the two lists independently even with
-the preset off. An empty value disables that list. Use comma-separated
+Environment variables replace the two lists independently. An empty
+value disables that list. Use comma-separated
 IPv4 addresses or DNS names with ports, up to four STUN observers and
 two MQTT 3.1.1 brokers. For example, with placeholder addresses,
 
