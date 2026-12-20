@@ -316,7 +316,7 @@ static int mesh_main(int argc, char **argv) {
         puts("  invite-offline VALID_SECONDS | recover VAULT [NETWORK]");
         puts("  set-exit MEMBER_IP ENDPOINT_IPV4|off | set-subnet MEMBER_IP PRIVATE_CIDR|off");
         puts("  Signing unlocks for one operation with a passphrase from stdin and locks automatically.");
-        puts("  exit MEMBER_IP_OR_ID|off (this device's exit)");
+        puts("  exit MEMBER_IP_OR_ID|off (this device's exit) | internet on|off (public STUN and address exchange, on by default)");
         puts("  connect [--redeem | --share-invites | --share-relay | --via-member MEMBER_IP]");
         puts("  --ice-net CIDR [--turn-file ABSOLUTE_PATH] | --stun IPv4:PORT");
         puts("  --mapping auto|pcp|pmp|upnp --gateway IPv4 --lease SECONDS\n  peers [--json]");
@@ -411,6 +411,17 @@ static int mesh_main(int argc, char **argv) {
 #ifndef _WIN32
     close(root);
 #endif
+    if (!strcmp(argv[1], "internet") && argc == 3) {
+        if (!strcmp(argv[2], "off")) {
+            if (access("no-internet", F_OK)) save_exact("no-internet", "no", 2);
+            puts("Public discovery disabled for this home. Explicit environment lists still apply.");
+        } else {
+            CHECK(!strcmp(argv[2], "on"), "use internet on or internet off");
+            CHECK(!unlink("no-internet") || errno == ENOENT, "cannot remove the setting");
+            puts("Public STUN and encrypted address exchange enabled (default). Providers see addresses and timing.");
+        }
+        return 0;
+    }
     if (issuing || !strcmp(argv[1], "accept")) discovery_init();
     if (connect_cmd)
         up();

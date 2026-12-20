@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
         signed.write_bytes(corrupt)
         run("verify", "first", error="invalid membership")
     signed.write_bytes(original)
-    for legacy in ("init", "sign", "hub", "hub-init", "enroll", "link", "internet"):
+    for legacy in ("init", "sign", "hub", "hub-init", "enroll", "link"):
         run("--home", "creator", legacy, "x", error="unsupported command")
     for option in ("--lan", "--seed", "--assist", "--via", "--subnet", "--exit-node", "--watch", "--relay-only"):
         run("--home", "creator", "connect", option, "x", error="unsupported")
@@ -72,6 +72,12 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not choice.exists()
     print("Exit choice: only a signed exit, kept locally, cleared with off")
 
+    setting = folder / "creator/no-internet"
+    assert not setting.exists()  # public discovery is on by default
+    run("--home", "creator", "internet", "off")
+    assert setting.read_bytes() == b"no"
+    run("--home", "creator", "internet", "on")
+    assert not setting.exists()
     for name, error in (("allow-mapping", "mapping authorization"), ("allow-turn", "private TURN")):
         local = folder / "creator" / name
         local.write_text("invalid\n")

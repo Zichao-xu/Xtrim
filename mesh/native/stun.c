@@ -116,12 +116,14 @@ int discovery_refresh(void) {
 void discovery_init(void) {
     if (initialized) return;
     initialized = 1;
-    // Public discovery is on by default (D017); an environment list replaces a preset, empty disables it.
+    // Public discovery is on by default (D017); `internet off` disables the presets.
+    // An environment list replaces a preset, an empty one disables it.
     const char *stun = getenv("AXIS_INVITE_STUN"), *mqtt = getenv("AXIS_HINT_MQTT");
-    lists[0] = stun ? stun : "stun.cloudflare.com:3478,stun.l.google.com:19302,"
-                             "stun.miwifi.com:3478,stun.chat.bilibili.com:3478";
-    lists[1] = mqtt ? mqtt : "test.mosquitto.org:1883,broker.emqx.io:1883";
-    presets[0] = !stun, presets[1] = !mqtt;
+    const char *off = access("no-internet", F_OK) ? NULL : "";
+    lists[0] = stun ? stun : off ? off : "stun.cloudflare.com:3478,stun.l.google.com:19302,"
+                                         "stun.miwifi.com:3478,stun.chat.bilibili.com:3478";
+    lists[1] = mqtt ? mqtt : off ? off : "test.mosquitto.org:1883,broker.emqx.io:1883";
+    presets[0] = !stun && !off, presets[1] = !mqtt && !off;
     nservers = services(discovery, 4, lists[0], presets[0]);
     nbrokers = services(brokers, PROVIDERS, lists[1], presets[1]);
     if (*lists[0] || *lists[1])

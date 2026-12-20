@@ -170,7 +170,8 @@ Default routes and DNS change only for a chosen exit.
 ## Internet discovery
 
 Cross-network discovery is on by default: `create`, `invite` and `join`
-need no extra step. Public test services see addresses and timing, and
+need no extra step. `axis mesh internet off` on a stopped home disables
+the public presets; `internet on` restores the default. Public test services see addresses and timing, and
 may be unavailable. The preset queries Cloudflare, Google, Xiaomi and
 Bilibili STUN endpoints and tries both test.mosquitto.org and
 broker.emqx.io for encrypted address exchange. Resolve at startup only.
