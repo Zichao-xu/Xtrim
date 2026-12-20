@@ -8,6 +8,10 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
+# Isolated lab: no public discovery services unless a case sets its own fixtures.
+os.environ.setdefault("AXIS_INVITE_STUN", "")
+os.environ.setdefault("AXIS_HINT_MQTT", "")
+
 modes = (["--invite-nat"], ["--invite-remap"], ["--invite-hints"])
 if not __debug__ or len(sys.argv) != 3 or sys.argv[2:] not in modes:
     raise SystemExit("Run as root: wan.py PATH_TO_AXIS_MESH --invite-nat|--invite-remap|--invite-hints")

@@ -116,23 +116,18 @@ int discovery_refresh(void) {
 void discovery_init(void) {
     if (initialized) return;
     initialized = 1;
-    int enabled = !access("allow-internet", F_OK);
-    if (enabled) {
-        char consent[3];
-        read_exact("allow-internet", consent, 3, 1);
-        CHECK(!memcmp(consent, "yes", 3), "invalid local internet consent");
-    }
+    // Public discovery is on by default (D017); an environment list replaces a preset, empty disables it.
     const char *stun = getenv("AXIS_INVITE_STUN"), *mqtt = getenv("AXIS_HINT_MQTT");
-    lists[0] = enabled && !stun ? "stun.cloudflare.com:3478,stun.l.google.com:19302,"
-                                  "stun.miwifi.com:3478,stun.chat.bilibili.com:3478" : stun;
-    lists[1] = enabled && !mqtt ? "test.mosquitto.org:1883,broker.emqx.io:1883" : mqtt;
-    presets[0] = enabled && !stun, presets[1] = enabled && !mqtt;
+    lists[0] = stun ? stun : "stun.cloudflare.com:3478,stun.l.google.com:19302,"
+                             "stun.miwifi.com:3478,stun.chat.bilibili.com:3478";
+    lists[1] = mqtt ? mqtt : "test.mosquitto.org:1883,broker.emqx.io:1883";
+    presets[0] = !stun, presets[1] = !mqtt;
     nservers = services(discovery, 4, lists[0], presets[0]);
     nbrokers = services(brokers, PROVIDERS, lists[1], presets[1]);
-    if (enabled || stun || mqtt)
+    if (*lists[0] || *lists[1])
         fprintf(stderr, "Discovery endpoints: %d STUN, %d encrypted address channels\n", nservers, nbrokers);
     pthread_t t;
-    if (missed && (!nservers || !nbrokers) && lists[0] && *lists[0] && lists[1] && *lists[1] &&
+    if (missed && (!nservers || !nbrokers) && *lists[0] && *lists[1] &&
         !pthread_create(&t, NULL, resolver, NULL))
         pthread_detach(t), retrying = 1;
 }

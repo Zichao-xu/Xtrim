@@ -89,7 +89,7 @@ can retain stale permissions.
 
 For relay consent, a member can start its own connection with
 `--share-relay`. Clients discover the offer over an existing authenticated
-tunnel and use the existing member relay. Internet discovery is off by default.
+tunnel and use the existing member relay. Internet discovery is on by default.
 All members need direct or relayed reachability to exchange changes.
 Use one administrator writer at a time. There is no distributed fork
 resolution. `create OUTPUT` also exports the first roster; that copy does not track later revisions.
@@ -167,27 +167,18 @@ The creator also signs additional non-private IPv4 addresses at creation.
 Hints can go stale. Only fresh authenticated answers validate paths.
 Default routes and DNS change only for a chosen exit.
 
-## Optional internet discovery (experimental)
+## Internet discovery
 
-For cross-network discovery, opt in separately on each device before
-starting the tunnel or issuing or accepting a ticket. This persists in
-the private home. No path arguments are needed.
-
-```sh
-axis mesh --home ./alice internet on
-axis mesh --home ./bob internet on
-```
-
-Use `internet off` on a stopped home to remove consent. Public test
-services can see metadata and may be unavailable. Check their terms
-before use. The test preset queries Cloudflare, Google, Xiaomi and
+Cross-network discovery is on by default: `create`, `invite` and `join`
+need no extra step. Public test services see addresses and timing, and
+may be unavailable. The preset queries Cloudflare, Google, Xiaomi and
 Bilibili STUN endpoints and tries both test.mosquitto.org and
 broker.emqx.io for encrypted address exchange. Resolve at startup only.
 A slow system resolver can delay startup. One common working broker
 suffices. No broker is needed for reachable direct invitations.
 
-Environment variables override the two lists independently even with
-the preset off. An empty value disables that list. Use comma-separated
+Environment variables replace the two lists independently. An empty
+value disables that list. Use comma-separated
 IPv4 addresses or DNS names with ports, up to four STUN observers and
 two MQTT 3.1.1 brokers. For example, with placeholder addresses,
 

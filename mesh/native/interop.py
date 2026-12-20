@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copy(sys.argv[1], cli)
 
     def run(*args, error=None, data="fixture\n"):
-        p = subprocess.run([cli, *args], cwd=folder, env={"PATH": "/no-tools"},
+        p = subprocess.run([cli, *args], cwd=folder, env={"PATH": "/no-tools", "AXIS_INVITE_STUN": "", "AXIS_HINT_MQTT": ""},
                            input=data, capture_output=True, text=True, timeout=10)
         if error:
             assert p.returncode == 1 and error in p.stderr, (args, p.stderr)
@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
         signed.write_bytes(corrupt)
         run("verify", "first", error="invalid membership")
     signed.write_bytes(original)
-    for legacy in ("init", "sign", "hub", "hub-init", "enroll", "link"):
+    for legacy in ("init", "sign", "hub", "hub-init", "enroll", "link", "internet"):
         run("--home", "creator", legacy, "x", error="unsupported command")
     for option in ("--lan", "--seed", "--assist", "--via", "--subnet", "--exit-node", "--watch", "--relay-only"):
         run("--home", "creator", "connect", option, "x", error="unsupported")
@@ -72,14 +72,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not choice.exists()
     print("Exit choice: only a signed exit, kept locally, cleared with off")
 
-    consent = folder / "creator/allow-internet"
-    assert not consent.exists()
-    run("--home", "creator", "internet", "on")
-    assert consent.read_bytes() == b"yes"
-    run("--home", "creator", "internet", "off")
-    assert not consent.exists()
-    for name, error in (("allow-internet", "invalid file size"),
-                        ("allow-mapping", "mapping authorization"), ("allow-turn", "private TURN")):
+    for name, error in (("allow-mapping", "mapping authorization"), ("allow-turn", "private TURN")):
         local = folder / "creator" / name
         local.write_text("invalid\n")
         local.chmod(0o600)
