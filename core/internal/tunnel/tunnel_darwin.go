@@ -211,7 +211,7 @@ func (m *darwinManager) connectProfile(profile *config.Profile, ax axisProfile) 
 	// 8. 等待握手（IpcSet 已自动发起握手，不需要外部流量触发）
 	//    不加任何路由 → 握手失败时不影响网络
 	log.Printf("[tunnel] 等待握手（最多 15s）...")
-	handshakeOK := m.waitForHandshake(15 * time.Second)
+	handshakeOK := m.waitForHandshake(uapiHandshakeDone) != ""
 	if !handshakeOK {
 		m.cleanup()
 		return fmt.Errorf("%s 握手失败（15s 内无响应）", m.backendTitle())
@@ -248,19 +248,20 @@ func (m *darwinManager) connectProfile(profile *config.Profile, ax axisProfile) 
 // waitForHandshake 轮询 IPC 判断握手是否完成。
 // IpcSet 创建 peer 时会自动发送 handshake initiation，不需要外部触发。
 // 不依赖 ping（避免与 Clash fake-ip 等代理工具冲突）。
-func (m *darwinManager) waitForHandshake(timeout time.Duration) bool {
+func (m *darwinManager) waitForHandshake(ready func(string) bool) string {
+	const timeout = 15 * time.Second
 	deadline := time.Now().Add(timeout)
 
 	for time.Now().Before(deadline) {
 		if m.axis != nil && m.axis.exited() {
-			return false
+			return ""
 		}
-		if ipc, err := m.ipcGet(); err == nil && uapiHandshakeDone(ipc) {
-			return true
+		if ipc, err := m.ipcGet(); err == nil && ready(ipc) {
+			return ipc
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	return false
+	return ""
 }
 
 // ipcGet 读当前数据面的 UAPI 状态。

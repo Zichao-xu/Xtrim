@@ -6,6 +6,6 @@ package tunnel
 func axisEmbedded() []byte        { return nil }
 func axisEmbeddedVersion() string { return "" }
 
-var meshCLI, meshEngine []byte
+var meshEngine []byte
 
 var meshVersion string

@@ -11,13 +11,13 @@ import (
 )
 
 func TestMeshRoster(t *testing.T) {
-	r := MeshRoster{Format: 5, Network: strings.Repeat("a", 64)}
-	for i := 1; i <= 100; i++ {
-		r.Members = append(r.Members, MeshMember{ID: fmt.Sprintf("%064x", i), IP: fmt.Sprintf("10.1.2.%d", i), Name: "repeated", Exit: i <= 50, Self: i == 100})
+	r := MeshRoster{Format: 7, Network: strings.Repeat("a", 64)}
+	for i := 1; i <= 101; i++ {
+		r.Members = append(r.Members, MeshMember{ID: fmt.Sprintf("%064x", i), IP: fmt.Sprintf("10.1.2.%d", i), Name: "repeated", Exit: i <= 50, Self: i == 101})
 	}
 	parse := func() *MeshRoster { b, _ := json.Marshal(r); return parseRoster(b) }
 	a := parse()
-	if a == nil || a.Local != "10.1.2.100" || len(a.Members) != 100 {
+	if a == nil || a.Local != "10.1.2.101" || len(a.Members) != 101 {
 		t.Fatal(a)
 	}
 	for i, n := range a.Members {
@@ -54,10 +54,15 @@ func TestMeshRoster(t *testing.T) {
 	if parse() != nil {
 		t.Fatal("public address")
 	}
-	r.Format = 4
-	r.Members = []MeshMember{a.Members[0], a.Members[99]}
-	if _, ok := parse().selection("exit"); !ok {
-		t.Fatal("legacy pair")
+	r.Members = []MeshMember{a.Members[0], a.Members[100]}
+	if parse() == nil {
+		t.Fatal("format 7 pair")
+	}
+	for _, format := range []int{4, 5, 6} {
+		r.Format = format
+		if parse() != nil {
+			t.Fatalf("accepted format %d", format)
+		}
 	}
 }
 func TestRoutePreservesDataPath(t *testing.T) {
@@ -87,8 +92,11 @@ func TestLinkedMeshIntegration(t *testing.T) {
 	if !info.Configured || info.Route != "home" || info.Mesh == nil || info.NeedsPairing {
 		t.Fatal(info)
 	}
-	if err := m.SetAXISRoute("exit"); err != nil {
-		t.Fatal(err)
+	for _, n := range info.Mesh.Members {
+		if !n.Self {
+			info.Mesh.Peer = n.IP
+			break
+		}
 	}
 	if err := m.SetAXISRoute("home"); err != nil {
 		t.Fatal(err)
@@ -107,5 +115,14 @@ func TestLinkedMeshIntegration(t *testing.T) {
 	t.Logf("handshake received, RX %d TX %d", stats.PeerRxBytes, stats.PeerTxBytes)
 	if m.AXISInfo().Mesh == nil {
 		t.Fatal("missing roster while running")
+	}
+}
+
+func TestMeshReadyAfterDiscovery(t *testing.T) {
+	r := MeshRoster{Members: []MeshMember{{ID: "a"}, {ID: "b"}}}
+	first := "listen_port=1\nlocal_public_key=x\n"
+	peer := first + "public_key=a\nprotocol_version=247\nlast_handshake_time_sec=1\n"
+	if r.ready(first, nil) || r.ready(strings.Replace(peer, "247", "246", 1), nil) || !r.ready(peer, nil) || r.ready(peer, &r.Members[1]) || !r.ready(peer, &r.Members[0]) {
+		t.Fatal("wrong handshake readiness")
 	}
 }

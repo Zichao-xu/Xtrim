@@ -144,9 +144,28 @@ func axisKernelAvailable() (bool, string) {
 		kextCheck.loaded, kextCheck.at = strings.Contains(string(out), "org.axis.kext"), time.Now()
 	}
 	if !kextCheck.loaded {
-		return false, "AXIS 内核扩展（org.axis.kext）未加载：需要降低安全性、关闭 SIP 后安装，见 AXIS 的 platform/macos/kext"
+		return false, "AXIS 内核扩展尚未加载"
 	}
 	return true, ""
+}
+
+// Loading is a connection action. Reading status must never load a driver.
+func ensureMeshKernel() error {
+	if ok, _ := axisKernelAvailable(); ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), axisStartTimeout)
+	defer cancel()
+	if err := exec.CommandContext(ctx, "/usr/bin/kmutil", "load", "-p", "/Library/Extensions/axis.kext").Run(); err != nil {
+		return errors.New("无法加载 AXIS 内核扩展，请检查系统设置中的扩展批准和重启提示")
+	}
+	kextCheck.Lock()
+	kextCheck.at = time.Time{}
+	kextCheck.Unlock()
+	if ok, note := axisKernelAvailable(); !ok {
+		return errors.New(note)
+	}
+	return nil
 }
 
 func axisVersionNumber(v string) int {

@@ -7,9 +7,9 @@
 #
 # 用法：fetch-axis.sh <core 目录>；成功时输出一行 "axis_embed"，供调用方加构建标签。
 set -euo pipefail
-VERSION="${AXIS_VERSION:-v13}"
+VERSION="${AXIS_VERSION:-v27}"
 ASSET=axis-tun-darwin-arm64
-SUM="${AXIS_SHA256:-76021b963317af8b2918063184f32da2af95c141c52c03bcb09020ac1d3ac883}"
+SUM="${AXIS_SHA256:-4fedfd0d319f41e9c2c5557b2aeb6e15fc9de0593a94c63388b05c4b57f9c432}"
 BASE="https://github.com/Zichao-xu/AXIS/releases/download/$VERSION"
 CORE="${1:?core 目录}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -38,17 +38,16 @@ fi
 mkdir -p "$OUT"
 install -m 0755 "$FILE" "$OUT/$ASSET"
 echo "$VERSION" > "$OUT/VERSION"
-# Mesh owns its signed roster and routes. Pin the complete release before extracting either tool.
-MESH_VERSION=v13
-ZIP="$HERE/axis/$MESH_VERSION/axis-darwin-arm64.zip"
+# Pin the tested v27 Darwin build independently of the profile engine.
+MESH_VERSION=v27
+ZIP="$HERE/axis/$MESH_VERSION/AXIS-Mesh-v27-macOS-r1.zip"
 mkdir -p "$(dirname "$ZIP")"
-MESH_SUM=6d9baf82a79c49d1c119d995837c8d72971e89453e58e5d18227f9ca5de51f8d
+MESH_SUM=1c388c28a2f41971203f2947fcdeac1c79d3d98a556c109f6e065fdde3a5bf4a
 if [ ! -f "$ZIP" ] || [ "$(sum "$ZIP")" != "$MESH_SUM" ]; then
-    curl -fsSL --retry 3 -m 180 -o "$ZIP.part" "https://github.com/Zichao-xu/AXIS/releases/download/$MESH_VERSION/axis-darwin-arm64.zip"
+    curl -fsSL --retry 3 -m 180 -o "$ZIP.part" "https://github.com/Zichao-xu/Xtrim/releases/download/v56/AXIS-Mesh-v27-macOS-r1.zip"
     mv "$ZIP.part" "$ZIP"
 fi
 [ "$(sum "$ZIP")" = "$MESH_SUM" ] || exit 1
-unzip -p "$ZIP" axis-darwin-arm64/axis >"$OUT/axis"
-unzip -p "$ZIP" axis-darwin-arm64/lib/axis-mesh/axis-mesh >"$OUT/axis-mesh"
+unzip -p "$ZIP" mesh/axis-mesh >"$OUT/axis-mesh"
 echo "$MESH_VERSION" >"$OUT/MESH_VERSION"
 echo axis_embed

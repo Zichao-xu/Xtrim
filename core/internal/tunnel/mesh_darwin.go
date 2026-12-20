@@ -46,8 +46,7 @@ func identity(s string) bool {
 
 func parseRoster(data []byte) *MeshRoster {
 	var r MeshRoster
-	if json.Unmarshal(data, &r) != nil || !identity(r.Network) || len(r.Members) < 2 || len(r.Members) > 100 ||
-		(r.Format != 5 && (r.Format != 4 || len(r.Members) != 2)) {
+	if json.Unmarshal(data, &r) != nil || !identity(r.Network) || len(r.Members) < 2 || len(r.Members) > 101 || r.Format != 7 {
 		return nil
 	}
 	seen := map[string]bool{}
@@ -66,16 +65,8 @@ func parseRoster(data []byte) *MeshRoster {
 				return nil
 			}
 			r.Local = n.IP
-		} else {
-			if r.Format == 4 {
-				r.Peer = n.IP
-			}
-			if n.Exit {
-				n.Route = "exit:" + r.Network + ":" + n.ID
-				if r.Format == 4 {
-					n.Route = "exit"
-				}
-			}
+		} else if n.Exit {
+			n.Route = "exit:" + r.Network + ":" + n.ID
 		}
 	}
 	if r.Local == "" {
@@ -125,6 +116,10 @@ func meshCmd(ctx context.Context, bin string, args ...string) *exec.Cmd {
 	return cmd
 }
 
+func (m *darwinManager) installMesh() (string, error) {
+	return installTool(filepath.Join(m.axisDir, "lib", "axis-mesh"), "axis-mesh", meshEngine)
+}
+
 // Ask the same pinned engine that establishes the session to verify membership.
 // No credentials, membership files or caller-supplied commands cross the API.
 func (m *darwinManager) meshRoster() *MeshRoster {
@@ -135,7 +130,7 @@ func (m *darwinManager) meshRoster() *MeshRoster {
 	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
 		return nil
 	}
-	bin, err := installTool(filepath.Join(m.axisDir, "lib", "axis-mesh"), "axis-mesh", meshEngine)
+	bin, err := m.installMesh()
 	if err != nil {
 		return nil
 	}
@@ -148,12 +143,6 @@ func (m *darwinManager) meshRoster() *MeshRoster {
 	r := parseRoster(out)
 	if r == nil {
 		return nil
-	}
-	if r.Format == 4 {
-		st, err := os.Lstat("/var/lib/axis-mesh-pq/gateway")
-		if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
-			return nil
-		}
 	}
 	m.infoMu.Lock()
 	active, mode := m.meshActive, m.meshEffective
@@ -186,6 +175,9 @@ func (m *darwinManager) connectMesh(i AXISInfo) error {
 	if !ok {
 		return errMesh
 	}
+	if err := ensureMeshKernel(); err != nil {
+		return err
+	}
 	if err := ensureNoActiveSystemVPN(); err != nil {
 		return err
 	}
@@ -195,38 +187,40 @@ func (m *darwinManager) connectMesh(i AXISInfo) error {
 	if err := m.ensureNoForeignAXIS(); err != nil {
 		return err
 	}
-	bin, err := installTool(m.axisDir, "axis", meshCLI)
+	bin, err := m.installMesh()
 	if err != nil {
 		return err
 	}
-	args := []string{"connect"}
-	if i.Mesh.Format == 5 {
-		args = []string{"mesh", "connect"}
-		if target != nil {
-			args = append(args, "--exit-node", target.ID)
-		}
-	} else if target != nil {
-		args = append(args, "--exit-v4")
+	exit := "off"
+	if target != nil {
+		exit = target.ID
+	}
+	if err := meshCmd(context.Background(), bin, "exit", exit).Run(); err != nil {
+		return errMesh
 	}
 	m.physIface, _ = getDefaultInterface()
 	m.origGateway, _ = getDefaultGateway()
 	m.cleaned = false
 	m.hasIPv6 = false
-	proc, err := launchAXIS(meshCmd(context.Background(), bin, args...), true, AXISUAPIDir, axisStartTimeout, m.logf)
+	proc, err := launchAXIS(meshCmd(context.Background(), bin, "connect"), true, AXISUAPIDir, axisStartTimeout, m.logf)
 	if err != nil {
 		m.logf("AXIS Mesh: %v", err)
 		return errMesh
 	}
-	m.axis, m.axisKernel, m.tunName = proc, false, proc.iface
+	m.axis, m.axisKernel, m.tunName = proc, strings.HasPrefix(proc.iface, "axis"), proc.iface
 	if err := os.WriteFile(m.axisPidPath(), []byte(strconv.Itoa(proc.pid())+"\n"), 0600); err != nil {
 		m.cleanup()
 		return err
 	}
-	ipc, err := proc.uapiGet()
-	i.Mesh.observe(ipc)
-	if err != nil || (target != nil && target.Handshake == 0) || (i.Mesh.Format == 4 && !uapiHandshakeDone(ipc)) || parseUAPIStats(ipc).ProtocolVersion != 247 {
+	if !m.axisKernel {
 		m.cleanup()
-		return errMesh
+		return errors.New("AXIS 未使用内核接口，已停止连接")
+	}
+	// Format 7 creates peers on demand. The first snapshot may only contain the listener.
+	ipc := m.waitForHandshake(func(snapshot string) bool { return i.Mesh.ready(snapshot, target) })
+	if ipc == "" {
+		m.cleanup()
+		return errors.New("等待 AXIS 组网设备握手超时")
 	}
 	var endpoints []string
 	for _, line := range strings.Split(ipc, "\n") {
@@ -246,4 +240,12 @@ func (m *darwinManager) connectMesh(i AXISInfo) error {
 	})
 	m.notifyState()
 	return nil
+}
+
+func (r *MeshRoster) ready(ipc string, target *MeshMember) bool {
+	if !uapiHandshakeDone(ipc) || parseUAPIStats(ipc).ProtocolVersion != 247 {
+		return false
+	}
+	r.observe(ipc)
+	return target == nil || target.Handshake != 0
 }

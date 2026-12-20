@@ -27730,7 +27730,7 @@
       }
     },
     "AXIS 内核扩展（org.axis.kext）未加载：需要降低安全性、关闭 SIP 后安装，见 AXIS 的 platform/macos/kext" : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
       "localizations" : {
         "en" : {
@@ -29645,6 +29645,246 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定檔名稱不可用"
+          }
+        }
+      }
+    },
+    "AXIS 内核扩展尚未加载" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS kernel extension not yet loaded"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 核心延伸功能尚未載入"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS カーネル拡張が未読み込みです"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 커널 확장이 아직 로드되지 않음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расширение ядра AXIS ещё не загружено"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افزونه هسته AXIS هنوز بارگذاری نشده است"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُحمّل امتداد نواة AXIS بعد"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS çekirdek uzantısı henüz yüklenmedi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phần mở rộng nhân AXIS chưa được tải"
+          }
+        }
+      }
+    },
+    "AXIS 未使用内核接口，已停止连接" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS is not using the kernel interface. Connection stopped."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 未使用核心介面，已停止連線"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS がカーネルインターフェイスを使用していないため、接続を停止しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS가 커널 인터페이스를 사용하지 않아 연결을 중단했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS не использует интерфейс ядра. Подключение остановлено."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS از رابط هسته استفاده نمی‌کند؛ اتصال متوقف شد"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يستخدم AXIS واجهة النواة، لذا أُوقف الاتصال"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS çekirdek arayüzünü kullanmıyor. Bağlantı durduruldu."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS không dùng giao diện nhân, đã dừng kết nối"
+          }
+        }
+      }
+    },
+    "无法加载 AXIS 内核扩展，请检查系统设置中的扩展批准和重启提示" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to load the AXIS kernel extension. Check System Settings for extension approval and restart prompts."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法載入 AXIS 核心延伸功能，請檢查「系統設定」中的延伸功能核准與重新啟動提示"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS カーネル拡張を読み込めません。「システム設定」で拡張機能の承認と再起動の案内を確認してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 커널 확장을 로드할 수 없습니다. 시스템 설정에서 확장 승인 및 재시동 안내를 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить расширение ядра AXIS. Проверьте запросы на одобрение расширения и перезагрузку в Системных настройках."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بارگذاری افزونه هسته AXIS ممکن نیست. درخواست‌های تأیید افزونه و راه‌اندازی مجدد را در تنظیمات سیستم بررسی کنید."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر تحميل امتداد نواة AXIS. تحقّق من مطالبات الموافقة على الامتداد وإعادة التشغيل في إعدادات النظام."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS çekirdek uzantısı yüklenemedi. Sistem Ayarları’nda uzantı onayı ve yeniden başlatma istemlerini kontrol edin."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể tải phần mở rộng nhân AXIS. Kiểm tra yêu cầu phê duyệt phần mở rộng và khởi động lại trong Cài đặt hệ thống."
+          }
+        }
+      }
+    },
+    "等待 AXIS 组网设备握手超时" : {
+      "extractionState" : "manual",
+      "comment" : "守护进程日志 / 接口提示（Go 源码句式）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timed out waiting for AXIS network device handshake"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待 AXIS 組網裝置交握逾時"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS ネットワーク機器とのハンドシェイク待ちがタイムアウトしました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS 네트워크 기기와의 핸드셰이크 대기 시간 초과"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Истекло время ожидания рукопожатия с устройством сети AXIS"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مهلت انتظار برای دست‌دهی با دستگاه شبکه AXIS به پایان رسید"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتهت مهلة انتظار المصافحة مع جهاز شبكة AXIS"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AXIS ağ cihazıyla el sıkışma bekleme süresi doldu"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hết thời gian chờ bắt tay với thiết bị mạng AXIS"
           }
         }
       }
