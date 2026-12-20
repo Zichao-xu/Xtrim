@@ -2,8 +2,8 @@
 # Prepare the exact AXIS source used by both mobile platforms.
 set -eu
 cd "$(dirname "$0")"
-rev=1febef022043e6047da0d2b3fcc73c0a7e7ab696
-sha=528f24df0021d80ea3c74ad749ed5d07a4bc590ca863899dacf4f398057ff201
+rev=27d9cab34370731164d9ef5b4e168d111dfdba33
+sha=f343024660153fa78bf2eda651a618cef08320efd67bba431b3a80d774a65002
 if [ -d axis ]; then
     [ "$(cat axis/.revision)" = "$rev" ] && exit 0
     echo 'Move the old vendor/axis cache aside and retry.' >&2
