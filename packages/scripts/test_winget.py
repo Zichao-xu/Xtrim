@@ -29,6 +29,9 @@ class WinGetTest(unittest.TestCase):
         self.bundle()
         winget.stage("v23", self.root, self.out)
         self.assertEqual(len(list(self.out.glob("*.yaml"))), 3)
+        locale = next(self.out.glob("*.locale.en-US.yaml")).read_text()
+        self.assertIn("PrivacyUrl: https://github.com/Zichao-xu/AXIS/blob/main/PRIVACY.md", locale)
+        self.assertIn("test-signed driver", locale)
         installer = next(self.out.glob("*.installer.yaml")).read_text()
         self.assertIn("ArchiveBinariesDependOnPath: true", installer)
         for arch in ("x64", "arm64"):
@@ -49,4 +52,12 @@ class WinGetTest(unittest.TestCase):
     def test_no_duplicate(self, api):
         api.return_value = [dict(state="open", html_url="existing")]
         winget.submit("v23", self.out)
+        api.assert_called_once()
+
+    @patch("winget.subprocess.check_output")
+    @patch("winget.api", return_value=[])
+    def test_pending_first_listing(self, api, search):
+        search.return_value = '{"items":[{"title":"New package: Zichao-xu.AXIS version 27","html_url":"pending"}]}'
+        with self.assertRaisesRegex(ValueError, "pending"):
+            winget.submit("v28", self.out)
         api.assert_called_once()

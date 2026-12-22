@@ -52,11 +52,16 @@ def stage(tag, source, dest):
 Publisher: Zichao-xu
 PublisherUrl: https://github.com/Zichao-xu
 PublisherSupportUrl: {base}/issues
+PrivacyUrl: {base}/blob/main/PRIVACY.md
 PackageName: AXIS
 PackageUrl: {base}
 License: MIT
 LicenseUrl: {base}/blob/{tag}/LICENSE
 ShortDescription: Command-line client for encrypted tunnels and private mesh networks (preview).
+Description: >-
+  WinGet registers axis.exe and extracts axis-mesh.exe, axis-tun.exe,
+  wintun.dll and the test-signed driver package (axis.sys, axis.inf, axis.cat).
+  It does not run install.ps1 or uninstall.ps1 or install the driver.
 Moniker: axis
 ReleaseNotesUrl: {base}/releases/tag/{tag}"""),
         "installer": (".installer", """InstallerType: zip
@@ -90,6 +95,13 @@ def submit(tag, folder):
             raise ValueError("Submission was closed without merging: " + pr["html_url"])
         print(pr["html_url"])
         return
+    # A first listing can span multiple previews. Keep its review in one PR.
+    first = f"New package: {PACKAGE} version "
+    query = f"repo:{UPSTREAM}+is:pr+is:open+author:{FORK.split('/')[0]}+in:title+{PACKAGE}"
+    for pr in json.loads(subprocess.check_output(
+            ["gh", "api", "search/issues?q=" + query], text=True))["items"]:
+        if pr["title"].startswith(first):
+            raise ValueError("First listing still under review. Retry after merge: " + pr["html_url"])
     title = f"Update: {PACKAGE} to {version}"
     entries = [dict(path=f"{ROOT}/{version}/{p.name}", mode="100644", type="blob",
                     content=p.read_text()) for p in sorted(folder.glob("*.yaml"))]

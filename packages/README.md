@@ -23,7 +23,8 @@ It does not install a kernel driver.
 
 After publishing a numbered preview, the [WinGet workflow](../.github/workflows/winget.yml)
 checks both ZIPs against SHA256SUMS, tests installation on Windows x64 and
-opens a community PR per tag. Microsoft reviews each submission separately.
+opens a community PR per tag after the first listing. While the first PR
+is open, submission stops. Retry the latest tag after approval. Microsoft reviews each submission separately.
 A failed submission does not block Linux feeds. To retry, run WinGet on main
 with the existing tag. Repeated runs reuse the submission.
 
