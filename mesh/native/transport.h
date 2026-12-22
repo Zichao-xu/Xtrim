@@ -5,6 +5,7 @@
 
 enum {
     FRAME = 4096,
+    WINDOW = 4, // empirical: limit outstanding roster blocks during live traffic
     NOTICE_MS = 2000, // managed roster heartbeat and member seed retry cadence
     QUEUE = 256 * 1024,
     CONNECTIONS = 2 * LIMIT,
@@ -66,6 +67,7 @@ extern Member members[SLOTS];
 extern int inner_seed;
 extern int local_id, upstream, slots;
 int nonblock(int);
+int member_udp(int);
 Stream *online(int);
 void available(int, const uint8_t *);
 void advertise(int, int, const uint8_t *);

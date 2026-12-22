@@ -1,4 +1,4 @@
-"""Run the packaged native client in three isolated Linux namespaces."""
+"""Run the packaged native client in isolated Linux namespaces."""
 import os
 import subprocess as sp
 import sys
@@ -10,13 +10,16 @@ from pathlib import Path
 os.environ.setdefault("AXIS_INVITE_STUN", "")
 os.environ.setdefault("AXIS_HINT_MQTT", "")
 
-modes = (["--exit"], ["--managed"], ["--managed-v6"], ["--managed-offline"])
+modes = (["--scale"], ["--exit"], ["--managed"], ["--managed-v6"], ["--managed-offline"])
 if not __debug__ or len(sys.argv) != 3 or sys.argv[2:] not in modes:
-    raise SystemExit("Run python3 lab/three.py PATH_TO_AXIS_MESH --managed|--managed-v6|--managed-offline|--exit")
+    raise SystemExit("Run python3 lab/three.py PATH_TO_AXIS_MESH --managed|--managed-v6|--managed-offline|--exit|--scale")
 axis = Path(sys.argv[1]).resolve(strict=True)
 prefix = f"mesh{os.getpid()}"
-ns = {n: prefix + n for n in "abc"}
-ips = {"a": "10.77.0.1", "b": "10.77.0.2", "c": "10.77.0.3", "new": "10.77.0.4"}
+# Format 7 capacity: AXIS_KIF_PEERS remote peers plus the local member.
+scale = sys.argv[2] == "--scale"
+nodes = ["a", *(str(i) for i in range(2, 102))] if scale else "abc"
+ns = {n: prefix + n for n in nodes}
+ips = {}  # Filled from each signed roster.
 
 
 def cmd(*args):
@@ -73,7 +76,7 @@ with ExitStack() as stack:
         cmd("ip", "netns", "add", space)
         stack.callback(cmd, "ip", "netns", "del", space)
         cmd("ip", "-n", space, "link", "set", "lo", "up")
-    for n in "bc":
+    for n in nodes[1:]:
         cmd(
             "ip",
             "link",
@@ -92,15 +95,29 @@ with ExitStack() as stack:
             cmd("ip", "-n", ns[node], "link", "set", dev, "up")
     # A bridge entirely inside A's isolated namespace. No uplink.
     cmd("ip", "-n", ns["a"], "link", "add", "br0", "type", "bridge")
-    for dev in ("ab", "ac"):
-        cmd("ip", "-n", ns["a"], "link", "set", dev, "master", "br0")
-    interfaces = {"a": "br0", "b": "ba", "c": "ca"}
+    interfaces = {"a": "br0"}
+    for n in nodes[1:]:
+        cmd("ip", "-n", ns["a"], "link", "set", "a"+n, "master", "br0")
+        interfaces[n] = n+"a"
     for i, (node, dev) in enumerate(interfaces.items(), 1):
         ip = ("ip", "-n", ns[node])
         cmd(*ip, "addr", "add", f"192.0.2.{i}/24", "dev", dev)
         cmd(*ip, "link", "set", dev, "up")
         for family in ("-4", "-6"):
             assert not cmd(*ip, family, "route", "show", "default")
+    if scale:
+        # A full bridge would need 101 * 100 dynamic ARP entries across
+        # namespaces. The shared host table rejected new entries (ENOBUFS).
+        # Pin only the disposable veth neighbors, outside that GC budget.
+        macs = {n: cmd("ip", "-n", ns[n], "-o", "link", "show", dev).split("link/ether ")[1].split()[0]
+                for n, dev in interfaces.items()}
+        for n, dev in interfaces.items():
+            batch = "".join(f"neigh replace 192.0.2.{i} lladdr {macs[peer]} nud permanent dev {dev}\n"
+                            for i, peer in enumerate(ns, 1) if n != peer)
+            sp.run(["ip", "-n", ns[n], "-batch", "-"], input=batch, text=True, check=True)
+        from managed import scale_test
+        scale_test(axis, tmp, ns, inside, launch, ping)
+        sys.exit(0)
     if sys.argv[2:] == ["--exit"]:
         from exit_routes import exercise
     else:

@@ -1,4 +1,4 @@
-"""No default route or outside service. Only the invitation crosses namespaces."""
+"""Format 7 admission, live state and isolated managed network checks."""
 import json
 import subprocess as sp
 import time
@@ -6,13 +6,76 @@ import sys
 from pathlib import Path
 
 
-def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
-    def run(n, *args, data=None, ok=True):
-        p = sp.run(["ip", "netns", "exec", ns[n], binary, "--home", root/n, *args],
+class Managed:
+    def __init__(self, app, root, inside, launch, wait):
+        self.app, self.root = app, root
+        self.inside, self.launch, self.wait = inside, launch, wait
+
+    def run(self, n, *args, data=None, home=None, ok=True):
+        p = sp.run(self.inside(n, self.app, "--home", self.root/(home or n), *args),
                    input=data, capture_output=True, text=True, timeout=40 if args[0] == "invite-offline" else 15)
         assert (p.returncode == 0) == ok, p.stderr
-        return p.stdout
+        return p.stdout if ok or args[0] == "invite" else p.stderr
 
+    def invite(self, n, name, home=None):
+        ticket = self.root/(name+".ticket")
+        ticket.unlink(missing_ok=True)
+        server = self.launch(n, name+"-invite.log", "sh", "-ec",
+                        'echo fixture > "$3.in"; exec "$1" --home "$2" invite 45 < "$3.in" > "$3"',
+                        "mesh", self.app, self.root/(home or n), ticket)
+        self.wait(lambda: ticket.exists() and ticket.stat().st_size)
+        return server, ticket
+
+    def tunnel(self, n, *args, ticket="/dev/null"):
+        # axis join runs accept, then starts connect as a service. Keep both
+        # steps in the namespace without installing a system service.
+        return self.launch(n, n+".log", "unshare", "--mount", "--propagation", "private",
+                           "sh", "-ec", 'mount --bind "$1" /run/axis; shift; '
+                           'if [ "$0" != /dev/null ]; then "$1" --home "$3" accept < "$0"; fi; exec "$@"',
+                           ticket, self.root/(n+"-run"), self.app, "--home", self.root/n, *args)
+
+    def enroll(self, n, issuer, *options):
+        server, ticket = self.invite(issuer, n)
+        proc = self.tunnel(n, "connect", *options, ticket=ticket)
+        self.wait(lambda: "Signed peer routes ready" in self.log(n))
+        assert server.wait(timeout=6) == 0 and proc.poll() is None
+        return proc
+
+    def log(self, n):
+        return (self.root/(n+".log")).read_text()
+
+    def handshakes(self, n):
+        """Read live engine state by signed tunnel address."""
+        import socket
+
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(2)
+            sock.connect(str(self.root/(n+"-run")/"axis0.sock"))
+            sock.sendall(b"get=1\n\n")
+            data = bytearray()
+            while not data.endswith(b"\n\n"):
+                chunk = sock.recv(4096)
+                assert chunk
+                data.extend(chunk)
+        assert data.endswith(b"errno=0\n\n")
+        result = {}
+        for block in data.decode().split("\npublic_key=")[1:]:
+            fields = dict(line.split("=", 1) for line in block.splitlines()[1:] if line)
+            stamp = int(fields["last_handshake_time_sec"]), int(fields["last_handshake_time_nsec"])
+            if stamp[0]:
+                result[fields["allowed_ip"].split("/")[0]] = stamp
+        return result
+
+    def members(self, n):
+        roster = json.loads(self.run(n, "peers", "--json"))
+        assert roster["format"] == 7
+        return roster["members"]
+
+    def address(self, n):
+        return next(row["ip"] for row in self.members(n) if row["self"])
+
+
+def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
     def wait(test):
         end = time.monotonic() + 20
         while not test():
@@ -20,13 +83,11 @@ def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
                 raise AssertionError([p.read_text()[-500:] for p in root.glob("*.log")])
             time.sleep(.1)
 
-    def tunnel(n, *args):
-        return launch(n, n+".log", "unshare", "--mount", "--propagation", "private",
-                      "sh", "-ec", 'mount --bind "$1" /run/axis; shift; exec "$@"',
-                      "mesh", root/(n+"-run"), binary, "--home", root/n, *args)
+    def inside(n, *args):
+        return ("ip", "netns", "exec", ns[n], *args)
 
-    def members(n):
-        return json.loads(run(n, "peers", "--json"))["members"]
+    mesh = Managed(binary, root, inside, launch, wait)
+    run, tunnel, members = mesh.run, mesh.tunnel, mesh.members
 
     # Test-only restrictions inside the isolated guest. UDP admission for B,
     # TCP fallback for C. Do not touch the tunnel's own membership socket.
@@ -58,11 +119,7 @@ def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
 
     processes = {}
     def admit(n, issuer="a"):
-        token = root / (issuer+n+".ticket")
-        server = launch(issuer, "invite-"+n+".log", "sh", "-ec",
-                        'echo fixture | "$1" --home "$2" invite 20 > "$3"',
-                        "mesh", binary, root/issuer, token)
-        wait(lambda: token.exists() and token.stat().st_size > 0)
+        server, token = mesh.invite(issuer, issuer+n)
         if n == "b":
             cmd("ip", "netns", "exec", ns[n], sys.executable, "-c", r"""
 import hmac, socket, sys
@@ -86,10 +143,7 @@ with socket.socket(socket.AF_INET6 if ':' in sys.argv[2] else socket.AF_INET, so
     answer = s.recv(1232)
     assert len(answer) == len(honest) and answer[32:33] == b'C' and answer[:32] == mac(answer[32:])
 """, token, address)
-        proc = launch(
-            n, n+".log", "unshare", "--mount", "--propagation", "private", "sh", "-ec",
-            'mount --bind "$1" /run/axis; "$2" --home "$3" accept < "$4"; exec "$2" --home "$3" connect',
-            "mesh", root/(n+"-run"), binary, root/n, token)
+        proc = tunnel(n, "connect", ticket=token)
         wait(lambda: "Signed peer routes ready" in (root/(n+".log")).read_text())
         assert proc.poll() is None and server.wait(timeout=5) == 0
         result = (root/(n+".log")).read_text()
@@ -130,9 +184,7 @@ with socket.socket(socket.AF_INET6 if ':' in sys.argv[2] else socket.AF_INET, so
         def accept_once():
             invite = root/"offline.ticket"
             invite.write_text(issued)
-            return launch("c", "c.log", "unshare", "--mount", "--propagation", "private",
-                          "sh", "-ec", 'mount --bind "$1" /run/axis; "$2" --home "$3" accept < "$4"; exec "$2" --home "$3" connect',
-                          "mesh", root/"c-run", binary, root/"c", invite)
+            return tunnel("c", "connect", ticket=invite)
         wrong = bytearray.fromhex(issued)
         wrong[-1] ^= 1  # valid bootstrap key, wrong invitation signing key
         run("c", "accept", data=wrong.hex()+"\n", ok=False)
@@ -244,3 +296,94 @@ with socket.socket(socket.AF_INET6 if ':' in sys.argv[2] else socket.AF_INET, so
     admit("c", "b")
     assert len(members("b")) == len(members("c")) == 3
     print("Online recovery, withdrawal and fresh enrollment without A", flush=True)
+
+
+def udp_overflows(net):
+    """Namespace totals survive socket replacement during roster changes."""
+    rows = (net/"snmp").read_text().splitlines()
+    fields, values = [row.split() for row in rows if row.startswith("Udp:")]
+    total = int(values[fields.index("RcvbufErrors")])
+    if (net/"snmp6").exists():
+        rows = (net/"snmp6").read_text().splitlines()
+        total += int(dict(row.split() for row in rows)["Udp6RcvbufErrors"])
+    return total
+
+
+def scale_test(binary, root, ns, inside, launch, ping):
+    from concurrent.futures import ThreadPoolExecutor
+    from itertools import permutations
+    import os
+
+    def wait(test, timeout=45):
+        end = time.monotonic() + timeout
+        while not test():
+            assert all(p.poll() is None for p in procs.values()), "member exited"
+            if time.monotonic() > end:
+                raise TimeoutError("scale checkpoint")
+            time.sleep(.1)
+
+    def memory(proc):
+        base = Path("/proc")
+        pid = str(proc.pid)
+        children = (base/pid/"task"/pid/"children").read_text().split()
+        assert len(children) == 1, children
+        total = 0
+        for child in (pid, *children):
+            rows = (base/child/"smaps_rollup").read_text().splitlines()
+            total += int(next(row.split()[1] for row in rows if row.startswith("Rss:")))
+        return total
+
+    mesh = Managed(binary, root, inside, launch, wait)
+    started = time.monotonic()
+    mesh.run("a", "create", root/"net", data="fixture\n")
+    procs = {"a": mesh.tunnel("a", "connect")}
+    wait(lambda: "Signed peer routes ready" in mesh.log("a"))
+    for n in list(ns)[1:]:
+        procs[n] = mesh.enroll(n, "a")
+        if len(procs) % 10 == 0 or len(procs) == len(ns):
+            print(len(procs), "admitted in", round(time.monotonic()-started, 2), "s", flush=True)
+    ips = {n: mesh.address(n) for n in ns}
+    expected = set(ips.values())
+    assert len(expected) == len(ns)
+    roster = (root/"a/network").read_bytes()
+
+    def ready(n):
+        return ((root/n/"network").read_bytes() == roster and
+                mesh.handshakes(n).keys() == expected - {ips[n]})
+
+    # Allow one E047 key lifetime for the last signed update to converge.
+    wait(lambda: all(ready(n) for n in ns), 180)
+    elapsed = time.monotonic()-started
+    print("Engine starts:", sum("userspace data path" in mesh.log(n) for n in ns), "userspace,",
+          sum("kernel data path" in mesh.log(n) for n in ns), "kernel")
+    print(len(ns), "members synced and paired in", round(elapsed, 2), "s", flush=True)
+
+    def probe(pair):
+        src, dst = pair
+        try:
+            return ping(src, src, dst, ips) == 0
+        except sp.TimeoutExpired:
+            return False
+
+    pairs = list(permutations(ns, 2))
+    failed = pairs
+    nets = [Path("/proc") / str(p.pid) / "net" for p in procs.values()]
+    before = [udp_overflows(net) for net in nets]
+    # Preserve the former scale lab's three attempts per direction. Keep
+    # first-pass loss visible and never count retries as new directions.
+    with ThreadPoolExecutor(max_workers=len(os.sched_getaffinity(0))) as pool:
+        for attempt in range(1, 4):
+            failed = [pair for pair, ok in zip(failed, pool.map(probe, failed)) if not ok]
+            print("Attempt", attempt, "unanswered:", len(failed), failed, flush=True)
+            if not failed:
+                break
+    after = [udp_overflows(net) for net in nets]
+    for phase, counts in (("setup", before), ("probes", [b - a for a, b in zip(before, after)])):
+        affected = {i: n for i, n in enumerate(counts, 1) if n}
+        print("UDP receive overflows during", phase, sum(counts), "across", len(affected), "members", affected)
+    print("Directed pings:", len(pairs), "total,", len(pairs)-len(failed), "passed,", len(failed), "failed")
+    rss = [memory(proc) for proc in procs.values()]
+    print("RSS KiB in admission order:", *rss)
+    print("Mesh + engine RSS KiB/member: mean %.1f min %d max %d" % (sum(rss)/len(rss), min(rss), max(rss)))
+    assert not failed, failed
+    assert not any(after), "UDP receive queue overflow"

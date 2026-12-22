@@ -6,15 +6,12 @@ Native Mesh has **39 of 39 native implementation checks**
 and **4 of 4 defensive reviews** complete. The [milestones](#project-milestones)
 are counted separately. The [Python results](https://github.com/Zichao-xu/AXIS-mesh/blob/2e8cfc9/AUDIT.md#historical-python-results) are retained for comparison.
 
-This evidence predates the single format ([D017](../docs/kb/decisions/D017-one-way-to-form-a-network.md)).
-The rows that cite a WAN mode (`--v6`, `--multi`, `--pcp` and the rest) and the LAN
-rows were measured with the dedicated hub, seeds and LAN beacons, which are
-removed; their lab modes are in git history at commit 2843a71 (`mesh/lab/wan.py`,
-`mesh/lab/mvp.py`). The path mechanisms remain in format 7, but those rows
-are not re-verified on it. Format 7 lab coverage today: [three.py](lab/three.py)
-`--managed`, `--managed-v6`, `--managed-offline`, `--exit` and [wan.py](lab/wan.py)
-`--invite-nat`, `--invite-remap`, `--invite-hints`. Measurements include
-[field and controlled trials](research/README.md#native-measurements). The fleet-wide success target remains unverified.
+The checklist below records historical results. The [format 7 lab](#format-7-lab)
+covers the current [D017](../docs/kb/decisions/D017-one-way-to-form-a-network.md)
+admission and paths. Earlier WAN and LAN results used the retired hub,
+seeds and beacons (commit 2843a71). See also the [field and controlled
+trials](research/README.md#native-measurements). The fleet-wide success target
+remains unverified.
 
 | Item | Mesh status | Native evidence or remaining check |
 |---|---|---|
@@ -61,6 +58,187 @@ are not re-verified on it. Format 7 lab coverage today: [three.py](lab/three.py)
 | Trusted member relay | implemented | WAN `--member` blocked A–B UDP and stopped the hub. Both ends received ciphertext via C, listening only on its signed tunnel address. |
 | Reverse tunnel | implemented | WAN `--reverse` carried the bidirectional stream using outbound TCP only. |
 | Temporary relay and automatic release | implemented | WAN `--turn` checked no allocation before demand, then confirmed two zero-lifetime refreshes at coturn after native direct recovery. |
+
+## Format 7 lab
+
+The [Linux harness](lab/README.md#managed-wan-paths) uses isolated network
+namespaces in privileged x86-64 containers with the userspace engine.
+Each recipient redeems a fresh invitation. No roster is copied between
+homes. For path changes the same TCP connection must keep returning
+the original payload, and both engine handshake timestamps must stay
+unchanged except during intentional rekey.
+
+On `92bb931`, all 28 [WAN cases](lab/wan.py) passed in the specified topologies:
+three invitation cases plus the default and 24 path options. The default
+kept 10 of 10 ping replies and measured a 25.39 ms maximum echo gap
+during the relay-to-direct switch. The restricted and extra-mapping relay
+cases each kept both member streams through 185 s of traffic, with no
+path loss at the volunteer and renewed endpoint sessions.
+The offline interop, managed IPv4, managed IPv6, offline redemption and
+exit cases also passed. These are container results only.
+
+The [101-member run](lab/README.md#managed-scale) uses 100 one-use
+invitations with all joined members online. The full-network time includes
+creation, admission, signed roster propagation and all 100 handshakes per
+engine. It excludes namespace setup and the subsequent ping sweep.
+
+| Run | Last admission | Full network | First replies | Recovered on retry | Unanswered | Mean RSS per member (range), KiB |
+|---|---:|---:|---:|---:|---:|---:|
+| Single probe | 230.91 s | 255.88 s | 10,096/10,100 | No retries | 4 | 7,584.6 (6,684–8,248) |
+| Fresh run with retries | 225.43 s | 252.81 s | 10,098/10,100 | 2/2 | 0 | 7,558.1 (6,608–8,232) |
+| Relay fix (`92bb931`) | 233.76 s | 259.88 s | 10,099/10,100 | 1/1 | 0 | 7,557.8 (6,592–8,016) |
+| Shared UDP buffers | 241.47 s | 267.88 s | 10,100/10,100 | None needed | 0 | 7,668.7 (6,628–9,892) |
+
+The retry limit is three probes per direction. First-pass results use
+the exit status of a single ping with a 0.4 s wait. On `92bb931` the one
+miss had a matching reply at 474.94 ms, before its retry. Both members
+had zero receive overflows. Earlier runs lack packet timing. RSS sums
+Mesh and its engine after probing, counting shared pages in each process.
+It excludes socket buffers. These are single runs on a shared four-core
+host with different monitoring overhead.
+
+**UDP receive queues.** On `92bb931` the namespace counters recorded
+7,065 receive overflows across 20 members through setup. During the
+sweep, 14 members added 499. Matching the per-socket deltas to the sweep
+isolated all 499 to the shared IPv4 Mesh socket. For one member the
+socket delta of 66 included 38 before the sweep. All 14 had hundreds of
+milliseconds of runnable time waiting for CPU near the drops. The
+counters do not identify the payloads. The roster socket also overflowed
+during setup and gets replaced on roster changes.
+
+Linux charged 960 bytes for a small virtual Ethernet datagram and
+2,304 for a full HELLO. The default 212,992-byte queue held only 92 of
+100 HELLO-sized packets without a read. With the receiver paused, a lab
+sender delivered 100 sets of four synthetic datagrams (36, 68, 119 and
+1,232 bytes) over the isolated link. The old client dropped 236 of 400.
+The new client queued all 400 in 518,400 bytes.
+
+Both [shared receivers](native/transport.c) request one existing roster
+window of maximum wire payloads per remote slot, including future joins.
+The lab kernel reported a 985,600-byte limit for a 492,800-byte request.
+Larger defaults are retained. Host limits and per-peer sockets are
+unchanged. Other operating systems can cap the request. These limits
+bound queue memory. Sustained throughput was not measured.
+
+The [scale regression](lab/managed.py) recorded zero receive overflows
+in all 101 namespaces during both setup and probing. Sampled queues
+reached 281,280 bytes on the outer socket and 536,640 on roster sync
+during setup. All 10,100 first probes returned, the slowest in 370.40 ms.
+The ICMP observer saw all four events per direction with no capture drops.
+The run took 8.00 s longer and averaged 110.9 KiB more RSS per member
+than `92bb931`. Monitoring differed between runs, so the comparison
+cannot isolate a setup-time or memory cost of the change. The same
+binary also passed offline interop, all three managed cases, exit and
+the default, reverse and idle WAN cases.
+
+A dynamic bridge exhausted the shared neighbor cache during earlier trials.
+Even a ping between virtual Ethernet interfaces returned ENOBUFS. The
+fixture now pins virtual Ethernet neighbors in its namespaces. It leaves
+host limits unchanged and supplies no Mesh endpoints or signed records.
+
+**Matched 101-member runs.** Each run used a fresh privileged Linux
+container on the same shared four-core host, the same image and the
+userspace engine. Both builds ran the same instrumented `2a18ac0`
+scale harness without packet capture. Only the client binary changed.
+The baseline completed the sweep but failed the overflow assertion.
+
+| Run | Build | Admission (s) | Full network (s) | First replies | Final failures | Overflows, setup / sweep |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | `92bb931` | 227.75 | 250.41 | 10,098 | 0 | 9,970 / 15 |
+| 2 | `2a18ac0` | 234.15 | 254.48 | 10,098 | 0 | 0 / 0 |
+| 3 | `2a18ac0` | 226.80 | 240.85 | 10,100 | 0 | 0 / 0 |
+
+Each sweep covered 10,100 directions. Memory below is in KiB per
+member after the sweep. Six `smaps_rollup` snapshots of Mesh and its
+engine, two seconds apart, give mean RSS and PSS. PSS apportions shared
+pages. The socket column is the time-weighted mean of cgroup v2
+`memory.stat` → `sock` over the same interval, divided by 101. Sampling
+targeted 250 ms throughout each run. This counts charged buffers across
+the container and excludes other kernel allocations such as socket
+metadata. Sampled maxima can miss short bursts.
+
+| Run | RSS | PSS | Socket buffers | RSS + buffers | PSS + buffers | Setup / sweep buffer maxima |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 7,569.2 | 6,786.0 | 422.4 | 7,991.7 | 7,208.4 | 439.8 / 448.0 |
+| 2 | 7,594.6 | 6,853.6 | 422.1 | 8,016.7 | 7,275.7 | 437.2 / 448.0 |
+| 3 | 7,452.6 | 6,711.6 | 422.1 | 7,874.6 | 7,133.6 | 428.4 / 446.0 |
+
+The two fixed runs averaged 247.7 s against 250.4 s for the baseline.
+Their first RSS snapshots averaged 7,506.9 against 7,528.6 KiB per member.
+With shared pages apportioned and buffers included, the mean changed by
+−3.8 KiB per member (−0.05%). Both time and memory varied more between
+the fixed runs than between build means. One baseline followed by two
+fixed runs cannot establish a small cost or speedup. The earlier increases
+did not repeat consistently. Run 2 also had two first-pass timeouts
+without any receive overflows. All four timeouts across runs cleared on
+the first retry.
+
+In a separate control, raising the receive limit on 20 empty UDP sockets
+left the buffer charge at zero. Queuing 4,000 datagrams raised it to
+9,256,960 bytes and closing the sockets returned it to zero.
+
+**Member relay regression.** On `9a77f25`, allowing the idle sampler its
+own UDP mapping let each endpoint slow its probes to 2.5 s and then 7.5 s.
+Only sending a probe reset its three-reply budget. The volunteer still
+probed every 350 ms. When a volunteer probe arrived just before the
+endpoint verified its own challenge, the next send moved out but the
+first reply had already used part of the budget. A timed trace showed
+the next two replies, then two suppressed replies and expiry of the
+volunteer's 1,050 ms deadline. With no added delay, the original TCP
+stream stopped after 2,304 echoes in 50.05 s, before scheduled rekey.
+
+The [path handler](native/node.c) now allows three replies per normal
+350 ms interval independently of outbound probes. An incoming probe can
+still wake a backed-off path. Only verified replies renew reachability.
+The new `--rekey-nat` test caught path loss on the old binary with the
+same 60 ms delay used for the simultaneous-open test. Without added
+delay, the corrected binary returned 8,582 matching echoes over 186.19 s.
+Both endpoint handshakes advanced and neither member stream reconnected.
+
+### Rerun on the ported branch
+
+The measurements above predate the merge of public discovery and on-link
+search. On 2026-12-23 the same lab ran on the ported code, userspace
+engine. All 28 WAN cases, offline interop, the three managed cases and
+exit passed in privileged x86-64 containers without external network.
+The unported client failed `--rekey-nat` after 21 s, when the volunteer lost
+one endpoint. The ported client kept both streams for the full 185 s.
+The managed and exit cases also passed on the Linux ARM64 kernel path.
+
+The 101-member case ran on two Linux ARM64 guests (four CPUs, 4 GiB each) on
+one host. Every run converged and every direction replied within two attempts:
+
+| Client | Full network (s) | First replies | Overflows, setup / sweep | Mean RSS (KiB) |
+|---|---:|---:|---:|---:|
+| Before the port | 242.59 | 10,091/10,100 | 23,553 / 1,306 | 7,443.4 |
+| Ported, run 1 | 207.16 | 10,100/10,100 | 18 / 0 | 6,491.4 |
+| Ported, run 2 | 242.81 | 10,097/10,100 | 0 / 0 | 7,223.9 |
+| Ported, run 3 | 238.64 | 10,100/10,100 | 407 / 0 | 6,948.7 |
+| Ported, run 4 | 225.19 | 10,100/10,100 | 0 / 0 | 6,914.4 |
+
+**Runs 1 and 3 fail the zero-overflow assertion.** The larger queues reduce
+setup loss but do not eliminate it. All drops were on the creator. In run 3,
+one-second socket samples showed them only on its roster sync socket, whose
+queue reached 785,280 of 985,600 bytes. Sampling saw about half of the drops
+because roster changes replace that socket. Why the creator falls behind is
+not established. The run before the port shared the host with run 2, and
+runs 3 and 4 ran together, so times and memory are not comparable.
+
+Offline interop needs `AXIS_INVITE_STUN` and `AXIS_HINT_MQTT` set empty in a
+guest without DNS. Otherwise resolving the public servers exceeds a 5 s test
+limit, before and after the port.
+
+Differences from the historical checklist:
+
+- The relay is a consenting member. `--reverse` checks outbound TCP to its
+  signed address over UDP tunnels. It cannot establish reachability on
+  a network that blocks all outer UDP.
+- `--dual` forces IPv4 loss and recovery. The current client prefers live
+  IPv4, so the former delay-based IPv6 win is historical.
+- `--diagnostics` checks blocked outbound observation, blocked return,
+  confirmed return and an alternate source port. The member observer
+  has no alternate source IP control. `--dual` separately varies the
+  destination IP and port for STUN.
 
 ## Project milestones
 

@@ -6,7 +6,6 @@
 enum {
     BLOCK = 1024, // same payload budget as candidate offers
     BLOCKS = (sizeof(Wire) + BLOCK - 1) / BLOCK,
-    WINDOW = 4, // empirical: limit outstanding work during live traffic
     RETRY_MS = 350 // same as UDP path probes
 };
 typedef struct {
@@ -134,7 +133,7 @@ int roster_poll(void) {
     if (sync_fd < 0) {
 #ifndef AXIS_PACKET_FLOW
         struct sockaddr_in src = member_addr(current);
-        int fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
+        int fd = member_udp(0);
         CHECK(fd >= 0 && !bind(fd, (struct sockaddr *)&src, sizeof src), "cannot bind membership sync");
         sync_fd = fd;
         sync_state.peer = -1;
