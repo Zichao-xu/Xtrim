@@ -2,7 +2,7 @@
 #include <sddl.h>
 #define enter_home() chdir(home)
 #define make_directory(p) win_private_dir(p, 0)
-#define replace_network(p) MoveFileExA(p, "network", MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)
+#define replace_record(p, name) MoveFileExA(p, name, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)
 
 int win_absolute(const char *p) {
     return *p == '/' || *p == '\\' || (*p && p[1] == ':' && (p[2] == '/' || p[2] == '\\'));

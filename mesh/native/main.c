@@ -9,7 +9,7 @@
 #else
 #include <sys/file.h>
 #define make_directory(p) mkdir(p, 0700)
-#define replace_network(p) (!rename(p, "network"))
+#define replace_record(p, name) (!rename(p, name))
 #define absolute_path(p) (*(p) == '/')
 #endif
 
@@ -124,22 +124,25 @@ static void publish(const char *path, Bundle *out) {
 }
 Options options;
 
-static void persist(Bundle *bundle) {
-    char tmp[] = ".network-XXXXXX";
+static void local_record(const char *name, const void *data, size_t size) {
+    char tmp[] = ".record-XXXXXX";
 #ifdef _WIN32
     int out = _mktemp_s(tmp, sizeof tmp) ? -1 : open(tmp, O_CREAT | O_EXCL | O_WRONLY, 0600);
 #else
     int out = mkstemp(tmp);
 #endif
-    size_t size = policy_size(&bundle->p) + sizeof bundle->sig;
-    CHECK(out >= 0 && write(out, encoded(bundle), size) == (ssize_t)size && !fsync(out) && !close(out) &&
-              replace_network(tmp),
-          "cannot persist network");
+    CHECK(out >= 0 && write(out, data, size) == (ssize_t)size && !fsync(out) && !close(out) &&
+              replace_record(tmp, name),
+          "cannot persist local record");
 #ifndef _WIN32
     int home = open(".", O_RDONLY | O_DIRECTORY);
-    CHECK(home >= 0 && !fsync(home), "cannot sync network");
+    CHECK(home >= 0 && !fsync(home), "cannot sync local record");
     close(home);
 #endif
+}
+
+static void persist(Bundle *bundle) {
+    local_record("network", encoded(bundle), policy_size(&bundle->p) + sizeof bundle->sig);
 }
 
 static Bundle b, next;
@@ -220,7 +223,7 @@ static void choose_exit(const char *id) {
     read_bundle("network", &b, 1);
     verify(&b);
     CHECK(exit_member(&b.p, -1, id) >= 0, "choose a signed exit from axis peers");
-    save_exact("exit-node", id, strlen(id));
+    local_record("exit-node", id, strlen(id));
     puts("Exit chosen. Restart the connection to apply; IPv4 and DNS then go through it.");
 }
 static void up(void) {
