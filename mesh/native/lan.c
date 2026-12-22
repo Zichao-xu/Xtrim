@@ -475,7 +475,17 @@ static void exit_tick(void) {
         dns.fd = -1;
         dns.done = 1;
         exit_dns(ip, device);
+#ifdef __APPLE__
+        // XNU looks up 0.0.0.0 for the IP_BOUND_IF fallback. Leave this-network
+        // space (0/8) alone so that lookup still finds the physical default.
+        for (int bits = 8; bits >= 2; --bits) {
+            char prefix[16];
+            snprintf(prefix, sizeof prefix, "%d.0.0.0/%d", 1 << (8 - bits), bits);
+            add_route(prefix);
+        }
+#else
         add_route("0.0.0.0/1");
+#endif
         add_route("128.0.0.0/1");
         printf("Routing IPv4 and system DNS via %s. IPv6 stays local.\n", ip);
         return;

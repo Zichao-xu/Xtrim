@@ -67,7 +67,13 @@ with tempfile.TemporaryDirectory() as tmp:
     run("--home", "creator", "set-exit", me["ip"], "192.0.2.1")
     run("--home", "creator", "exit", me["ip"])
     assert choice.read_text() == me["ip"]
+    for value in (me["ip"], me["id"], me["id"]):
+        run("--home", "creator", "exit", value)
+        assert choice.read_text() == value
+    run("--home", "creator", "exit", "192.0.2.99", error="signed exit")
+    assert choice.read_text() == me["id"]
     run("--home", "creator", "connect", error="select another signed exit")  # never itself
+    run("--home", "creator", "exit", "off")
     run("--home", "creator", "exit", "off")
     assert not choice.exists()
     print("Exit choice: only a signed exit, kept locally, cleared with off")

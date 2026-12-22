@@ -9,19 +9,6 @@ static int pledged(const Policy *p) {
     return !p->delegation.claimed && designated(p) >= 0 &&
            valid_until(p->delegation.grant.until) > (uint64_t)time(NULL);
 }
-static void local_record(const char *name, const void *data, size_t n) {
-    char tmp[64];
-    snprintf(tmp, sizeof tmp, ".%s.tmp", name);
-    unlink(tmp);
-    save_exact(tmp, data, n);
-#ifdef _WIN32
-    CHECK(MoveFileExA(tmp,name,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH), "cannot persist delegation");
-#else
-    CHECK(!rename(tmp,name), "cannot persist delegation");
-    int dir = open(".", O_RDONLY|O_DIRECTORY);
-    CHECK(dir >= 0 && !fsync(dir) && !close(dir), "cannot sync delegation");
-#endif
-}
 static void stop_worker(void) { worker_running(-1); }
 static int redemption_notice(void) {
     if (candidate >= 0 && now >= offer_until) { candidate = -1; unlink("redeemer"); }
