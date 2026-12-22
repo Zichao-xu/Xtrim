@@ -7,33 +7,10 @@ from pathlib import Path
 
 
 def exercise(app, root, inside, launch, stop, wait, remap, hint_test):
-    def run(n, *args, data=None, home=None, ok=True):
-        p = sp.run(inside(n, app, "--home", root/(home or n), *args),
-                   input=data, capture_output=True, text=True, timeout=15)
-        assert (p.returncode == 0) == ok, p.stderr
-        return p.stdout if ok else p.stderr
-
-    def invite(n, name, home=None):
-        ticket = root/(name+".ticket")
-        server = launch(n, name+"-invite.log", "sh", "-ec",
-                        'echo fixture > "$3.in"; exec "$1" --home "$2" invite 45 < "$3.in" > "$3"',
-                        "mesh", app, root/(home or n), ticket)
-        wait(lambda: ticket.exists() and ticket.stat().st_size)
-        return server, ticket
-
-    def tunnel(n, *args, ticket="/dev/null"):
-        return launch(n, n+".log", "unshare", "--mount", "--propagation", "private",
-                      "sh", "-ec", 'mount --bind "$1" /run/axis; shift; exec "$@"',
-                      "mesh", root/(n+"-run"), "sh", "-ec",
-                      'if [ "$4" = accept ]; then "$@" < "$0"; set -- "$1" "$2" "$3" connect; fi; exec "$@" < "$0"',
-                      ticket, app, "--home", root/n, *args)
-
-    def log(n):
-        return (root/(n+".log")).read_text()
-
-    def address(n):
-        rows = json.loads(run(n, "peers", "--json"))["members"]
-        return next(row["ip"] for row in rows if row["self"])
+    from managed import Managed
+    mesh = Managed(app, root, inside, launch, wait)
+    run, invite, tunnel = mesh.run, mesh.invite, mesh.tunnel
+    log, address = mesh.log, mesh.address
 
     def ping(n, dest):
         return sp.run(inside(n, "ping", "-c1", "-W1", dest), timeout=3,
@@ -80,7 +57,7 @@ def exercise(app, root, inside, launch, stop, wait, remap, hint_test):
         print("STUN alone failed on two inbound filters as expected", flush=True)
         os.environ["AXIS_HINT_MQTT"] = "192.0.2.1:1884,192.0.2.1:1883"
         server, token = invite("a", "both")
-        tunnel("b", "accept", ticket=token)
+        tunnel("b", "connect", ticket=token)
         wait(lambda: "Signed peer routes ready" in log("b"))
         assert server.wait(timeout=6) == 0
         assert "Authenticated address hint" in log("both-invite")
@@ -108,7 +85,7 @@ def exercise(app, root, inside, launch, stop, wait, remap, hint_test):
     h = tunnel("h", "connect", "--share-invites")
     wait(lambda: "Signed peer routes ready" in log("h"))
     server, token = invite("h", "first")
-    a = tunnel("a", "accept", ticket=token)
+    a = tunnel("a", "connect", ticket=token)
     wait(lambda: "Signed peer routes ready" in log("a"))
     assert server.wait(timeout=6) == 0
     ha = address("h")
@@ -129,7 +106,7 @@ def exercise(app, root, inside, launch, stop, wait, remap, hint_test):
     run("b", "accept", data=wrong.hex()+"\n", home="forged", ok=False)
     assert not (root/"forged/network").exists() and server.poll() is None
     assert len(json.loads(run("a", "peers", "--json"))["members"]) == 2
-    tunnel("b", "accept", ticket=token)
+    tunnel("b", "connect", ticket=token)
     wait(lambda: "Signed peer routes ready" in log("b"))
     assert server.wait(timeout=6) == 0
     assert "Invitation delivered through a consenting member" in log("b")

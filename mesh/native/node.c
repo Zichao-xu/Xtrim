@@ -11,7 +11,7 @@ typedef struct {
     // Keep one challenge per cadence inside the existing path deadline.
     Challenge probes[DEADLINE / INTERVAL];
     uint8_t extra[32];
-    int64_t expires, deadline, probe, next_hint, pending_until;
+    int64_t expires, deadline, probe, answer_until, next_hint, pending_until;
     uint64_t received, seq;
     int mapped, outstanding, answers, misses;
     double rtt, loss;
@@ -383,7 +383,6 @@ static void probe(int i, int f, Path *p) {
     memmove(p->probes + 1, p->probes, p->outstanding * sizeof(Challenge));
     p->outstanding++;
     p->probes[0].sent = now;
-    p->answers = 0;
     p->misses++;
     p->probe = now + (p->misses >= 10 ? 5000 : INTERVAL);
     randombytes(p->probes[0].nonce, 32);
@@ -475,14 +474,18 @@ void node_tick(void) {
         }
 }
 static void answer(int i, int f, Path *p, const uint8_t *nonce) {
-    // A joining device can finish adapter setup after we have backed off.
-    // Restore the normal probe cadence on its signed tuple, never trust
-    // the inbound probe as evidence and never exceed the normal rate.
-    if (p->probe > now + INTERVAL && !p->answers)
-        p->probe = now + INTERVAL;
-    if (p->answers >= 3)
-        return;
+    // Our measured NAT lifetime slows our probes, not the peer's. Bound
+    // replies per normal interval even when the two cadences differ.
+    if (now >= p->answer_until) {
+        p->answer_until = now + INTERVAL;
+        p->answers = 0;
+    }
+    if (p->answers >= 3) return;
     p->answers++;
+    // A late joiner can wake a backed-off path. Only a verified round
+    // trip may renew it. Leave a live path's measured cadence alone.
+    if (now >= p->deadline && p->probe > now + INTERVAL)
+        p->probe = now + INTERVAL;
     uint8_t msg[128], out[68];
     size_t o = prefix(msg);
     memcpy(msg + o, members[i].key, 32);

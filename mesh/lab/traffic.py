@@ -6,7 +6,7 @@ import time
 
 with socket.socket() as s:
     s.settimeout(8)
-    src, dst = sys.argv[2:] if len(sys.argv) == 4 else ("10.77.0.1", "10.77.0.2")
+    src, dst = sys.argv[2:4]
     address = (dst, 28000)
     if sys.argv[1] == "server":
         s.bind(address)
@@ -18,7 +18,7 @@ with socket.socket() as s:
     else:
         s.bind((src, 0))
         s.connect(address)
-        for i in range(12000 if sys.argv[2:] == ["--rekey"] else 3000):
+        for i in range(12000 if "--rekey" in sys.argv[2:] else 3000):
             data = i.to_bytes(8, "big") * 128
             s.sendall(data)
             received = bytearray()
