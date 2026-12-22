@@ -135,7 +135,6 @@ A private invitation pins the admin fingerprint and carries a random
 one-time secret and address hints. Direct admission opens UDP and TCP
 on the discovery port and races eligible IPv4 and IPv6 addresses. A
 private IPv4 address is eligible only on a matching local subnet.
-External discovery and signaling are disabled by default.
 
 An updated recipient starts UDP checks while dialing TCP. It gives UDP
 one normal probe interval (350 ms) before using a ready stream. Direct

@@ -8,7 +8,7 @@ package before creating the tag and syncing the repositories.
 
 ## Windows
 
-Check the [first submission](https://github.com/microsoft/winget-pkgs/pull/511619).
+Check the [first submission](https://github.com/microsoft/winget-pkgs/pull/512185).
 Once the community catalog lists AXIS, use PowerShell:
 
 ```powershell
