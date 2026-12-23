@@ -15,12 +15,12 @@ Use the graphical client on a desktop or mobile device. Servers, routers, and em
 Flutter and Dart provide a shared graphical interface and connection model. The app uses the same enrollment, peer configuration, and connection status interfaces across systems.
 
 - [AXIS](..) provides the encrypted transport.
-- [AXIS Platform](../platform/README.md#system-integrations) handles native tunnel integration and packaging by system.
+- [AXIS Platform](https://github.com/Zichao-xu/AXIS/blob/main/platform/README.md#system-integrations) handles native tunnel integration and packaging by system.
 - [AXIS Mesh](mesh.md) handles enrollment, peer configuration, and path selection.
 
 ## iPhone integration
 
-[Xtrim for iPhone](https://github.com/Zichao-xu/Xtrim/tree/main/platforms/ios) connects the Flutter dashboard to a packet tunnel extension. The app lives in the Xtrim repository. The provider, status transport and packet adapter live in [`platform/ios`](../platform/ios). The extension runs native Mesh and AXIS for one managed format 7 network. By default only signed IPv4 member addresses enter the tunnel. A user can opt into an administrator-authorized [IPv4 exit](../mesh/native/MANAGED.md#exit-and-subnet-authorization).
+[Xtrim for iPhone](https://github.com/Zichao-xu/Xtrim/tree/main/platforms/ios) connects the Flutter dashboard to a packet tunnel extension. The app lives in the Xtrim repository. The provider, status transport and packet adapter live in [`platform/ios`](../mesh/ios). The extension runs native Mesh and AXIS for one managed format 7 network. By default only signed IPv4 member addresses enter the tunnel. A user can opt into an administrator-authorized [IPv4 exit](../mesh/native/MANAGED.md#exit-and-subnet-authorization).
 
 ## macOS integration
 

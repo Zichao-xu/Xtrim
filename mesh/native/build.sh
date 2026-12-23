@@ -17,9 +17,8 @@ compile() {
         -I"$axis/platform/kernel" -I"$axis/platform/linux/kmod" "$@"
 }
 # The engine is AXIS itself, unchanged: a separate program next to Mesh.
-compile -O2 -s -static -pthread -Wl,--gc-sections -o "$out/axis-tun" \
-    "$core/tools/axis-tun.c" "$core"/src/*.c "$core/src/pq_asm.S" "$@"
+compile -O2 -s -static -pthread -Wl,--gc-sections -o "$out/axis" \
+    "$core/tools/axis.c" "$core"/src/*.c "$core/src/pq_asm.S" "$@"
 . ./deps.sh
-compile -s -static -pthread -Wl,--gc-sections -o "$out/axis-mesh" \
+compile -s -static -pthread -Wl,--gc-sections -o "$out/xtrim-mesh" \
     "$core"/src/*.c "$core/src/pq_asm.S" "$@"
-ln -sf axis-mesh "$out/mesh"

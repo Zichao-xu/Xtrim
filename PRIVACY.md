@@ -24,7 +24,7 @@ STUN services see your source address and port. MQTT brokers can see your
 address, timing, topic identifiers and encrypted address messages. Operators
 control their own logs and retention. See the [service list and configuration](mesh/native/MANAGED.md#internet-discovery).
 
-With the Mesh service stopped, run `axis mesh internet off` in the relevant
+With the Mesh service stopped, run `xtrim mesh internet off` in the relevant
 home to disable public presets. Explicit AXIS_INVITE_STUN and AXIS_HINT_MQTT
 settings override the presets. Clear any custom settings as well. This may
 limit cross-network connections. Local discovery and peer traffic continue

@@ -17,7 +17,7 @@ static const char *user_reason(void) {
 }
 static volatile sig_atomic_t stopping;
 #ifndef AXIS_PACKET_FLOW
-// The engine, axis-tun next to this program, is a process of its own. It gets the interface as a
+// The engine, axis next to this program, is a process of its own. It gets the interface as a
 // profile on standard input, its peers as WireGuard's UAPI "set", and ends when that input closes.
 static char device[IFNAMSIZ];
 static void engine_profile(char *out, size_t cap, const Card *self, const char *priv, unsigned port) {
@@ -87,10 +87,10 @@ static void cleanup(void) {
     // Runs after exit DNS and endpoint pins have been restored. Re-open the
     // signed network and let the normal startup recreate routes and sessions.
     if (!stopping && retry && !getenv("AXIS_MESH_RECONNECT")) {
-        fprintf(stderr, "AXIS Mesh: reconnecting in userspace (no-driver)\n");
+        fprintf(stderr, "Xtrim: reconnecting in userspace (no-driver)\n");
         if (setenv("AXIS_MESH_RECONNECT", "1", 1)) _exit(1);
         execv(executable, mesh_argv);
-        perror("AXIS Mesh restart");
+        perror("Xtrim restart");
         _exit(1);
     }
 }
@@ -162,7 +162,7 @@ static void launch(const Card *self, const char *priv) {
     unsigned listen = 42100;
 #ifdef __APPLE__
     uint32_t size = sizeof executable;
-    CHECK(!_NSGetExecutablePath(executable, &size), "cannot locate AXIS Mesh");
+    CHECK(!_NSGetExecutablePath(executable, &size), "cannot locate Xtrim");
     // An outbound session can coexist with a listening gateway: take a free source port. The
     // kernel path needs a nonzero one.
     struct sockaddr_in a = {.sin_family = AF_INET};
@@ -175,11 +175,11 @@ static void launch(const Card *self, const char *priv) {
     strcpy(executable, "/proc/self/exe");
 #endif
     char path[PATH_MAX], profile[512];
-    CHECK(realpath(executable, path), "cannot locate AXIS Mesh");
+    CHECK(realpath(executable, path), "cannot locate Xtrim");
     char *base = strrchr(path, '/') + 1;
-    CHECK((size_t)(base - path) + sizeof "axis-tun" <= sizeof path, "path too long");
-    strcpy(base, "axis-tun");
-    CHECK(!access(path, X_OK), "axis-tun is missing next to AXIS Mesh");
+    CHECK((size_t)(base - path) + sizeof "axis" <= sizeof path, "path too long");
+    strcpy(base, "axis");
+    CHECK(!access(path, X_OK), "axis is missing next to Xtrim");
     int fds[2];
     CHECK(!pipe(fds) && !fcntl(fds[1], F_SETFD, FD_CLOEXEC), "cannot prepare configuration pipe");
     engine_profile(profile, sizeof profile, self, priv, listen);
@@ -191,7 +191,7 @@ static void launch(const Card *self, const char *priv) {
         if (dup2(fds[0], STDIN_FILENO) < 0)
             _exit(1);
         close(fds[0]);
-        execl(path, "axis-tun", "-f", "-", (char *)0);
+        execl(path, "axis", "-f", "-", (char *)0);
         _exit(127);
     }
     close(fds[0]);
@@ -589,7 +589,7 @@ int worker_running(int action) {
         child = NULL;
     }
     if (!child && action > 0) {
-        char file[MAX_PATH], args[] = "axis-mesh --home . redeem-pending";
+        char file[MAX_PATH], args[] = "xtrim-mesh --home . redeem-pending";
         STARTUPINFOA si = {.cb=sizeof si};
         PROCESS_INFORMATION pi;
         DWORD n = GetModuleFileNameA(NULL, file, MAX_PATH);
@@ -613,7 +613,7 @@ int worker_running(int action) {
         child = fork();
         if (!child) {
             for (long fd=3; fd<limit; fd++) close(fd);
-            execl(executable, "axis-mesh", "--home", ".", "redeem-pending", (char *)0);
+            execl(executable, "xtrim-mesh", "--home", ".", "redeem-pending", (char *)0);
             _exit(127);
         }
     }

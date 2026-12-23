@@ -111,7 +111,7 @@ static void line(const char *fmt, ...) {
 static void title(const char *s) {
     dimensions();
     printf("\033[H\033[2J%s", colors ? "\033[1;36m" : "");
-    line("AXIS  /  %s", s);
+    line("Xtrim  /  %s", s);
     if (colors)
         printf("\033[0m");
 }
@@ -201,7 +201,7 @@ static void action(const Action *m, int json, char *iface, Peer *p) {
         if (strstr(f, "Interface ("))
             def = iface;
         if (eq(f, "Installed service name"))
-            def = "axis";
+            def = "xtrim";
         if (p && strstr(f, "Peer public key"))
             def = p->key;
         if (p && eq(f, "IP address"))

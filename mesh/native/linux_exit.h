@@ -1,7 +1,7 @@
 // resolvectl/resolvconf own the DNS state. Undo only what this process set.
 static char dns_undo[128];
 static void restore_dns(void) {
-    if (system(dns_undo)) fprintf(stderr, "AXIS Mesh: check DNS configuration\n");
+    if (system(dns_undo)) fprintf(stderr, "Xtrim: check DNS configuration\n");
 }
 static void exit_dns(const char *address, const char *iface) {
     char cmd[256];

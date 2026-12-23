@@ -8,15 +8,14 @@ import re
 import shutil
 from pathlib import Path
 import subprocess
-import tarfile
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "axis"
+NAME = "xtrim"
 ARCH = {"arm64": ("aarch64_cortex-a53", 183), "amd64": ("x86_64", 62)}
 FORMATS = ["deb", "rpm", "archlinux", "apk", "ipk"]  # no runtime dependencies (D017)
-NOTICES = ["AXIS", "BoringSSL", "OpenSSL", "mldsa-native", "mlkem-native", "musl"]
+NOTICES = ["AXIS", "BoringSSL", "OpenSSL", "mldsa-native", "mlkem-native", "musl", "libjuice", "miniupnpc"]
 
 
 def digest(data):
@@ -31,55 +30,24 @@ def checked(path, manifest):
     return data
 
 
-def stage(folder, cpu, tree, manifest):
-    data = checked(folder / f"axis-mesh-linux-{cpu}.tar.gz", manifest)
-    doc = tree / "usr/share/doc/axis-mesh"
-    binary = tree / "usr/lib/axis-mesh/axis-mesh"
-    files = {"axis-mesh": binary, "README.md": doc / "README.md",
-             "source/NOTICE": doc / "NOTICE"}
-    for name in NOTICES:
-        files["notices/" + name] = doc / "notices" / name
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-        # Historical archives predate the optional gateway and ICE libraries.
-        if "axis-mesh/source/deps.sh" in archive.getnames():
-            for name in ("libjuice", "miniupnpc"):
-                files["notices/" + name] = doc / "notices" / name
-        for name, dest in files.items():
-            member = archive.getmember("axis-mesh/" + name)
-            if not member.isfile() or not member.size:
-                raise ValueError(name)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(archive.extractfile(member).read())
-            dest.chmod(0o755 if dest == binary else 0o644)
-    elf = binary.read_bytes()
-    if elf[:6] != b"\x7fELF\x02\x01" or int.from_bytes(elf[18:20], "little") != ARCH[cpu][1]:
-        raise ValueError(f"Wrong target for {cpu}")
-    binary.with_name("axis-tun").symlink_to("../axis/axis-tun")  # one engine, installed by add_client
-    (tree / "usr/bin").mkdir()
-    (tree / "usr/bin/axis-mesh").symlink_to("../lib/axis-mesh/axis-mesh")
-
-
-def add_client(folder, cpu, tree):
-    name = f"axis-linux-{cpu}"
-    data = checked(folder / (name + ".zip"), folder / "SHA256SUMS")
-    private = tree / "usr/lib/axis"
-    private.mkdir()
-    doc = tree / "usr/share/doc/axis"
-    doc.mkdir()
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        mesh = (tree / "usr/lib/axis-mesh/axis-mesh").read_bytes()
-        if z.read(name + "/lib/axis-mesh/axis-mesh") != mesh:
-            raise ValueError(f"Mismatched Mesh and terminal builds for {cpu}")
-        for tool in ("axis", "axis-tun"):
-            binary = z.read(name + "/" + tool)
-            if binary[:6] != mesh[:6] or binary[18:20] != mesh[18:20]:
+def stage(folder, cpu, tree):
+    """The client bundle for one CPU, as /usr/lib/xtrim."""
+    name = f"xtrim-linux-{cpu}"
+    private, doc = tree / "usr/lib/xtrim", tree / "usr/share/doc/xtrim"
+    (doc / "notices").mkdir(parents=True)
+    private.mkdir(parents=True)
+    with zipfile.ZipFile(io.BytesIO(checked(folder / (name + ".zip"), folder / "SHA256SUMS"))) as z:
+        for tool in ("xtrim", "xtrim-mesh", "axis"):
+            elf = z.read(f"{name}/{tool}")
+            if elf[:6] != b"\x7fELF\x02\x01" or int.from_bytes(elf[18:20], "little") != ARCH[cpu][1]:
                 raise ValueError(f"Wrong target for {tool} on {cpu}")
-            (private / tool).write_bytes(binary)
+            (private / tool).write_bytes(elf)
             (private / tool).chmod(0o755)
-        for file in ("LICENSE", "LICENSE-mldsa-native", "TERMINAL.md", "axis.conf.example"):
-            (doc / file).write_bytes(z.read(name + "/" + file))
-    (private / "axis-mesh").symlink_to("../axis-mesh/axis-mesh")
-    (tree / "usr/bin/axis").symlink_to("../lib/axis/axis")
+        for file in ("LICENSE", "README.md", "MANAGED.md", "TERMINAL.md", "axis.conf.example", "source/NOTICE",
+                     *("notices/" + n for n in NOTICES)):
+            (doc / Path(file).name if file == "source/NOTICE" else doc / file).write_bytes(z.read(f"{name}/{file}"))
+    (tree / "usr/bin").mkdir()
+    (tree / "usr/bin/xtrim").symlink_to("../lib/xtrim/xtrim")
 
 
 def package(cpu, tree, out, keys, version, router=False):
@@ -94,8 +62,8 @@ def package(cpu, tree, out, keys, version, router=False):
             contents.append(dict(src=str(path), dst=dst, file_info=dict(mode=path.stat().st_mode & 0o777)))
     arch = ARCH[cpu][0]
     cfg = dict(name=NAME, arch=cpu, platform="linux", version=version, release="1",
-               maintainer="AXIS Packages <86253726+Zichao-xu@users.noreply.github.com>",
-               description="AXIS terminal client and Mesh", license="MIT",
+               maintainer="Xtrim Packages <86253726+Zichao-xu@users.noreply.github.com>",
+               description="Connects your devices over AXIS", license="MIT",
                contents=contents, section="net", priority="optional", ipk=dict(arch=arch))
     if router:
         cfg["scripts"] = dict(postinstall=str(ROOT / "openwrt/postinst"))
@@ -128,10 +96,8 @@ def package(cpu, tree, out, keys, version, router=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mesh", type=Path)
-    parser.add_argument("--axis", type=Path, help="Linux ZIP directory (defaults to mesh directory)")
+    parser.add_argument("bundles", type=Path, help="Directory with the Linux ZIPs and their SHA256SUMS")
     parser.add_argument("--tag", default=(ROOT / "VERSION").read_text().strip())
-    parser.add_argument("--manifest", type=Path, help="Approved Mesh checksums for offline signing")
     parser.add_argument("--keys", type=Path, help="Explicit offline signing directory")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
@@ -142,8 +108,6 @@ def main():
     args.out = args.out or ROOT / "dist" / version
     if os.geteuid() != 0:
         parser.error("Use a disposable Linux builder as root for APK file ownership")
-    if args.keys and not args.manifest:
-        parser.error("Provide an independently approved Mesh manifest for signing")
     if args.out.exists():
         parser.error("Choose a fresh output directory")
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -153,12 +117,11 @@ def main():
         out.mkdir()
         for cpu in ARCH:
             tree = Path(tmp) / cpu
-            stage(args.mesh, cpu, tree, args.manifest or args.mesh / "SHA256SUMS")
-            add_client(args.axis or args.mesh, cpu, tree)
+            stage(args.bundles, cpu, tree)
             router = Path(tmp) / (cpu + "-router")
             shutil.copytree(tree, router, symlinks=True)
-            for script, path in (("axis.init", "etc/init.d/axis-mesh"),
-                                 ("gateway", "usr/lib/axis-mesh/gateway")):
+            for script, path in (("xtrim.init", "etc/init.d/xtrim"),
+                                 ("gateway", "usr/lib/xtrim/gateway")):
                 dest = router / path
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / "openwrt" / script, dest)

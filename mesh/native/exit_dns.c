@@ -51,7 +51,7 @@ static void restore_dns(void) {
 
 void exit_dns(const char *address, const char *device) {
     // One active exit per host. Temporary values also disappear on a crash.
-    session = SCDynamicStoreCreate(NULL, CFSTR("AXIS Exit DNS"), NULL, NULL);
+    session = SCDynamicStoreCreate(NULL, CFSTR("Xtrim Exit DNS"), NULL, NULL);
     CHECK(session && !atexit(restore_dns), "cannot open system DNS session");
     CFStringRef ip = CFStringCreateWithCString(NULL, address, kCFStringEncodingASCII);
     const void *servers[] = {ip}, *domains[] = {CFSTR("")};
@@ -66,7 +66,7 @@ void exit_dns(const char *address, const char *device) {
                                               &kCFTypeDictionaryKeyCallBacks,
                                               &kCFTypeDictionaryValueCallBacks);
     Boolean added = SCDynamicStoreAddTemporaryValue(session,
-        CFSTR("State:/Network/Service/AXIS-Exit/DNS"), dns);
+        CFSTR("State:/Network/Service/Xtrim-Exit/DNS"), dns);
     CFRelease(dns);
     for (int i = 0; i < 4; i++)
         CFRelease(values[i]);

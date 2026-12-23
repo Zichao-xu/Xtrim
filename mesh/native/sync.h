@@ -202,11 +202,11 @@ void roster_receive(void) {
         if (s.kind == 'I' && n == HEADER) {
             if (helper == i) helper_until = now + 3 * NOTICE_MS;
             if (!options.invitations && helper < 0) {
-                int fd = open(".axis-invite-helper.tmp", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+                int fd = open(".xtrim-invite-helper.tmp", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
                 if (fd >= 0) {
                     int ok = write(fd, b.p.nodes[i].key, 65) == 65;
                     close(fd);
-                    if (!ok || rename(".axis-invite-helper.tmp", "invite-helper")) unlink(".axis-invite-helper.tmp");
+                    if (!ok || rename(".xtrim-invite-helper.tmp", "invite-helper")) unlink(".xtrim-invite-helper.tmp");
                     else { helper = i; helper_until = now + 3 * NOTICE_MS; }
                 }
             }

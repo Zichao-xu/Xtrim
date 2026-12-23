@@ -34,7 +34,7 @@ _Noreturn void flow_fail(void);
 #define CHECK(x, msg)                                                                                   \
     do {                                                                                                \
         if (!(x)) {                                                                                     \
-            fprintf(stderr, "AXIS Mesh: %s\n", msg);                                                    \
+            fprintf(stderr, "Xtrim: %s\n", msg);                                                    \
             MESH_FAIL();                                                                                    \
         }                                                                                               \
     } while (0)

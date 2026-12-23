@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/../openwrt"
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-sed -e "s|/etc/axis-mesh-pq|$d|g;s|/etc/init.d/axis-mesh|$d/service|g" postinst >"$d/post"
+sed -e "s|/etc/xtrim|$d|g;s|/etc/init.d/xtrim|$d/service|g" postinst >"$d/post"
 cat >"$d/service" <<'MOCK'
 #!/bin/sh
 case "$1" in
@@ -27,7 +27,7 @@ touch "$d/running"
 sh "$d/post"
 test -f "$d/refreshed"
 
-sed -e "s|/etc/axis-mesh-pq|$d|g;s|/usr/sbin/dnsmasq|$d/service|g;s|/usr/lib/axis-mesh/gateway|gateway_mock|g" axis.init >"$d/init"
+sed -e "s|/etc/xtrim|$d|g;s|/usr/sbin/dnsmasq|$d/service|g;s|/usr/lib/xtrim/gateway|gateway_mock|g" xtrim.init >"$d/init"
 . "$d/init"
 procd_open_instance() { :; }
 procd_set_param() { echo "$*" >>"$d/params"; }
@@ -37,7 +37,7 @@ echo test >"$d/network"
 start_service
 test "$(cat "$d/sync")" = sync
 # Exercise actual gateway configuration against an isolated fake firewall.
-sed -e "s|/etc/axis-mesh-pq|$d|g;s|/usr/lib/axis-mesh/axis-mesh|$d/mesh|g;s|/etc/config/firewall|$d/firewall|g;s|/etc/init.d/axis-mesh|$d/service|g" gateway >"$d/gateway"
+sed -e "s|/etc/xtrim|$d|g;s|/usr/lib/xtrim/xtrim-mesh|$d/mesh|g;s|/etc/config/firewall|$d/firewall|g;s|/etc/init.d/xtrim|$d/service|g" gateway >"$d/gateway"
 touch "$d/firewall"
 printf '#!/bin/sh\necho "192.0.2.2 self member-1 $role $subnet 00"\n' >"$d/mesh"
 chmod +x "$d/mesh"

@@ -7,7 +7,7 @@ and **4 of 4 defensive reviews** complete. The [milestones](#project-milestones)
 are counted separately. The [Python results](https://github.com/Zichao-xu/AXIS-mesh/blob/2e8cfc9/AUDIT.md#historical-python-results) are retained for comparison.
 
 The checklist below records historical results. The [format 7 lab](#format-7-lab)
-covers the current [D017](../docs/kb/decisions/D017-one-way-to-form-a-network.md)
+covers the current [D017](https://github.com/Zichao-xu/AXIS/blob/main/docs/kb/decisions/D017-one-way-to-form-a-network.md)
 admission and paths. Earlier WAN and LAN results used the retired hub,
 seeds and beacons (commit 2843a71). See also the [field and controlled
 trials](research/README.md#native-measurements). The fleet-wide success target
@@ -254,7 +254,7 @@ counted once. The original audit covered 44 technical items.
 | Defensive reviews | 4 | 0 |
 
 The [per-item audit](#per-item-status) records the evidence and remaining
-work. The [Linux arm64 VM runs](../docs/HANDOFF.md) cover live signed edits
+work. The [Linux arm64 VM runs](https://github.com/Zichao-xu/AXIS/blob/main/docs/HANDOFF.md) cover live signed edits
 with both data paths and 22 WAN cases. The [field checks](research/README.md#native-measurements) cover
 public IPv4, STUN, two carrier access networks and Wi-Fi to cellular handoff. Section E counts completed
 measurements. Its experiments are excluded from release binaries.

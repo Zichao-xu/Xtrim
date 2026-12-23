@@ -2,12 +2,12 @@
 
 Run as root inside a disposable Linux VM or privileged container with TUN,
 iproute2, ping, util-linux, nftables and Python 3.10+ for the test harness.
-Extract the matching Mesh archive first. Keep its axis-tun engine next
+Extract the matching Mesh archive first. Keep its axis engine next
 to the executable. Use a guest with no route from the test networks to
 external hosts.
 
 ```sh
-app="$PWD/axis-mesh/axis-mesh"
+app="$PWD/xtrim-mesh/xtrim-mesh"
 python3 native/interop.py "$app"
 python3 lab/three.py "$app" --exit
 ```
@@ -78,7 +78,7 @@ on both ends and rejects a direct result. Both cases verify at least
 Use a disposable Linux container. Use `AXIS_MESH_USER=configured`
 for an explicit userspace run. The default follows the normal engine policy.
 The namespaces have no physical uplink. As in the three-member checks, the
-harness runs the Mesh commands behind `axis create`, `invite` and `join`
+harness runs the Mesh commands behind `xtrim create`, `invite` and `join`
 (`accept` then `connect`), without installing boot services.
 
 ```sh

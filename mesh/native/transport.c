@@ -280,7 +280,7 @@ int member_udp(int f) {
     if (fd >= 0 && !getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) && current < bytes) {
         if (setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char *)&bytes, sizeof bytes) ||
             getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) || current < bytes)
-            fprintf(stderr, "AXIS Mesh: UDP receive buffer below full roster budget\n");
+            fprintf(stderr, "Xtrim: UDP receive buffer below full roster budget\n");
     }
     return fd;
 }

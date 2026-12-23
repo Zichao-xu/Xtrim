@@ -1,17 +1,17 @@
-# AXIS Mesh native client
+# Xtrim native client
 
-Mesh has one network format, managed format 7 ([D017](../../docs/kb/decisions/D017-one-way-to-form-a-network.md)).
-`axis create`, `axis invite` and `axis join` form a network and install the
-background service ([client guide](../../app/README.md#form-a-network)). See
+Mesh has one network format, managed format 7 ([D017](https://github.com/Zichao-xu/AXIS/blob/main/docs/kb/decisions/D017-one-way-to-form-a-network.md)).
+`xtrim create`, `xtrim invite` and `xtrim join` form a network and install the
+background service ([client guide](../../cli/README.md#form-a-network)). See
 [managed Mesh](MANAGED.md) for admission, automatic paths and signed roster
 updates. Signing reads the administrator passphrase from the terminal or
-standard input. Standalone core profiles (`axis up -f`, `init`, `pair`,
+standard input. Standalone core profiles (`xtrim up -f`, `init`, `pair`,
 `peer add`) are the core's host interface, not a way to form a Mesh network.
 
 Use matching AXIS builds on every member and driver. Mesh prefers the
 matching kernel driver for tunnel traffic. Discovery, handshakes and relays
 stay in userspace. Without a compatible driver Mesh uses the userspace engine
-and says why ([D016](../../docs/kb/decisions/D016-no-silent-userspace.md)).
+and says why ([D016](https://github.com/Zichao-xu/AXIS/blob/main/docs/kb/decisions/D016-no-silent-userspace.md)).
 If the driver fails during a session, Mesh reconnects once in userspace and
 rebuilds routes from the signed network. Traffic can pause during
 reconnection. Restart Mesh to retry the driver.
@@ -26,11 +26,11 @@ The administrator grants roles in the signed roster. Every member receives
 the change with the next roster update. A role alone routes nothing.
 
 ```sh
-axis mesh set-exit MEMBER_IP ENDPOINT_IPV4    # or off
-axis mesh set-subnet MEMBER_IP 192.168.1.0/24 # or off
+xtrim mesh set-exit MEMBER_IP ENDPOINT_IPV4    # or off
+xtrim mesh set-subnet MEMBER_IP 192.168.1.0/24 # or off
 ```
 
-- **Exit.** A device opts in with `axis exit MEMBER_IP` (or `off`); the
+- **Exit.** A device opts in with `xtrim exit MEMBER_IP` (or `off`); the
   service restarts and applies it. The choice stays in the device's private
   home; a roster cannot set it. Only a signed exit can be chosen, never the
   device itself. IPv4 beyond the members and system DNS then go through the
@@ -46,10 +46,10 @@ axis mesh set-subnet MEMBER_IP 192.168.1.0/24 # or off
   same LAN). No device opt-in is needed.
 
 The gateway forwards only after its owner enables it. On OpenWrt run
-`axis gateway on` once after `axis join`: it opens UDP 42421 on WAN and, for
+`xtrim gateway on` once after `xtrim join`: it opens UDP 42421 on WAN and, for
 this router's signed roles, forwarding to WAN with exit DNS (the exit role)
 and forwarding to LAN (a signed subnet). The service re-applies the roles at
-every start; `axis gateway off` removes the rules. LAN hosts need no route:
+every start; `xtrim gateway off` removes the rules. LAN hosts need no route:
 the router owns the member addresses. Other systems configure forwarding,
 NAT and TCP/UDP DNS on the member address at port 53 themselves.
 

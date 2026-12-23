@@ -11,7 +11,7 @@ static BOOL WINAPI mesh_ctrl(DWORD type) {
     return TRUE;
 }
 // The background service (D017): the service manager's stop ends the run as Ctrl+C does, and the
-// output goes to %ProgramData%\AXIS\axis.log.
+// output goes to %ProgramData%\Xtrim\xtrim.log.
 static SERVICE_STATUS_HANDLE service_handle;
 static int (*service_body)(void);
 static void service_state(DWORD state, DWORD code) {
@@ -27,9 +27,8 @@ static void WINAPI service_main(DWORD argc, char **argv) {
     char dir[MAX_PATH], log[MAX_PATH + 16];
     (void)argc, (void)argv;
     if (!(service_handle = RegisterServiceCtrlHandlerExA("", service_ctrl, NULL))) return;
-    ExpandEnvironmentStringsA("%ProgramData%\\AXIS", dir, sizeof dir);
-    CreateDirectoryA(dir, NULL);
-    snprintf(log, sizeof log, "%s\\axis.log", dir);
+    ExpandEnvironmentStringsA("%ProgramData%\\Xtrim", dir, sizeof dir);
+    snprintf(log, sizeof log, "%s\\xtrim.log", dir);
     if (freopen(log, "a", stdout)) setvbuf(stdout, NULL, _IONBF, 0);
     if (freopen(log, "a", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
     service_state(SERVICE_RUNNING, 0);
@@ -100,8 +99,8 @@ static int find_adapter(const char *ip) { // the engine's interface holds our ad
 static void launch(const Card *self, const char *priv) {
     char path[MAX_PATH + 16], cmd[MAX_PATH + 32], profile[512], expected[96];
     DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
-    CHECK(n && n < MAX_PATH, "cannot locate AXIS Mesh");
-    strcpy(strrchr(path, '\\') + 1, "axis-tun.exe");
+    CHECK(n && n < MAX_PATH, "cannot locate Xtrim");
+    strcpy(strrchr(path, '\\') + 1, "axis.exe");
     snprintf(cmd, sizeof cmd, "\"%s\" -f -", path);
     SECURITY_ATTRIBUTES sa = {.nLength = sizeof sa, .bInheritHandle = TRUE};
     HANDLE log = (HANDLE)_get_osfhandle(_fileno(stderr)), pass[2];
@@ -119,7 +118,7 @@ static void launch(const Card *self, const char *priv) {
     CHECK(si.lpAttributeList && InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &size) &&
           UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, pass, (1 + inherit) * sizeof *pass, NULL, NULL) &&
           CreateProcessA(path, cmd, NULL, NULL, TRUE, EXTENDED_STARTUPINFO_PRESENT, NULL, NULL, &si.StartupInfo, &pi),
-          "cannot start axis-tun.exe next to AXIS Mesh");
+          "cannot start axis.exe next to Xtrim");
     DeleteProcThreadAttributeList(si.lpAttributeList);
     free(si.lpAttributeList);
     CloseHandle(pass[0]);
@@ -197,7 +196,7 @@ static int dns_change(const char *ip) {
                         name, ip ? "source=static" : "source=dhcp", ip ? address : NULL, "validate=no", NULL});
 }
 static void restore_dns(void) {
-    if (dns_change(NULL)) fprintf(stderr, "AXIS Mesh: check tunnel DNS\n");
+    if (dns_change(NULL)) fprintf(stderr, "Xtrim: check tunnel DNS\n");
 }
 static void exit_dns(const char *address, const char *iface) {
     // Never replace a custom static resolver on an existing driver adapter.

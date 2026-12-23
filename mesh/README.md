@@ -1,8 +1,8 @@
-# AXIS Mesh
+# Xtrim
 
-AXIS Mesh decides who may join an AXIS network and finds paths between
-members. It has one network format, managed format 7: `axis create`,
-`axis invite` and `axis join` form a network on Linux (including OpenWrt),
+Xtrim decides who may join an AXIS network and finds paths between
+members. It has one network format, managed format 7: `xtrim create`,
+`xtrim invite` and `xtrim join` form a network on Linux (including OpenWrt),
 macOS and Windows, and Xtrim on iPhone redeems the same ticket. The
 [native C client](native/README.md) provides direct UDP, member relays,
 signed exits and gateway subnets. Run `make mesh` for standalone static Linux
@@ -20,7 +20,7 @@ implementation checklist, its evidence and the acceptance criteria.
 - Administrators sign membership, address assignments and member roles. Peers verify policy locally and exchange signed endpoint records. Consenting members help devices find each other. Established peers can connect without an always-on coordinator.
 - Each candidate provider owns its state and shares observations through a common interface. Run promising providers concurrently within a probe budget. Select the best verified path using reachability, latency, loss, and stability.
 - Authenticate peers and validate paths before use. Preserve AXIS encryption, replay protection, denial-of-service defenses, and session identity across path changes. Relays forward ciphertext.
-- Mesh manages peers and paths. [AXIS Platform](../platform/README.md) supplies system networking, and [AXIS App](../app/README.md) provides the interface.
+- Mesh manages peers and paths. [AXIS Platform](https://github.com/Zichao-xu/AXIS/blob/main/platform/README.md) supplies system networking, and [AXIS App](../cli/README.md) provides the interface.
 
 ## References
 

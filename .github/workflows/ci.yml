@@ -56,6 +56,19 @@ jobs:
       - name: Verify native light and dark brand artwork
         run: zsh ../../tests/branding/check-appearance.sh build/Build/Products/Debug/Xtrim.app build/brand-checks
 
+  xtrim: # the programs: client, Mesh and the pinned AXIS engine
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with: { version: 0.15.2 }
+      - run: make all test
+      - run: bash cli/test-client.sh build
+
   mobile:
     name: ${{ matrix.target }}-build
     strategy:

@@ -222,7 +222,7 @@ static void choose_exit(const char *id) {
     }
     read_bundle("network", &b, 1);
     verify(&b);
-    CHECK(exit_member(&b.p, -1, id) >= 0, "choose a signed exit from axis peers");
+    CHECK(exit_member(&b.p, -1, id) >= 0, "choose a signed exit from xtrim peers");
     local_record("exit-node", id, strlen(id));
     puts("Exit chosen. Restart the connection to apply; IPv4 and DNS then go through it.");
 }
@@ -249,12 +249,12 @@ static void up(void) {
     for (int i = 0; i < p->count; i++)
         if (!strcmp(pub, p->nodes[i].key) && !memcmp(&k.auth, &p->nodes[i].auth, sizeof k.auth)) me = i;
     CHECK(me >= 0, "identity is not in this signed network");
-    CHECK(!options.selected || exit_member(p, me, options.selected) >= 0, "select another signed exit with axis peers");
+    CHECK(!options.selected || exit_member(p, me, options.selected) >= 0, "select another signed exit with xtrim peers");
     axis_sha3(digest, p->admin, sizeof p->admin);
     pair_roster(p, me);
     current = me;
     signer = &k;
-    unlink("redeemer"); unlink("ready"); unlink("confirmed"); unlink("invite-helper"); unlink(".axis-invite-helper.tmp");
+    unlink("redeemer"); unlink("ready"); unlink("confirmed"); unlink("invite-helper"); unlink(".xtrim-invite-helper.tmp");
     if (options.redeem) atexit(stop_worker);
     run_mesh(p, me, priv, &k, digest);
     axis_wipe(&k, sizeof k);
@@ -310,7 +310,7 @@ static int mesh_main(int argc, char **argv) {
         argv += 2;
     }
     if (argc < 2 || !strcmp(argv[1], "--help")) {
-        puts("AXIS Mesh | Post-quantum preview, format 7\n  axis-mesh [--home DIR] create [OUTPUT [ENDPOINT]] | verify NETWORK");
+        puts("Xtrim | Post-quantum preview, format 7\n  xtrim-mesh [--home DIR] create [OUTPUT [ENDPOINT]] | verify NETWORK");
         puts("  invite VALID_SECONDS | accept (private invitation on stdin) | revoke MEMBER_IP");
         puts("  invite-offline VALID_SECONDS | recover VAULT [NETWORK]");
         puts("  set-exit MEMBER_IP ENDPOINT_IPV4|off | set-subnet MEMBER_IP PRIVATE_CIDR|off");

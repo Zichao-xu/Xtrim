@@ -406,7 +406,7 @@ static int report(char *cmd, char *name, char *key, int json) {
         if (json)
             putchar('[');
         else if (!s.n)
-            puts("No running tunnels found. Start one with axis up -f FILE.");
+            puts("No running tunnels found. Start one with xtrim up -f FILE.");
         for (int i = 0; i < s.n; i++) {
             Tunnel *t = s.items + i;
             int written = 0;
@@ -470,7 +470,7 @@ static int report(char *cmd, char *name, char *key, int json) {
                     if (!p->na)
                         puts("    No allowed IPs. Check peer routes.");
                     if (!p->stamp)
-                        puts(*p->endpoint ? "    No current session. Try axis ping."
+                        puts(*p->endpoint ? "    No current session. Try xtrim ping."
                                           : "    Waiting for incoming handshake.");
                 }
                 if (!eq(cmd, "status") && !eq(cmd, "watch")) {

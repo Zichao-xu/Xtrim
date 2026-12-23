@@ -54,7 +54,7 @@ static int upnp(Lease *l, unsigned life) {
     if (!life) return !UPNP_DeletePortMapping(url, service, number, "UDP", NULL);
     snprintf(seconds, sizeof seconds, "%u", life);
     if (UPNP_GetExternalIPAddress(url, service, ext) || inet_pton(AF_INET, ext, l->endpoint) != 1 ||
-        UPNP_AddPortMapping(url, service, number, number, host, "AXIS", "UDP", NULL, seconds))
+        UPNP_AddPortMapping(url, service, number, number, host, "Xtrim", "UDP", NULL, seconds))
         return 0;
     memcpy(l->endpoint + 4, gw.internal, 2);
     l->seconds = life;

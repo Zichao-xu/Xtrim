@@ -16,12 +16,12 @@ winget show --id Zichao-xu.AXIS --exact --source winget
 winget install --id Zichao-xu.AXIS --exact --source winget
 ```
 
-Open a new terminal and run `axis version` and `axis mesh`. Use
+Open a new terminal and run `xtrim version` and `xtrim mesh`. Use
 `winget upgrade --id Zichao-xu.AXIS --exact --source winget` for updates.
 The portable package includes the companion programs for x64 or ARM64.
 It does not install a kernel driver.
 
-After publishing a numbered preview, the [WinGet workflow](../.github/workflows/winget.yml)
+After publishing a numbered preview, the WinGet workflow
 checks both ZIPs against SHA256SUMS, tests installation on Windows x64 and
 opens a community PR per tag after the first listing. While the first PR
 is open, submission stops. Retry the latest tag after approval. Microsoft reviews each submission separately.
@@ -37,19 +37,19 @@ Pull requests run validation only.
 
 | Target | Release filename | Installed commands |
 | --- | --- | --- |
-| Debian, Ubuntu | `axis_*.deb` | `axis`, `axis mesh` |
-| Fedora, RPM | `axis-*.rpm` | `axis`, `axis mesh` |
-| Arch | `axis-*.pkg.tar.zst` | `axis`, `axis mesh` |
-| Alpine | `axis_*.apk` | `axis`, `axis mesh` |
-| OpenWrt opkg | `openwrt-*.ipk` | `axis`, `axis mesh`, `axis gateway` |
-| OpenWrt apk v3 | `openwrt-*.apk` | `axis`, `axis mesh`, `axis gateway` |
+| Debian, Ubuntu | `axis_*.deb` | `xtrim`, `xtrim mesh` |
+| Fedora, RPM | `xtrim-*.rpm` | `xtrim`, `xtrim mesh` |
+| Arch | `xtrim-*.pkg.tar.zst` | `xtrim`, `xtrim mesh` |
+| Alpine | `axis_*.apk` | `xtrim`, `xtrim mesh` |
+| OpenWrt opkg | `openwrt-*.ipk` | `xtrim`, `xtrim mesh`, `xtrim gateway` |
+| OpenWrt apk v3 | `openwrt-*.apk` | `xtrim`, `xtrim mesh`, `xtrim gateway` |
 
 Use arm64 (aarch64) or amd64 (x86_64) to match the device. The ARM router
 target is aarch64_cortex-a53. OpenWrt ships the same Linux terminal, tunnel and
-Mesh binaries and adds procd and gateway integration. All packages retain the axis-mesh alias. No Python
+Mesh binaries and adds procd and gateway integration. All packages retain the xtrim-mesh alias. No Python
 runtime is required. Linux needs TUN, procfs and a shell; the packages have no runtime
 dependencies. The OpenWrt package uses
-`/etc/axis-mesh-pq` for persistent state by default. Check /run and TUN on the
+`/etc/xtrim` for persistent state by default. Check /run and TUN on the
 target and follow the [enrollment guide](../mesh/native/README.md).
 
 ## Signed package repositories
@@ -64,18 +64,18 @@ As root, with wget and CA certificates installed, review and run the
 It checks the public key digest, adds the source and refreshes the index. On Arch the install command refreshes the index and upgrades the system together.
 
 ```sh
-wget -O /tmp/axis-setup.sh https://zichao-xu.github.io/AXIS/setup.sh && sh /tmp/axis-setup.sh
+wget -O /tmp/xtrim-setup.sh https://zichao-xu.github.io/AXIS/setup.sh && sh /tmp/xtrim-setup.sh
 ```
 
 | System | Architecture | Install | Upgrade |
 | --- | --- | --- | --- |
-| Debian or Ubuntu | amd64, arm64 | `apt install axis` | `apt update && apt install --only-upgrade axis` |
-| Fedora and compatible RPM systems | x86_64, aarch64 | `dnf install axis` | `dnf upgrade axis` |
-| RPM systems with yum | x86_64, aarch64 | `yum install axis` | `yum update axis` |
-| Arch Linux | x86_64, aarch64 | `pacman -Syu axis` | `pacman -Syu` |
-| Alpine Linux | x86_64, aarch64 | `apk add axis` | `apk update && apk upgrade axis` |
-| OpenWrt opkg | x86_64, aarch64_cortex-a53 | `opkg install axis` | `opkg update && opkg upgrade axis` |
-| OpenWrt apk | x86_64, aarch64_cortex-a53 | `apk add axis` | `apk update && apk upgrade axis` |
+| Debian or Ubuntu | amd64, arm64 | `apt install xtrim` | `apt update && apt install --only-upgrade xtrim` |
+| Fedora and compatible RPM systems | x86_64, aarch64 | `dnf install xtrim` | `dnf upgrade xtrim` |
+| RPM systems with yum | x86_64, aarch64 | `yum install xtrim` | `yum update xtrim` |
+| Arch Linux | x86_64, aarch64 | `pacman -Syu xtrim` | `pacman -Syu` |
+| Alpine Linux | x86_64, aarch64 | `apk add xtrim` | `apk update && apk upgrade xtrim` |
+| OpenWrt opkg | x86_64, aarch64_cortex-a53 | `opkg install xtrim` | `opkg update && opkg upgrade xtrim` |
+| OpenWrt apk | x86_64, aarch64_cortex-a53 | `apk add xtrim` | `apk update && apk upgrade xtrim` |
 
 The [publisher](../.github/workflows/release.yml) runs after release creation.
 It reuses all native assets, verifies checksums, signs the repositories and checks
@@ -92,7 +92,7 @@ Adding a package type requires updating both the builder and the publisher.
 
 ## Checks and local builds
 
-The [read-only CI check](../.github/workflows/packages.yml) repackages
+The read-only CI check repackages
 a pinned published release when packaging changes. It tests the Debian amd64
 install, pairing and removal. OpenWrt APK checks use disposable roots. They cannot validate real routers.
 
@@ -125,7 +125,7 @@ release tag, wire version, driver interface and SHA-256 digest with the
 repository RSA key. The first line including LF is the signed message.
 The second line is its base64 RSA PKCS#1 v1.5 SHA-256 signature.
 
-Hosts can embed the [C update client](../app/engineupdate) and a baseline
+Hosts can embed the [C update client](../cli/engineupdate) and a baseline
 engine. Give the client a private, service-owned directory. Check on startup
 and periodically. Start the staged binary at a connection boundary and
 confirm readiness and status before accepting it. Failed startup retries

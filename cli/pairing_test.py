@@ -4,12 +4,12 @@ import subprocess
 import sys
 import tempfile
 
-axis = Path(sys.argv[1]).resolve()
-engine = axis.with_name("axis-tun" + axis.suffix)
+xtrim = Path(sys.argv[1]).resolve()
+engine = xtrim.with_name("axis" + xtrim.suffix)
 checks = 0
 
 
-def run(*args, binary=axis, reject=False):
+def run(*args, binary=xtrim, reject=False):
     global checks
     p = subprocess.run([binary, *args], capture_output=True, text=True, timeout=10)
     assert (p.returncode > 0 if reject else p.returncode == 0), (args[0], p.returncode, p.stderr)
@@ -21,7 +21,7 @@ def flip(s, i):
     return s[:i] + ("0" if s[i] != "0" else "1") + s[i+1:]
 
 
-with tempfile.TemporaryDirectory(prefix="axis pair ") as tmp:
+with tempfile.TemporaryDirectory(prefix="xtrim pair ") as tmp:
     d = Path(tmp)
     a, b, c, pair, bad = [d / n for n in ("a.conf", "b.conf", "c.conf", "link", "bad")]
     ac, bc, cc = [d / (x.name + ".pub") for x in (a, b, c)]

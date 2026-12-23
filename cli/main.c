@@ -62,10 +62,10 @@
 #define args(...) ((char *[]){__VA_ARGS__, NULL})
 static char self[4096], engine[4100], mesh[4140];
 static int error(const char *msg) {
-    fprintf(stderr, "AXIS: %s\n", msg);
+    fprintf(stderr, "Xtrim: %s\n", msg);
     return 1;
 }
-static int bad(void) { return error("invalid arguments, run axis help"); }
+static int bad(void) { return error("invalid arguments, run xtrim help"); }
 static void *resize(void *old, size_t n) {
     void *p = realloc(old, n);
     if (!p) {
@@ -125,12 +125,9 @@ static int paths_init(void) {
     if (!slash)
         return 1;
     int prefix = (int)(slash - self + 1);
-    if (snprintf(engine, sizeof engine, "%.*saxis-tun" SUFFIX, prefix, self) >= (int)sizeof engine)
+    if (snprintf(engine, sizeof engine, "%.*saxis" SUFFIX, prefix, self) >= (int)sizeof engine)
         return 1;
-    snprintf(mesh, sizeof mesh, "%.*slib/axis-mesh/axis-mesh" SUFFIX, prefix, self);
-    if (access(mesh, 0))
-        snprintf(mesh, sizeof mesh, "%.*saxis-mesh" SUFFIX, prefix, self);
-    return 0;
+    return snprintf(mesh, sizeof mesh, "%.*sxtrim-mesh" SUFFIX, prefix, self) >= (int)sizeof mesh;
 }
 #ifdef _WIN32
 // Quote argv for the Windows CRT, without invoking a command shell.
@@ -305,35 +302,36 @@ static int service(char *cmd, char *name) {
     char unit[270];
     const char *verb = eq(cmd, "up") ? "start" : eq(cmd, "down") ? "stop" : cmd;
 #ifdef _WIN32
-    snprintf(unit, sizeof unit, eq(name, "axis") ? "%s" : "AxisTunnel$%s", name); // axis: the Mesh service (D017)
+    snprintf(unit, sizeof unit, eq(name, "xtrim") ? "%s" : "AxisTunnel$%s", name); // others: standalone engine tunnels
     if (eq(cmd, "logs") || eq(cmd, "restart")) {
-        char script[512];
+        char script[512], log[260];
+        snprintf(log, sizeof log, "AXIS\\%s", name);
         snprintf(script, sizeof script,
                  eq(cmd, "logs") ? "Get-Content -Tail 80 -LiteralPath (Join-Path $env:ProgramData "
-                                   "'AXIS\\%s.log') -ErrorAction Stop"
+                                   "'%s.log') -ErrorAction Stop"
                                  : "Restart-Service -Name '%s' -ErrorAction Stop",
-                 eq(cmd, "logs") ? name : unit);
+                 eq(cmd, "logs") ? eq(name, "xtrim") ? "Xtrim\\xtrim" : log : unit);
         return run(args("powershell.exe", "-NoProfile", "-Command", script));
     }
     return run(args("sc.exe", (char *)verb, unit));
 #else
-    if (!strcasestr(name, "axis"))
+    if (!eq(name, "xtrim") && !strcasestr(name, "axis"))
         return bad();
 #ifdef __APPLE__
     (void)verb;
     snprintf(unit, sizeof unit, "system/%s", name);
     if (eq(cmd, "logs"))
-        return eq(name, "axis") ? run(args("tail", "-n", "80", "/var/log/axis.log"))
-                                : run(args("/usr/bin/log", "show", "--last", "10m", "--predicate", "process == \"axis-tun\""));
+        return eq(name, "xtrim") ? run(args("tail", "-n", "80", "/var/log/xtrim.log"))
+                                : run(args("/usr/bin/log", "show", "--last", "10m", "--predicate", "process == \"axis\""));
     if (eq(cmd, "down"))
         return run(args("launchctl", "kill", "SIGTERM", unit));
     if (eq(cmd, "restart"))
         return run(args("launchctl", "kickstart", "-k", unit));
     return run(args("launchctl", "kickstart", unit));
 #else
-    if ((eq(name, "axis") || eq(name, "axis-mesh")) && !access("/etc/init.d/axis-mesh", X_OK))
-        return eq(cmd, "logs") ? run(args("logread", "-e", "axis-mesh"))
-                               : run(args("/etc/init.d/axis-mesh", (char *)verb));
+    if (eq(name, "xtrim") && !access("/etc/init.d/xtrim", X_OK))
+        return eq(cmd, "logs") ? run(args("logread", "-e", "xtrim"))
+                               : run(args("/etc/init.d/xtrim", (char *)verb));
     snprintf(unit, sizeof unit, "%s.service", name);
     if (eq(cmd, "logs"))
         return run(args("journalctl", "--no-pager", "-n", "80", "-u", unit));
@@ -341,39 +339,39 @@ static int service(char *cmd, char *name) {
 #endif
 #endif
 }
-// The one background service (D017): every system runs the same command, axis-mesh connect, from
-// boot, restarts it when it stops and keeps its output in the system log. The name is "axis", so
-// axis up|down|restart|logs manage it without an argument.
+// The one background service (D017): every system runs the same command, xtrim-mesh connect, from
+// boot, restarts it when it stops and keeps its output in the system log. The name is "xtrim", so
+// xtrim up|down|restart|logs manage it without an argument.
 static int install_service(void) {
 #ifdef _WIN32
     char bin[4200];
     snprintf(bin, sizeof bin, "\"%s\" /service", mesh);
     char quiet[4096]; // replace a previous definition; a missing one is not an error
-    child(args("sc.exe", "stop", "axis"), quiet, sizeof quiet, 1, -1);
-    child(args("sc.exe", "delete", "axis"), quiet, sizeof quiet, 1, -1);
-    return run(args("sc.exe", "create", "axis", "binPath=", bin, "start=", "auto", "DisplayName=", "AXIS Mesh")) ||
-           run(args("sc.exe", "failure", "axis", "reset=", "60", "actions=", "restart/1000/restart/2000/restart/5000")) ||
-           run(args("sc.exe", "failureflag", "axis", "1")) || run(args("sc.exe", "start", "axis"));
+    child(args("sc.exe", "stop", "xtrim"), quiet, sizeof quiet, 1, -1);
+    child(args("sc.exe", "delete", "xtrim"), quiet, sizeof quiet, 1, -1);
+    return run(args("sc.exe", "create", "xtrim", "binPath=", bin, "start=", "auto", "DisplayName=", "Xtrim")) ||
+           run(args("sc.exe", "failure", "xtrim", "reset=", "60", "actions=", "restart/1000/restart/2000/restart/5000")) ||
+           run(args("sc.exe", "failureflag", "xtrim", "1")) || run(args("sc.exe", "start", "xtrim"));
 #else
     if (strpbrk(mesh, "\"\\<>& \n"))
-        return error("install AXIS in a path without spaces or quotes");
+        return error("install Xtrim in a path without spaces or quotes");
     char text[sizeof mesh + 1024]; // the definition around the engine path
 #ifdef __APPLE__
-    const char *file = "/Library/LaunchDaemons/axis.plist";
+    const char *file = "/Library/LaunchDaemons/xtrim.plist";
     snprintf(text, sizeof text,
              "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
              "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-             "<plist version=\"1.0\"><dict>\n<key>Label</key><string>axis</string>\n"
+             "<plist version=\"1.0\"><dict>\n<key>Label</key><string>xtrim</string>\n"
              "<key>ProgramArguments</key><array><string>%s</string><string>connect</string></array>\n"
              "<key>RunAtLoad</key><true/>\n<key>KeepAlive</key><true/>\n"
-             "<key>StandardOutPath</key><string>/var/log/axis.log</string>\n"
-             "<key>StandardErrorPath</key><string>/var/log/axis.log</string>\n</dict></plist>\n", mesh);
+             "<key>StandardOutPath</key><string>/var/log/xtrim.log</string>\n"
+             "<key>StandardErrorPath</key><string>/var/log/xtrim.log</string>\n</dict></plist>\n", mesh);
 #else
-    if (!access("/etc/init.d/axis-mesh", X_OK)) // OpenWrt: the package's procd service
-        return run(args("/etc/init.d/axis-mesh", "enable")) || run(args("/etc/init.d/axis-mesh", "restart"));
-    const char *file = "/etc/systemd/system/axis.service";
+    if (!access("/etc/init.d/xtrim", X_OK)) // OpenWrt: the package's procd service
+        return run(args("/etc/init.d/xtrim", "enable")) || run(args("/etc/init.d/xtrim", "restart"));
+    const char *file = "/etc/systemd/system/xtrim.service";
     snprintf(text, sizeof text,
-             "[Unit]\nDescription=AXIS Mesh\nWants=network-online.target\nAfter=network-online.target\n\n"
+             "[Unit]\nDescription=Xtrim\nWants=network-online.target\nAfter=network-online.target\n\n"
              "[Service]\nExecStart=%s connect\nRestart=always\nRestartSec=5\n\n"
              "[Install]\nWantedBy=multi-user.target\n", mesh);
 #endif
@@ -382,15 +380,15 @@ static int install_service(void) {
         return error("cannot write the service definition");
 #ifdef __APPLE__
     char quiet[4096]; // replace a previous definition; a missing one is not an error
-    child(args("launchctl", "bootout", "system/axis"), quiet, sizeof quiet, 1, -1);
+    child(args("launchctl", "bootout", "system/xtrim"), quiet, sizeof quiet, 1, -1);
     return run(args("launchctl", "bootstrap", "system", (char *)file));
 #else
-    return run(args("systemctl", "daemon-reload")) || run(args("systemctl", "enable", "axis.service")) ||
-           run(args("systemctl", "restart", "axis.service"));
+    return run(args("systemctl", "daemon-reload")) || run(args("systemctl", "enable", "xtrim.service")) ||
+           run(args("systemctl", "restart", "xtrim.service"));
 #endif
 #endif
 }
-// axis create | invite [SECONDS] | join: the one way to form a network (D017)
+// xtrim create | invite [SECONDS] | join: the one way to form a network (D017)
 static int onboard(int n, char **v) {
 #if !defined(_WIN32) && !defined(__APPLE__)
     if (geteuid())
@@ -408,22 +406,22 @@ static int onboard(int n, char **v) {
     if (rc)
         return rc;
     if (install_service())
-        return error("enrolled, but the background service did not start; run axis up");
-    puts("AXIS now runs in the background and starts at boot: axis status shows it, axis down stops it.");
+        return error("enrolled, but the background service did not start; run xtrim up");
+    puts("Xtrim now runs in the background and starts at boot: xtrim status shows it, xtrim down stops it.");
     return 0;
 }
 static int cli(int n, char **v) {
 #ifdef __linux__
     if (n > 1 && eq(*v, "mesh") && eq(v[1], "gateway")) { v++; n--; }
     if (n && eq(*v, "gateway")) {
-        v[0] = "/usr/lib/axis-mesh/gateway";
+        v[0] = "/usr/lib/xtrim/gateway";
         return access(*v, X_OK) ? error("gateway integration is not installed") : foreground(v);
     }
 #endif
     if (n && (eq(*v, "mesh") || eq(*v, "connect") || eq(*v, "peers") || eq(*v, "exit") || eq(*v, "create") ||
               eq(*v, "invite") || eq(*v, "join"))) {
         if (access(mesh, 0))
-            return error("install the AXIS bundle with Mesh support");
+            return error("install the Xtrim bundle with Mesh support");
 #ifdef __APPLE__
         if (!eq(*v, "mesh") && geteuid()) {
             v[-1] = self;
@@ -437,7 +435,7 @@ static int cli(int n, char **v) {
             return onboard(n, v);
         // This device's exit: a signed exit member, or off. The background service applies it.
         if (eq(*v, "exit"))
-            return n != 2 ? bad() : run(args(mesh, "exit", v[1])) || service("restart", "axis");
+            return n != 2 ? bad() : run(args(mesh, "exit", v[1])) || service("restart", "xtrim");
         if (eq(*v, "mesh")) {
             v++;
             n--;
@@ -446,10 +444,10 @@ static int cli(int n, char **v) {
             char text[65536];
             int rc = child(args(mesh, "--help"), text, sizeof text, 0, -1);
             char *p = text, *q;
-            while ((q = strstr(p, "axis-mesh "))) {
+            while ((q = strstr(p, "xtrim-mesh "))) {
                 *q = 0;
                 printf("%saxis mesh ", p);
-                p = q + 10;
+                p = q + 11;
             }
             fputs(p, stdout);
             return rc;
@@ -509,7 +507,7 @@ static int cli(int n, char **v) {
         return 0;
     }
     if (eq(cmd, "version") || eq(cmd, "--version")) {
-        printf("AXIS %s (%s/%s)\n", VERSION, PLATFORM, CPU);
+        printf("Xtrim %s (%s/%s)\n", VERSION, PLATFORM, CPU);
         return 0;
     }
     if (eq(cmd, "ping") && n == 1) {
@@ -529,7 +527,7 @@ static int cli(int n, char **v) {
         return foreground(args(engine, "-f", v[1]));
     }
     if (eq(cmd, "up") || eq(cmd, "down") || eq(cmd, "logs") || eq(cmd, "restart"))
-        return n > 1 ? bad() : service(cmd, n ? *v : "axis");
+        return n > 1 ? bad() : service(cmd, n ? *v : "xtrim");
     return profile(cmd, n, v);
 }
 int main(int argc, char **argv) {

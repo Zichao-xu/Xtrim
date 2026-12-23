@@ -166,7 +166,7 @@ static void change_member(const char *ip, int busy, const char *field, const cha
     p->delegation = (Delegation){0};
     seal_roster(&next, &admin, &b.p);
     commit_change(busy);
-    puts(field ? "Signed route updated. The member's gateway forwards only after axis gateway on (OpenWrt) or its own setup."
+    puts(field ? "Signed route updated. The member's gateway forwards only after xtrim gateway on (OpenWrt) or its own setup."
                : "Signed withdrawal. Offline peers must receive the update before they can enforce it.");
 }
 #include "offline.h"

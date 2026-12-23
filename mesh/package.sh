@@ -11,7 +11,7 @@ grep -q '^#define AXIS_KIF_VERSION 247 ' "$axis/platform/kernel/axis_kif.h" || {
 }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-p="$tmp/axis-mesh"
+p="$tmp/xtrim-mesh"
 mkdir -p "$p/notices"
 cp LICENSE "$p/notices/AXIS"
 for name in mlkem-native mldsa-native; do cp "$axis/third_party/$name/LICENSE" "$p/notices/$name"; done
@@ -26,19 +26,18 @@ rev=${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo main)}
 printf '\nSource checkout (local edits may differ): https://github.com/Zichao-xu/Xtrim/tree/%s\n' "$rev" >>"$p/source/NOTICE"
 cp native/notices/* "$p/notices/"
 cp native/README.md native/MANAGED.md "$p/"
-ln -s axis-mesh "$p/mesh"
 for pair in aarch64:arm64 x86_64:amd64; do
     target="${pair%:*}-linux-musl"
     cpu=${pair#*:}
     native/build.sh "$target"
-    cp "native/build/pq/$target/axis-mesh" "$p/axis-mesh"
-    cp "native/build/pq/$target/axis-tun" "$p/axis-tun"
-    chmod 755 "$p/axis-mesh" "$p/axis-tun"
-    archive="$out/axis-mesh-linux-$cpu.tar.gz"
-    tar -czf "$archive" -C "$tmp" axis-mesh
+    cp "native/build/pq/$target/xtrim-mesh" "$p/xtrim-mesh"
+    cp "native/build/pq/$target/axis" "$p/axis"
+    chmod 755 "$p/xtrim-mesh" "$p/axis"
+    archive="$out/xtrim-mesh-linux-$cpu.tar.gz"
+    tar -czf "$archive" -C "$tmp" xtrim-mesh
     if [ "$(wc -c < "$archive")" -gt 500000 ]; then
         echo "Mesh archive exceeds 500 kB on $cpu" >&2
         exit 1
     fi
 done
-(cd "$out" && shasum -a 256 axis-mesh-linux-arm64.tar.gz axis-mesh-linux-amd64.tar.gz >SHA256SUMS)
+(cd "$out" && shasum -a 256 xtrim-mesh-linux-arm64.tar.gz xtrim-mesh-linux-amd64.tar.gz >SHA256SUMS)

@@ -55,7 +55,7 @@ still have quadratic aggregate cost. The current ceiling is one local
 member plus 100 remote driver slots. Revisions retain a fixed 711,563-byte
 transport envelope for the existing bounded transfer code. Smaller disk
 records therefore do not yet save network bandwidth. Clients read only
-format 7 ([D017](kb/decisions/D017-one-way-to-form-a-network.md)); create
+format 7 ([D017](https://github.com/Zichao-xu/AXIS/blob/main/docs/kb/decisions/D017-one-way-to-form-a-network.md)); create
 networks from earlier formats again. Use matching clients and drivers.
 
 The administrator signs the reservation as part of a checkpoint. A

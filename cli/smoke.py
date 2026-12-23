@@ -1,4 +1,4 @@
-"""Run as root on macOS with a sibling axis-tun. No routes or persistent services."""
+"""Run as root on macOS with a sibling axis. No routes or persistent services."""
 import fcntl
 import json
 import os
@@ -13,17 +13,17 @@ import tempfile
 import termios
 import time
 
-axis = pathlib.Path(sys.argv[1]).resolve()
+xtrim = pathlib.Path(sys.argv[1]).resolve()
 assert sys.platform == "darwin" and os.getuid() == 0
 
 def call(*args):
-    return sp.check_output([axis, *args], text=True, timeout=6).strip()
+    return sp.check_output([xtrim, *args], text=True, timeout=6).strip()
 
 def screen(*args):
     master, slave = pty.openpty()
     before = termios.tcgetattr(slave)
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 14, 84, 0, 0))
-    proc = sp.Popen([axis, *args], stdin=slave, stdout=slave, stderr=slave)
+    proc = sp.Popen([xtrim, *args], stdin=slave, stdout=slave, stderr=slave)
     try:
         for key, want in [(b"", b"Handshake"), (b"\r", b"Public key"), (b"p", b"Paths  /"),
                           (b"b", b"Interface"), (b"r", b"Received"), (b"q", b"\x1b[?1049l")]:
@@ -55,7 +55,7 @@ def screen(*args):
 with tempfile.TemporaryDirectory() as d:
     testkey = pathlib.Path(d)/"test.key"
     pub = call("genkey",testkey)
-    assert pub == call("pubkey",testkey) == sp.check_output([axis.with_name("axis-tun"), "pubkey", testkey], text=True).strip()
+    assert pub == call("pubkey",testkey) == sp.check_output([xtrim.with_name("axis"), "pubkey", testkey], text=True).strip()
     assert testkey.stat().st_mode & 0o777 == 0o600
     psk = pathlib.Path(d)/"test.psk"
     call("genpsk",psk)
@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as d:
                 print("PresharedKey = "+psk.read_text().strip(), file=out)
             preview = call("config", f)
             assert preview.count("[hidden]")==2 and psk.read_text().strip() not in preview
-            procs.append(sp.Popen([axis,"up","-f",f]))
+            procs.append(sp.Popen([xtrim,"up","-f",f]))
         for _ in range(60):
             time.sleep(.2)
             assert all(p.poll() is None for p in procs)
@@ -104,7 +104,7 @@ with tempfile.TemporaryDirectory() as d:
                 ([], slave, sp.PIPE), ([], sp.DEVNULL, slave),
                 (["status"], slave, slave), (["--json"], slave, slave)
             ]:
-                run = sp.run([axis, *args], stdin=stdin, stdout=stdout, timeout=5, check=True)
+                run = sp.run([xtrim, *args], stdin=stdin, stdout=stdout, timeout=5, check=True)
                 data = run.stdout if stdout == sp.PIPE else os.read(master, 65536)
                 assert b"\x1b" not in data and n.encode() in data
             assert json.loads(call("--json"))

@@ -23,20 +23,20 @@ repository root.
 
 ```sh
 out=$(mktemp -d)
-clang -Wall -Wextra -Werror -fobjc-arc -framework Foundation platform/ios/tests/status.m -o "$out/status-test"
+clang -Wall -Wextra -Werror -fobjc-arc -framework Foundation mesh/ios/tests/status.m -o "$out/status-test"
 "$out/status-test"
-clang -Os -Werror -fobjc-arc -Iplatform/ios -framework Foundation -framework NetworkExtension platform/ios/tests/report.m -o "$out/report-test"
+clang -Os -Werror -fobjc-arc -Iplatform/ios -framework Foundation -framework NetworkExtension mesh/ios/tests/report.m -o "$out/report-test"
 "$out/report-test"
 ```
 
 For the traffic test, build the Linux arm64 CLI with
 `sh mesh/native/build.sh aarch64-linux-musl` and the provider harness with
-`sh platform/ios/build.sh "$out" linux`. In a disposable Linux
+`sh mesh/ios/build.sh "$out" linux`. In a disposable Linux
 arm64 guest with TUN, iproute2, ping, UTS namespaces, nsenter, iptables and
 tc with sch_netem, run as root
 
 ```sh
-sh platform/ios/tests/traffic.sh "$PWD/mesh/native/build/pq/aarch64-linux-musl/axis-mesh" "$out/flow-test"
+sh mesh/ios/tests/traffic.sh "$PWD/mesh/native/build/pq/aarch64-linux-musl/xtrim-mesh" "$out/flow-test"
 ```
 
 TUN substitutes for the Apple packet interface. The test covers invalid

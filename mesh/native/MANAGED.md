@@ -28,21 +28,21 @@ path no longer sends payloads directly to the static engine port.
 Finish outstanding delegated invitations first.
 
 ```sh
-axis mesh --home ./alice set-exit 10.77.0.1 192.0.2.1
-axis mesh --home ./alice set-exit 10.77.0.1 off
+xtrim mesh --home ./alice set-exit 10.77.0.1 192.0.2.1
+xtrim mesh --home ./alice set-exit 10.77.0.1 off
 ```
 
 The existing signed roster distributes the change. Offline clients enforce
-it after sync. Each user selects the exit explicitly: `axis exit MEMBER_IP`
+it after sync. Each user selects the exit explicitly: `xtrim exit MEMBER_IP`
 on a desktop, the exit list in Xtrim on a phone. The gateway can inspect
 forwarded traffic and DNS. A desktop keeps Mesh's outer sockets on its
 uplink while an exit is chosen ([outer route protection](README.md#exits-and-gateway-subnets)).
 
-A signed subnet (`axis mesh set-subnet MEMBER_IP 192.168.1.0/24`, or `off`)
+A signed subnet (`xtrim mesh set-subnet MEMBER_IP 192.168.1.0/24`, or `off`)
 lets every member reach a private network behind that member. Members route
 it unless it overlaps one of their own attached networks.
 
-On OpenWrt, `axis gateway on` applies the router's signed roles to its
+On OpenWrt, `xtrim gateway on` applies the router's signed roles to its
 firewall and the service re-applies them at every start: WAN UDP 42421,
 forwarding to WAN with exit DNS for the exit role, forwarding to LAN for a
 signed subnet. It opens no management service. Other gateways configure
@@ -51,8 +51,8 @@ port 53 themselves. Restrict forwarding and DNS to trusted clients.
 
 ## Run
 
-`axis create`, `axis invite` and `axis join` run these steps with the default
-home and install the background service ([client guide](../../app/README.md#form-a-network)).
+`xtrim create`, `xtrim invite` and `xtrim join` run these steps with the default
+home and install the background service ([client guide](../../cli/README.md#form-a-network)).
 The commands below keep explicit homes for tests and several networks on one device.
 
 Use a private state directory for each device. Run with tunnel privileges.
@@ -60,30 +60,30 @@ On Windows use an elevated terminal and the bundled client. On Unix use
 the same owner for every command. Run these commands on the creating device.
 
 ```sh
-axis mesh --home ./alice create
-axis mesh --home ./alice connect
+xtrim mesh --home ./alice create
+xtrim mesh --home ./alice connect
 ```
 
 In a second terminal on that device, choose an invitation lifetime in
 seconds. This example gives the recipient five minutes.
 
 ```sh
-axis mesh --home ./alice invite 300
+xtrim mesh --home ./alice invite 300
 ```
 
 Send the single printed hex line privately. Keep the inviter online.
 On the new device, paste the line at the prompt.
 
 ```sh
-axis mesh --home ./bob accept
+xtrim mesh --home ./bob accept
 ```
 
 Acceptance generates a device identity, checks the administrator pin
 and signed enrollment and saves the roster. Start the tunnel with
-`axis mesh --home ./bob connect`. A joined device may still lack a
+`xtrim mesh --home ./bob connect`. A joined device may still lack a
 verified path. Check actual application traffic.
 `peers` lists signed membership only. To withdraw a member use
-`axis mesh --home ./alice revoke MEMBER_IP`. Offline members enforce the
+`xtrim mesh --home ./alice revoke MEMBER_IP`. Offline members enforce the
 withdrawal only after receiving a newer roster. A disconnected subgroup
 can retain stale permissions.
 
@@ -97,9 +97,9 @@ resolution. `create OUTPUT` also exports the first roster; that copy does not tr
 ## Single invitation with the administrator offline
 
 After initial setup, a trusted member can opt in on its own device with
-`axis mesh --home ./bob connect --redeem`. This is independent of relay
+`xtrim mesh --home ./bob connect --redeem`. This is independent of relay
 consent. Keep that member running. While connected, the administrator
-can then run `axis mesh --home ./alice invite-offline 300`. Wait for the
+can then run `xtrim mesh --home ./alice invite-offline 300`. Wait for the
 single invitation line. The administrator may disconnect as soon as it
 appears. The new member uses the same `accept` command as above. No
 identity card or second exchange with the administrator is needed.
@@ -124,7 +124,7 @@ for direct admission stops working when its issuing process exits. A delegated t
 For scripts supply a newline-terminated secret on standard input.
 
 On a member with an up-to-date roster, even while connected, run
-`axis mesh --home ./bob recover /private/admin.vault`.
+`xtrim mesh --home ./bob recover /private/admin.vault`.
 A separate, idle admin home also needs a current signed network directory
 as the last argument. Recovery checks correspondence to the supplied
 roster. It cannot establish global freshness. It never copies a member
@@ -179,7 +179,7 @@ Every path still needs a fresh authenticated answer.
 ## Internet discovery
 
 Cross-network discovery is on by default: `create`, `invite` and `join`
-need no extra step. `axis mesh internet off` on a stopped home disables
+need no extra step. `xtrim mesh internet off` on a stopped home disables
 the public presets; `internet on` restores the default. Public test services see addresses and timing, and
 may be unavailable. The preset queries Cloudflare, Google, Xiaomi and
 Bilibili STUN endpoints and tries both test.mosquitto.org and

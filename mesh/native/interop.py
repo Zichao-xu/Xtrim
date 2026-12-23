@@ -11,8 +11,8 @@ if not __debug__:
 
 with tempfile.TemporaryDirectory() as tmp:
     folder = Path(tmp)
-    cli = folder / "axis-mesh"
-    # The missing axis-tun symlink prevents these tests from opening a tunnel.
+    cli = folder / "xtrim-mesh"
+    # The missing engine prevents these tests from opening a tunnel.
     shutil.copy(sys.argv[1], cli)
 
     def run(*args, error=None, data="fixture\n"):

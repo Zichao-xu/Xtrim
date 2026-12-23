@@ -1,4 +1,4 @@
-// Validate the public fields locally. Only axis-tun opens a pairing envelope.
+// Validate the public fields locally. Only axis opens a pairing envelope.
 static int random_bytes(unsigned char *b, size_t n) {
 #ifdef _WIN32
     return BCryptGenRandom(NULL, b, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0;
@@ -137,7 +137,7 @@ static int replace_profile(char *path, char *raw, size_t begin, size_t end, char
     if (random_bytes(id, sizeof id))
         return 1;
     char *tmp = resize(NULL, strlen(path) + 32);
-    snprintf(tmp, strlen(path) + 32, "%s.axis-", path);
+    snprintf(tmp, strlen(path) + 32, "%s.xtrim-", path);
     for (int i = 0; i < 8; i++)
         snprintf(tmp + strlen(tmp), 3, "%02x", id[i]);
     FILE *f = private_file(tmp);

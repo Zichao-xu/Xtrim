@@ -12,7 +12,7 @@ import tempfile
 import termios
 import time
 
-axis = Path(sys.argv[1]).resolve()
+xtrim = Path(sys.argv[1]).resolve()
 linux = sys.platform == "linux"
 assert os.getuid() == 0 and (linux or sys.platform == "darwin")
 
@@ -37,7 +37,7 @@ def result(keys, expected):
     os.write(fd, keys.encode())
     output = wait_for(expected, result=True)
     assert b"Failed" not in output, expected
-    send("b", "AXIS  /  Actions")
+    send("b", "Xtrim  /  Actions")
 
 
 def change(keys, expected="Done."):
@@ -46,7 +46,7 @@ def change(keys, expected="Done."):
 
 
 def run(*args):
-    return sp.check_output([axis, *args], text=True, timeout=8).strip()
+    return sp.check_output([xtrim, *args], text=True, timeout=8).strip()
 
 
 def service(action):
@@ -60,28 +60,28 @@ with tempfile.TemporaryDirectory() as d:
     editor.write_text('#!/bin/sh\necho "Editor active"\nread answer\ntest "$answer" = ok || exit 1\necho "Table = off" >> "$1"\n')
     editor.chmod(0o700)
     os.environ["EDITOR"] = str(editor)
-    unit = "axis-menu-" + str(os.getpid())
+    unit = "xtrim-menu-" + str(os.getpid())
     unitfile = Path("/run/systemd/system") / (unit + ".service")
     conf = root / "test profile.conf"
     name = "test profile.conf\r"
     pid, fd = pty.fork()
     if pid == 0:
         fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
-        os.execl(axis, "axis", "--no-color")
+        os.execl(xtrim, "xtrim", "--no-color")
     installed = False
     try:
         wait_for("m Menu")
-        send("m", "AXIS  /  Actions")
+        send("m", "Xtrim  /  Actions")
         send("\x1b[B", "> v")
         send("\x1b[A", "> s")
         version = run("version")
-        assert version.startswith("AXIS ")
+        assert version.startswith("Xtrim ")
         result("V", version)
         result("?", "Post-quantum IP tunnel and Mesh")
-        if linux and (axis.parent / "lib/axis-mesh/axis-mesh").is_file():
-            result("M", "axis mesh")
+        if linux and (xtrim.parent / "xtrim-mesh").is_file():
+            result("M", "xtrim mesh")
             # Format 7 is formed by create, invite and join; the menu verifies an exported roster.
-            sp.run([axis, "mesh", "--home", "issuer", "create", "group"], input="menu-fixture\n",
+            sp.run([xtrim, "mesh", "--home", "issuer", "create", "group"], input="menu-fixture\n",
                    text=True, check=True, capture_output=True, timeout=20)
             result("Cgroup\r", "1 nodes")
         change("gkey file\r", "Enter Back")
@@ -102,10 +102,10 @@ with tempfile.TemporaryDirectory() as d:
         before = conf.read_bytes()
         remove = "z" + name + "\x15" + key + "\r"
         send(remove, "Type y and press Enter")
-        send("n\r", "AXIS  /  Actions")
+        send("n\r", "Xtrim  /  Actions")
         assert before == conf.read_bytes()
         send("x", "Installed service name")
-        send("\x1b", "AXIS  /  Actions")
+        send("\x1b", "Xtrim  /  Actions")
         result("t\x15127.0.0.1\r", "Enter Back")
         send("f" + name, "Type y and press Enter")
         send("y\r", "peer(s)")
@@ -114,14 +114,14 @@ with tempfile.TemporaryDirectory() as d:
             # Limit service changes to a dedicated throwaway VM.
             with unitfile.open("x") as f:
                 installed = True
-                print(f'[Service]\nExecStart={axis.with_name("axis-tun")} -f "{conf}"', file=f)
+                print(f'[Service]\nExecStart={xtrim.with_name("axis")} -f "{conf}"', file=f)
             sp.run(["systemctl", "daemon-reload"], check=True)
             service("u")
             time.sleep(.5)
             assert sp.call(["systemctl", "is-active", "--quiet", unit]) == 0
             service("r")
             time.sleep(.5)
-            result("l\x15" + unit + "\r", "axis-tun:")
+            result("l\x15" + unit + "\r", "axis:")
             for hotkey, wanted in [("s","handshake"), ("v", "Public key"), ("o", "handshake"),
                                     ("p","handshake"), ("i","axis0"), ("n","local UDP source"),
                                     ("d","Local status reachable")]:
