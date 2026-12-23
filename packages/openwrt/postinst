@@ -1,0 +1,7 @@
+#!/bin/sh
+# Only refresh a live managed gateway. Do not activate stopped gateways.
+[ -z "${IPKG_INSTROOT:-}" ] || exit 0
+[ -f /etc/axis-mesh-pq/managed ] || exit 0
+if /etc/init.d/axis-mesh running; then
+    /etc/init.d/axis-mesh start
+fi

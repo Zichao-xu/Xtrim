@@ -1,0 +1,61 @@
+baseline
+UDP blocked at startup TCP stable
+direct TCP stable
+15 packets transmitted, 15 received, 0% packet loss, time 1451ms
+relay to direct max gap ms 30.53
+relay TCP stable
+recovered TCP stable
+hub offline TCP stable
+hub back TCP stable
+359 echoes, largest gap ms 1673.61
+--auto
+UDP blocked at startup TCP stable
+PCP and NAT-PMP unavailable, UPnP selected
+auto TCP stable
+lease removed
+--dual
+UDP blocked at startup TCP stable
+IPv6 stalled, IPv4 TCP stable
+IPv6 TCP stable
+IPv4 delayed, IPv6 selected within 1.02 s
+IPv4 restored TCP stable
+STUN 3 responses, 1 missing, 3 distinct mappings, address changed, port changed
+--igd1
+UDP blocked at startup TCP stable
+igd1 TCP stable
+lease removed
+--pcp
+UDP blocked at startup TCP stable
+pcp TCP stable
+renewed PCP TCP stable
+lease removed
+--pmp
+UDP blocked at startup TCP stable
+pmp TCP stable
+lease removed
+--reflexive
+UDP blocked at startup TCP stable
+direct TCP stable
+16 packets transmitted, 15 received, 6.25% packet loss, time 1520ms
+relay to direct max gap ms 31.47
+Peer-only port carried AXIS data, advertised port carried none
+relay TCP stable
+recovered TCP stable
+hub offline TCP stable
+hub back TCP stable
+368 echoes, largest gap ms 1674.97
+--remap
+UDP blocked at startup TCP stable
+endpoint-dependent mapping TCP stable
+276 relay-only echoes
+--tcp
+UDP blocked at startup TCP stable
+tcp flags syn counter packets 4 bytes 240
+TCP simultaneous open without hub TCP stable
+--upnp
+UDP blocked at startup TCP stable
+upnp TCP stable
+lease removed
+--v6
+UDP blocked at startup TCP stable
+IPv6 TCP stable

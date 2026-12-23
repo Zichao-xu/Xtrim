@@ -1,0 +1,25 @@
+changed
+UDP blocked at startup TCP stable
+direct TCP stable
+20 packets transmitted, 20 received, 0% packet loss, time 1936ms
+relay to direct max gap ms 32.71
+Peer-only port carried AXIS data, advertised port carried none
+relay TCP stable
+recovered TCP stable
+hub offline TCP stable
+hub back TCP stable
+393 echoes, largest gap ms 1704.43
+strict
+UDP blocked at startup TCP stable
+endpoint-dependent mapping TCP stable
+288 relay-only echoes
+normal
+UDP blocked at startup TCP stable
+direct TCP stable
+12 packets transmitted, 12 received, 0% packet loss, time 1121ms
+relay to direct max gap ms 30.21
+relay TCP stable
+recovered TCP stable
+hub offline TCP stable
+hub back TCP stable
+365 echoes, largest gap ms 1668.85

@@ -1,0 +1,38 @@
+(* Scoped model for one trusted roster and a compromised third member.
+   Authenticated public keys, ideal ML-KEM, signatures and AEAD.
+   No claim about first contact, rollback, guessing or implementation. *)
+free net: channel.
+type skey.
+type pub.
+fun pk(skey): pub.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, s: skey; check(sign(m,s),pk(s)) = m.
+fun ct(pub, bitstring): bitstring.
+fun ss(pub, bitstring): bitstring.
+reduc forall s: skey, r: bitstring; dec(ct(pk(s),r),s) = ss(pk(s),r).
+fun seal(bitstring,bitstring): bitstring.
+reduc forall m: bitstring, k: bitstring; unseal(seal(m,k),k) = m.
+fun derive(bitstring,bitstring): bitstring.
+fun probe(bitstring,bitstring): bitstring.
+free admin,a,b,h: skey [private].
+free ab,ah,bh: bitstring [private].
+event issued(bitstring).
+event accepted(bitstring).
+event sessionKey(bitstring).
+query attacker(ab).
+query x: bitstring; event(accepted(x)) ==> event(issued(x)).
+query k: bitstring; event(sessionKey(k)) && attacker(k).
+process
+    out(net,(pk(admin),pk(a),pk(b),pk(h),h));
+    new ra: bitstring; new rb: bitstring; new rh: bitstring;
+    let roster = (ct(pk(a),ra),seal((ab,ah),ss(pk(a),ra)),
+                  ct(pk(b),rb),seal((ab,bh),ss(pk(b),rb)),
+                  ct(pk(h),rh),seal((ah,bh),ss(pk(h),rh))) in
+    event issued(roster);
+    out(net,(roster,sign(roster,admin),probe(ab,roster)));
+    !in(net,smsg:bitstring);
+    let body = check(smsg,pk(admin)) in
+    let (c:bitstring,e:bitstring,t:bitstring,u:bitstring,v:bitstring,w:bitstring) = body in
+    let (shared:bitstring,hub:bitstring) = unseal(e,dec(c,a)) in
+    event accepted(body);
+    event sessionKey(derive(shared,body))

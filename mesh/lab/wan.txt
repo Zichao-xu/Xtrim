@@ -1,0 +1,44 @@
+result1
+UDP blocked at startup TCP stable
+direct TCP stable
+16 packets transmitted, 16 received, 0% packet loss, time 1534ms
+relay to direct max gap ms 31.55
+relay TCP stable
+recovered TCP stable
+hub offline TCP stable
+hub back TCP stable
+381 echoes, largest gap ms 847.49
+result2
+UDP blocked at startup TCP stable
+direct TCP stable
+16 packets transmitted, 16 received, 0% packet loss, time 1536ms
+relay to direct max gap ms 32.57
+relay TCP stable
+recovered TCP stable
+hub offline TCP stable
+hub back TCP stable
+371 echoes, largest gap ms 1700.03
+result3
+UDP blocked at startup TCP stable
+direct TCP stable
+16 packets transmitted, 16 received, 0% packet loss, time 1532ms
+relay to direct max gap ms 31.87
+relay TCP stable
+recovered TCP stable
+hub offline TCP stable
+hub back TCP stable
+364 echoes, largest gap ms 1692.28
+x86
+UDP blocked at startup TCP stable
+direct TCP stable
+13 packets transmitted, 13 received, 0% packet loss, time 1229ms
+relay to direct max gap ms 33.98
+relay TCP stable
+recovered TCP stable
+hub offline TCP stable
+hub back TCP stable
+356 echoes, largest gap ms 1671.5
+strict
+UDP blocked at startup TCP stable
+endpoint-dependent mapping TCP stable
+284 relay-only echoes
