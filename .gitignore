@@ -43,3 +43,7 @@ SHA256SUMS.txt
 /core/internal/mihomo/bin/
 /platforms/macos/vendor/axis/
 /core/internal/tunnel/axisbin/
+
+# 固定版本的 AXIS 核心（axis.sh 拉取）
+/axis/
+/build/

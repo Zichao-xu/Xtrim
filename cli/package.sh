@@ -45,10 +45,10 @@ for os in darwin linux windows; do
     sh "$src/build.sh" "$dir/axis$ext" "$version" "$os" "$arch"
     test -s "$dir/axis$ext"
     test -s "$dir/axis-tun$ext"
-    cp "$src/../third_party/mldsa-native/LICENSE" "$dir/LICENSE-mldsa-native"
+    cp "$src/../axis/third_party/mldsa-native/LICENSE" "$dir/LICENSE-mldsa-native"
     if [ "$os" = windows ]; then cp "$src/../mesh/native/MANAGED.md" "$dir/MANAGED.md"; fi
     cp "$src/README.md" "$dir/TERMINAL.md"
-    cp "$src/../platform/axis.conf.example" "$src/../LICENSE" "$dir/"
+    cp "$src/../axis/platform/axis.conf.example" "$src/../mesh/LICENSE" "$dir/"
     (cd "$stage" && zip -qry "$name.zip" "$name")
     unzip -tq "$stage/$name.zip"
     mv "$stage/$name.zip" "$out/"

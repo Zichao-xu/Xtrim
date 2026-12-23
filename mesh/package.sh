@@ -2,18 +2,18 @@
 # Run from a clean Mesh checkout with Zig.
 set -eu
 cd "$(dirname "$0")"
-axis=$(cd .. && pwd)
+axis=$(cd ../axis && pwd)
 out=${1:-native/build/pq/packages}
 mkdir -p "$out"
 grep -q '^#define AXIS_PROTOCOL_VERSION 247 ' "$axis/core/include/axis/dataplane.h" &&
 grep -q '^#define AXIS_KIF_VERSION 247 ' "$axis/platform/kernel/axis_kif.h" || {
-    echo 'Expected the AXIS E047 core (wire 247, KIF 247) in this checkout' >&2; exit 1;
+    echo 'Expected the AXIS E047 core (wire 247, KIF 247) in axis/: run axis.sh' >&2; exit 1;
 }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 p="$tmp/axis-mesh"
 mkdir -p "$p/notices"
-cp "$axis/LICENSE" "$p/notices/AXIS"
+cp LICENSE "$p/notices/AXIS"
 for name in mlkem-native mldsa-native; do cp "$axis/third_party/$name/LICENSE" "$p/notices/$name"; done
 ziglib=$(zig env | awk -F'"' '/lib_dir/{print $2;exit}')
 cp "$ziglib/libc/musl/COPYRIGHT" "$p/notices/musl"
@@ -23,7 +23,7 @@ mkdir "$p/source"
 cp native/NOTICE "$p/source/"
 # The full source includes Core, drivers and pinned dependency manifests.
 rev=${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo main)}
-printf '\nSource checkout (local edits may differ): https://github.com/Zichao-xu/AXIS/tree/%s\n' "$rev" >>"$p/source/NOTICE"
+printf '\nSource checkout (local edits may differ): https://github.com/Zichao-xu/Xtrim/tree/%s\n' "$rev" >>"$p/source/NOTICE"
 cp native/notices/* "$p/notices/"
 cp native/README.md native/MANAGED.md "$p/"
 ln -s axis-mesh "$p/mesh"

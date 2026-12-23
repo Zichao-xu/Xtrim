@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-core=../../core
+core=../../axis/core
 out=build/pq/windows-$1
 mkdir -p "$out"
 case "$1" in
@@ -20,8 +20,8 @@ esac
 . ./deps.sh
 zig cc -target "$cpu-windows-gnu" -Os -s -Wall -Wno-pointer-sign -Werror=implicit-function-declaration \
     -D_WIN32_WINNT=0x0a00 \
-    -I. -I../../third_party/mldsa-native/mldsa -I"$core/include" -I"$core/src" \
-    -I"$core/arch/aarch64" -I"$core/arch/x86_64" -I../../platform/kernel \
-    -I../../platform/windows/compat -isystem "$core/build/sdk/wintun/include" \
+    -I. -I../../axis/third_party/mldsa-native/mldsa -I"$core/include" -I"$core/src" \
+    -I"$core/arch/aarch64" -I"$core/arch/x86_64" -I../../axis/platform/kernel \
+    -I../../axis/platform/windows/compat -isystem "$core/build/sdk/wintun/include" \
     -o "$out/axis-mesh.exe" "$core"/src/*.c "$@" \
     -lws2_32 -liphlpapi -lbcrypt -ladvapi32 -lcrypt32 -lole32 -luuid

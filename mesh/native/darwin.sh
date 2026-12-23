@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-out=../../core/build/lib/axis-mesh
-core=../../core
+out=../../build/lib/axis-mesh
+core=../../axis/core
 mkdir -p "$out"
 case "$(uname -m)" in
     arm64) set -- "$core"/arch/aarch64/*ios64.S ;;
@@ -11,8 +11,8 @@ case "$(uname -m)" in
 esac
 compile() {
     cc -Os -Wall -Wextra -Wno-unused-parameter -Wno-unused-function \
-        -I. -I../../third_party/mldsa-native/mldsa -I"$core/include" -I"$core/src" \
-        -I"$core/arch/aarch64" -I"$core/arch/x86_64" -I../../platform/kernel -I../../platform/linux/kmod "$@"
+        -I. -I../../axis/third_party/mldsa-native/mldsa -I"$core/include" -I"$core/src" \
+        -I"$core/arch/aarch64" -I"$core/arch/x86_64" -I../../axis/platform/kernel -I../../axis/platform/linux/kmod "$@"
 }
 . ./deps.sh
 compile -Wl,-dead_strip -o "$out/axis-mesh" -framework SystemConfiguration -framework CoreFoundation \

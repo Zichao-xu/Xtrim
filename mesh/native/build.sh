@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-axis=$(cd ../.. && pwd)
+axis=$(cd ../../axis && pwd)
 target=$1
 out="build/pq/$target"
 core="$axis/core"

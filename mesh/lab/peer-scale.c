@@ -8,7 +8,7 @@
 #undef AXIS_KIF_PEERS
 #define AXIS_KIF_PEERS TEST_REMOTES
 #endif
-#include "../../platform/kernel/kcore.c"
+#include "../../axis/platform/kernel/kcore.c"
 #ifdef NDEBUG
 #error Assertions required
 #endif
