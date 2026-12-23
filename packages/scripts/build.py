@@ -50,7 +50,7 @@ def stage(folder, cpu, tree):
     (tree / "usr/bin/xtrim").symlink_to("../lib/xtrim/xtrim")
 
 
-def package(cpu, tree, out, keys, version, router=False):
+def package(cpu, tree, out, version, router=False):
     contents = []
     for path in sorted(tree.rglob("*")):
         if path.is_dir():
@@ -67,9 +67,6 @@ def package(cpu, tree, out, keys, version, router=False):
                contents=contents, section="net", priority="optional", ipk=dict(arch=arch))
     if router:
         cfg["scripts"] = dict(postinstall=str(ROOT / "openwrt/postinst"))
-    if keys:
-        cfg["rpm"] = dict(signature=dict(key_file=str(keys / "rpm.asc")))
-        cfg["apk"] = dict(signature=dict(key_file=str(keys / "axis.rsa"), key_name="axis.rsa.pub"))
     config = tree.parent / "config.json"
     dest = out / "openwrt" if router else out
     dest.mkdir(exist_ok=True)
@@ -89,23 +86,18 @@ def package(cpu, tree, out, keys, version, router=False):
     subprocess.run([apk, "mkpkg", "--compat", "3.0.0", "--files", tree,
                     "--script", f"post-upgrade:{ROOT / 'openwrt/postinst'}",
                     "--output", target, *args], check=True)
-    if keys:
-        subprocess.run([apk, "adbsign", "--allow-untrusted", "--sign-key",
-                        keys / "axis.rsa", target], check=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundles", type=Path, help="Directory with the Linux ZIPs and their SHA256SUMS")
-    parser.add_argument("--tag", default=(ROOT / "VERSION").read_text().strip())
-    parser.add_argument("--keys", type=Path, help="Explicit offline signing directory")
-    parser.add_argument("--out", type=Path)
+    parser.add_argument("--tag", required=True)
+    parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    if not re.fullmatch(r"v?[0-9]+(?:[.][0-9]+){0,2}", args.tag):
-        parser.error("Expected vN, vN.N or vN.N.N")
-    version = args.tag.removeprefix("v")
+    if not re.fullmatch(r"[1-9][0-9]*(?:[.][0-9]+){0,2}", args.tag):
+        parser.error("Expected N, N.N or N.N.N")
+    version = args.tag
     version += ".0" * (2 - version.count("."))
-    args.out = args.out or ROOT / "dist" / version
     if os.geteuid() != 0:
         parser.error("Use a disposable Linux builder as root for APK file ownership")
     if args.out.exists():
@@ -126,8 +118,8 @@ def main():
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / "openwrt" / script, dest)
                 dest.chmod(0o755)
-            package(cpu, router, out, args.keys, version, router=True)
-            package(cpu, tree, out, args.keys, version)
+            package(cpu, router, out, version, router=True)
+            package(cpu, tree, out, version)
         sums = [f"{digest(p.read_bytes())}  {p.relative_to(out)}\n"
                 for p in sorted(out.rglob("*")) if p.is_file()]
         if len(sums) != 12:

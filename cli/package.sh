@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bundle the client, Mesh and the AXIS engine for each platform.
-# Run from the artifact directory after creating the Windows compatibility ZIPs.
+# Run where packages/scripts/engine.sh put the engines and the macOS job its mesh-darwin programs.
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
 out=$PWD
@@ -36,6 +36,7 @@ for os in darwin linux windows; do
     if [[ "$os" == linux ]]; then
       mesh="$src/../mesh/native/build/pq/packages"
       tar -xzf "$mesh/xtrim-mesh-linux-$arch.tar.gz" -C "$dir" --strip-components=1
+      install -m 755 "axis-$os-$arch" "$dir/axis" # the published engine, as on the other systems
     fi
     sh "$src/build.sh" "$dir/xtrim$ext" "$version" "$os" "$arch"
     test -s "$dir/xtrim$ext"

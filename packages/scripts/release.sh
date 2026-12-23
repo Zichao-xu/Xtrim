@@ -2,12 +2,12 @@
 # GitHub Ubuntu runner. Repackage the verified Linux release files without rebuilding them.
 set -euo pipefail
 bash "$(dirname "$0")/test-exit-dns.sh"
-tag=${1:?provide a version tag}
+version=${1:?provide a version}
 src=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'sudo rm -r "$work"' EXIT
 mkdir "$work/input" "$work/bin"
-for file in axis-linux-{amd64,arm64}.zip axis-mesh-linux-{amd64,arm64}.tar.gz; do
+for file in xtrim-linux-{amd64,arm64}.zip; do
     cp "$file" "$work/input/"
     awk -v name="$file" '$2==name {print}' SHA256SUMS >>"$work/input/SHA256SUMS"
 done
@@ -24,13 +24,13 @@ echo "$nfpm_sha  $work/nfpm.tgz" | sha256sum -c -
 tar -xzf "$work/nfpm.tgz" -C "$work/bin" nfpm
 sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends libarchive-tools
-sudo env NFPM="$work/bin/nfpm" APK="$work/bin/apk" python3 "$src/build.py" "$work/input" --tag "$tag" --out "$work/out"
+sudo env NFPM="$work/bin/nfpm" APK="$work/bin/apk" python3 "$src/build.py" "$work/input" --tag "$version" --out "$work/out"
 sudo env APK="$work/bin/apk" bash "$src/check.sh" "$work/input" "$work/out"
 
 # GitHub assets share a flat namespace. Keep Alpine and OpenWrt APKs distinct.
 mkdir native
-cp "$work/out/"axis* native/
+cp "$work/out/"xtrim* native/
 for f in "$work/out/openwrt/"*; do cp "$f" "native/openwrt-${f##*/}"; done
 (cd native; sha256sum * > SHA256SUMS-linux)
 # Reject any package without a matching repository before creating a release.
-PYTHONPATH="$src" python3 -c 'import sys, feeds; feeds.inputs(feeds.Path("native"), sys.argv[1])' "$tag"
+PYTHONPATH="$src" python3 -c 'import sys, feeds; feeds.inputs(feeds.Path("native"), sys.argv[1])' "$version"

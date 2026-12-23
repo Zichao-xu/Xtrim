@@ -2,23 +2,21 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AXIS package repositories</title>
-<link rel="icon" type="image/png" href="logo.png">
+<title>Xtrim package repositories</title>
 <style>body{margin:8vh auto;padding:0 5%;max-width:50em;font:17px/1.6 system-ui;color:#17273a}pre{overflow:auto;padding:1em;background:#edf4f6}a{color:#056a68}</style>
-<img src="logo.png" width="96" height="96" alt="AXIS logo">
-<h1>AXIS · @TAG@ preview</h1>
-<p>Debian, Ubuntu, Fedora, Arch and Alpine on x86_64 and aarch64 include the terminal and Mesh. OpenWrt on x86_64 and aarch64_cortex-a53 includes Mesh only.</p>
+<h1>Xtrim · @VERSION@ preview</h1>
+<p>Debian, Ubuntu, Fedora, Arch and Alpine on x86_64 and aarch64 and OpenWrt on x86_64 and aarch64_cortex-a53.</p>
 <h2>Add the signed repository once</h2>
 <p>Run as root with wget and CA certificates installed. Review <a href="setup.sh">setup.sh</a> before running it.</p>
-<pre>wget -O /tmp/axis-setup.sh @BASE@/setup.sh &amp;&amp; sh /tmp/axis-setup.sh</pre>
+<pre>wget -O /tmp/xtrim-setup.sh @BASE@/setup.sh &amp;&amp; sh /tmp/xtrim-setup.sh</pre>
 <h2>Install with your package manager</h2>
-<pre>apt install axis     # Debian or Ubuntu
-dnf install axis     # Fedora or compatible RPM systems
-yum install axis     # RPM systems with yum
-pacman -Syu axis     # Arch Linux
-apk add axis         # Alpine Linux
-opkg install axis    # OpenWrt with opkg
-apk add axis         # OpenWrt with apk</pre>
+<pre>apt install xtrim     # Debian or Ubuntu
+dnf install xtrim     # Fedora or compatible RPM systems
+yum install xtrim     # RPM systems with yum
+pacman -Syu xtrim     # Arch Linux
+apk add xtrim         # Alpine Linux
+opkg install xtrim    # OpenWrt with opkg
+apk add xtrim         # OpenWrt with apk</pre>
 <p>Use your package manager for later upgrades. This channel follows prereleases.</p>
-<a href="https://github.com/Zichao-xu/AXIS/releases/tag/@TAG@">Release notes</a> · <a href="SHA256SUMS">Checksums</a>
+<a href="https://github.com/Zichao-xu/Xtrim/releases/tag/cli-v@VERSION@">Release notes</a> · <a href="SHA256SUMS">Checksums</a>
 </html>

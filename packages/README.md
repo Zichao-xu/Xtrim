@@ -1,134 +1,42 @@
-# AXIS packages
+# Packages
 
-The [release workflow](../.github/workflows/release.yml) packages Linux distributions, including OpenWrt, alongside the portable clients. Merging code into main automatically creates
-the next numbered prerelease (for example v7 after v6, package version 7.0.0). Documentation
-changes skip publication. Explicit numeric tags are also supported. A stable
-release requires manual promotion. The publisher validates every native
-package before creating the tag and syncing the repositories.
+The programs `xtrim`, `xtrim-mesh` and the engine `axis` ship as one bundle per platform and as native Linux and OpenWrt packages. All files of a release come from one run of [Release programs](../.github/workflows/cli-release.yml).
 
-## Windows
+## Install
 
-Check the [first submission](https://github.com/microsoft/winget-pkgs/pull/512185).
-Once the community catalog lists AXIS, use PowerShell:
-
-```powershell
-winget show --id Zichao-xu.AXIS --exact --source winget
-winget install --id Zichao-xu.AXIS --exact --source winget
-```
-
-Open a new terminal and run `xtrim version` and `xtrim mesh`. Use
-`winget upgrade --id Zichao-xu.AXIS --exact --source winget` for updates.
-The portable package includes the companion programs for x64 or ARM64.
-It does not install a kernel driver.
-
-After publishing a numbered preview, the WinGet workflow
-checks both ZIPs against SHA256SUMS, tests installation on Windows x64 and
-opens a community PR per tag after the first listing. While the first PR
-is open, submission stops. Retry the latest tag after approval. Microsoft reviews each submission separately.
-A failed submission does not block Linux feeds. To retry, run WinGet on main
-with the existing tag. Repeated runs reuse the submission.
-
-Maintainers must configure the repository Actions secret `WINGET_TOKEN`
-for the [submission fork](https://github.com/Zichao-xu/winget-pkgs) and
-upstream PRs. See [token setup](https://github.com/microsoft/winget-create/blob/main/doc/token.md).
-Pull requests run validation only.
-
-## Choose a package
-
-| Target | Release filename | Installed commands |
-| --- | --- | --- |
-| Debian, Ubuntu | `axis_*.deb` | `xtrim`, `xtrim mesh` |
-| Fedora, RPM | `xtrim-*.rpm` | `xtrim`, `xtrim mesh` |
-| Arch | `xtrim-*.pkg.tar.zst` | `xtrim`, `xtrim mesh` |
-| Alpine | `axis_*.apk` | `xtrim`, `xtrim mesh` |
-| OpenWrt opkg | `openwrt-*.ipk` | `xtrim`, `xtrim mesh`, `xtrim gateway` |
-| OpenWrt apk v3 | `openwrt-*.apk` | `xtrim`, `xtrim mesh`, `xtrim gateway` |
-
-Use arm64 (aarch64) or amd64 (x86_64) to match the device. The ARM router
-target is aarch64_cortex-a53. OpenWrt ships the same Linux terminal, tunnel and
-Mesh binaries and adds procd and gateway integration. All packages retain the xtrim-mesh alias. No Python
-runtime is required. Linux needs TUN, procfs and a shell; the packages have no runtime
-dependencies. The OpenWrt package uses
-`/etc/xtrim` for persistent state by default. Check /run and TUN on the
-target and follow the [enrollment guide](../mesh/native/README.md).
-
-## Signed package repositories
-
-[AXIS package repositories](https://zichao-xu.github.io/AXIS/) follow
-the highest published numeric release, including prereleases. Remove any
-legacy Python preview feeds before switching. Direct GitHub downloads are
-unsigned. Check SHA256SUMS for those files.
-
-As root, with wget and CA certificates installed, review and run the
-[setup script](https://zichao-xu.github.io/AXIS/setup.sh) once per device.
-It checks the public key digest, adds the source and refreshes the index. On Arch the install command refreshes the index and upgrades the system together.
+Run once per device, as root, with wget and CA certificates installed. Review the script first.
 
 ```sh
-wget -O /tmp/xtrim-setup.sh https://zichao-xu.github.io/AXIS/setup.sh && sh /tmp/xtrim-setup.sh
+wget -O /tmp/xtrim-setup.sh https://zichao-xu.github.io/Xtrim/setup.sh && sh /tmp/xtrim-setup.sh
 ```
 
-| System | Architecture | Install | Upgrade |
-| --- | --- | --- | --- |
-| Debian or Ubuntu | amd64, arm64 | `apt install xtrim` | `apt update && apt install --only-upgrade xtrim` |
-| Fedora and compatible RPM systems | x86_64, aarch64 | `dnf install xtrim` | `dnf upgrade xtrim` |
-| RPM systems with yum | x86_64, aarch64 | `yum install xtrim` | `yum update xtrim` |
-| Arch Linux | x86_64, aarch64 | `pacman -Syu xtrim` | `pacman -Syu` |
-| Alpine Linux | x86_64, aarch64 | `apk add xtrim` | `apk update && apk upgrade xtrim` |
-| OpenWrt opkg | x86_64, aarch64_cortex-a53 | `opkg install xtrim` | `opkg update && opkg upgrade xtrim` |
-| OpenWrt apk | x86_64, aarch64_cortex-a53 | `apk add xtrim` | `apk update && apk upgrade xtrim` |
+It checks the public key, adds the repository and refreshes the index.
 
-The [publisher](../.github/workflows/release.yml) runs after release creation.
-It reuses all native assets, verifies checksums, signs the repositories and checks
-all signatures and [public key digests](feeds/keys.sha256) before one Pages
-deployment. Package signatures use each system's native format. AXIS session
-authentication is independent. No signing tools or Python are added to clients.
+| System | Architecture | Install |
+| --- | --- | --- |
+| Debian, Ubuntu | amd64, arm64 | `apt install xtrim` |
+| Fedora and other RPM systems | x86_64, aarch64 | `dnf install xtrim` or `yum install xtrim` |
+| Arch Linux | x86_64, aarch64 | `pacman -Syu xtrim` |
+| Alpine Linux | x86_64, aarch64 | `apk add xtrim` |
+| OpenWrt | x86_64, aarch64_cortex-a53 | `opkg install xtrim` or `apk add xtrim` |
 
-If publication fails, rerun failed jobs in Actions. The previous snapshot
-stays available until deployment. Run the release workflow on main with `sync_only` enabled to refresh the current release without publishing a new version. Keep AXIS_APT_SECRET,
-AXIS_OPKG_SECRET and AXIS_APK_SECRET in the github-pages environment.
-Alpine uses APK v2 packages. OpenWrt uses a separate APK v3 repository.
-Before release creation the full package inventory must match the publisher.
-Adding a package type requires updating both the builder and the publisher.
+Later updates come through the same package manager. The packages have no runtime dependencies and need TUN. State lives in `/var/lib/xtrim`, on OpenWrt in `/etc/xtrim`. The OpenWrt package adds a procd service and `xtrim gateway`.
 
-## Checks and local builds
+macOS and Windows: unpack the release ZIP and keep its files together. Direct downloads are unsigned, check them against `SHA256SUMS`.
 
-The read-only CI check repackages
-a pinned published release when packaging changes. It tests the Debian amd64
-install, pairing and removal. OpenWrt APK checks use disposable roots. They cannot validate real routers.
+## Publish
 
-On a disposable Ubuntu builder with sudo, place the two Linux ZIPs,
-two Mesh tarballs and SHA256SUMS from a single approved release together.
-From that directory run `bash /path/to/AXIS/packages/scripts/release.sh TAG`
-with the matching tag. Output goes to a fresh native directory. The runner verifies pinned nFPM and Alpine tool archives before use.
+1. Start *Release programs* on `main` with the next version number. The tag is `cli-vN`, the package version `N.0.0`. Mac app releases keep their own `v*` tags.
+2. The workflow builds Mesh and the client, adds the engine that AXIS published for the commit pinned in [axis.sh](../axis.sh), tests the Linux bundle, builds twelve packages and creates a prerelease.
+3. It then signs the six repositories, installs from them with dnf, rpm, pacman and Alpine's apk, and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online. Rerun failed jobs after a transient failure.
 
-With Python 3.10+, nFPM 2.45.2, apk-tools 3, Bash, dpkg-deb, bsdtar,
-strings and sha256sum already installed, run `make packages RELEASE_DIR=/input`
-as root from AXIS for a local build. Supply the same four files and a
-manifest for the input directory. packages/VERSION is the local default.
-Release tags always override it.
+To move to a newer AXIS, change `rev` and its tag in `axis.sh` and the checksum in [engine.sh](scripts/engine.sh).
 
-## Offline signing
+## Signing keys
 
-Use scripts/build.py with the default output directory and provide
-`--keys /secure/directory` with rpm.asc and axis.rsa plus an independently
-approved Mesh manifest via `--manifest`. Verify the Linux ZIPs independently
-before signing. Set AXIS_SIGNING_DIR to the directory containing the signing
-keys and gnupg keyring and AXIS_FEED_URL to the intended HTTPS feed root.
-Run `python3 packages/scripts/index.py` to stage four feeds locally using
-GnuPG, createrepo_c, OpenSSL, apk-tools 3, tar and zstd.
+[keys.sh](keys.sh) created the keys, stored the private halves as secrets of the `github-pages` environment, which only `main` can use, and kept a copy in `~/.local/share/xtrim-keys`. Back that folder up. The public halves in [feeds](feeds) are what devices receive. The publisher checks every signature against them, so a wrong key stops the release.
 
-## macOS ARM64 engine updates
+## Not switched yet
 
-The [engine feed](https://zichao-xu.github.io/AXIS/engine-darwin-arm64.txt)
-tracks the numeric preview channel. Each snapshot signs the asset name,
-release tag, wire version, driver interface and SHA-256 digest with the
-repository RSA key. The first line including LF is the signed message.
-The second line is its base64 RSA PKCS#1 v1.5 SHA-256 signature.
-
-Hosts can embed the [C update client](../cli/engineupdate) and a baseline
-engine. Give the client a private, service-owned directory. Check on startup
-and periodically. Start the staged binary at a connection boundary and
-confirm readiness and status before accepting it. Failed startup retries
-the previous compatible engine. Never change the driver or peer configuration
-from this feed. Bump the engine contract for incompatible configuration,
-readiness or status changes and update the signer and clients together.
+- **WinGet:** `scripts/winget.py` and the open submission still describe the AXIS client.
+- **Engine updates:** `scripts/engine-feed.sh` and [cli/engineupdate](../cli/engineupdate) still use the AXIS feed, which stays at v29. New releases carry their engine.

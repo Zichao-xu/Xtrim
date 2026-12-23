@@ -1,4 +1,4 @@
-"""Generate signed repository metadata. Stage outside the published site."""
+"""Signed repository metadata for each package manager. Used by feeds.py."""
 
 import base64
 import email.utils
@@ -12,21 +12,20 @@ import subprocess
 import tarfile
 import zlib
 
-ROOT = Path(__file__).resolve().parents[1]
-if __name__ == "__main__":
-    os.chdir(ROOT)
-V = (ROOT / "VERSION").read_text().strip()
-D = Path("dist") / V
-WEB = Path("dist") / ("site-" + V)
-BASE = os.getenv("AXIS_FEED_URL", "").rstrip("/")
-KEY = Path(
-    os.getenv("AXIS_SIGNING_DIR", str(Path.home() / ".local/share/axis-packages"))
-)
+BASE = os.getenv("XTRIM_FEED_URL", "").rstrip("/")
+KEY = Path(os.getenv("XTRIM_SIGNING_DIR", "/nonexistent"))
+FEEDS = Path(__file__).resolve().parents[1] / "feeds"
 ARCH = {"amd64": "x86_64", "arm64": "aarch64"}
 
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def fingerprint():
+    """The signing key is the one whose public half is in the repository."""
+    out = subprocess.check_output(["gpg", "--homedir", KEY / "gnupg", "--with-colons", "--show-keys", FEEDS / "xtrim.asc"], text=True)
+    return next(line.split(":")[9] for line in out.splitlines() if line.startswith("fpr:"))
 
 
 def sign(file, out, mode="--detach-sign"):
@@ -36,7 +35,7 @@ def sign(file, out, mode="--detach-sign"):
             "--homedir",
             KEY / "gnupg",
             "--local-user",
-            os.getenv("AXIS_APT_FINGERPRINT", "86F80F6A688C62D3D498EF1D40ECFA19FD66B2E6"),
+            fingerprint(),
             "--batch",
             "--yes",
             "--armor"
@@ -51,7 +50,7 @@ def sign(file, out, mode="--detach-sign"):
     )
 
 
-def apt(source=D, site=WEB):
+def apt(source, site):
     root = site / "apt"
     pool = root / "pool"
     pool.mkdir(parents=True, exist_ok=True)
@@ -74,8 +73,8 @@ def apt(source=D, site=WEB):
             sums.append(f" {sha(p)} {p.stat().st_size} {p.relative_to(suite)}")
     release = suite / "Release"
     release.write_text(
-        f"""Origin: AXIS
-Label: AXIS
+        f"""Origin: Xtrim
+Label: Xtrim
 Suite: preview
 Codename: preview
 Date: {email.utils.formatdate(usegmt=True)}
@@ -88,12 +87,12 @@ SHA256:
     )
     sign(release, suite / "InRelease", "--clearsign")
     sign(release, suite / "Release.gpg")
-    (site / "axis.sources").write_text(f"""Types: deb
+    (site / "xtrim.sources").write_text(f"""Types: deb
 URIs: {BASE}/apt
 Suites: preview
 Components: main
 Architectures: amd64 arm64
-Signed-By: /etc/apt/keyrings/axis.gpg
+Signed-By: /etc/apt/keyrings/xtrim.gpg
 """)
 
 
@@ -103,10 +102,10 @@ def add(tf, name, data):
     tf.addfile(obj, io.BytesIO(data))
 
 
-def archlinux(arch, source=D, site=WEB):
+def archlinux(arch, source, site):
     repo = site / "arch" / arch
     repo.mkdir(parents=True, exist_ok=True)
-    db = repo / "axis.db"
+    db = repo / "xtrim.db"
     with tarfile.open(db, "w:gz") as tf:
         for p in sorted(source.glob(f"*-{arch}.pkg.tar.zst")):
             shutil.copyfile(p, repo / p.name)
@@ -140,7 +139,7 @@ def archlinux(arch, source=D, site=WEB):
                 name + "-" + version + "/desc",
                 "".join(f"%{k}%\n{v}\n\n" for k, v in desc.items()).encode(),
             )
-    sign(db, repo / "axis.db.sig")
+    sign(db, repo / "xtrim.db.sig")
 
 
 def sign_apk(path, control_only=False):
@@ -154,28 +153,27 @@ def sign_apk(path, control_only=False):
             raise ValueError(path)
         size -= len(stream.unused_data)
     signature = subprocess.check_output(
-        ["openssl", "dgst", "-sha256", "-sign", KEY / "axis.rsa"], input=payload[:size]
+        ["openssl", "dgst", "-sha256", "-sign", KEY / "apk.key"], input=payload[:size]
     )
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as t:
-        add(t, ".SIGN.RSA256.axis.rsa.pub", signature)
+        add(t, ".SIGN.RSA256.xtrim.rsa.pub", signature)
         cutoff = t.offset
     path.write_bytes(gzip.compress(buf.getvalue()[:cutoff], mtime=0) + payload)
 
 
-def alpine(arch, source=D, site=WEB, unsigned=False):
+def alpine(arch, source, site):
     repo = site / "alpine" / arch
     repo.mkdir(parents=True, exist_ok=True)
     keys = repo / "keys"
     keys.mkdir()
-    shutil.copyfile(site / "axis.rsa.pub", keys / "axis.rsa.pub")
+    shutil.copyfile(site / "xtrim.rsa.pub", keys / "xtrim.rsa.pub")
     apk = ["apk", "--keys-dir", keys.resolve()]
     packages = []
     for p in source.glob(f"*_{arch}.apk"):
         dest = repo / (p.name.removesuffix(f"_{arch}.apk").replace("_", "-") + ".apk")
         shutil.copyfile(p, dest)
-        if unsigned:
-            sign_apk(dest, control_only=True)
+        sign_apk(dest, control_only=True)
         subprocess.run([*apk, "verify", dest], check=True)
         packages.append(dest.name)
     index = repo / "APKINDEX.tar.gz"
@@ -185,45 +183,25 @@ def alpine(arch, source=D, site=WEB, unsigned=False):
     shutil.rmtree(keys)
 
 
-def rpm(source=D, site=WEB, unsigned=False):
+def rpm(source, site):
     repo = site / "rpm"
     repo.mkdir(exist_ok=True)
     for p in source.glob("*.rpm"):
         dest = repo / p.name
         shutil.copyfile(p, dest)
-        if unsigned:
-            subprocess.run(["rpmsign", "--define", "__gpg /usr/bin/gpg",
-                            "--define", "_gpg_name " + os.environ["AXIS_APT_FINGERPRINT"],
-                            "--define", "_gpg_path " + str(KEY / "gnupg"),
-                            "--addsign", dest], check=True,
-                           env=dict(os.environ, GNUPGHOME=str(KEY / "gnupg")))
+        subprocess.run(["rpmsign", "--define", "__gpg /usr/bin/gpg",
+                        "--define", "_gpg_name " + fingerprint(),
+                        "--define", "_gpg_path " + str(KEY / "gnupg"),
+                        "--addsign", dest], check=True,
+                       env=dict(os.environ, GNUPGHOME=str(KEY / "gnupg")))
     subprocess.run(["createrepo_c", repo], check=True)
     sign(repo / "repodata/repomd.xml", repo / "repodata/repomd.xml.asc")
-    (site / "axis.repo").write_text(f"""[axis-preview]
-name=AXIS preview
+    (site / "xtrim.repo").write_text(f"""[xtrim-preview]
+name=Xtrim preview
 baseurl={BASE}/rpm/
 enabled=1
 gpgcheck=1
 repo_gpgcheck=1
-gpgkey={BASE}/axis.asc
+gpgkey={BASE}/xtrim.asc
 """)
 
-
-if __name__ == "__main__":
-    if not BASE.startswith("https://"):
-        raise SystemExit("Set AXIS_FEED_URL to the approved HTTPS feed root")
-    if not os.getenv("AXIS_SIGNING_DIR"):
-        raise SystemExit("Set AXIS_SIGNING_DIR for offline signing")
-    for suffix in (".deb", ".rpm", ".pkg.tar.zst", ".apk"):
-        if len(list(D.glob("axis[_.-]*" + suffix))) != 2:
-            raise SystemExit("Incomplete native package set")
-    subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=D, check=True)
-    WEB.mkdir()
-    (WEB / "rpm").mkdir()
-    for name in ("axis.rsa.pub", "axis.asc", "axis.gpg"):
-        shutil.copyfile(Path("docs") / name, WEB / name)
-    apt()
-    rpm()
-    for arch in ARCH.values():
-        archlinux(arch)
-        alpine(arch)

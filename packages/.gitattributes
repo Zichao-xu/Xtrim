@@ -1,4 +1,3 @@
-docs/apt/**/Packages -text whitespace=-blank-at-eof
 *.asc -text
 *.sig -text
 *.gpg -text

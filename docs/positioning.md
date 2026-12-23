@@ -24,7 +24,7 @@
 
 ## 还没做
 
-- **发布：** 软件源、WinGet 和核心更新仍指向 AXIS 仓库和旧文件名（`packages/scripts` 中的 `feeds*`、`index.py`、`winget.py`、`engine-feed.sh`、`release.sh`，以及 `cli/engineupdate`）。改由 Xtrim 发布时一起切换，在此之前 AXIS 的 `core-only` 分支不能合并。
+- **WinGet 和引擎热更新：** 仍是 AXIS 的旧地址和旧文件名（`packages/scripts/winget.py`、`engine-feed.sh`、`cli/engineupdate`）。软件源已改由 Xtrim 发布，见 [packages](../packages/README.md)。
 - **手机 App：** 仍使用 `platforms/ios/vendor` 固定的旧版 AXIS，之后改用 `mesh/ios` 和 `axis.sh`。
 - **现有目录调整：** 等进行中的 iPhone 工作合并后，再把 Mac 版移到 `pro/`，手机 App 移到 `app/`。
 - **命令重名：** Mac 版自带的 `core/cmd/xtrim` 届时改名 `xtrim-pro`。
