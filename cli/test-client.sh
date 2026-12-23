@@ -5,7 +5,7 @@ client=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
 if [[ -x "$client/xtrim-mesh" ]]; then
   usage=$("$client/xtrim" mesh)
-  [[ "$usage" == *"exit MEMBER"* && "$usage" == *set-subnet* && "$usage" == *--via-member* && "$usage" == *--share-relay* && "$usage" != *--seed* ]]
+  [[ "$usage" == *"xtrim mesh ["* && "$usage" == *"exit MEMBER"* && "$usage" == *set-subnet* && "$usage" == *--via-member* && "$usage" == *--share-relay* && "$usage" != *--seed* ]]
 fi
 if [[ $(uname -s) == Linux ]]; then
   mesh="$client/xtrim-mesh"

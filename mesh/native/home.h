@@ -5,7 +5,7 @@ static const char *mesh_home(void) {
     static char path[MAX_PATH];
     const char *data = getenv("ProgramData");
     if (!data || !*data || snprintf(path, sizeof path, "%s/Xtrim", data) >= MAX_PATH) {
-        fprintf(stderr, "AXIS: invalid program data directory\n");
+        fprintf(stderr, "Xtrim: invalid program data directory\n");
         exit(1);
     }
     return path;

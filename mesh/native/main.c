@@ -44,7 +44,7 @@ static void validate(const Policy *p) {
         CHECK(!c->key[64] && !c->ip[15], "invalid card");
         uint8_t k[32];
         unhex(k, c->key);
-        CHECK(memcmp(k, (uint8_t[32]){0}, 32), "invalid AXIS node ID");
+        CHECK(memcmp(k, (uint8_t[32]){0}, 32), "invalid node ID");
         host(c->ip);
         for (int j = 0; j < i; j++) {
             const Card *other = p->nodes + j;
@@ -330,7 +330,7 @@ static int mesh_main(int argc, char **argv) {
         return 0;
     }
 #ifdef _WIN32
-    CHECK(!win_private_dir(home, 1), "use a private AXIS home");
+    CHECK(!win_private_dir(home, 1), "use a private Xtrim home");
 #else
     struct stat st;
     CHECK(!mkdir(home, 0700) || errno == EEXIST, "cannot create home");

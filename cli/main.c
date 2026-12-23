@@ -315,7 +315,7 @@ static int service(char *cmd, char *name) {
     }
     return run(args("sc.exe", (char *)verb, unit));
 #else
-    if (!eq(name, "xtrim") && !strcasestr(name, "axis"))
+    if (!strcasestr(name, "xtrim") && !strcasestr(name, "axis"))
         return bad();
 #ifdef __APPLE__
     (void)verb;
@@ -446,7 +446,7 @@ static int cli(int n, char **v) {
             char *p = text, *q;
             while ((q = strstr(p, "xtrim-mesh "))) {
                 *q = 0;
-                printf("%saxis mesh ", p);
+                printf("%sxtrim mesh ", p);
                 p = q + 11;
             }
             fputs(p, stdout);

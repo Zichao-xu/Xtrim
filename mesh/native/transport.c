@@ -375,7 +375,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
     for (int i = 0; i < p->count; i++) unhex(members[i].key, p->nodes[i].key);
     slots = 1 + (options.share ? CONNECTIONS : 0);
     streams = calloc(slots, sizeof *streams);
-    CHECK(streams, "cannot allocate AXIS queues");
+    CHECK(streams, "cannot allocate queues");
     streams->peer = -1;
 #ifndef _WIN32
     signal(SIGPIPE, SIG_IGN);
