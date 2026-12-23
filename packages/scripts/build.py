@@ -54,7 +54,7 @@ def stage(folder, cpu, tree, manifest):
     elf = binary.read_bytes()
     if elf[:6] != b"\x7fELF\x02\x01" or int.from_bytes(elf[18:20], "little") != ARCH[cpu][1]:
         raise ValueError(f"Wrong target for {cpu}")
-    binary.with_name("axis-tun").symlink_to("axis-mesh")
+    binary.with_name("axis-tun").symlink_to("../axis/axis-tun")  # one engine, installed by add_client
     (tree / "usr/bin").mkdir()
     (tree / "usr/bin/axis-mesh").symlink_to("../lib/axis-mesh/axis-mesh")
 

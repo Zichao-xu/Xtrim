@@ -16,9 +16,10 @@ compile() {
         -I. -I"$axis/third_party/mldsa-native/mldsa" -I"$core/include" -I"$core/src" -I"$core/arch/aarch64" -I"$core/arch/x86_64" \
         -I"$axis/platform/kernel" -I"$axis/platform/linux/kmod" "$@"
 }
-compile -DAXIS_MESH_ENGINE -Dmain=axis_tun_main -c "$core/tools/axis-tun.c" -o "$out/tun.o"
+# The engine is AXIS itself, unchanged: a separate program next to Mesh.
+compile -O2 -s -static -pthread -Wl,--gc-sections -o "$out/axis-tun" \
+    "$core/tools/axis-tun.c" "$core"/src/*.c "$core/src/pq_asm.S" "$@"
 . ./deps.sh
-compile -DAXIS_MESH_ENGINE -s -static -pthread -Wl,--gc-sections -o "$out/axis-mesh" \
-    "$out/tun.o" "$core"/src/*.c "$core/src/pq_asm.S" "$@"
-ln -sf axis-mesh "$out/axis-tun"
+compile -s -static -pthread -Wl,--gc-sections -o "$out/axis-mesh" \
+    "$core"/src/*.c "$core/src/pq_asm.S" "$@"
 ln -sf axis-mesh "$out/mesh"

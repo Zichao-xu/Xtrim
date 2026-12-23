@@ -30,7 +30,7 @@ for cpu in amd64 arm64; do
             *) "$tar" xf "$f" -C "$d"; ! grep -q '^depend = ' "$d/.PKGINFO" ;;
         esac
         cmp "$tmp/ref" "$d/usr/bin/axis-mesh"
-        test "$d/usr/lib/axis-mesh/axis-tun" -ef "$d/usr/bin/axis-mesh"
+        test "$d/usr/lib/axis-mesh/axis-tun" -ef "$d/usr/lib/axis/axis-tun"
         test -x "$d/usr/bin/axis-mesh"
         test -x "$d/usr/bin/axis"
         if [[ $f == openwrt/* ]]; then

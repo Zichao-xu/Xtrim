@@ -11,6 +11,7 @@ if [[ $(uname -s) == Linux ]]; then
   mesh="$client/lib/axis-mesh/axis-mesh"
   (cd mesh && python3 -m unittest discover -s tests)
   python3 mesh/native/interop.py "$mesh"
+  sudo python3 core/tests/edit.py "$client/lib/axis-mesh/axis-tun"
   sudo python3 mesh/lab/three.py "$mesh" --managed
   sudo python3 mesh/lab/three.py "$mesh" --exit
   sudo bash app/traffic.sh "$client/axis"

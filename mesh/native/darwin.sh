@@ -10,11 +10,11 @@ case "$(uname -m)" in
     *) exit 2 ;;
 esac
 compile() {
-    cc -Os -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -DAXIS_MESH_ENGINE \
+    cc -Os -Wall -Wextra -Wno-unused-parameter -Wno-unused-function \
         -I. -I../../third_party/mldsa-native/mldsa -I"$core/include" -I"$core/src" \
         -I"$core/arch/aarch64" -I"$core/arch/x86_64" -I../../platform/kernel -I../../platform/linux/kmod "$@"
 }
-compile -Dmain=axis_tun_main -c "$core/tools/axis-tun.c" -o "$out/tun.o"
 . ./deps.sh
 compile -Wl,-dead_strip -o "$out/axis-mesh" -framework SystemConfiguration -framework CoreFoundation \
-    "$out/tun.o" "$core"/src/*.c "$core/src/pq_asm.S" "$@"
+    "$core"/src/*.c "$core/src/pq_asm.S" "$@"
+ln -sf ../../axis-tun "$out/axis-tun" # the engine from core/Makefile

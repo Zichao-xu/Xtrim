@@ -231,9 +231,9 @@ static int discover(Snapshot *s) {
     } while (more);
     CloseServiceHandle(scm);
     for (int i = 0; i < s->n; i++)
-        if (!strcasecmp(s->items[i].name, "axis-mesh")) return 0;
-    if (WaitNamedPipeA("\\\\.\\pipe\\axis\\axis-mesh", 1) || GetLastError() == ERROR_SEM_TIMEOUT)
-        add_name(s, "axis-mesh");
+        if (!strcasecmp(s->items[i].name, "axis0")) return 0;
+    if (WaitNamedPipeA("\\\\.\\pipe\\axis\\axis0", 1) || GetLastError() == ERROR_SEM_TIMEOUT)
+        add_name(s, "axis0");
 #else
     DIR *d = opendir("/var/run/axis");
     if (!d)

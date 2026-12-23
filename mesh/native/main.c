@@ -295,10 +295,6 @@ static int mesh_main(int argc, char **argv) {
     _set_fmode(_O_BINARY);
 #else
     umask(077);
-    extern int axis_tun_main(int, char **);
-    const char *base = strrchr(argv[0], '/');
-    if (!strcmp(base ? base + 1 : argv[0], "axis-tun"))
-        return axis_tun_main(argc, argv);
 #endif
     const char *home = mesh_home();
     mesh_argv = argv;

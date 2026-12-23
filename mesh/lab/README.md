@@ -2,7 +2,7 @@
 
 Run as root inside a disposable Linux VM or privileged container with TUN,
 iproute2, ping, util-linux, nftables and Python 3.10+ for the test harness.
-Extract the matching Mesh archive first. Keep its private axis-tun link next
+Extract the matching Mesh archive first. Keep its axis-tun engine next
 to the executable. Use a guest with no route from the test networks to
 external hosts.
 

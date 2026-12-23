@@ -1,13 +1,9 @@
 #include <iphlpapi.h>
 #include <process.h>
 #include <netioapi.h>
-HANDLE win_launch(const Card *, const char *, const char *, NET_LUID *);
-void win_stop(void);
-int win_edit(const Card *, const char *, const char *, const uint8_t *);
-static HANDLE engine;
+static HANDLE engine, engine_input;
 static NET_LUID adapter;
 static MIB_UNICASTIPADDRESS_ROW added_address;
-static char device[16];
 static MIB_IPFORWARD_ROW2 installed_routes[2*SLOTS + 2];
 static size_t route_count;
 static BOOL WINAPI mesh_ctrl(DWORD type) {
@@ -48,7 +44,9 @@ static int alive(void) { return WaitForSingleObject(engine, 0) == WAIT_TIMEOUT; 
 static void cleanup(void) {
     while (route_count) DeleteIpForwardEntry2(&installed_routes[--route_count]);
     if (added_address.InterfaceLuid.Value) DeleteUnicastIpAddressEntry(&added_address);
-    if (engine) win_stop();
+    if (!engine) return;
+    CloseHandle(engine_input);
+    if (WaitForSingleObject(engine, 10000) == WAIT_TIMEOUT) TerminateProcess(engine, 1);
 }
 // Address creation can return while Windows still checks for duplicates.
 // Allow the configured DAD probes plus the existing gateway timeout.
@@ -69,17 +67,75 @@ static void wait_address(const char *ip) {
     } while (!stopping && millis() < until);
     CHECK(0, "tunnel address is still tentative");
 }
+#define ENGINE_PIPE "\\\\.\\pipe\\axis\\axis0"
+static int request(const char *unused, const char *msg, const char *expected) {
+    (void)unused;
+    HANDLE h;
+    while ((h = CreateFileA(ENGINE_PIPE, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
+                            SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, NULL)) == INVALID_HANDLE_VALUE)
+        if (GetLastError() != ERROR_PIPE_BUSY || !WaitNamedPipeA(ENGINE_PIPE, 1500)) return 0; // a status reader holds it
+    static char reply[32768];
+    DWORD n = 0, got;
+    ULONG pid;
+    int ok = 0;
+    if (GetNamedPipeServerProcessId(h, &pid) && pid == GetProcessId(engine) && WriteFile(h, msg, (DWORD)strlen(msg), &got, NULL))
+        while (!ok && n < sizeof reply - 1 && ReadFile(h, reply + n, sizeof reply - 1 - n, &got, NULL) && got) {
+            n += got;
+            reply[n] = 0;
+            ok = engine_reply(reply, n, expected);
+        }
+    CloseHandle(h);
+    return ok > 0;
+}
+static int find_adapter(const char *ip) { // the engine's interface holds our address
+    MIB_UNICASTIPADDRESS_TABLE *table;
+    struct in_addr want;
+    int found = 0;
+    if (inet_pton(AF_INET, ip, &want) != 1 || GetUnicastIpAddressTable(AF_INET, &table)) return 0;
+    for (ULONG i = 0; i < table->NumEntries; i++)
+        if (table->Table[i].Address.Ipv4.sin_addr.s_addr == want.s_addr) adapter = table->Table[i].InterfaceLuid, found++;
+    FreeMibTable(table);
+    return found == 1;
+}
 static void launch(const Card *self, const char *priv) {
-    engine = win_launch(self, priv, user_reason(), &adapter);
+    char path[MAX_PATH + 16], cmd[MAX_PATH + 32], profile[512], expected[96];
+    DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
+    CHECK(n && n < MAX_PATH, "cannot locate AXIS Mesh");
+    strcpy(strrchr(path, '\\') + 1, "axis-tun.exe");
+    snprintf(cmd, sizeof cmd, "\"%s\" -f -", path);
+    SECURITY_ATTRIBUTES sa = {.nLength = sizeof sa, .bInheritHandle = TRUE};
+    HANDLE log = (HANDLE)_get_osfhandle(_fileno(stderr)), pass[2];
+    CHECK(CreatePipe(&pass[0], &engine_input, &sa, 0) && SetHandleInformation(engine_input, HANDLE_FLAG_INHERIT, 0),
+          "cannot prepare configuration pipe");
+    pass[1] = log;
+    int inherit = log != INVALID_HANDLE_VALUE && SetHandleInformation(log, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+    // Pass exactly these handles: sockets are inheritable by default on Windows.
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(NULL, 1, 0, &size);
+    STARTUPINFOEXA si = {.StartupInfo = {.cb = sizeof si, .dwFlags = STARTF_USESTDHANDLES, .hStdInput = pass[0],
+                                         .hStdOutput = inherit ? log : NULL, .hStdError = inherit ? log : NULL},
+                         .lpAttributeList = malloc(size)};
+    PROCESS_INFORMATION pi;
+    CHECK(si.lpAttributeList && InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &size) &&
+          UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, pass, (1 + inherit) * sizeof *pass, NULL, NULL) &&
+          CreateProcessA(path, cmd, NULL, NULL, TRUE, EXTENDED_STARTUPINFO_PRESENT, NULL, NULL, &si.StartupInfo, &pi),
+          "cannot start axis-tun.exe next to AXIS Mesh");
+    DeleteProcThreadAttributeList(si.lpAttributeList);
+    free(si.lpAttributeList);
+    CloseHandle(pass[0]);
+    CloseHandle(pi.hThread);
+    engine = pi.hProcess;
+    engine_profile(profile, sizeof profile, self, priv, 42100);
+    CHECK(WriteFile(engine_input, profile, (DWORD)strlen(profile), &n, NULL), "cannot prepare tunnel");
+    axis_wipe(profile, sizeof profile);
+    snprintf(expected, sizeof expected, "local_public_key=%s\n", self->key);
+    int found = 0; // a first start may install the Wintun driver, so wait as long as the engine runs
+    while (!(found = request(device, "get=1\n\n", expected)) && alive() && !stopping) Sleep(50);
     NET_IFINDEX index;
-    CHECK(engine && !ConvertInterfaceLuidToIndex(&adapter, &index), "cannot start AXIS, run as administrator");
+    CHECK(found && find_adapter(self->ip) && !ConvertInterfaceLuidToIndex(&adapter, &index), "cannot start AXIS, run as administrator");
     wait_address(self->ip);
     snprintf(device, sizeof device, "%lu", index);
     printf("Started %s at %s/32\n", device, self->ip);
-}
-static void configure_peer(const Card *c, int index, const char *endpoint, int reset, const char *cidr) {
-    if (reset) CHECK(win_edit(c, "-", NULL, NULL), "cannot retire old peer session");
-    if (cidr) CHECK(win_edit(c, endpoint, cidr, psk[index]), "cannot install signed peer");
 }
 static void insert_route(MIB_IPFORWARD_ROW2 *r) {
     CHECK(route_count < sizeof installed_routes / sizeof *installed_routes &&

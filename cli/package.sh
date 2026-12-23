@@ -26,9 +26,9 @@ for os in darwin linux windows; do
       done
     else
       mkdir "$dir"
-      install -m 755 "axis-tun-$os-$arch" "$dir/axis-tun"
     fi
     if [[ "$os" == darwin ]]; then
+      install -m 755 "axis-tun-$os-$arch" "$dir/axis-tun"
       mkdir -p "$dir/lib/axis-mesh"
       install -m 755 "mesh-darwin-$arch" "$dir/lib/axis-mesh/axis-mesh"
       cp "$src/../mesh/native/README.md" "$src/../mesh/native/MANAGED.md" "$dir/lib/axis-mesh/"
@@ -39,8 +39,9 @@ for os in darwin linux windows; do
       mesh="$src/../mesh/native/build/pq/packages"
       tar -xzf "$mesh/axis-mesh-linux-$arch.tar.gz" -C "$dir/lib" \
         axis-mesh/axis-mesh axis-mesh/axis-tun axis-mesh/notices axis-mesh/README.md axis-mesh/MANAGED.md axis-mesh/source/NOTICE
-      test "$dir/lib/axis-mesh/axis-tun" -ef "$dir/lib/axis-mesh/axis-mesh"
+      mv "$dir/lib/axis-mesh/axis-tun" "$dir/axis-tun" # one engine, static, for both commands
     fi
+    if [[ "$os" != windows ]]; then ln -s ../../axis-tun "$dir/lib/axis-mesh/axis-tun"; fi
     sh "$src/build.sh" "$dir/axis$ext" "$version" "$os" "$arch"
     test -s "$dir/axis$ext"
     test -s "$dir/axis-tun$ext"

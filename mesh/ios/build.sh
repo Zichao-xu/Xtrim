@@ -17,7 +17,7 @@ done
 core=../../core
 set -- "$@" -I. -I../../platform/ios -I../../third_party/mldsa-native/mldsa -I"$core/include" \
     -I"$core/src" -I"$core/tools" -I"$core/arch/aarch64" -I../../platform/kernel \
-    "-DAXIS_BUILD=\"$version\"" -DAXIS_PACKET_FLOW -DAXIS_MESH_ENGINE -Os -ffunction-sections -fdata-sections ../../platform/ios/flow.c
+    "-DAXIS_BUILD=\"$version\"" -DAXIS_PACKET_FLOW -Os -ffunction-sections -fdata-sections ../../platform/ios/flow.c
 case "$target" in
     linux)
         zig cc -target aarch64-linux-musl -static "$@" "$core"/arch/aarch64/*linux64.S \

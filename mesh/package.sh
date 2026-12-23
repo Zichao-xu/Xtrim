@@ -6,8 +6,7 @@ axis=$(cd .. && pwd)
 out=${1:-native/build/pq/packages}
 mkdir -p "$out"
 grep -q '^#define AXIS_PROTOCOL_VERSION 247 ' "$axis/core/include/axis/dataplane.h" &&
-grep -q '^#define AXIS_KIF_VERSION 247 ' "$axis/platform/kernel/axis_kif.h" &&
-grep -q 'AXIS_MESH_ENGINE' "$axis/core/tools/axis-tun.c" || {
+grep -q '^#define AXIS_KIF_VERSION 247 ' "$axis/platform/kernel/axis_kif.h" || {
     echo 'Expected the AXIS E047 core (wire 247, KIF 247) in this checkout' >&2; exit 1;
 }
 tmp=$(mktemp -d)
@@ -28,17 +27,17 @@ printf '\nSource checkout (local edits may differ): https://github.com/Zichao-xu
 cp native/notices/* "$p/notices/"
 cp native/README.md native/MANAGED.md "$p/"
 ln -s axis-mesh "$p/mesh"
-ln -s axis-mesh "$p/axis-tun"
 for pair in aarch64:arm64 x86_64:amd64; do
     target="${pair%:*}-linux-musl"
     cpu=${pair#*:}
     native/build.sh "$target"
     cp "native/build/pq/$target/axis-mesh" "$p/axis-mesh"
-    chmod 755 "$p/axis-mesh"
+    cp "native/build/pq/$target/axis-tun" "$p/axis-tun"
+    chmod 755 "$p/axis-mesh" "$p/axis-tun"
     archive="$out/axis-mesh-linux-$cpu.tar.gz"
     tar -czf "$archive" -C "$tmp" axis-mesh
-    if [ "$(wc -c < "$archive")" -gt 350000 ]; then
-        echo "Mesh archive exceeds 350 kB on $cpu" >&2
+    if [ "$(wc -c < "$archive")" -gt 500000 ]; then
+        echo "Mesh archive exceeds 500 kB on $cpu" >&2
         exit 1
     fi
 done

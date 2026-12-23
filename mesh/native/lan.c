@@ -2,7 +2,7 @@
 #include "transport.h"
 #include "axis_kif.h"
 #ifdef __linux__
-#include "../../core/tools/rtnl.h"
+#include <axis/rtnl.h>
 #endif
 #include <signal.h>
 #include <time.h>
@@ -16,6 +16,28 @@ static const char *user_reason(void) {
     return getenv("AXIS_MESH_RECONNECT") ? "no-driver" : NULL;
 }
 static volatile sig_atomic_t stopping;
+#ifndef AXIS_PACKET_FLOW
+// The engine, axis-tun next to this program, is a process of its own. It gets the interface as a
+// profile on standard input, its peers as WireGuard's UAPI "set", and ends when that input closes.
+static char device[IFNAMSIZ];
+static void engine_profile(char *out, size_t cap, const Card *self, const char *priv, unsigned port) {
+    const char *why = user_reason();
+    int n = snprintf(out, cap, "[Interface]\nPrivateKey = %s\nAddress = %s/32\nListenPort = %u\nTable = off\nDataPath = %s%s\n\n",
+                     priv, self->ip, port, why ? "userspace " : "auto", why ? why : "");
+    CHECK(n > 0 && (size_t)n < cap, "cannot prepare tunnel");
+}
+// 1: the whole reply reports success (and holds `expected`), 0: read on, -1: refused.
+static int engine_reply(const char *reply, size_t n, const char *expected) {
+    if (n < 2 || strcmp(reply + n - 2, "\n\n")) return 0;
+    if (n < 9 || strcmp(reply + n - 9, "errno=0\n\n")) return -1;
+    if (!expected) return 1;
+    unsigned port;
+    const char *field = strstr(reply, "listen_port=");
+    if (!strstr(reply, expected) || !field || sscanf(field, "listen_port=%u", &port) != 1 || !port || port > UINT16_MAX) return -1;
+    tunnel_port = htons(port);
+    return 1;
+}
+#endif
 #ifdef AXIS_PACKET_FLOW
 #include <ifaddrs.h>
 void configure_peer(const Card *, int, const char *, int, const char *);
@@ -32,7 +54,6 @@ static void network_change(const char *operation, const char *cidr, int local) {
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #else
-#include <sys/prctl.h>
 #endif
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -40,7 +61,7 @@ static void network_change(const char *operation, const char *cidr, int local) {
 static int retry;
 static char executable[PATH_MAX];
 static pid_t engine = -1;
-static char device[IFNAMSIZ];
+static int engine_input = -1;
 static void stop(int sig) { stopping = 1; }
 static int alive(void) {
     if (engine <= 0)
@@ -55,7 +76,7 @@ static int alive(void) {
 }
 static void cleanup(void) {
     if (alive()) {
-        kill(engine, SIGTERM);
+        close(engine_input);
         for (int i = 0; i < 40 && alive(); i++)
             usleep(50000);
         if (alive()) {
@@ -106,20 +127,12 @@ static int request(const char *dev, const char *msg, const char *expected) {
             break;
         n += r;
         reply[n] = 0;
-        if (n >= 9 && !strcmp(reply + n - 9, "errno=0\n\n")) {
-            ok = !expected || strstr(reply, expected);
-            if (ok && expected) {
-                const char *field = strstr(reply, "listen_port=");
-                unsigned port;
-                ok = field && sscanf(field, "listen_port=%u", &port) == 1 && port && port <= UINT16_MAX;
-                if (ok) tunnel_port = htons(port);
-            }
+        if ((ok = engine_reply(reply, n, expected)))
             break;
-        }
     }
 done:
     close(s);
-    return ok;
+    return ok > 0;
 }
 static int find_device(const char *pub) {
     DIR *dir = opendir("/var/run/axis");
@@ -146,48 +159,39 @@ static int find_device(const char *pub) {
     return 0;
 }
 static void launch(const Card *self, const char *priv) {
+    unsigned listen = 42100;
 #ifdef __APPLE__
     uint32_t size = sizeof executable;
     CHECK(!_NSGetExecutablePath(executable, &size), "cannot locate AXIS Mesh");
+    // An outbound session can coexist with a listening gateway: take a free source port. The
+    // kernel path needs a nonzero one.
+    struct sockaddr_in a = {.sin_family = AF_INET};
+    socklen_t n = sizeof a;
+    int probe = socket(AF_INET, SOCK_DGRAM, 0);
+    CHECK(probe >= 0 && !bind(probe, (struct sockaddr *)&a, n) && !getsockname(probe, (struct sockaddr *)&a, &n), "no free UDP port");
+    close(probe);
+    listen = ntohs(a.sin_port);
 #else
     strcpy(executable, "/proc/self/exe");
-    char sibling[PATH_MAX];
-    ssize_t n = readlink(executable, sibling, sizeof sibling - 1);
-    CHECK(n > 0 && n < (ssize_t)sizeof sibling - 1, "cannot locate AXIS Mesh");
-    sibling[n] = 0;
-    char *base = strrchr(sibling, '/') + 1;
-    CHECK((size_t)(base - sibling) + sizeof "axis-tun" <= sizeof sibling, "path too long");
-    strcpy(base, "axis-tun");
 #endif
+    char path[PATH_MAX], profile[512];
+    CHECK(realpath(executable, path), "cannot locate AXIS Mesh");
+    char *base = strrchr(path, '/') + 1;
+    CHECK((size_t)(base - path) + sizeof "axis-tun" <= sizeof path, "path too long");
+    strcpy(base, "axis-tun");
+    CHECK(!access(path, X_OK), "axis-tun is missing next to AXIS Mesh");
     int fds[2];
-    CHECK(!pipe(fds), "cannot prepare configuration pipe");
-    int fd = fds[1];
-    CHECK(fd >= 0 &&
-              dprintf(fd, "%s %s\n", priv, self->ip) > 0 &&
-              !close(fd),
-          "cannot prepare tunnel");
-    pid_t parent = getpid();
+    CHECK(!pipe(fds) && !fcntl(fds[1], F_SETFD, FD_CLOEXEC), "cannot prepare configuration pipe");
+    engine_profile(profile, sizeof profile, self, priv, listen);
+    CHECK(write(fds[1], profile, strlen(profile)) == (ssize_t)strlen(profile), "cannot prepare tunnel");
+    axis_wipe(profile, sizeof profile);
+    engine_input = fds[1];
     engine = fork();
     if (engine == 0) {
-#ifdef __linux__
-        if (prctl(PR_SET_PDEATHSIG, SIGTERM))
-            _exit(1);
-#endif
-#ifdef __APPLE__
-        if (setenv("AXIS_OUTBOUND", "1", 1)) // Mesh owns the listener; the engine uses an ephemeral port
-            _exit(1);
-#endif
-        if (getppid() != parent)
-            _exit(1);
         if (dup2(fds[0], STDIN_FILENO) < 0)
             _exit(1);
-        if (user_reason() && setenv("AXIS_MESH_USER", user_reason(), 1))
-            _exit(1);
-#ifdef __linux__
-        execl(sibling, "axis-tun", "-R", (char *)0);
-#else
-        execl(executable, "axis-tun", "-R", (char *)0);
-#endif
+        close(fds[0]);
+        execl(path, "axis-tun", "-f", "-", (char *)0);
         _exit(127);
     }
     close(fds[0]);
@@ -202,20 +206,6 @@ static void launch(const Card *self, const char *priv) {
 
     CHECK(found, "cannot start matching managed AXIS tunnel");
     printf("Started %s at %s/32\n", device, self->ip);
-}
-static void configure_peer(const Card *c, int index, const char *endpoint, int reset, const char *cidr) {
-    char msg[256];
-    if (reset) {
-        snprintf(msg, sizeof msg, "peer=2\n%s - -\n\n", c->key);
-        CHECK(request(device, msg, NULL), "cannot retire old peer session");
-    }
-    if (!cidr) return;
-    char secret[65];
-    hex(secret, psk[index], 32);
-    snprintf(msg, sizeof msg, "peer=2\n%s %s %s:%s\n\n", c->key, endpoint, cidr, secret);
-    axis_wipe(secret, sizeof secret);
-    CHECK(request(device, msg, NULL), "cannot install signed peer");
-    axis_wipe(msg, sizeof msg);
 }
 static void network_change(const char *operation, const char *cidr, int local) {
 #ifdef __linux__
@@ -235,6 +225,30 @@ static void network_change(const char *operation, const char *cidr, int local) {
     CHECK(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status),
           "cannot change peer route");
 #endif
+}
+#endif
+#ifndef AXIS_PACKET_FLOW
+// "-" as endpoint: an installed pair keeps its key and paths, only its allowance changes.
+static void configure_peer(const Card *c, int index, const char *endpoint, int reset, const char *cidr) {
+    char msg[512], secret[65], allowed[64], *save;
+    if (reset) {
+        snprintf(msg, sizeof msg, "set=1\npublic_key=%s\nremove=true\n\n", c->key);
+        CHECK(request(device, msg, NULL), "cannot retire old peer session");
+    }
+    if (!cidr) return;
+    int n = snprintf(msg, sizeof msg, "set=1\npublic_key=%s\n", c->key);
+    if (strcmp(endpoint, "-")) {
+        hex(secret, psk[index], 32);
+        n += snprintf(msg + n, sizeof msg - n, "preshared_key=%s\nendpoint=%s\n", secret, endpoint);
+        axis_wipe(secret, sizeof secret);
+    }
+    n += snprintf(msg + n, sizeof msg - n, "replace_allowed_ips=true\n");
+    snprintf(allowed, sizeof allowed, "%s", cidr);
+    for (char *a = strtok_r(allowed, ",", &save); a; a = strtok_r(NULL, ",", &save))
+        n += snprintf(msg + n, sizeof msg - n, "allowed_ip=%s\n", a);
+    snprintf(msg + n, sizeof msg - n, "\n");
+    CHECK(request(device, msg, NULL), "cannot install signed peer");
+    axis_wipe(msg, sizeof msg);
 }
 #endif
 static void add_route(const char *cidr) { network_change("add", cidr, 0); }
@@ -390,7 +404,7 @@ int running(void) {
 #ifdef _WIN32
     if (!engine || alive()) return 1;
     DWORD code;
-    if (GetExitCodeThread(engine, &code) && code == 75) exit(75);
+    if (GetExitCodeProcess(engine, &code) && code == 75) exit(75);
     CHECK(0, "AXIS tunnel exited unexpectedly");
 #else
     if (engine < 0 || alive()) return 1;
