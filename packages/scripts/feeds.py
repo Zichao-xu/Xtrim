@@ -117,6 +117,7 @@ def build(src, site, tag):
         setup = setup.replace(f"@{token}@", sha(site / key))
     setup = setup.replace("@FPR@", fpr).replace("@REPO@", (site / "axis.repo").read_text().strip().replace(BASE + "/axis.asc", "file:///etc/pki/rpm-gpg/AXIS"))
     (site / "setup.sh").write_text(setup.replace("@SOURCES@", (site / "axis.sources").read_text().strip()))
+    shutil.copyfile(templates.parents[1] / "docs/brand/axis-dark.png", site / "logo.png")
     html = (templates / "index.html").read_text()
     (site / "index.html").write_text(html.replace("@TAG@", tag).replace("@BASE@", BASE))
     (site / "version.txt").write_text(tag + "\n")
