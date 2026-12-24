@@ -17,6 +17,10 @@ class AppDelegate: FlutterAppDelegate {
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     signal(SIGPIPE, SIG_IGN)  // a program that hangs up is an error to report, not a reason to die
+    FlutterMethodChannel(name: "xtrim/look", binaryMessenger: messenger).setMethodCallHandler { call, reply in
+      if let plain = call.arguments as? Bool { UserDefaults.standard.set(plain, forKey: "plainLook") }
+      reply(UserDefaults.standard.bool(forKey: "plainLook"))
+    }
     let channel = FlutterMethodChannel(name: "xtrim/host", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, reply in
       let args = call.arguments as? [String: Any] ?? [:]

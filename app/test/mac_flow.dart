@@ -3,6 +3,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:axis/look.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -41,6 +42,7 @@ Future<void> main() async {
   final driver = LiveWidgetController(binding);
   final key = GlobalKey();
   final service = _Demo();
+  await loadLook(); // -plainLook YES on the command line shows the plain look
   runApp(
     RepaintBoundary(
       key: key,

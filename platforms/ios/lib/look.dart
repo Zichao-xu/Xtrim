@@ -1,41 +1,114 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-/// The look shared by the phone, tablet, TV and Mac apps, taken from Xtrim Pro:
-/// black, white and grey, corners cut at the top right and bottom left, and
-/// slanted marks that always show something. Colour is for trouble only.
-OutlinedBorder cut(double size) => BeveledRectangleBorder(
-  borderRadius: BorderRadius.only(
-    topRight: Radius.circular(size),
-    bottomLeft: Radius.circular(size),
-  ),
-);
+/// The two looks shared by the phone, tablet, TV and Mac apps, on the same pages.
+///
+/// The first comes from Xtrim Pro: black, white and grey, corners cut at the
+/// top right and bottom left, and slanted marks that always show something.
+/// Colour is for trouble only. The plain one has round corners and dots, and
+/// green for what works.
+class Look extends ThemeExtension<Look> {
+  const Look(this.plain);
+  final bool plain;
 
-/// Pro's three sizes: windows, cards, and what can be pressed.
-final cutPanel = cut(22), cutCard = cut(12), cutControl = cut(8);
+  OutlinedBorder _corner(double cut, double round) => plain
+      ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(round))
+      : BeveledRectangleBorder(
+          borderRadius: BorderRadius.only(
+            topRight: Radius.circular(cut),
+            bottomLeft: Radius.circular(cut),
+          ),
+        );
 
-/// Addresses and measurements.
-const figures = TextStyle(
-  fontFamily: 'Menlo',
-  fontFamilyFallback: ['monospace'],
-  letterSpacing: -.3,
-);
+  /// Pro's three sizes: windows, cards, and what can be pressed.
+  OutlinedBorder get panel => _corner(22, 16);
+  OutlinedBorder get card => _corner(12, 10);
+  OutlinedBorder get control => _corner(8, 10);
 
-ThemeData appearance(Brightness brightness) {
+  /// Addresses and measurements.
+  TextStyle get figures => plain
+      ? const TextStyle(fontFeatures: [FontFeature.tabularFigures()])
+      : const TextStyle(
+          fontFamily: 'Menlo',
+          fontFamilyFallback: ['monospace'],
+          letterSpacing: -.3,
+        );
+
+  @override
+  Look copyWith() => this;
+
+  @override
+  Look lerp(Look? other, double t) => t < .5 ? this : other ?? this;
+}
+
+/// Whether this device uses the plain look. The host remembers it.
+final plainLook = ValueNotifier(false);
+const _host = MethodChannel('xtrim/look');
+
+Future<void> loadLook() async {
+  try {
+    plainLook.value = await _host.invokeMethod<bool>('plain') ?? false;
+  } on MissingPluginException {
+    // Only tests have no host.
+  }
+}
+
+/// Chooses the look, in the settings of every app.
+class LookSwitch extends StatelessWidget {
+  const LookSwitch(this.label, {super.key, this.icon});
+  final String label;
+  final Widget? icon;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: plainLook,
+    builder: (context, plain, _) => SwitchListTile.adaptive(
+      secondary: icon,
+      title: Text(label),
+      value: plain,
+      activeTrackColor: context.live,
+      activeThumbColor: context.thumb,
+      onChanged: (value) {
+        plainLook.value = value;
+        _host.invokeMethod<void>('plain', value).ignore();
+      },
+    ),
+  );
+}
+
+ThemeData appearance(Brightness brightness, {bool plain = false}) {
+  final look = Look(plain);
   final dark = brightness == Brightness.dark;
   final ink = dark ? const Color(0xfff2f2f3) : const Color(0xff1b1b1d);
-  final page = dark ? const Color(0xff101114) : const Color(0xfff1f2f4);
-  final surface = dark ? const Color(0xff1c1d21) : Colors.white;
+  final page = switch ((plain, dark)) {
+    (false, true) => const Color(0xff101114),
+    (false, false) => const Color(0xfff1f2f4),
+    (true, true) => const Color(0xff18181a),
+    (true, false) => const Color(0xfff5f5f7),
+  };
+  final surface = !dark
+      ? Colors.white
+      : plain
+      ? const Color(0xff242427)
+      : const Color(0xff1c1d21);
+  final live = !plain
+      ? ink
+      : dark
+      ? const Color(0xff34c065)
+      : const Color(0xff1f9d4d);
   const height = Size(0, 48);
   return ThemeData(
     brightness: brightness,
+    extensions: [look],
     scaffoldBackgroundColor: page,
     colorScheme: ColorScheme.fromSeed(
       seedColor: ink,
       brightness: brightness,
       primary: ink,
       onPrimary: page,
+      secondary: live,
       error: dark ? const Color(0xffff6b5c) : const Color(0xffc73329),
       surface: surface,
       onSurface: ink,
@@ -48,24 +121,28 @@ ThemeData appearance(Brightness brightness) {
       thickness: 1,
     ),
     appBarTheme: AppBarTheme(backgroundColor: page, scrolledUnderElevation: 0),
-    dialogTheme: DialogThemeData(backgroundColor: page, shape: cutPanel),
+    dialogTheme: DialogThemeData(backgroundColor: page, shape: look.panel),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: page,
-      shape: const BeveledRectangleBorder(
-        borderRadius: BorderRadius.only(topRight: Radius.circular(22)),
-      ),
+      shape: plain
+          ? const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+            )
+          : const BeveledRectangleBorder(
+              borderRadius: BorderRadius.only(topRight: Radius.circular(22)),
+            ),
     ),
-    popupMenuTheme: PopupMenuThemeData(color: surface, shape: cutControl),
+    popupMenuTheme: PopupMenuThemeData(color: surface, shape: look.control),
     listTileTheme: ListTileThemeData(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16),
       iconColor: ink.withValues(alpha: .62),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(shape: cutControl, minimumSize: height),
+      style: FilledButton.styleFrom(shape: look.control, minimumSize: height),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        shape: cutControl,
+        shape: look.control,
         minimumSize: height,
         foregroundColor: ink,
         backgroundColor: ink.withValues(alpha: .08),
@@ -73,7 +150,7 @@ ThemeData appearance(Brightness brightness) {
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(shape: cutControl),
+      style: TextButton.styleFrom(shape: look.control),
     ),
   );
 }
@@ -81,6 +158,12 @@ ThemeData appearance(Brightness brightness) {
 extension Tones on BuildContext {
   Color get ink => Theme.of(this).colorScheme.onSurface;
   Color get muted => Theme.of(this).colorScheme.onSurfaceVariant;
+  Look get look => Theme.of(this).extension<Look>()!;
+
+  /// What works, and the knob of a switch that is on.
+  Color get live => Theme.of(this).colorScheme.secondary;
+  Color get thumb =>
+      look.plain ? Colors.white : Theme.of(this).colorScheme.onPrimary;
 }
 
 Path _slant(double width, double height, [double lean = 0]) => Path()
@@ -99,20 +182,28 @@ class Mark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: const Size(12, 8),
-    painter: _MarkPainter(color ?? (on ? context.ink : context.muted), on),
+    painter: _MarkPainter(
+      color ?? (on ? context.live : context.muted),
+      on,
+      context.look.plain,
+    ),
   );
 }
 
 class _MarkPainter extends CustomPainter {
-  const _MarkPainter(this.color, this.on);
+  const _MarkPainter(this.color, this.on, this.round);
   final Color color;
-  final bool on;
+  final bool on, round;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.translate(size.width / 2, size.height / 2);
     canvas.drawPath(
-      _slant(size.width, size.height, 4),
+      round
+          ? (Path()..addOval(
+              Rect.fromCircle(center: Offset.zero, radius: size.height / 2),
+            ))
+          : _slant(size.width, size.height, 4),
       Paint()
         ..color = color
         ..style = on ? PaintingStyle.fill : PaintingStyle.stroke,
@@ -120,7 +211,8 @@ class _MarkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MarkPainter old) => old.color != color || old.on != on;
+  bool shouldRepaint(_MarkPainter old) =>
+      old.color != color || old.on != on || old.round != round;
 }
 
 /// Pro's eight steps for a rate in KB/s, from 0.1 KB/s to 10 MB/s.
@@ -264,29 +356,33 @@ class Traffic extends StatelessWidget {
               rate == null
                   ? '—'
                   : (big ? rate / 1000 : rate).toStringAsFixed(1),
-              style: figures.copyWith(fontSize: 18),
+              style: context.look.figures.copyWith(fontSize: 18),
             ),
             const SizedBox(width: 6),
             Text(
               big ? 'MB/s' : 'KB/s',
-              style: figures.copyWith(fontSize: 11, color: context.muted),
+              style: context.look.figures.copyWith(
+                fontSize: 11,
+                color: context.muted,
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 5),
-        Row(
-          children: [
-            for (var i = 0; i < 8; i++) ...[
-              if (i > 0) const SizedBox(width: 3),
-              Expanded(
-                child: Container(
-                  height: 3,
-                  color: context.ink.withValues(alpha: i < steps ? .8 : .12),
+        if (!context.look.plain) const SizedBox(height: 5),
+        if (!context.look.plain)
+          Row(
+            children: [
+              for (var i = 0; i < 8; i++) ...[
+                if (i > 0) const SizedBox(width: 3),
+                Expanded(
+                  child: Container(
+                    height: 3,
+                    color: context.ink.withValues(alpha: i < steps ? .8 : .12),
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
-        ),
+          ),
       ],
     );
   }
@@ -298,15 +394,16 @@ class Traffic extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 16, 18, 16),
         child: Row(
           children: [
-            ExcludeSemantics(
-              child: Blades(
-                on: true,
-                down: level(down),
-                up: level(up),
-                size: const Size(124, 84),
+            if (!context.look.plain)
+              ExcludeSemantics(
+                child: Blades(
+                  on: true,
+                  down: level(down),
+                  up: level(up),
+                  size: const Size(124, 84),
+                ),
               ),
-            ),
-            const SizedBox(width: 18),
+            SizedBox(width: context.look.plain ? 4 : 18),
             Expanded(
               child: Column(
                 children: [
@@ -332,7 +429,7 @@ class Group extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: Theme.of(context).colorScheme.surface,
-    shape: cutCard,
+    shape: context.look.card,
     clipBehavior: Clip.antiAlias,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -359,7 +456,7 @@ class Fact extends StatelessWidget {
         Expanded(
           child: Text(label, style: TextStyle(color: context.muted)),
         ),
-        Text(value, style: figures.copyWith(fontSize: 13)),
+        Text(value, style: context.look.figures.copyWith(fontSize: 13)),
       ],
     ),
   );
@@ -389,7 +486,25 @@ class Moment extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(
-              child: ExcludeSemantics(child: Blades(moving: moving)),
+              child: ExcludeSemantics(
+                child: !context.look.plain
+                    ? Blades(moving: moving)
+                    : SizedBox.square(
+                        dimension: 40,
+                        child: moving
+                            ? const Padding(
+                                padding: EdgeInsets.all(6),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                ),
+                              )
+                            : Icon(
+                                Icons.power_settings_new_rounded,
+                                size: 40,
+                                color: context.muted,
+                              ),
+                      ),
+              ),
             ),
             const SizedBox(height: 20),
             Text(

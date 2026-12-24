@@ -11,6 +11,38 @@ void main() {
       0, 0, 0, 1, 4, 4, 7, 8, 8, //
     ]);
   });
+  testWidgets('the plain look is chosen in settings and remembered', (
+    tester,
+  ) async {
+    const host = MethodChannel('xtrim/look');
+    var saved = false;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('xtrim/mesh'),
+      (call) async => {'state': 'off', 'saved': true},
+    );
+    messenger.setMockMethodCallHandler(host, (call) async {
+      if (call.arguments case final bool plain) saved = plain;
+      return saved;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(host, null);
+      plainLook.value = false;
+    });
+    await tester.pumpWidget(const XtrimApp());
+    await tester.pumpAndSettle();
+    expect(find.byType(Blades), findsOneWidget);
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('简洁外观'));
+    await tester.pumpAndSettle();
+    expect(saved, isTrue);
+    expect(find.byType(Blades), findsNothing);
+    plainLook.value = false;
+    await loadLook();
+    expect(plainLook.value, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('Android consent denial keeps the join action available', (
     tester,
   ) async {

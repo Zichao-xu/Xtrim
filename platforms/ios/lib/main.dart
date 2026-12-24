@@ -7,22 +7,29 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'controls.dart';
 import 'look.dart';
 
-void main(List<String> args) => runApp(XtrimApp(tv: args.contains('tv')));
+Future<void> main(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await loadLook();
+  runApp(XtrimApp(tv: args.contains('tv')));
+}
 
 class XtrimApp extends StatelessWidget {
   const XtrimApp({super.key, this.tv = false});
   final bool tv;
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Xtrim',
-    debugShowCheckedModeBanner: false,
-    locale: const Locale('zh', 'CN'),
-    supportedLocales: const [Locale('zh', 'CN')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: appearance(Brightness.light),
-    darkTheme: appearance(Brightness.dark),
-    builder: (_, child) => NavigationControls(tv: tv, child: child!),
-    home: Dashboard(tv: tv),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: plainLook,
+    builder: (context, plain, _) => MaterialApp(
+      title: 'Xtrim',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: const [Locale('zh', 'CN')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: appearance(Brightness.light, plain: plain),
+      darkTheme: appearance(Brightness.dark, plain: plain),
+      builder: (_, child) => NavigationControls(tv: tv, child: child!),
+      home: Dashboard(tv: tv),
+    ),
   );
 }
 
@@ -346,6 +353,7 @@ class _DashboardState extends State<Dashboard> {
             trailing: const Icon(Icons.chevron_right),
             onTap: choose,
           ),
+        const LookSwitch('简洁外观', icon: Icon(Icons.contrast_rounded)),
       ],
     ),
     if (core.isNotEmpty)
@@ -485,10 +493,8 @@ class _DashboardState extends State<Dashboard> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     SwitchListTile.adaptive(
-                                      activeTrackColor: ink,
-                                      activeThumbColor: Theme.of(
-                                        context,
-                                      ).colorScheme.onPrimary,
+                                      activeTrackColor: context.live,
+                                      activeThumbColor: context.thumb,
                                       autofocus: joined,
                                       contentPadding: EdgeInsets.zero,
                                       secondary: const Icon(
@@ -641,7 +647,9 @@ class _DashboardState extends State<Dashboard> {
         children: [
           ListTile(
             title: const Text('不使用出口'),
-            trailing: selected.isEmpty ? Icon(Icons.check, color: ink) : null,
+            trailing: selected.isEmpty
+                ? Icon(Icons.check, color: context.live)
+                : null,
             enabled: !managed && !busy,
             onTap: () => Navigator.pop(context, ''),
           ),
@@ -650,7 +658,7 @@ class _DashboardState extends State<Dashboard> {
               title: Text(d.name),
               subtitle: Text(d.active ? d.ip : '${d.ip} · 离线'),
               trailing: selected == d.exitId
-                  ? Icon(Icons.check, color: ink)
+                  ? Icon(Icons.check, color: context.live)
                   : null,
               enabled: d.active && !managed && !busy,
               onTap: () => Navigator.pop(context, d.exitId),
@@ -765,7 +773,7 @@ class _DashboardState extends State<Dashboard> {
       Group(
         children: [
           ListTile(
-            title: Text(d.ip, style: figures),
+            title: Text(d.ip, style: context.look.figures),
             subtitle: const Text('网络地址'),
             trailing: const Icon(Icons.copy_rounded, size: 18),
             onTap: () => finish('copy'),
@@ -881,8 +889,8 @@ class _DashboardState extends State<Dashboard> {
         if (joined) ...[
           Switch.adaptive(
             value: running,
-            activeTrackColor: ink,
-            activeThumbColor: Theme.of(context).colorScheme.onPrimary,
+            activeTrackColor: context.live,
+            activeThumbColor: context.thumb,
             onChanged: press == null ? null : (_) => press!(),
           ),
           const SizedBox(width: 12),
@@ -981,7 +989,10 @@ class _DashboardState extends State<Dashboard> {
                       const SizedBox(height: 2),
                       Text(
                         ip,
-                        style: figures.copyWith(fontSize: 13, color: muted),
+                        style: context.look.figures.copyWith(
+                          fontSize: 13,
+                          color: muted,
+                        ),
                       ),
                     ],
                   ),
@@ -990,7 +1001,10 @@ class _DashboardState extends State<Dashboard> {
                 Text(
                   note,
                   textAlign: TextAlign.end,
-                  style: figures.copyWith(fontSize: 13, color: muted),
+                  style: context.look.figures.copyWith(
+                    fontSize: 13,
+                    color: muted,
+                  ),
                 ),
               ],
             ),

@@ -20,6 +20,13 @@ static FlutterError *failure(NSString *code) {
                                                               binaryMessenger:registrar.messenger];
     AxisBridge *bridge = [AxisBridge new];
     [registrar addMethodCallDelegate:bridge channel:channel];
+    [[FlutterMethodChannel methodChannelWithName:@"xtrim/look" binaryMessenger:registrar.messenger]
+        setMethodCallHandler:^(FlutterMethodCall *call, FlutterResult result) {
+        NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+        if ([call.arguments isKindOfClass:NSNumber.class])
+            [prefs setBool:[call.arguments boolValue] forKey:@"plainLook"];
+        result(@([prefs boolForKey:@"plainLook"]));
+    }];
     [NSNotificationCenter.defaultCenter addObserver:bridge selector:@selector(invalidate:)
         name:NEVPNConfigurationChangeNotification object:nil];
 }

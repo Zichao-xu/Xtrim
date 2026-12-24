@@ -26,6 +26,13 @@ public final class MainActivity extends FlutterActivity {
 
     @Override public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "xtrim/look")
+            .setMethodCallHandler((call, reply) -> {
+                android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+                if (call.arguments instanceof Boolean)
+                    prefs.edit().putBoolean("plainLook", (Boolean) call.arguments).apply();
+                reply.success(prefs.getBoolean("plainLook", false));
+            });
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "xtrim/mesh")
             .setMethodCallHandler((call, reply) -> {
                 if (call.method.equals("status")) {

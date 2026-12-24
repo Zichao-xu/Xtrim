@@ -7,8 +7,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'service.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadLook();
   final service = Service();
   runApp(XtrimApp(service: service));
   service.start();
@@ -26,14 +27,17 @@ class XtrimApp extends StatelessWidget {
   final Service service;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: plainLook,
+    builder: (context, plain, _) => MaterialApp(
     title: 'Xtrim',
     debugShowCheckedModeBanner: false,
-    theme: appearance(Brightness.light),
-    darkTheme: appearance(Brightness.dark),
+    theme: appearance(Brightness.light, plain: plain),
+    darkTheme: appearance(Brightness.dark, plain: plain),
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: const [Locale('en'), Locale('zh')],
     home: Home(service: service),
+    ),
   );
 }
 
@@ -89,8 +93,8 @@ class _HomeState extends State<Home> {
         scale: .72,
         child: Switch.adaptive(
           value: service.target ?? s.running,
-          activeTrackColor: context.ink,
-          activeThumbColor: Theme.of(context).colorScheme.onPrimary,
+          activeTrackColor: context.live,
+          activeThumbColor: context.thumb,
           onChanged: service.busy ? null : (_) => attempt(context, service.toggle()),
         ),
       ),
@@ -127,6 +131,7 @@ class _HomeState extends State<Home> {
                   rename(context, service, s.self!);
                 },
               ),
+              LookSwitch(t('简洁外观', 'Plain look')),
               Fact(t('后台版本', 'Service version'), s.version),
             ],
           ),
@@ -589,7 +594,7 @@ class _NetworkPageState extends State<NetworkPage> {
                   child: Row(
                     children: [
                       Expanded(child: Text(t('不使用出口', 'No exit'))),
-                      if (s.exit.isEmpty) Icon(Icons.check, size: 18, color: context.ink),
+                      if (s.exit.isEmpty) Icon(Icons.check, size: 18, color: context.live),
                     ],
                   ),
                 ),
@@ -647,7 +652,7 @@ class _NetworkPageState extends State<NetworkPage> {
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: on ? context.ink : context.muted),
                   ),
                   const SizedBox(height: 2),
-                  Text(d.ip, style: figures.copyWith(fontSize: 12, color: context.muted)),
+                  Text(d.ip, style: context.look.figures.copyWith(fontSize: 12, color: context.muted)),
                 ],
               ),
             ),
@@ -692,7 +697,7 @@ class _PickState extends State<Pick> {
     onExit: (_) => setState(() => _over = false),
     child: Material(
       color: widget.selected ? context.ink.withValues(alpha: .1) : Colors.transparent,
-      shape: cutControl,
+      shape: context.look.control,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.onTap,
@@ -931,7 +936,7 @@ class _CopyLineState extends State<CopyLine> with _Copies {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(widget.value, style: figures.copyWith(fontSize: 13)),
+                Text(widget.value, style: context.look.figures.copyWith(fontSize: 13)),
                 const SizedBox(height: 1),
                 Text(copied ? t('已复制', 'Copied') : widget.label, style: TextStyle(fontSize: 12, color: context.muted)),
               ],
