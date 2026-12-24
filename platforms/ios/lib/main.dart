@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'controls.dart';
 import 'look.dart';
+import 'stage.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -51,6 +52,9 @@ class Dashboard extends StatefulWidget {
 class _DashboardState extends State<Dashboard> {
   final action = FocusNode();
   static const channel = MethodChannel('xtrim/mesh');
+
+  /// The part of the connected page left open for the stage.
+  static const _open = 176.0;
   static const network = '我的网络';
   Timer? timer;
   bool polling = false, busy = false, joined = false;
@@ -1022,9 +1026,12 @@ class _DashboardState extends State<Dashboard> {
         message.isNotEmpty ||
         devices.isEmpty;
     return [
+      if (!context.look.plain && MediaQuery.sizeOf(context).aspectRatio < 1)
+        const SizedBox(height: _open),
       Traffic(labels: ('接收', '发送'), down: down, up: up),
       const SizedBox(height: 12),
       Group(
+        inverse: true,
         children: [
           if (managed)
             ListTile(
@@ -1041,11 +1048,13 @@ class _DashboardState extends State<Dashboard> {
               children: [
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(
-                    exitName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: muted),
+                  child: Builder(
+                    builder: (context) => Text(
+                      exitName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, color: context.muted),
+                    ),
                   ),
                 ),
                 const Icon(Icons.chevron_right),
@@ -1139,64 +1148,107 @@ class _DashboardState extends State<Dashboard> {
         onPopInvokedWithResult: (popped, _) {
           if (!popped && inspected != null) setState(() => inspected = null);
         },
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              // A list and a device side by side, each at least a phone wide.
-              final split =
-                  !widget.tv &&
-                  box.maxWidth >= 720 &&
-                  box.maxWidth >= box.maxHeight &&
-                  box.maxHeight >= 440;
-              final Widget body;
-              if (!connected) {
-                body = waiting;
-              } else if (!split && picked != null) {
-                body = Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 600),
-                    child: inspection(picked, split: false),
-                  ),
-                );
-              } else {
-                final list = ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                  children: members(split: split),
-                );
-                body = split
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(width: 380, child: list),
-                          const VerticalDivider(width: 1),
-                          Expanded(
-                            child: picked != null
-                                ? inspection(picked, split: true)
-                                : Center(
-                                    child: Text(
-                                      '点一台设备查看详情',
-                                      style: TextStyle(color: muted),
-                                    ),
-                                  ),
-                          ),
-                        ],
-                      )
-                    : Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 600),
-                          child: list,
-                        ),
-                      );
-              }
-              return Column(
-                children: [
-                  bar,
-                  if (split && connected) const Divider(height: 1),
-                  Expanded(child: body),
-                ],
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // A list and a device side by side, each at least a phone wide.
+            final split =
+                !widget.tv &&
+                box.maxWidth >= 720 &&
+                box.maxWidth >= box.maxHeight &&
+                box.maxHeight >= 440;
+            final Widget body;
+            if (!connected) {
+              body = waiting;
+            } else if (!split && picked != null) {
+              body = Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: inspection(picked, split: false),
+                ),
               );
-            },
-          ),
+            } else {
+              final list = ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                children: members(split: split),
+              );
+              body = split
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(width: 380, child: list),
+                        const VerticalDivider(width: 1),
+                        Expanded(
+                          child: picked != null
+                              ? inspection(picked, split: true)
+                              : Align(
+                                  alignment: Alignment(
+                                    0,
+                                    context.look.plain ? 0 : .9,
+                                  ),
+                                  child: Text(
+                                    '点一台设备查看详情',
+                                    style: TextStyle(color: muted),
+                                  ),
+                                ),
+                        ),
+                      ],
+                    )
+                  : Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 600),
+                        child: list,
+                      ),
+                    );
+            }
+            final inset = MediaQuery.paddingOf(context).top;
+            final size = box.biggest;
+            final beside = split && connected;
+            return Stage(
+              on: connected,
+              busy: state == 'starting' || state == 'stopping',
+              down: down,
+              up: up,
+              size: size,
+              // In the open part of an upright page, else beside the list.
+              y: !connected || size.width > size.height
+                  ? null
+                  : inset + 64 + _open * .55,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  SafeArea(
+                    child: Column(
+                      children: [
+                        bar,
+                        if (beside) const Divider(height: 1),
+                        Expanded(child: body),
+                      ],
+                    ),
+                  ),
+                  // Hidden behind the Dynamic Island; screenshots show the name.
+                  if (Theme.of(context).platform == TargetPlatform.iOS &&
+                      size.height > size.width &&
+                      inset >= 59)
+                    Positioned(
+                      top: inset - 36,
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: Image.asset(
+                            'assets/XtrimWordmark.png',
+                            excludeFromSemantics: true,
+                            height: 12,
+                            color: context.ink,
+                            filterQuality: FilterQuality.high,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

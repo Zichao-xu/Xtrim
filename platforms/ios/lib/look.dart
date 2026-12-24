@@ -145,7 +145,7 @@ ThemeData appearance(Brightness brightness, {bool plain = false}) {
         shape: look.control,
         minimumSize: height,
         foregroundColor: ink,
-        backgroundColor: ink.withValues(alpha: .08),
+        backgroundColor: Color.alphaBlend(ink.withValues(alpha: .08), page),
         side: BorderSide.none,
       ),
     ),
@@ -220,112 +220,6 @@ int level(double? rate) => rate == null || rate <= .1
     ? 0
     : ((math.log(rate) / math.ln10 + 1) * 8 / 5).ceil().clamp(1, 8);
 
-/// Pro's two crossed blades. The wide one is what arrives and the narrow one
-/// what leaves; each grows with its rate. Outlines while nothing is connected.
-class Blades extends StatefulWidget {
-  const Blades({
-    super.key,
-    this.on = false,
-    this.moving = false,
-    this.down = 0,
-    this.up = 0,
-    this.size = const Size(180, 104),
-  });
-  final bool on, moving;
-  final int down, up;
-  final Size size;
-
-  @override
-  State<Blades> createState() => _BladesState();
-}
-
-class _BladesState extends State<Blades> with SingleTickerProviderStateMixin {
-  late final _turn = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
-
-  void _run() => widget.moving ? _turn.repeat(reverse: true) : _turn.stop();
-
-  @override
-  void initState() {
-    super.initState();
-    _run();
-  }
-
-  @override
-  void didUpdateWidget(Blades old) {
-    super.didUpdateWidget(old);
-    if (old.moving != widget.moving) _run();
-  }
-
-  @override
-  void dispose() {
-    _turn.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder(
-    tween: Tween(end: Offset(widget.down.toDouble(), widget.up.toDouble()) / 8),
-    duration: const Duration(milliseconds: 300),
-    builder: (context, rate, _) => CustomPaint(
-      size: widget.size,
-      painter: _BladesPainter(
-        context.ink,
-        widget.on,
-        rate,
-        widget.moving ? _turn : null,
-      ),
-    ),
-  );
-}
-
-class _BladesPainter extends CustomPainter {
-  const _BladesPainter(this.ink, this.on, this.rate, this.turn)
-    : super(repaint: turn);
-  final Color ink;
-  final bool on;
-  final Offset rate;
-  final Animation<double>? turn;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Pro's drawing is 277 units wide with both blades at full length.
-    final unit = size.width / 277;
-    canvas.translate(size.width / 2, size.height / 2);
-    void blade(double angle, double length, double width, double shade) {
-      canvas.save();
-      canvas.rotate(angle);
-      final shape = _slant(length * unit, width * unit, width * unit * .6);
-      final sweep = turn?.value;
-      if (on || sweep != null) {
-        canvas.drawPath(
-          shape,
-          Paint()..color = ink.withValues(alpha: shade * (on ? 1 : sweep!)),
-        );
-      }
-      if (!on) {
-        canvas.drawPath(
-          shape,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..color = ink.withValues(alpha: .5),
-        );
-      }
-      canvas.restore();
-    }
-
-    final still = !on;
-    blade(.72, still ? 150 : 90 + 110 * rate.dy, 18, .6);
-    blade(-.31, still ? 240 : 120 + 157 * rate.dx, 34, .88);
-  }
-
-  @override
-  bool shouldRepaint(_BladesPainter old) =>
-      old.ink != ink || old.on != on || old.rate != rate || old.turn != turn;
-}
-
 /// What arrives and leaves this device right now, in KB/s.
 class Traffic extends StatelessWidget {
   const Traffic({
@@ -340,95 +234,119 @@ class Traffic extends StatelessWidget {
   Widget _reading(BuildContext context, String label, double? rate) {
     final big = rate != null && rate >= 1000;
     final steps = level(rate);
+    final plain = context.look.plain;
+    final name = Text(
+      label,
+      style: TextStyle(fontSize: 13, color: context.muted),
+    );
+    final value = [
+      Text(
+        rate == null ? '—' : (big ? rate / 1000 : rate).toStringAsFixed(1),
+        style: context.look.figures.copyWith(fontSize: plain ? 18 : 24),
+      ),
+      const SizedBox(width: 6),
+      Text(
+        big ? 'MB/s' : 'KB/s',
+        style: context.look.figures.copyWith(
+          fontSize: 11,
+          color: context.muted,
+        ),
+      ),
+    ];
+    Widget line(List<Widget> children) => Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: children,
+    );
+    if (plain) return line([Expanded(child: name), ...value]);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        name,
+        line(value),
+        const SizedBox(height: 5),
         Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
           children: [
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(fontSize: 13, color: context.muted),
+            for (var i = 0; i < 8; i++) ...[
+              if (i > 0) const SizedBox(width: 3),
+              Expanded(
+                child: Container(
+                  height: 3,
+                  color: context.ink.withValues(alpha: i < steps ? .8 : .12),
+                ),
               ),
-            ),
-            Text(
-              rate == null
-                  ? '—'
-                  : (big ? rate / 1000 : rate).toStringAsFixed(1),
-              style: context.look.figures.copyWith(fontSize: 18),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              big ? 'MB/s' : 'KB/s',
-              style: context.look.figures.copyWith(
-                fontSize: 11,
-                color: context.muted,
-              ),
-            ),
+            ],
           ],
         ),
-        if (!context.look.plain) const SizedBox(height: 5),
-        if (!context.look.plain)
-          Row(
-            children: [
-              for (var i = 0; i < 8; i++) ...[
-                if (i > 0) const SizedBox(width: 3),
-                Expanded(
-                  child: Container(
-                    height: 3,
-                    color: context.ink.withValues(alpha: i < steps ? .8 : .12),
-                  ),
-                ),
-              ],
-            ],
-          ),
       ],
     );
   }
 
   @override
-  Widget build(BuildContext context) => Group(
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 16, 18, 16),
-        child: Row(
-          children: [
-            if (!context.look.plain)
-              ExcludeSemantics(
-                child: Blades(
-                  on: true,
-                  down: level(down),
-                  up: level(up),
-                  size: const Size(124, 84),
-                ),
-              ),
-            SizedBox(width: context.look.plain ? 4 : 18),
-            Expanded(
-              child: Column(
-                children: [
-                  _reading(context, labels.$1, down),
-                  const SizedBox(height: 14),
-                  _reading(context, labels.$2, up),
-                ],
-              ),
+  Widget build(BuildContext context) {
+    final readings = [
+      _reading(context, labels.$1, down),
+      _reading(context, labels.$2, up),
+    ];
+    if (context.look.plain) {
+      return Group(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            child: Column(
+              children: [
+                readings.first,
+                const SizedBox(height: 14),
+                readings.last,
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
+      );
+    }
+    // On the page itself: the stage behind it shows the same two rates.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Expanded(child: readings.first),
+          const SizedBox(width: 28),
+          Expanded(child: readings.last),
+        ],
       ),
-    ],
-  );
+    );
+  }
 }
 
 /// Lines that belong together, on one surface with thin rules between them.
 class Group extends StatelessWidget {
-  const Group({super.key, required this.children, this.indent = 16});
+  const Group({
+    super.key,
+    required this.children,
+    this.indent = 16,
+    this.inverse = false,
+  });
   final List<Widget> children;
   final double indent;
 
+  /// Light on a dark page and dark on a light one, for the one card that
+  /// decides where all traffic goes. The plain look has no such card.
+  final bool inverse;
+
   @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surface,
+  Widget build(BuildContext context) => !inverse || context.look.plain
+      ? _card(context, context.look.plain ? 1 : .86)
+      : Theme(
+          data: appearance(
+            Theme.of(context).brightness == Brightness.dark
+                ? Brightness.light
+                : Brightness.dark,
+          ),
+          child: Builder(builder: (context) => _card(context, 1)),
+        );
+
+  Widget _card(BuildContext context, double alpha) => Material(
+    color: Theme.of(context).colorScheme.surface.withValues(alpha: alpha),
     shape: context.look.card,
     clipBehavior: Clip.antiAlias,
     child: Column(
@@ -477,7 +395,9 @@ class Moment extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Center(
+  Widget build(BuildContext context) => Align(
+    // Below the crossing of the blades on the stage.
+    alignment: Alignment(0, context.look.plain ? 0 : .7),
     child: SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: ConstrainedBox(
@@ -485,27 +405,24 @@ class Moment extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: ExcludeSemantics(
-                child: !context.look.plain
-                    ? Blades(moving: moving)
-                    : SizedBox.square(
-                        dimension: 40,
-                        child: moving
-                            ? const Padding(
-                                padding: EdgeInsets.all(6),
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                ),
-                              )
-                            : Icon(
-                                Icons.power_settings_new_rounded,
-                                size: 40,
-                                color: context.muted,
-                              ),
-                      ),
+            if (context.look.plain)
+              Center(
+                child: ExcludeSemantics(
+                  child: SizedBox.square(
+                    dimension: 40,
+                    child: moving
+                        ? const Padding(
+                            padding: EdgeInsets.all(6),
+                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                          )
+                        : Icon(
+                            Icons.power_settings_new_rounded,
+                            size: 40,
+                            color: context.muted,
+                          ),
+                  ),
+                ),
               ),
-            ),
             const SizedBox(height: 20),
             Text(
               title,

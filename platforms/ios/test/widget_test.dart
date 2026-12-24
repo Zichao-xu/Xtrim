@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:axis/look.dart';
+import 'package:axis/stage.dart';
 import 'package:axis/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,35 @@ void main() {
       0, 0, 0, 1, 4, 4, 7, 8, 8, //
     ]);
   });
+  testWidgets(
+    'the name shows around the Dynamic Island only',
+    (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('xtrim/mesh'),
+        (call) async => {'state': 'off', 'saved': true},
+      );
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      for (final (size, top, shown) in [
+        (const Size(402, 874), 62.0, true),
+        (const Size(390, 844), 47.0, false),
+        (const Size(874, 402), 62.0, false),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.padding = FakeViewPadding(top: top);
+        tester.view.viewPadding = FakeViewPadding(top: top);
+        await tester.pumpWidget(const XtrimApp());
+        await tester.pumpAndSettle();
+        expect(find.byType(Image), shown ? findsOneWidget : findsNothing);
+        if (shown) {
+          // Level with the middle of the island.
+          expect(tester.getCenter(find.byType(Image)), const Offset(201, 32));
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
   testWidgets('the plain look is chosen in settings and remembered', (
     tester,
   ) async {
@@ -31,13 +61,20 @@ void main() {
     });
     await tester.pumpWidget(const XtrimApp());
     await tester.pumpAndSettle();
-    expect(find.byType(Blades), findsOneWidget);
+    // The stage is the only thing the plain look leaves out.
+    final painted = find.descendant(
+      of: find.byType(Stage),
+      matching: find.byWidgetPredicate(
+        (w) => w is CustomPaint && '${w.painter}'.contains('Stage'),
+      ),
+    );
+    expect(painted, findsOneWidget);
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('简洁外观'));
     await tester.pumpAndSettle();
     expect(saved, isTrue);
-    expect(find.byType(Blades), findsNothing);
+    expect(painted, findsNothing);
     plainLook.value = false;
     await loadLook();
     expect(plainLook.value, isTrue);

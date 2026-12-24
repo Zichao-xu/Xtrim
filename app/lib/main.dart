@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:axis/look.dart';
+import 'package:axis/stage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -147,33 +148,46 @@ class _HomeState extends State<Home> {
     final ready = service.loaded && service.installed;
     final joined = ready && s!.joined;
     return Scaffold(
-      body: Column(
-        children: [
-          SizedBox(height: joined ? 52 : 28, child: joined ? _bar(s) : null),
-          if (joined) const Divider(height: 1),
-          if (ready && service.outdated)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              child: Group(
-                children: [
-                  ListTile(
-                    dense: true,
-                    title: Text(t('后台程序需要更新', 'The background programs need an update')),
-                    trailing: TextButton(onPressed: () => attempt(context, service.install()), child: Text(t('更新', 'Update'))),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final size = box.biggest, target = service.target;
+          final on = joined && s.connected && target == null;
+          return Stage(
+            on: on,
+            busy: joined && !on && (s.running || target != null),
+            down: service.rate?.down,
+            up: service.rate?.up,
+            size: size,
+            child: Column(
+              children: [
+                SizedBox(height: joined ? 52 : 28, child: joined ? _bar(s) : null),
+                if (joined) const Divider(height: 1),
+                if (ready && service.outdated)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                    child: Group(
+                      children: [
+                        ListTile(
+                          dense: true,
+                          title: Text(t('后台程序需要更新', 'The background programs need an update')),
+                          trailing: TextButton(onPressed: () => attempt(context, service.install()), child: Text(t('更新', 'Update'))),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
+                Expanded(
+                  child: !service.loaded
+                      ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                      : !service.installed
+                      ? InstallPage(service: service)
+                      : !joined
+                      ? StartPage(service: service)
+                      : NetworkPage(service: service),
+                ),
+              ],
             ),
-          Expanded(
-            child: !service.loaded
-                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-                : !service.installed
-                ? InstallPage(service: service)
-                : !joined
-                ? StartPage(service: service)
-                : NetworkPage(service: service),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -495,6 +509,7 @@ class _NetworkPageState extends State<NetworkPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Group(
+            inverse: true,
             children: [
               InkWell(
                 onTap: () => _go(true, exit?.id),
@@ -514,7 +529,9 @@ class _NetworkPageState extends State<NetworkPage> {
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 1),
-                      Text(t('当前出口', 'Exit in use'), style: TextStyle(fontSize: 12, color: context.muted)),
+                      Builder(
+                        builder: (context) => Text(t('当前出口', 'Exit in use'), style: TextStyle(fontSize: 12, color: context.muted)),
+                      ),
                     ],
                   ),
                 ),
