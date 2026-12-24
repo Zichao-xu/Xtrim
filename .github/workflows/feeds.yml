@@ -1,0 +1,44 @@
+# Signs the Linux and OpenWrt packages of a published release into the repositories on GitHub Pages.
+# Started by packages/publish.sh. Runs on main, the only branch that may use the signing keys.
+name: Package feeds
+
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "Published version, such as 57", required: true }
+concurrency:
+  group: feeds
+  cancel-in-progress: false
+env:
+  VERSION: ${{ inputs.version }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  feeds:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          gh release download "v$VERSION" -D downloads -p SHA256SUMS -p 'xtrim[-_]*' -p 'openwrt-*'
+          rm downloads/*.zip
+          grep -E ' (xtrim|openwrt-)[^ ]*[.](deb|rpm|zst|apk|ipk)$' downloads/SHA256SUMS > downloads/SHA256SUMS-linux
+          rm downloads/SHA256SUMS
+          bash packages/scripts/feeds-tools.sh
+      - env:
+          XTRIM_GPG_KEY: ${{ secrets.XTRIM_GPG_KEY }}
+          XTRIM_APK_KEY: ${{ secrets.XTRIM_APK_KEY }}
+          XTRIM_OPKG_KEY: ${{ secrets.XTRIM_OPKG_KEY }}
+        run: bash packages/scripts/feeds.sh "$VERSION"
+      - name: Install from the signed site with each package manager
+        run: bash packages/scripts/feeds.test.sh
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - uses: actions/deploy-pages@v4
+        id: deployment

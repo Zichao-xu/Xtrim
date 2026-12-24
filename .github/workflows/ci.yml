@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_call: # by the release, which ships the phone packages built here
 
 jobs:
   go-core:
@@ -113,7 +114,7 @@ jobs:
         run: |
           clang -Wall -Werror -fobjc-arc -framework Foundation -framework NetworkExtension test/guard.m -o "$RUNNER_TEMP/guard-test"
           "$RUNNER_TEMP/guard-test"
-          flutter build ios --release --no-codesign --no-pub --build-number="$GITHUB_RUN_NUMBER"
+          flutter build ios --release --no-codesign --no-pub
           sh ios/export.sh
       - name: Verify and build Xtrim for the Mac
         if: matrix.target == 'ios'
@@ -125,4 +126,9 @@ jobs:
           sh build.sh
       - name: Build Xtrim for Android
         if: matrix.target == 'android'
-        run: sh android/apks.sh --build-number="$GITHUB_RUN_NUMBER"
+        run: sh android/apks.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: platforms/ios/build/${{ matrix.target == 'ios' && 'Xtrim-Mesh-*.zip' || 'app/outputs/flutter-apk/app*-release.apk' }}
+          if-no-files-found: error

@@ -1,6 +1,6 @@
 # Packages
 
-The programs `xtrim`, `xtrim-mesh` and the engine `axis` ship as one bundle per platform and as native Linux and OpenWrt packages. All files of a release come from one run of [Release programs](../.github/workflows/cli-release.yml).
+The programs `xtrim`, `xtrim-mesh` and the engine `axis` ship as one bundle per platform and as native Linux and OpenWrt packages. They are part of the one Xtrim release that covers every platform.
 
 ## Install
 
@@ -26,9 +26,13 @@ macOS and Windows: unpack the release ZIP and keep its files together. Direct do
 
 ## Publish
 
-1. Start *Release programs* on `main` with the next version number. The tag is `cli-vN`, the package version `N.0.0`. Mac app releases keep their own `v*` tags.
-2. The workflow builds Mesh and the client, adds the engine that AXIS published for the commit pinned in [axis.sh](../axis.sh), tests the Linux bundle, builds twelve packages and creates a prerelease.
-3. It then signs the six repositories, installs from them with dnf, rpm, pacman and Alpine's apk, and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online. Rerun failed jobs after a transient failure.
+Every platform ships together, under one version and one `vN` tag.
+
+1. Raise the version in [project.yml](../platforms/macos/project.yml) and [pubspec.yaml](../platforms/ios/pubspec.yaml), write `docs/releases/vN.md` and push to `main`. The README check compares them.
+2. Start [Release](../.github/workflows/release.yml). It runs every check, builds all platforms from that commit and collects them in a draft.
+3. Run `sh packages/publish.sh` on the Mac that holds the Android key. It signs the Android packages, publishes the release and starts [Package feeds](../.github/workflows/feeds.yml), which signs the six Linux and OpenWrt repositories, installs from them and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online.
+
+The release must stay the latest one and contain `Xtrim-macOS.dmg`: the Mac app looks for updates there.
 
 To move to a newer AXIS, change `rev` and its tag in `axis.sh` and the checksum in [engine.sh](scripts/engine.sh).
 

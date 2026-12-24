@@ -17,9 +17,9 @@
 <p align="center"><sub>原名 WgSense。</sub></p>
 
 <p align="center">
-  <a href="https://github.com/Zichao-xu/Xtrim/releases/latest"><strong>下载 macOS 版</strong></a> ·
-  <a href="platforms/ios/README.md">iPhone 客户端源码</a> ·
-  <a href="platforms/ios/android/README.md">Android 测试版源码</a> ·
+  <a href="https://github.com/Zichao-xu/Xtrim/releases/latest"><strong>下载（所有平台）</strong></a> ·
+  <a href="platforms/ios/README.md">iPhone 和 iPad</a> ·
+  <a href="platforms/ios/android/README.md">Android 手机、平板和电视</a> ·
   <a href="#开始使用">开始使用</a> ·
   <a href="#常见问题">常见问题</a> ·
   <a href="https://github.com/Zichao-xu/Xtrim/releases">更新记录</a> ·
@@ -87,9 +87,11 @@
 
 从 WgSense 升级：装好 Xtrim.app 后删除「应用程序」里的旧 WgSense.app。配置、设置和后台服务都会沿用，不需要重新导入。
 
-当前官方包支持 **Apple Silicon（M 系列）Mac，macOS 14 或更新**。Liquid Glass 窗口材质需要 macOS 26；更早的系统自动使用毛玻璃，macOS 14 上滚动刻度条换成系统滚动条。Intel Mac、Windows、Linux、iOS 和 Android 暂无本项目的官方安装包。
+Mac 安装包支持 **Apple Silicon（M 系列），macOS 14 或更新**。Liquid Glass 窗口材质需要 macOS 26；更早的系统自动使用毛玻璃，macOS 14 上滚动刻度条换成系统滚动条。
 
-首次打开可能遇到 macOS 的开发者验证提醒。确认文件来自本仓库后，可按 [Apple 的打开说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」中处理。发布页同时提供 `SHA256SUMS.txt`，用于检查下载文件是否完整。
+同一个发布页还有 iPhone、iPad 和 Android 的 App，以及 Windows、Linux、OpenWrt 和 Mac 的命令行程序。iPhone 和 iPad 的安装包需要自行签名。Linux 和 OpenWrt 可使用[软件源](packages/README.md)。
+
+首次打开可能遇到 macOS 的开发者验证提醒。确认文件来自本仓库后，可按 [Apple 的打开说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」中处理。发布页同时提供 `SHA256SUMS`，用于检查下载文件是否完整。
 
 ### 2. 完成首次授权
 
@@ -203,7 +205,7 @@ xtrim mihomo sync                 # 从路由器同步 mihomo 配置
 - 后台控制接口只监听本机 `127.0.0.1:8765`，**目前没有调用者认证**。本机其他进程或用户可能调用它；回环地址不构成权限隔离，不建议把当前版本用于不可信的多人共用环境。
 - Apple Developer ID 签名与公证、真实冷重启和网络切换的完整验收仍待完成。连接恢复机制已加入测试，但不能据此保证每种网络都能自动恢复。
 
-当前版本的变化与验证范围见 [v56 发布说明](docs/releases/v56.md)。
+当前版本的变化与验证范围见 [v57 发布说明](docs/releases/v57.md)。
 
 ## 开发与贡献
 

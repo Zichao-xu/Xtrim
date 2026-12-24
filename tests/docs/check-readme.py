@@ -19,6 +19,9 @@ release = ROOT / f"docs/releases/v{version}.md"
 if not release.is_file() or f"docs/releases/v{version}.md" not in readme:
     errors.append(f"README must link to current release notes v{version}")
 
+if f"\nversion: {version}.0.0+{version}\n" not in (ROOT / "platforms/ios/pubspec.yaml").read_text():
+    errors.append(f"The phone app must also be version {version}")
+
 links = re.findall(r'!?\[[^\]]*\]\(([^\s)]+)(?:\s+"[^"]*")?\)', readme)
 links += re.findall(r'(?:href|src|srcset)="([^"]+)"', readme)
 anchors = set(re.findall(r'^#{1,6} (.+)$', readme, re.M))

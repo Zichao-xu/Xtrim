@@ -1,48 +1,29 @@
+# Builds one release for every platform as a draft: started by hand on main, version from packages/version.sh.
+# packages/publish.sh then signs the Android packages and publishes it.
 name: Release
 
-on:
-  push:
-    tags:
-      - 'v*'
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Release tag (e.g. v0.1.0-alpha)'
-        required: true
+on: workflow_dispatch
 
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  # 本地已构建并发布（Release 里已有 DMG）时跳过云端构建，避免覆盖本地上传的安装包。
-  precheck:
-    runs-on: ubuntu-latest
-    outputs:
-      published: ${{ steps.check.outputs.published }}
-    steps:
-      - id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx 'Xtrim-macOS.dmg'; then
-            echo "published=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "published=false" >> "$GITHUB_OUTPUT"
-          fi
+  checks: # every test, and the iOS and Android packages
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
 
-  build-macos:
-    needs: precheck
-    if: needs.precheck.outputs.published != 'true'
+  macos:
+    if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-go@v5
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
-
       - name: Verify Go core
         working-directory: core
         run: |
@@ -61,29 +42,7 @@ jobs:
             CODE_SIGN_IDENTITY="-" \
             -derivedDataPath build
 
-      - name: Verify all app icon representations
-        run: xcrun swift branding/GenerateAppIcon.swift --check
-
-      - name: Verify product README
-        run: |
-          python3 tests/docs/check-readme.py
-          python3 docs/images/check-media.py --static
-
-      - name: Verify spacing, type and radius tokens
-        run: python3 tests/tokens/tokens.py platforms/macos/WgSense --check
-
-      - name: Verify native light and dark brand artwork
-        run: zsh tests/branding/check-appearance.sh platforms/macos/build/Build/Products/Release/Xtrim.app "${{ runner.temp }}/wgsense-brand-checks"
-
-      - name: Verify HUD model and motion
-        run: |
-          ./tests/appearance/check.sh "${{ runner.temp }}/wgsense-region-colors"
-          ./tests/hud/check-monitor.sh
-          ./tests/hud/check-motion.sh
-
       - name: Verify app bundle
-        env:
-          REQUESTED_TAG: ${{ inputs.tag }}
         run: |
           app="platforms/macos/build/Build/Products/Release/Xtrim.app"
           test -x "$app/Contents/Resources/libexec/wgsense-daemon"
@@ -95,14 +54,13 @@ jobs:
           test -f "$app/Contents/Resources/AppIcon.icns"
           plutil -lint "$app/Contents/Info.plist"
           test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" = "14.0"
-          tag="${REQUESTED_TAG:-$GITHUB_REF_NAME}"
-          test -f "docs/releases/$tag.md"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "${tag#v}"
+          version=$(sh packages/version.sh)
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version"
           widget="$app/Contents/PlugIns/WgSenseWidget.appex"
           test "$(lipo -archs "$app/Contents/MacOS/Xtrim")" = "arm64"
           test "$(lipo -archs "$widget/Contents/MacOS/WgSenseWidget")" = "arm64"
           test "$(lipo -archs "$app/Contents/Resources/libexec/wgsense-daemon")" = "arm64"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$widget/Contents/Info.plist")" = "${tag#v}"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$widget/Contents/Info.plist")" = "$version"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$widget/Contents/Info.plist")" = "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")"
           codesign --verify --deep --strict "$app"
 
@@ -110,47 +68,79 @@ jobs:
         run: |
           brew install create-dmg
           chmod +x packaging/create-dmg.sh
-          packaging/create-dmg.sh \
-            platforms/macos/build/Build/Products/Release/Xtrim.app \
-            Xtrim-macOS.dmg
-          shasum -a 256 Xtrim-macOS.dmg > SHA256SUMS.txt
+          packaging/create-dmg.sh platforms/macos/build/Build/Products/Release/Xtrim.app Xtrim-macOS.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: Xtrim-macOS.dmg }
 
-      - name: Upload app artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Xtrim-macOS
-          path: |
-            Xtrim-macOS.dmg
-            SHA256SUMS.txt
-
-  release:
-    needs: build-macos
-    runs-on: ubuntu-latest
+  mesh-darwin:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - run: sh axis.sh
+      - run: |
+          for arch in arm64 x86_64; do
+            sh mesh/native/darwin.sh $arch "$PWD/mesh-darwin-${arch/x86_64/amd64}"
+          done
+          python3 mesh/native/interop.py mesh-darwin-arm64
+          [ "$(lipo -archs mesh-darwin-amd64)" = x86_64 ]
+      - uses: actions/upload-artifact@v4
+        with: { name: mesh-darwin, path: mesh-darwin-* }
 
+  programs:
+    needs: mesh-darwin
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with: { version: 0.15.2 }
       - uses: actions/download-artifact@v4
-        with:
-          name: Xtrim-macOS
-          path: artifacts/
-
-      - name: Determine tag
-        id: tag
+        with: { name: mesh-darwin, path: out }
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nasm
+      - run: sh axis.sh
+      - run: sh mesh/package.sh
+      - name: Bundle the programs with the published engine
+        working-directory: out
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ inputs.tag }}" >> $GITHUB_OUTPUT
-          else
-            echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
-          fi
+          sh ../packages/scripts/engine.sh
+          bash ../cli/package.sh "$(sh ../packages/version.sh)"
+          rm axis-* mesh-darwin-*
+          sha256sum xtrim-*.zip > SHA256SUMS
+      - name: Test the Linux bundle
+        run: |
+          unzip -q out/xtrim-linux-amd64.zip -d "$RUNNER_TEMP"
+          bash cli/test-client.sh "$RUNNER_TEMP/xtrim-linux-amd64"
+      - name: Build and inspect the Linux and OpenWrt packages
+        working-directory: out
+        run: |
+          bash ../packages/scripts/release.sh "$(sh ../packages/version.sh)"
+          mv native/xtrim* native/openwrt-* .
+          rm -r native SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with: { name: programs, path: out/* }
 
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.tag.outputs.tag }}
-          name: Xtrim ${{ steps.tag.outputs.tag }}
-          body_path: docs/releases/${{ steps.tag.outputs.tag }}.md
-          files: |
-            artifacts/Xtrim-macOS.dmg
-            artifacts/SHA256SUMS.txt
-          draft: false
-          prerelease: ${{ contains(steps.tag.outputs.tag, '-') }}
+  draft:
+    needs: [checks, macos, programs]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: macos, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: programs, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: ios, path: ios }
+      - run: |
+          tag=v$(sh packages/version.sh)
+          if git ls-remote --exit-code origin "refs/tags/$tag"; then
+            echo "$tag is already released" >&2
+            exit 1
+          fi
+          unzip -p ios/*.zip > out/Xtrim-iOS.ipa
+          unzip -tq out/Xtrim-iOS.ipa
+          (cd out && sha256sum * > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .)
+          gh release create "$tag" out/* --draft --target "$GITHUB_SHA" --title "Xtrim $tag" --notes-file "docs/releases/$tag.md"

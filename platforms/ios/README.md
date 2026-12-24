@@ -123,7 +123,7 @@ flutter build ios --release --no-codesign
 sh ios/export.sh
 ```
 
-AirDrop `build/Xtrim-Mesh-0.1.14.zip`. Extract the single IPA on the
+AirDrop `build/Xtrim-Mesh-<version>.zip`. Extract the single IPA on the
 iPhone, then open it in the signing app. The local ad hoc
 signatures preserve the entitlement templates. For installation sign
 both the host and the embedded AxisTunnel.appex with compatible profiles
