@@ -38,7 +38,7 @@ After publication, [README downloads](../.github/workflows/downloads.yml) refres
 
 If a package is missing or has no download label, publication stops with the draft intact. Update the guide when changing package formats or OS requirements.
 
-Mac v57 and earlier check this repository for updates. Coordinate the first post-split release with [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro). Attach its transition build as `Xtrim-macOS.dmg` to the draft before signing and publishing. Keep that filename reserved for the native app. New Pro builds check their own repository.
+The v58 tag is reserved for the Mac transition. Use v59 or higher for the next cross-platform release. Mac v57 checks this repository for updates. Mac v58 checks [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro). Keep the [transition DMG](https://github.com/Zichao-xu/Xtrim/releases/download/v58/Xtrim-macOS.dmg) available to users who missed v58 and reserve its filename for the native client.
 
 To move to a newer AXIS, change `rev` and its tag in `axis.sh` and the checksum in [engine.sh](scripts/engine.sh).
 

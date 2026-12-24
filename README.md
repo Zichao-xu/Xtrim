@@ -23,7 +23,7 @@ Connect your devices over a private network powered by [AXIS](https://github.com
 
 - Android 9+ (64-bit) · **[Universal (recommended)](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-Android.apk)** · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-Android-arm64.apk) · [x86_64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-Android-x86_64.apk)
 - iPhone / iPad (iOS 15+) · [IPA](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-iOS.ipa) · Self-signing required
-- macOS 14+ · Xtrim Pro · [Apple Silicon](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-macOS.dmg)
+- macOS 14+ · Xtrim Pro v58 · [Apple Silicon](https://github.com/Zichao-xu/Xtrim-Pro/releases/download/v58/Xtrim-macOS.dmg)
 
 ## Binaries
 
@@ -49,7 +49,7 @@ Connect your devices over a private network powered by [AXIS](https://github.com
 
 ## Checksums
 
-[SHA256SUMS](https://github.com/Zichao-xu/Xtrim/releases/download/v57/SHA256SUMS)
+[Xtrim v57](https://github.com/Zichao-xu/Xtrim/releases/download/v57/SHA256SUMS) · [Xtrim Pro v58](https://github.com/Zichao-xu/Xtrim-Pro/releases/download/v58/SHA256SUMS)
 <!-- /downloads -->
 
 ## Build

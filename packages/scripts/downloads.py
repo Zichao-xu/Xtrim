@@ -100,6 +100,10 @@ if __name__ == "__main__":
         sys.exit("Incomplete release upload")
     tag, names = release["tagName"], [a["name"] for a in assets]
     if sys.argv[1:] == ["--readme"]:
+        # The legacy Mac updater requires a stable v58 in this repository.
+        # Its two files must not replace the cross-platform v57 download list.
+        if tag == "v58" and set(names) == {"Xtrim-macOS.dmg", "SHA256SUMS"}:
+            sys.exit(0)
         for zh, suffix in [(False, ""), (True, ".zh-CN")]:
             path = Path(f"README{suffix}.md")
             path.write_text(readme(path.read_text(), tag, names, zh))

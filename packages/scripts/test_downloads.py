@@ -1,5 +1,9 @@
 """Replay the first published guide and a subsequent release without the legacy DMG."""
+import json
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from downloads import downloads, readme, render
@@ -41,6 +45,15 @@ class Downloads(unittest.TestCase):
             self.assertNotRegex(en, r"[一-鿿]")
         self.assertNotIn("## Apps", cn)
         self.assertIn("## 应用下载", cn)
+
+    def test_mac_transition_preserves_both_homepages(self):
+        release = {"tagName": "v58", "assets": [
+            {"name": name, "state": "uploaded", "size": 1}
+            for name in ("Xtrim-macOS.dmg", "SHA256SUMS")]}
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([sys.executable, Path(__file__).resolve().with_name("downloads.py"), "--readme"],
+                           input=json.dumps(release), text=True, cwd=tmp, check=True)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
 
     def test_next(self):
         names = [n.replace("57.0.0", "58.0.0") for n in self.assets if not n.endswith(".dmg")]
