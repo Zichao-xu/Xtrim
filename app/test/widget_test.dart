@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:axis/frame.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -64,6 +65,7 @@ void main() {
       ..installed = json != null
       ..status = json == null ? null : Status(json);
     await tester.pumpWidget(XtrimApp(service: service));
+    await tester.pumpAndSettle();
     return service;
   }
 
@@ -115,7 +117,7 @@ void main() {
       await show(tester, state(joined: false), language: language);
       await tester.pump();
       expect(find.byType(StartPage), findsOneWidget);
-      await tester.tap(find.byType(OutlinedButton));
+      await tester.tap(find.byType(Line));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'abc');
       await tester.pump();
@@ -128,7 +130,7 @@ void main() {
     expect(find.text('1 / 1 在线'), findsOneWidget);
     await tester.tap(find.text('10.0.0.2'));
     await tester.pumpAndSettle();
-    expect(find.text('4 毫秒'), findsOneWidget);
+    expect(find.text('4 毫秒', findRichText: true), findsOneWidget);
     expect(find.text('设为出口节点'), findsOneWidget);
     expect(find.textContaining('member-'), findsNothing);
     await tester.enterText(find.byType(TextField), 'nothing');
@@ -141,54 +143,51 @@ void main() {
     expect(find.text('移除“未命名设备”？'), findsOneWidget);
   });
 
-  testWidgets('reselecting a place keeps its filter, changing places clears it', (tester) async {
-    await show(tester, state());
-    final field = find.byType(TextField);
-    await tester.enterText(field, 'nothing');
-    await tester.pump();
-    await tester.tap(find.text('设备'));
-    await tester.pump();
-    expect(find.text('nothing'), findsOneWidget);
-    expect(find.text('没有找到'), findsOneWidget);
-    await tester.tap(find.text('出口节点'));
-    await tester.pump();
-    expect(find.text('nothing'), findsNothing);
-    expect(find.text('10.0.0.2'), findsNWidgets(2));
-  });
-
-  testWidgets('the menu of a device and the exit list', (tester) async {
+  testWidgets('the menu of a device, and its filter on every page', (tester) async {
     await show(tester, state());
     await tester.tap(find.text('10.0.0.2'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     expect(find.text('复制地址'), findsOneWidget);
     await tester.tapAt(const Offset(5, 400));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'nothing');
+    await tester.pumpAndSettle();
     await tester.tap(find.text('出口节点'));
     await tester.pumpAndSettle();
-    expect(find.text('10.0.0.2'), findsNWidgets(2));
-    expect(find.text('本机'), findsNothing);
+    expect(find.text('nothing'), findsOneWidget);
+    expect(find.text('没有找到'), findsOneWidget);
+    expect(find.text('10.0.0.2'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(Rates), findsOneWidget);
   });
 
-  testWidgets('the exit pane follows the active exit and clears when the last exit disappears', (tester) async {
+  testWidgets('the exit page follows the active exit and can always be left', (tester) async {
     final json = state();
     final network = json['network'] as Map;
     final members = network['members'] as List;
     members.add({...members.first as Map<String, Object>, 'id': 'c', 'ip': '10.0.0.3'});
     network['exit'] = 'c';
     final service = await show(tester, json, language: 'en');
-    await tester.tap(find.text('Exits'));
-    await tester.pump();
-    expect(tester.widget<DevicePane>(find.byType(DevicePane)).device.id, 'c');
-    expect(find.text('Stop using this exit'), findsOneWidget);
+    await tester.tap(find.widgetWithText(Plate, 'Exit'));
+    await tester.pumpAndSettle();
+    expect(find.text('In use'), findsOneWidget);
+    Plate off() => tester.widget(find.widgetWithText(Plate, 'No exit'));
+    expect((off().quiet, off().onTap == null), (false, false));
     for (final member in members) {
       member['exit'] = false;
     }
     service.status = Status(json);
-    await tester.pumpWidget(XtrimApp(service: service));
-    expect(find.byType(DevicePane), findsNothing);
-    expect(tester.widget<Pick>(find.widgetWithText(Pick, 'No exit')).onTap, isNotNull);
+    service.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(off().onTap, isNotNull);
     expect(find.text('Unavailable'), findsOneWidget);
     expect(find.text('No device in this network can be an exit yet'), findsOneWidget);
+    network['exit'] = '';
+    service.status = Status(json);
+    service.notifyListeners();
+    await tester.pumpAndSettle();
+    expect((off().quiet, off().onTap == null), (true, true));
   });
 
   testWidgets('a screen reader hears what the switch is for', (tester) async {
@@ -202,7 +201,7 @@ void main() {
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     expect(find.text('后台版本'), findsOneWidget);
-    await tester.tap(find.text('本机名称'));
+    await tester.tap(find.text('本机名称').first);
     await tester.pumpAndSettle();
     expect(find.byType(NameForm), findsOneWidget);
   });

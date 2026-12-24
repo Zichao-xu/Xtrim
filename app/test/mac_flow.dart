@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:axis/look.dart';
-import 'package:flutter/gestures.dart';
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +14,7 @@ import 'package:xtrim/service.dart';
 import 'widget_test.dart' show state;
 
 class _Demo extends Service {
-  _Demo() : super(socket: '/nonexistent') {
+  _Demo(String socket) : super(socket: socket) {
     loaded = true;
     status = Status(state(running: false));
     names = {'b': 'Studio', 'c': 'Home', 'd': 'Workshop MacBook Pro', 'e': 'Mini'};
@@ -34,6 +34,9 @@ class _Demo extends Service {
   }
 
   @override
+  Future<String?> secret() async => 'demo';
+
+  @override
   Future<void> refresh() async => notifyListeners();
 }
 
@@ -41,7 +44,11 @@ Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   final driver = LiveWidgetController(binding);
   final key = GlobalKey();
-  final service = _Demo();
+  // Answers an invitation and keeps it open, like the real program.
+  final folder = Directory.systemTemp.createTempSync('xt');
+  final server = await ServerSocket.bind(InternetAddress('${folder.path}/s', type: InternetAddressType.unix), 0);
+  server.listen((c) => c.write('${'4a' * 150}\n'));
+  final service = _Demo('${folder.path}/s');
   await loadLook(); // -plainLook YES on the command line shows the plain look
   runApp(
     RepaintBoundary(
@@ -71,7 +78,7 @@ Future<void> main() async {
     await capture('03-self');
     final peer = find.text('10.0.0.2').first;
     await driver.tap(peer);
-    await wait();
+    await wait(900);
     await capture('04-peer');
     for (var i = 0; i < 5; i++) {
       await driver.tap(peer, buttons: kSecondaryButton);
@@ -88,38 +95,49 @@ Future<void> main() async {
     edit.updateEditingValue(const TextEditingValue(text: 'Studio'));
     await wait();
     await capture('06-search');
-    await driver.tap(find.text(t('出口节点', 'Exits')).first);
+    edit.updateEditingValue(TextEditingValue.empty);
     await wait();
-    final mouse = await driver.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: driver.getCenter(peer));
-    await mouse.moveTo(driver.getCenter(peer));
+    await driver.tap(find.text('10.0.0.1').first);
     await wait();
+    await driver.tap(find.text(t('出口节点', 'Exit')).first);
+    await wait(900);
     await capture('07-exits');
-    await driver.tap(find.byIcon(Icons.play_arrow_rounded).first);
-    await wait(1000);
+    await driver.tap(find.text('10.0.0.2').last);
+    await wait(1600);
     if (service.status!.exit != 'b') throw StateError('enable');
     await capture('08-on');
     await driver.tap(find.text(t('不使用出口', 'No exit')));
-    await wait(1000);
+    await wait(1600);
     if (service.status!.exit != '') throw StateError('disable');
     await capture('09-off');
-    await mouse.removePointer();
     await driver.tap(find.text('10.0.0.3').first);
-    await wait();
+    await wait(900);
     await capture('10-offline');
+    await driver.tap(find.text(t('添加设备', 'Add device')));
+    await wait(1200);
+    await capture('10b-invite');
+    if (find.text(t('复制邀请码', 'Copy invitation')).evaluate().isEmpty) throw StateError('invite');
+    await driver.tap(find.byType(BackButton));
+    await wait(900);
     await driver.tap(find.byTooltip(t('设置', 'Settings')));
-    await wait();
+    await wait(900);
     await capture('settings');
-    await driver.tap(find.byTooltip(t('关闭', 'Close')));
-    await wait();
+    await driver.tap(find.byType(BackButton));
+    await wait(900);
     service.status = Status(state(joined: false, running: false));
     await service.refresh();
-    await wait();
+    await wait(900);
     await capture('11-start');
+    await driver.tap(find.text(t('不是，加入网络', 'No, join a network')));
+    await wait(900);
+    await capture('11b-join');
+    await driver.tap(find.byType(BackButton));
+    await wait(900);
     service.installed = false;
     await service.refresh();
     await wait();
     await capture('12-install');
+    folder.deleteSync(recursive: true);
     stdout.writeln('Mac flow passed');
     exit(0);
   } catch (e, st) {

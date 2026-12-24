@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:axis/frame.dart';
 import 'package:axis/look.dart';
 import 'package:axis/stage.dart';
 import 'package:flutter/material.dart';
@@ -37,6 +38,11 @@ class XtrimApp extends StatelessWidget {
     darkTheme: appearance(Brightness.dark, plain: plain),
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: const [Locale('en'), Locale('zh')],
+    // The window has no title bar, only its buttons at the top left.
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(padding: const EdgeInsets.only(top: 28)),
+      child: Stage(child: child!),
+    ),
     home: Home(service: service),
     ),
   );
@@ -86,117 +92,30 @@ class _HomeState extends State<Home> {
     });
   }
 
-  /// Beside the window's own buttons: the switch, this Mac and its state.
-  Widget _bar(Status s) => Row(
-    children: [
-      const SizedBox(width: 84),
-      Transform.scale(
-        scale: .72,
-        child: MergeSemantics(
-          child: Semantics(
-            label: t('连接网络', 'Connect'),
-            child: Switch.adaptive(
-              value: service.target ?? s.running,
-              activeTrackColor: context.live,
-              activeThumbColor: context.thumb,
-              onChanged: service.busy ? null : (_) => attempt(context, service.toggle()),
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(width: 4),
-      Expanded(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              nameOf(service, s.self!),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-            Text(stateText(s, service.target), style: TextStyle(fontSize: 12, color: context.muted)),
-          ],
-        ),
-      ),
-      IconButton(
-        tooltip: t('设置', 'Settings'),
-        icon: Icon(Icons.settings_outlined, size: 18, color: context.muted),
-        onPressed: () => showSheet<void>(
-          context,
-          t('设置', 'Settings'),
-          (sheet) => Group(
-            children: [
-              ListTile(
-                title: Text(t('本机名称', 'Device name')),
-                subtitle: Text(nameOf(service, s.self!)),
-                trailing: const Icon(Icons.edit_outlined, size: 18),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  rename(context, service, s.self!);
-                },
-              ),
-              LookSwitch(t('简洁外观', 'Plain look')),
-              Fact(t('后台版本', 'Service version'), s.version),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(width: 12),
-    ],
-  );
-
   @override
   Widget build(BuildContext context) {
     final s = service.status;
     final ready = service.loaded && service.installed;
     final joined = ready && s!.joined;
-    return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, box) {
-          final size = box.biggest, target = service.target;
-          final on = joined && s.connected && target == null;
-          return Stage(
-            on: on,
-            busy: joined && !on && (s.running || target != null),
-            down: service.rate?.down,
-            up: service.rate?.up,
-            size: size,
-            child: Column(
-              children: [
-                SizedBox(height: joined ? 52 : 28, child: joined ? _bar(s) : null),
-                if (joined) const Divider(height: 1),
-                if (ready && service.outdated)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                    child: Group(
-                      children: [
-                        ListTile(
-                          dense: true,
-                          title: Text(t('后台程序需要更新', 'The background programs need an update')),
-                          trailing: TextButton(onPressed: () => attempt(context, service.install()), child: Text(t('更新', 'Update'))),
-                        ),
-                      ],
-                    ),
-                  ),
-                Expanded(
-                  child: !service.loaded
-                      ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-                      : !service.installed
-                      ? InstallPage(service: service)
-                      : !joined
-                      ? StartPage(service: service)
-                      : NetworkPage(service: service),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+    final target = service.target;
+    final on = joined && s.connected && target == null;
+    Stage.of(context)?.show(
+      on: on,
+      busy: joined && !on && (s.running || target != null),
+      down: service.rate?.down,
+      up: service.rate?.up,
     );
+    return !service.loaded
+        ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+        : !service.installed
+        ? InstallPage(service: service)
+        : !joined
+        ? StartPage(service: service)
+        : NetworkPage(service: service);
   }
 }
+
+Future<void> open(BuildContext context, Widget page) => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
 
 String nameOf(Service service, Device d) => service.nameOf(d) ?? t('未命名设备', 'Unnamed device');
 
@@ -222,9 +141,8 @@ Future<bool> attempt(BuildContext context, Future<Result> action, [String? probl
   return false;
 }
 
-Future<T?> showSheet<T>(BuildContext context, String title, WidgetBuilder body, {bool dismissible = true}) => showDialog<T>(
+Future<T?> showSheet<T>(BuildContext context, String title, WidgetBuilder body) => showDialog<T>(
   context: context,
-  barrierDismissible: dismissible,
   builder: (context) => Sheet(title: title, child: body(context)),
 );
 
@@ -285,18 +203,17 @@ class Details extends StatelessWidget {
   );
 }
 
-/// A button that shows progress and cannot be pressed twice.
-class Action extends StatefulWidget {
-  const Action({super.key, required this.label, required this.run, this.quiet = false});
+/// The step to take. It shows progress and cannot be taken twice.
+class Step extends StatefulWidget {
+  const Step(this.label, {super.key, required this.run});
   final String label;
   final Future<void> Function()? run;
-  final bool quiet;
 
   @override
-  State<Action> createState() => _ActionState();
+  State<Step> createState() => _StepState();
 }
 
-class _ActionState extends State<Action> {
+class _StepState extends State<Step> {
   bool _busy = false;
 
   Future<void> _press() async {
@@ -306,11 +223,7 @@ class _ActionState extends State<Action> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final press = _busy || widget.run == null ? null : _press;
-    final child = _busy ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : Text(widget.label);
-    return widget.quiet ? OutlinedButton(onPressed: press, child: child) : FilledButton(onPressed: press, child: child);
-  }
+  Widget build(BuildContext context) => Plate(widget.label, busy: _busy, onTap: widget.run == null ? null : _press);
 }
 
 class InstallPage extends StatelessWidget {
@@ -318,10 +231,12 @@ class InstallPage extends StatelessWidget {
   final Service service;
 
   @override
-  Widget build(BuildContext context) => Moment(
-    title: t('连接你的设备', 'Connect your devices'),
-    text: t('安装后台服务，让这台 Mac 保持连接。\n安装时，Mac 会请你输入登录密码。', 'Install the background service to stay connected.\nYour Mac will ask for your login password.'),
-    children: [Action(label: t('安装', 'Install'), run: () => attempt(context, service.install()))],
+  Widget build(BuildContext context) => Frame(
+    shot: Shot.alone,
+    bar: const Place('Xtrim'),
+    lead: Lead(t('连接你的设备', 'Connect your devices')),
+    note: t('安装后台服务，让这台 Mac 保持连接。\n安装时，Mac 会请你输入登录密码。', 'Install the background service to stay connected.\nYour Mac will ask for your login password.'),
+    plate: Step(t('安装', 'Install'), run: () => attempt(context, service.install())),
   );
 }
 
@@ -330,30 +245,62 @@ class StartPage extends StatelessWidget {
   final Service service;
 
   @override
-  Widget build(BuildContext context) => Moment(
-    title: t('这是第一台设备吗？', 'Is this your first device?'),
-    text: t('第一台设备负责邀请其他设备。之后的设备加入它就行。', 'The first device invites the others. Every later device just joins.'),
-    children: [
-      Action(label: t('是，从这台开始', 'Yes, start here'), run: () => attempt(context, service.create())),
-      const SizedBox(height: 12),
-      Action(
-        quiet: true,
-        label: t('不是，加入网络', 'No, join a network'),
-        run: () async => unawaited(showSheet<void>(context, t('加入网络', 'Join a network'), (_) => JoinForm(service: service))),
+  Widget build(BuildContext context) => Frame(
+    shot: Shot.alone,
+    bar: const Place('Xtrim'),
+    lead: Lead(t('这是第一台设备吗？', 'Is this your first device?')),
+    note: t('第一台设备负责邀请其他设备。之后的设备加入它就行。', 'The first device invites the others. Every later device just joins.'),
+    plate: Step(t('是，从这台开始', 'Yes, start here'), run: () => attempt(context, service.create())),
+    rows: [
+      if (service.outdated) _update(context, service),
+      Line(
+        t('不是，加入网络', 'No, join a network'),
+        icon: Icons.arrow_forward_rounded,
+        onTap: () => open(context, JoinPage(service: service)),
       ),
     ],
   );
 }
 
-class JoinForm extends StatefulWidget {
-  const JoinForm({super.key, required this.service});
+Line _update(BuildContext context, Service service) => Line(
+  t('后台程序需要更新', 'The background programs need an update'),
+  value: t('更新', 'Update'),
+  icon: Icons.arrow_forward_rounded,
+  onTap: () => attempt(context, service.install()),
+);
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key, required this.service});
   final Service service;
 
   @override
-  State<JoinForm> createState() => _JoinFormState();
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: service,
+    builder: (context, _) {
+      final s = service.status!, self = s.self!;
+      return Frame(
+        shot: Shot.far,
+        bar: Place(nameOf(service, self), back: true),
+        lead: Lead(t('设置', 'Settings')),
+        plate: Plate(t('本机名称', 'Device name'), value: nameOf(service, self), icon: Icons.edit_outlined, onTap: () => rename(context, service, self)),
+        rows: [
+          LookChoice(t('简洁外观', 'Plain look')),
+          Line(t('后台版本', 'Service version'), value: s.version),
+        ],
+      );
+    },
+  );
 }
 
-class _JoinFormState extends State<JoinForm> {
+class JoinPage extends StatefulWidget {
+  const JoinPage({super.key, required this.service});
+  final Service service;
+
+  @override
+  State<JoinPage> createState() => _JoinPageState();
+}
+
+class _JoinPageState extends State<JoinPage> {
   final _code = TextEditingController();
   bool get _valid => inviteCode.hasMatch(_code.text.trim());
 
@@ -364,39 +311,37 @@ class _JoinFormState extends State<JoinForm> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(t('在第一台设备上点“添加设备”，把那里的邀请码粘贴到这里。', 'On your first device choose “Add device”, then paste its invitation here.')),
-      const SizedBox(height: 16),
-      TextField(
-        controller: _code,
-        autofocus: true,
-        maxLines: 4,
-        style: const TextStyle(fontFamily: 'Menlo', fontSize: 11),
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          border: const OutlineInputBorder(),
-          hintText: t('邀请码', 'Invitation'),
-          errorText: _code.text.trim().isEmpty || _valid ? null : t('邀请码不完整，请重新复制', 'This invitation is incomplete. Copy it again.'),
-        ),
+  Widget build(BuildContext context) => Frame(
+    shot: Shot.alone,
+    bar: const Place('Xtrim', back: true),
+    lead: Lead(t('加入网络', 'Join a network')),
+    note: t('在第一台设备上点“添加设备”，把那里的邀请码粘贴到这里。', 'On your first device choose “Add device”, then paste its invitation here.'),
+    field: TextField(
+      controller: _code,
+      autofocus: true,
+      maxLines: 2,
+      minLines: 1,
+      style: const TextStyle(fontFamily: 'Menlo', fontSize: 11),
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        hintText: t('邀请码', 'Invitation'),
+        errorText: _code.text.trim().isEmpty || _valid ? null : t('邀请码不完整，请重新复制', 'This invitation is incomplete. Copy it again.'),
       ),
-      const SizedBox(height: 16),
-      Action(
-        label: t('加入', 'Join'),
-        run: !_valid
-            ? null
-            : () async {
-                final ok = await attempt(context, widget.service.act('join', _code.text.trim()), t('没能加入', 'Could not join'));
-                if (ok && context.mounted) Navigator.pop(context);
-              },
-      ),
-    ],
+    ),
+    plate: Step(
+      t('加入', 'Join'),
+      run: !_valid
+          ? null
+          : () async {
+              final ok = await attempt(context, widget.service.act('join', _code.text.trim()), t('没能加入', 'Could not join'));
+              if (ok && context.mounted) Navigator.pop(context);
+            },
+    ),
   );
 }
 
-/// Tailscale's structure: a bar with the switch, then
-/// places, a list and the chosen device. Without a connection there is one button.
+/// The network on the left. On the right this Mac, another device, or where
+/// the traffic goes out.
 class NetworkPage extends StatefulWidget {
   const NetworkPage({super.key, required this.service});
   final Service service;
@@ -411,11 +356,8 @@ class _NetworkPageState extends State<NetworkPage> {
   String _search = '';
   String? _selected;
 
-  void _add() => showSheet<void>(context, t('添加设备', 'Add device'), (_) => InviteForm(service: service), dismissible: false);
-
-  void _go(bool exits, [String? id]) => setState(() {
-    if (_exits != exits) _search = '';
-    if (id != null || (exits && !_exits)) _selected = id;
+  void _go(String? id, {bool exits = false}) => setState(() {
+    _selected = id;
     _exits = exits;
   });
 
@@ -432,7 +374,6 @@ class _NetworkPageState extends State<NetworkPage> {
           height: 36,
           child: Text(t('复制地址', 'Copy address')),
         ),
-        if (_exits) PopupMenuItem(value: () => _go(false, d.id), height: 36, child: Text(t('在设备里查看', 'Show in devices'))),
         if (d.canExit && !d.self && !service.busy && (isExit(s, d) || d.online))
           PopupMenuItem(value: () => _exit(s, d), height: 36, child: Text(isExit(s, d) ? t('停用出口', 'Stop using this exit') : t('设为出口节点', 'Use as exit'))),
         PopupMenuItem(value: () => rename(context, service, d), height: 36, child: Text(t('改名', 'Rename'))),
@@ -451,294 +392,200 @@ class _NetworkPageState extends State<NetworkPage> {
   Widget build(BuildContext context) {
     final s = service.status!;
     if (!s.connected || service.target != null) return _off(s);
-    final devices = _exits ? s.devices.where((d) => d.canExit && !d.self).toList() : s.devices;
-    final device =
-        devices.where((d) => d.id == _selected).firstOrNull ?? (_exits ? devices.where((d) => isExit(s, d)).firstOrNull : null) ?? devices.firstOrNull;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(width: 190, child: _places(s)),
-        const VerticalDivider(width: 1),
-        SizedBox(width: 270, child: _list(s, devices, device)),
-        const VerticalDivider(width: 1),
-        Expanded(
-          child: device == null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      t('设备获得出口权限后，会出现在这里。', 'Devices appear here when allowed to act as exits.'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: context.muted),
-                    ),
-                  ),
-                )
-              : DevicePane(key: ValueKey(device.id), service: service, device: device, exit: () => _exit(s, device)),
-        ),
-      ],
-    );
+    final device = s.devices.where((d) => d.id == _selected).firstOrNull ?? s.self!;
+    return _exits
+        ? _exitPane(s)
+        : device.self
+        ? _selfPane(s, device)
+        : _devicePane(s, device);
   }
+
+  Widget _bar(Status s) => Row(
+    children: [
+      const SizedBox(width: Frame.indent),
+      MergeSemantics(
+        child: Semantics(
+          label: t('连接网络', 'Connect'),
+          child: Switch.adaptive(
+            value: service.target ?? s.running,
+            activeTrackColor: context.live,
+            activeThumbColor: context.thumb,
+            onChanged: service.busy ? null : (_) => attempt(context, service.toggle()),
+          ),
+        ),
+      ),
+      Expanded(child: Place(nameOf(service, s.self!), state: s.connected && service.target == null ? stateText(s) : '')),
+    ],
+  );
+
+  Widget get _gear => IconButton(
+    tooltip: t('设置', 'Settings'),
+    icon: Icon(Icons.settings_outlined, size: 20, color: context.muted),
+    onPressed: () => open(context, SettingsPage(service: service)),
+  );
+
+  List<Widget> _notice() => [if (service.outdated) _update(context, service)];
 
   Widget _off(Status s) {
     final idle = !s.running && service.target == null;
-    return Moment(
-      moving: !idle,
-      title: stateText(s, service.target),
-      text: t('连接后就能访问你的其他设备。', 'Connect to reach your other devices.'),
-      children: [
-        // The space stays while it works, so nothing jumps.
-        SizedBox(
-          height: 48,
-          child: idle ? Action(label: t('连接网络', 'Connect'), run: service.busy ? null : () => attempt(context, service.toggle())) : null,
-        ),
-      ],
+    return Frame(
+      shot: Shot.home,
+      bar: _bar(s),
+      tools: _gear,
+      lead: Lead(stateText(s, service.target)),
+      note: t('连接后就能访问你的其他设备。', 'Connect to reach your other devices.'),
+      plate: idle
+          ? Plate(t('连接网络', 'Connect'), onTap: service.busy ? null : () => attempt(context, service.toggle()))
+          : Plate(t('请稍候', 'One moment'), quiet: true, busy: true, onTap: null),
+      rows: _notice(),
     );
   }
 
-  Widget _places(Status s) {
-    final exit = s.devices.where((d) => isExit(s, d)).firstOrNull;
-    Widget place(IconData icon, String label, bool exits) => Pick(
-      selected: _exits == exits,
-      onTap: () => _go(exits, exits ? exit?.id : null),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: context.muted),
-          const SizedBox(width: 10),
-          Expanded(child: Text(label)),
-        ],
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Group(
-            inverse: true,
-            children: [
-              InkWell(
-                onTap: () => _go(true, exit?.id),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.exit.isEmpty
-                            ? t('不使用', 'None')
-                            : exit == null
-                            ? t('已失效', 'Unavailable')
-                            : nameOf(service, exit),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 1),
-                      Builder(
-                        builder: (context) => Text(t('当前出口', 'Exit in use'), style: TextStyle(fontSize: 12, color: context.muted)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          place(Icons.devices_outlined, t('设备', 'Devices'), false),
-          const SizedBox(height: 2),
-          place(Icons.logout_rounded, t('出口节点', 'Exits'), true),
-          const Spacer(),
-          if (s.admin)
-            Pick(
-              selected: false,
-              onTap: _add,
-              child: Row(
-                children: [
-                  Icon(Icons.add_rounded, size: 18, color: context.muted),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(t('添加设备', 'Add device'))),
-                ],
-              ),
-            )
-          else
-            Text(t('要添加设备，请到第一台设备上操作。', 'Add devices on your first device.'), style: TextStyle(fontSize: 12, color: context.muted)),
-        ],
-      ),
-    );
-  }
-
-  Widget _list(Status s, List<Device> all, Device? chosen) {
+  /// Every device, the same on every page.
+  List<Widget> _side(Status s) {
     final find = _search.trim().toLowerCase();
-    final shown = all.where((d) => d.ip.contains(find) || nameOf(service, d).toLowerCase().contains(find)).toList();
-    final faint = TextStyle(fontSize: 13, color: context.muted);
+    final shown = s.devices.where((d) => d.ip.contains(find) || nameOf(service, d).toLowerCase().contains(find)).toList();
     final online = s.devices.where((d) => !d.self && d.online).length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(_exits ? t('出口节点', 'Exits') : t('网络设备', 'Devices'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-              ),
-              if (!_exits && s.devices.length > 1) Text(t('$online / ${s.devices.length - 1} 在线', '$online / ${s.devices.length - 1} online'), style: faint),
-            ],
+    return [
+      Heading(t('网络设备', 'Devices'), value: s.devices.length > 1 ? t('$online / ${s.devices.length - 1} 在线', '$online / ${s.devices.length - 1} online') : ''),
+      Padding(
+        padding: EdgeInsets.fromLTRB(Frame.indent, 0, Frame.edge(context), 8),
+        child: TextField(
+          onChanged: (v) => setState(() => _search = v),
+          style: const TextStyle(fontSize: 14),
+          decoration: InputDecoration(
+            isDense: true,
+            border: InputBorder.none,
+            prefixIcon: Icon(Icons.search, size: 18, color: context.muted),
+            prefixIconConstraints: const BoxConstraints(minWidth: 26, minHeight: 32),
+            hintText: t('搜索', 'Search'),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-          child: TextField(
-            key: ValueKey(_exits), // a new place starts with an empty search
-            onChanged: (v) => setState(() => _search = v),
-            style: const TextStyle(fontSize: 13),
-            textAlignVertical: TextAlignVertical.center,
-            decoration: InputDecoration(
-              isDense: true,
-              filled: true,
-              fillColor: context.ink.withValues(alpha: .06),
-              contentPadding: EdgeInsets.zero,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: BorderSide.none),
-              prefixIcon: Icon(Icons.search, size: 18, color: context.muted),
-              prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              hintText: t('搜索', 'Search'),
-            ),
-          ),
+      ),
+      for (final d in shown)
+        Line(
+          nameOf(service, d),
+          key: ValueKey(d.id),
+          text: d.ip,
+          mark: d.self || d.online,
+          chosen: !_exits && (d.id == _selected || d.self && _selected == null),
+          value: d.self
+              ? t('本机', 'This Mac')
+              : isExit(s, d)
+              ? t('出口节点', 'Exit')
+              : !d.online
+              ? t('离线', 'Offline')
+              : d.milliseconds == null
+              ? ''
+              : '${d.milliseconds!.round()} ms',
+          onTap: () => _go(d.id),
+          onMenu: (at) => _menu(s, d, at),
         ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-            children: [
-              if (_exits)
-                Pick(
-                  selected: false,
-                  onTap: service.busy || s.exit.isEmpty ? null : () => _exit(s, null),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(t('不使用出口', 'No exit'))),
-                      if (s.exit.isEmpty) Icon(Icons.check, size: 18, color: context.live),
-                    ],
-                  ),
-                ),
-              for (final d in shown) _row(s, d, d.id == chosen?.id),
-              if (shown.isEmpty || (!_exits && all.length == 1 && find.isEmpty))
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 20),
-                  child: Text(
-                    find.isNotEmpty
-                        ? t('没有找到', 'Nothing found')
-                        : _exits
-                        ? t('网络里还没有能当出口的设备', 'No device in this network can be an exit yet')
-                        : t('还没有其他设备', 'No other devices yet'),
-                    textAlign: TextAlign.center,
-                    style: faint,
-                  ),
-                ),
-            ],
+      if (shown.isEmpty || (s.devices.length == 1 && find.isEmpty))
+        Line(find.isNotEmpty ? t('没有找到', 'Nothing found') : t('还没有其他设备', 'No other devices yet'), on: false),
+      if (s.admin)
+        Line(t('添加设备', 'Add device'), icon: Icons.add_rounded, onTap: () => open(context, InvitePage(service: service)))
+      else
+        Line(t('要添加设备，请到第一台设备上操作。', 'Add devices on your first device.'), on: false),
+    ];
+  }
+
+  Widget _selfPane(Status s, Device self) {
+    final exit = s.devices.where((d) => isExit(s, d)).firstOrNull;
+    return Frame(
+      shot: Shot.home,
+      side: _side(s),
+      bar: _bar(s),
+      heading: Place(nameOf(service, self), state: t('本机', 'This Mac')),
+      tools: _gear,
+      lead: Rates((t('接收', 'In'), t('发送', 'Out')), down: service.rate?.down, up: service.rate?.up),
+      plate: Plate(t('出口节点', 'Exit'), value: _exitName(s, exit), onTap: () => _go(null, exits: true)),
+      rows: [..._notice(), CopyLine(label: t('网络地址', 'Address'), value: self.ip)],
+    );
+  }
+
+  String _exitName(Status s, Device? exit) => s.exit.isEmpty
+      ? t('不使用出口', 'Not in use')
+      : exit == null
+      ? t('已失效', 'Unavailable')
+      : nameOf(service, exit);
+
+  Widget _exitPane(Status s) {
+    final all = s.devices.where((d) => d.canExit && !d.self).toList();
+    final exit = all.where((d) => isExit(s, d)).firstOrNull;
+    return Frame(
+      shot: Shot.out,
+      side: _side(s),
+      bar: _bar(s),
+      heading: Place(t('出口节点', 'Exit'), back: true, onBack: () => _go(null)),
+      tools: _gear,
+      lead: Lead(s.exit.isEmpty ? t('不使用', 'None') : _exitName(s, exit), label: t('当前出口', 'Exit in use')),
+      note: exit == null ? '' : t('这台 Mac 正通过该设备上网。', 'This Mac reaches the internet through it.'),
+      plate: Plate(
+        t('不使用出口', 'No exit'),
+        quiet: s.exit.isEmpty,
+        icon: s.exit.isEmpty ? Icons.check_rounded : Icons.arrow_forward_rounded,
+        onTap: service.busy || s.exit.isEmpty ? null : () => _exit(s, null),
+      ),
+      rows: [
+        Heading(all.isEmpty ? t('网络里还没有能当出口的设备', 'No device in this network can be an exit yet') : t('可用出口', 'Available exits')),
+        for (final d in all)
+          Line(
+            nameOf(service, d),
+            text: d.ip,
+            mark: d.online,
+            on: !service.busy && (d.online || isExit(s, d)),
+            value: isExit(s, d)
+                ? t('使用中', 'In use')
+                : d.online
+                ? ''
+                : t('离线', 'Offline'),
+            icon: isExit(s, d) ? Icons.check_rounded : null,
+            onTap: isExit(s, d) ? null : () => _exit(s, d),
           ),
-        ),
       ],
     );
   }
 
-  Widget _row(Status s, Device d, bool chosen) {
-    final on = d.self || d.online;
+  static String _size(int n) {
+    var v = n.toDouble(), i = 0;
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    while (v >= 1000 && i < units.length - 1) {
+      v /= 1000;
+      i++;
+    }
+    return '${v.toStringAsFixed(i == 0 || v >= 100 ? 0 : 1)} ${units[i]}';
+  }
+
+  Widget _devicePane(Status s, Device d) {
+    final ms = d.online ? d.milliseconds : null;
     final used = isExit(s, d);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Pick(
-        key: ValueKey(d.id),
-        selected: chosen,
-        onTap: () => setState(() => _selected = d.id),
-        onMenu: (at) => _menu(s, d, at),
-        hover: _exits && !service.busy && (used || d.online)
-            ? IconButton(
-                tooltip: used ? t('停用出口', 'Stop using this exit') : t('设为出口节点', 'Use as exit'),
-                icon: Icon(used ? Icons.stop_rounded : Icons.play_arrow_rounded, size: 20),
-                visualDensity: VisualDensity.compact,
-                onPressed: () => _exit(s, d),
-              )
-            : null,
-        child: Row(
-          children: [
-            Mark(on),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    nameOf(service, d),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: on ? context.ink : context.muted),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(d.ip, style: context.look.figures.copyWith(fontSize: 12, color: context.muted)),
-                ],
-              ),
-            ),
-            if (d.self || used || !on) const SizedBox(width: 6),
-            if (d.self || used || !on)
-              Text(
-                d.self
-                    ? t('本机', 'This Mac')
-                    : used
-                    ? t('使用中', 'In use')
-                    : t('离线', 'Offline'),
-                style: TextStyle(fontSize: 12, color: context.muted),
-              ),
-          ],
-        ),
-      ),
+    return Frame(
+      shot: Shot.close,
+      side: _side(s),
+      bar: _bar(s),
+      heading: Place(nameOf(service, d), state: ms == null ? '' : deviceState(s, d)),
+      tools: _gear,
+      lead: ms == null ? Lead(deviceState(s, d)) : Lead('${ms.round()}', label: t('往返延迟', 'Round trip'), unit: t('毫秒', 'ms')),
+      plate: CopyPlate(key: ValueKey(d.id), label: t('网络地址', 'Address'), value: d.ip),
+      rows: [
+        if (d.canExit)
+          Line(
+            used ? t('停用出口', 'Stop using this exit') : t('设为出口节点', 'Use as exit'),
+            text: used ? t('这台 Mac 正通过该设备上网。', 'This Mac reaches the internet through it.') : t('这台 Mac 将通过该设备上网。', 'This Mac will reach the internet through it.'),
+            icon: Icons.arrow_forward_rounded,
+            on: !service.busy && (used || d.online),
+            onTap: () => _exit(s, d),
+          ),
+        if (d.peer != null) ...[
+          Line(t('已接收', 'Received'), value: _size(d.received)),
+          Line(t('已发送', 'Sent'), value: _size(d.sent)),
+        ],
+        Line(t('改名', 'Rename'), icon: Icons.edit_outlined, onTap: () => rename(context, service, d)),
+        if (s.admin) Line(t('移除设备', 'Remove device'), danger: !service.busy, on: !service.busy, onTap: () => remove(context, service, d)),
+      ],
     );
   }
-}
-
-/// A line that can be pointed at, chosen, and asked for its menu.
-class Pick extends StatefulWidget {
-  const Pick({super.key, required this.selected, required this.onTap, required this.child, this.onMenu, this.hover});
-  final bool selected;
-  final VoidCallback? onTap;
-  final ValueChanged<Offset>? onMenu;
-  final Widget child;
-
-  /// Shown at the end of the line while the pointer is over it.
-  final Widget? hover;
-
-  @override
-  State<Pick> createState() => _PickState();
-}
-
-class _PickState extends State<Pick> {
-  bool _over = false;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => setState(() => _over = true),
-    onExit: (_) => setState(() => _over = false),
-    child: Material(
-      color: widget.selected ? context.ink.withValues(alpha: .1) : Colors.transparent,
-      shape: context.look.control,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: widget.onTap,
-        onSecondaryTapUp: widget.onMenu == null ? null : (e) => widget.onMenu!(e.globalPosition),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 36),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(
-              children: [
-                Expanded(child: widget.child),
-                if (_over && widget.hover != null) widget.hover!,
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 String deviceState(Status s, Device d) => !d.online
@@ -769,100 +616,6 @@ Future<void> remove(BuildContext context, Service service, Device device) async 
   final secret = await unlock(context, service);
   if (secret == null || !context.mounted) return;
   await attempt(context, service.act('revoke ${device.ip}', secret));
-}
-
-/// The chosen device. Rates belong to this Mac, totals to the others.
-class DevicePane extends StatelessWidget {
-  const DevicePane({super.key, required this.service, required this.device, required this.exit});
-  final Service service;
-  final Device device;
-  final Future<void> Function() exit;
-
-  static String _size(int n) {
-    var v = n.toDouble(), i = 0;
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    while (v >= 1000 && i < units.length - 1) {
-      v /= 1000;
-      i++;
-    }
-    return '${v.toStringAsFixed(i == 0 || v >= 100 ? 0 : 1)} ${units[i]}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = service.status!;
-    final ms = device.milliseconds;
-    final used = isExit(s, device);
-    final small = TextStyle(fontSize: 12, color: context.muted, height: 1.5);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                nameOf(service, device),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-              ),
-            ),
-            IconButton(
-              tooltip: t('改名', 'Rename'),
-              icon: Icon(Icons.edit_outlined, size: 16, color: context.muted),
-              onPressed: () => rename(context, service, device),
-            ),
-          ],
-        ),
-        Row(
-          children: [
-            Mark(device.self || device.online),
-            const SizedBox(width: 8),
-            Text(device.self ? stateText(s) : deviceState(s, device), style: TextStyle(fontSize: 13, color: context.muted)),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Group(children: [CopyLine(label: t('网络地址', 'Address'), value: device.ip)]),
-        const SizedBox(height: 12),
-        if (device.self)
-          Traffic(labels: (t('接收', 'In'), t('发送', 'Out')), down: service.rate?.down, up: service.rate?.up)
-        else
-          Group(
-            children: [
-              Fact(t('往返延迟', 'Round trip'), device.online && ms != null ? t('${ms.round()} 毫秒', '${ms.round()} ms') : t('暂无', 'None yet')),
-              if (device.peer != null) ...[
-                Fact(t('已接收', 'Received'), _size(device.received)),
-                Fact(t('已发送', 'Sent'), _size(device.sent)),
-              ],
-            ],
-          ),
-        if (device.canExit && !device.self) ...[
-          const SizedBox(height: 20),
-          Action(
-            quiet: true,
-            label: used ? t('停用出口', 'Stop using this exit') : t('设为出口节点', 'Use as exit'),
-            run: !service.busy && (used || device.online) ? exit : null,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            used ? t('这台 Mac 正通过该设备上网。', 'This Mac reaches the internet through it.') : t('这台 Mac 将通过该设备上网。', 'This Mac will reach the internet through it.'),
-            style: small,
-          ),
-        ],
-        if (s.admin && !device.self) ...[
-          const SizedBox(height: 20),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: Theme.of(context).colorScheme.error),
-              onPressed: service.busy ? null : () => remove(context, service, device),
-              child: Text(t('移除设备', 'Remove device')),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
 }
 
 /// One field and one button. Returns what was typed.
@@ -920,20 +673,24 @@ mixin _Copies<T extends StatefulWidget> on State<T> {
   }
 }
 
-class CopyButton extends StatefulWidget {
-  const CopyButton(this.value, {super.key, required this.label});
-  final String value, label;
+class CopyPlate extends StatefulWidget {
+  const CopyPlate({super.key, this.label = '', required this.value, this.text});
+  final String label, value;
+
+  /// Shown in place of a value too long to read.
+  final String? text;
 
   @override
-  State<CopyButton> createState() => _CopyButtonState();
+  State<CopyPlate> createState() => _CopyPlateState();
 }
 
-class _CopyButtonState extends State<CopyButton> with _Copies {
+class _CopyPlateState extends State<CopyPlate> with _Copies {
   @override
-  Widget build(BuildContext context) => FilledButton.icon(
-    onPressed: () => copy(widget.value),
-    icon: Icon(copied ? Icons.check : Icons.content_copy_rounded, size: 18),
-    label: Text(copied ? t('已复制', 'Copied') : widget.label),
+  Widget build(BuildContext context) => Plate(
+    widget.text ?? widget.value,
+    value: copied ? t('已复制', 'Copied') : widget.label,
+    icon: copied ? Icons.check_rounded : Icons.copy_rounded,
+    onTap: () => copy(widget.value),
   );
 }
 
@@ -948,26 +705,11 @@ class CopyLine extends StatefulWidget {
 
 class _CopyLineState extends State<CopyLine> with _Copies {
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => Line(
+    widget.value,
+    text: copied ? t('已复制', 'Copied') : widget.label,
+    icon: copied ? Icons.check_rounded : Icons.copy_rounded,
     onTap: () => copy(widget.value),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.value, style: context.look.figures.copyWith(fontSize: 13)),
-                const SizedBox(height: 1),
-                Text(copied ? t('已复制', 'Copied') : widget.label, style: TextStyle(fontSize: 12, color: context.muted)),
-              ],
-            ),
-          ),
-          Icon(copied ? Icons.check : Icons.content_copy_rounded, size: 15, color: copied ? context.ink : context.muted),
-        ],
-      ),
-    ),
   );
 }
 
@@ -978,15 +720,15 @@ Future<String?> unlock(BuildContext context, Service service, {bool ask = false}
   return showSheet<String>(context, t('输入网络口令', 'Network passphrase'), (_) => const NameForm(secret: true));
 }
 
-class InviteForm extends StatefulWidget {
-  const InviteForm({super.key, required this.service});
+class InvitePage extends StatefulWidget {
+  const InvitePage({super.key, required this.service});
   final Service service;
 
   @override
-  State<InviteForm> createState() => _InviteFormState();
+  State<InvitePage> createState() => _InvitePageState();
 }
 
-class _InviteFormState extends State<InviteForm> {
+class _InvitePageState extends State<InvitePage> {
   Command? _command;
   String? _code;
   Result? _failed;
@@ -1000,7 +742,7 @@ class _InviteFormState extends State<InviteForm> {
 
   @override
   void dispose() {
-    _command?.stop(); // closing the sheet withdraws the invitation
+    _command?.stop(); // leaving the page withdraws the invitation
     super.dispose();
   }
 
@@ -1034,61 +776,38 @@ class _InviteFormState extends State<InviteForm> {
     if (mounted) setState(() => result.ok ? _added = true : _failed = result);
   }
 
+  Widget _page(Widget lead, String note, Widget? plate, [List<Widget> rows = const []]) => Frame(
+    shot: Shot.home,
+    bar: Place(nameOf(widget.service, widget.service.status!.self!), back: true),
+    lead: lead,
+    note: note,
+    plate: plate,
+    rows: rows,
+  );
+
   @override
   Widget build(BuildContext context) {
+    final failed = _failed, code = _code;
     if (_added) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(t('新设备已经加入。', 'The new device has joined.')),
-          const SizedBox(height: 18),
-          FilledButton(onPressed: () => Navigator.pop(context), child: Text(t('完成', 'Done'))),
-        ],
-      );
+      return _page(Lead(t('新设备已经加入。', 'The new device has joined.')), '', Plate(t('完成', 'Done'), icon: Icons.check_rounded, onTap: () => Navigator.pop(context)));
     }
-    if (_failed != null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _failed!.text.contains('expired') ? Text(t('邀请码已过期。', 'The invitation has expired.')) : Details(_failed!.text),
-          const SizedBox(height: 18),
-          FilledButton(onPressed: _start, child: Text(t('重新生成', 'Make a new one'))),
-        ],
-      );
+    final title = Lead(t('添加设备', 'Add device'));
+    if (failed != null) {
+      final expired = failed.text.contains('expired');
+      return _page(title, expired ? t('邀请码已过期。', 'The invitation has expired.') : '', Plate(t('重新生成', 'Make a new one'), icon: Icons.refresh_rounded, onTap: _start), [
+        if (!expired) Padding(padding: EdgeInsets.fromLTRB(Frame.indent, 0, Frame.edge(context), 0), child: Details(failed.text)),
+      ]);
     }
-    if (_code == null) {
-      return Row(
-        children: [
-          const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-          const SizedBox(width: 12),
-          Text(t('正在准备邀请码…', 'Preparing an invitation…')),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          t(
-            '1. 在新设备上打开 Xtrim，选“加入网络”。\n2. 把邀请码发过去，粘贴进去。',
-            '1. Open Xtrim on the new device and choose to join a network.\n2. Send it this invitation and paste it there.',
-          ),
-          style: const TextStyle(height: 1.6),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          _code!,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontFamily: 'Menlo', fontSize: 11, color: context.muted),
-        ),
-        const SizedBox(height: 16),
-        CopyButton(_code!, label: t('复制邀请码', 'Copy invitation')),
-        const SizedBox(height: 14),
-        Text(
-          t('只能用一次，10 分钟内有效。请只发给自己的设备，并保持这个窗口打开。', 'It works once, for 10 minutes. Send it only to your own device and keep this window open.'),
-          style: TextStyle(fontSize: 13, color: context.muted),
-        ),
+    if (code == null) return _page(title, '', Plate(t('正在准备邀请码…', 'Preparing an invitation…'), quiet: true, busy: true, onTap: null));
+    return _page(
+      title,
+      t(
+        '1. 在新设备上打开 Xtrim，选“加入网络”。\n2. 把邀请码发过去，粘贴进去。',
+        '1. Open Xtrim on the new device and choose to join a network.\n2. Send it this invitation and paste it there.',
+      ),
+      CopyPlate(text: t('复制邀请码', 'Copy invitation'), value: code),
+      [
+        Line(t('只能用一次，10 分钟内有效', 'It works once, for 10 minutes'), text: t('请只发给自己的设备，并停在这一页。', 'Send it only to your own device and stay on this page.')),
       ],
     );
   }

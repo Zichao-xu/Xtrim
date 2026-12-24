@@ -22,19 +22,9 @@ class Look extends ThemeExtension<Look> {
           ),
         );
 
-  /// Pro's three sizes: windows, cards, and what can be pressed.
+  /// Windows, and what can be pressed in them.
   OutlinedBorder get panel => _corner(22, 16);
-  OutlinedBorder get card => _corner(12, 10);
   OutlinedBorder get control => _corner(8, 10);
-
-  /// Addresses and measurements.
-  TextStyle get figures => plain
-      ? const TextStyle(fontFeatures: [FontFeature.tabularFigures()])
-      : const TextStyle(
-          fontFamily: 'Menlo',
-          fontFamilyFallback: ['monospace'],
-          letterSpacing: -.3,
-        );
 
   @override
   Look copyWith() => this;
@@ -55,27 +45,9 @@ Future<void> loadLook() async {
   }
 }
 
-/// Chooses the look, in the settings of every app.
-class LookSwitch extends StatelessWidget {
-  const LookSwitch(this.label, {super.key, this.icon});
-  final String label;
-  final Widget? icon;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: plainLook,
-    builder: (context, plain, _) => SwitchListTile.adaptive(
-      secondary: icon,
-      title: Text(label),
-      value: plain,
-      activeTrackColor: context.live,
-      activeThumbColor: context.thumb,
-      onChanged: (value) {
-        plainLook.value = value;
-        _host.invokeMethod<void>('plain', value).ignore();
-      },
-    ),
-  );
+Future<void> chooseLook(bool plain) async {
+  plainLook.value = plain;
+  _host.invokeMethod<void>('plain', plain).ignore();
 }
 
 ThemeData appearance(Brightness brightness, {bool plain = false}) {
@@ -120,23 +92,13 @@ ThemeData appearance(Brightness brightness, {bool plain = false}) {
       space: 1,
       thickness: 1,
     ),
-    appBarTheme: AppBarTheme(backgroundColor: page, scrolledUnderElevation: 0),
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {
+        for (final platform in TargetPlatform.values) platform: const _Turn(),
+      },
+    ),
     dialogTheme: DialogThemeData(backgroundColor: page, shape: look.panel),
-    bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: page,
-      shape: plain
-          ? const RoundedRectangleBorder(
-              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-            )
-          : const BeveledRectangleBorder(
-              borderRadius: BorderRadius.only(topRight: Radius.circular(22)),
-            ),
-    ),
     popupMenuTheme: PopupMenuThemeData(color: surface, shape: look.control),
-    listTileTheme: ListTileThemeData(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-      iconColor: ink.withValues(alpha: .62),
-    ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(shape: look.control, minimumSize: height),
     ),
@@ -220,243 +182,52 @@ int level(double? rate) => rate == null || rate <= .1
     ? 0
     : ((math.log(rate) / math.ln10 + 1) * 8 / 5).ceil().clamp(1, 8);
 
-/// What arrives and leaves this device right now, in KB/s.
-class Traffic extends StatelessWidget {
-  const Traffic({
-    super.key,
-    required this.labels,
-    required this.down,
-    required this.up,
-  });
-  final (String, String) labels;
-  final double? down, up;
-
-  Widget _reading(BuildContext context, String label, double? rate) {
-    final big = rate != null && rate >= 1000;
-    final steps = level(rate);
-    final plain = context.look.plain;
-    final name = Text(
-      label,
-      style: TextStyle(fontSize: 13, color: context.muted),
-    );
-    final value = [
-      Text(
-        rate == null ? '—' : (big ? rate / 1000 : rate).toStringAsFixed(1),
-        style: context.look.figures.copyWith(fontSize: plain ? 18 : 24),
-      ),
-      const SizedBox(width: 6),
-      Text(
-        big ? 'MB/s' : 'KB/s',
-        style: context.look.figures.copyWith(
-          fontSize: 11,
-          color: context.muted,
-        ),
-      ),
-    ];
-    Widget line(List<Widget> children) => Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      mainAxisSize: plain ? MainAxisSize.max : MainAxisSize.min,
-      children: children,
-    );
-    if (plain) return line([Expanded(child: name), ...value]);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        name,
-        FittedBox(fit: BoxFit.scaleDown, child: line(value)),
-        const SizedBox(height: 5),
-        Row(
-          children: [
-            for (var i = 0; i < 8; i++) ...[
-              if (i > 0) const SizedBox(width: 3),
-              Expanded(
-                child: Container(
-                  height: 3,
-                  color: context.ink.withValues(alpha: i < steps ? .8 : .12),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ],
-    );
-  }
+/// Pages have no background of their own: one leaves before the next arrives,
+/// and the stage behind both moves its camera.
+class _Turn extends PageTransitionsBuilder {
+  const _Turn();
 
   @override
-  Widget build(BuildContext context) {
-    final readings = [
-      _reading(context, labels.$1, down),
-      _reading(context, labels.$2, up),
-    ];
-    if (context.look.plain) {
-      return Group(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            child: Column(
-              children: [
-                readings.first,
-                const SizedBox(height: 14),
-                readings.last,
-              ],
-            ),
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final faded = FadeTransition(
+      opacity: CurvedAnimation(
+        parent: animation,
+        curve: const Interval(.3, 1),
+        reverseCurve: const Interval(.5, 1),
+      ),
+      child: FadeTransition(
+        opacity: Tween(begin: 1.0, end: 0.0).animate(
+          CurvedAnimation(
+            parent: secondaryAnimation,
+            curve: const Interval(0, .4),
           ),
-        ],
+        ),
+        child: child,
+      ),
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return faded;
+    // Keeps the swipe back from the edge of the screen.
+    if (Theme.of(context).platform == TargetPlatform.iOS) {
+      return const CupertinoPageTransitionsBuilder().buildTransitions(
+        route,
+        context,
+        animation,
+        secondaryAnimation,
+        faded,
       );
     }
-    // On the page itself: the stage behind it shows the same two rates.
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          // Large text needs a line for each: 999.9 KB/s is 110 wide.
-          final wide = MediaQuery.textScalerOf(context).scale(110);
-          return wide > (box.maxWidth - 28) / 2
-              ? Column(
-                  children: [
-                    readings.first,
-                    const SizedBox(height: 14),
-                    readings.last,
-                  ],
-                )
-              : Row(
-                  children: [
-                    Expanded(child: readings.first),
-                    const SizedBox(width: 28),
-                    Expanded(child: readings.last),
-                  ],
-                );
-        },
-      ),
+    return SlideTransition(
+      position: Tween(
+        begin: const Offset(.06, 0),
+        end: Offset.zero,
+      ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+      child: faded,
     );
   }
-}
-
-/// Lines that belong together, on one surface with thin rules between them.
-class Group extends StatelessWidget {
-  const Group({
-    super.key,
-    required this.children,
-    this.indent = 16,
-    this.inverse = false,
-  });
-  final List<Widget> children;
-  final double indent;
-
-  /// Light on a dark page and dark on a light one, for the one card that
-  /// decides where all traffic goes. The plain look has no such card.
-  final bool inverse;
-
-  @override
-  Widget build(BuildContext context) => !inverse || context.look.plain
-      ? _card(context, context.look.plain ? 1 : .86)
-      : Theme(
-          data: appearance(
-            Theme.of(context).brightness == Brightness.dark
-                ? Brightness.light
-                : Brightness.dark,
-          ),
-          child: Builder(builder: (context) => _card(context, 1)),
-        );
-
-  Widget _card(BuildContext context, double alpha) => Material(
-    color: Theme.of(context).colorScheme.surface.withValues(alpha: alpha),
-    shape: context.look.card,
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, child) in children.indexed) ...[
-          if (i > 0) Divider(height: 1, indent: indent),
-          child,
-        ],
-      ],
-    ),
-  );
-}
-
-/// A name and its value on one line of a [Group].
-class Fact extends StatelessWidget {
-  const Fact(this.label, this.value, {super.key});
-  final String label, value;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(label, style: TextStyle(color: context.muted)),
-        ),
-        Text(value, style: context.look.figures.copyWith(fontSize: 13)),
-      ],
-    ),
-  );
-}
-
-/// The only thing on the page while there is nothing to show yet: what is
-/// going on, and what to do about it.
-class Moment extends StatelessWidget {
-  const Moment({
-    super.key,
-    this.moving = false,
-    required this.title,
-    this.text = '',
-    this.children = const [],
-  });
-  final bool moving;
-  final String title, text;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    // Below the crossing of the blades on the stage.
-    alignment: Alignment(0, context.look.plain ? 0 : .7),
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 320),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (context.look.plain)
-              Center(
-                child: ExcludeSemantics(
-                  child: SizedBox.square(
-                    dimension: 40,
-                    child: moving
-                        ? const Padding(
-                            padding: EdgeInsets.all(6),
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
-                          )
-                        : Icon(
-                            Icons.power_settings_new_rounded,
-                            size: 40,
-                            color: context.muted,
-                          ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 20),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-            ),
-            if (text.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                text,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.muted, height: 1.5),
-              ),
-            ],
-            if (children.isNotEmpty) const SizedBox(height: 24),
-            ...children,
-          ],
-        ),
-      ),
-    ),
-  );
 }

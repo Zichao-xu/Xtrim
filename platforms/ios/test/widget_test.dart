@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:axis/frame.dart';
 import 'package:axis/look.dart';
 import 'package:axis/stage.dart';
 import 'package:axis/main.dart';
@@ -13,7 +14,7 @@ void main() {
     ]);
   });
   testWidgets(
-    'the name shows around the Dynamic Island only',
+    'the name shows around the Dynamic Island only, on every page',
     (tester) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('xtrim/mesh'),
@@ -35,6 +36,10 @@ void main() {
         if (shown) {
           // Level with the middle of the island.
           expect(tester.getCenter(find.byType(Image)), const Offset(201, 32));
+          await tester.tap(find.byTooltip('设置'));
+          await tester.pumpAndSettle();
+          expect(find.byType(BackButton), findsOneWidget);
+          expect(tester.getCenter(find.byType(Image)), const Offset(201, 32));
         }
         await tester.pumpWidget(const SizedBox.shrink());
       }
@@ -53,37 +58,39 @@ void main() {
             home: MediaQuery(
               data: MediaQueryData(textScaler: TextScaler.linear(scale)),
               child: const Scaffold(
-                body: Traffic(labels: ('接收', '发送'), down: 999.9, up: 888.8),
+                body: Align(
+                  alignment: Alignment.topLeft,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24),
+                    child: Rates(('接收', '发送'), down: 999.9, up: 888.8),
+                  ),
+                ),
               ),
             ),
           ),
         );
         final page = Offset.zero & Size(width, 800);
-        final down = [tester.getRect(find.text('999.9'))];
-        final up = tester.getRect(find.text('888.8'));
-        for (final unit in find.text('KB/s').evaluate()) {
-          down.add(tester.getRect(find.byWidget(unit.widget)));
-        }
-        expect(down[0].overlaps(up) || down[1].overlaps(up), isFalse);
-        expect(page.intersect(down[1]), down[1]);
-        expect(page.intersect(down[2]), down[2]);
+        Rect of(String rate) =>
+            tester.getRect(find.text('$rate KB/s', findRichText: true));
+        final down = of('999.9'), up = of('888.8');
+        expect(down.overlaps(up), isFalse);
+        expect(page.intersect(down), down);
+        expect(page.intersect(up), up);
+        expect(up.height, lessThan(down.height));
       }
     }
   });
   testWidgets('the stage rests while a rate keeps its step', (tester) async {
-    final theme = appearance(Brightness.dark);
-    Future<void> show(double rate) => tester.pumpWidget(
+    await tester.pumpWidget(
       MaterialApp(
-        theme: theme,
-        home: Stage(
-          size: const Size(800, 600),
-          on: true,
-          down: rate,
-          up: 1,
-          child: const SizedBox(),
-        ),
+        theme: appearance(Brightness.dark),
+        home: const Stage(child: SizedBox()),
       ),
     );
+    final stage = tester.state<StageState>(find.byType(Stage));
+    stage.aim(Shot.home, const Rect.fromLTWH(0, 0, 400, 380));
+    Future<void> show(double rate) async =>
+        stage.show(on: true, busy: false, down: rate, up: 1);
     await show(500);
     await tester.pumpAndSettle();
     await show(520);
@@ -188,11 +195,6 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 568);
     addTearDown(tester.view.reset);
-    void checkExitButton() {
-      final button = find.widgetWithText(OutlinedButton, '停用出口并重新连接');
-      expect(tester.getSize(button).height, 48);
-    }
-
     final id = 'a' * 64;
     var selected = '';
     var allowed = true;
@@ -234,7 +236,7 @@ void main() {
     Future<void> tap(String label) async {
       await tester.pumpAndSettle();
       final target = label == '出口节点'
-          ? find.text(label).first
+          ? find.byType(Plate)
           : find.text(label).last;
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
@@ -248,8 +250,8 @@ void main() {
     }
 
     await tap('出口节点');
-    final offline = find.widgetWithText(ListTile, 'Offline');
-    expect(tester.widget<ListTile>(offline).enabled, isFalse);
+    final offline = find.widgetWithText(Line, 'Offline');
+    expect(tester.widget<Line>(offline).on, isFalse);
     await tap('Gateway');
     await poll();
     await poll();
@@ -268,7 +270,7 @@ void main() {
     expect(selected, id);
     expect(find.textContaining('系统 DNS 经 Gateway'), findsOneWidget);
     await tap('Gateway');
-    checkExitButton();
+    expect(find.text('停用出口并重新连接'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     allowed = false;
@@ -401,14 +403,15 @@ void main() {
             greaterThanOrEqualTo(top),
           );
           expect(find.text('3 / 4 在线'), findsOneWidget);
-          // One action, centred, with the state above it.
+          // The plate stays where it is, whatever the page shows.
+          final plate = tester.getTopLeft(find.byType(Plate));
           void checkDisconnected() {
-            final action = tester.getRect(find.byType(FilledButton));
+            final action = tester.getRect(find.byType(Plate));
             expect(action.height, greaterThanOrEqualTo(48));
-            expect(action.center.dx, moreOrLessEquals(size.width / 2));
-            expect(find.text('未连接'), findsNWidgets(2));
+            expect(action.right, size.width);
+            expect(action.topLeft, plate);
             expect(
-              tester.getRect(find.text('未连接').last).bottom,
+              tester.getRect(find.text('未连接', findRichText: true)).bottom,
               lessThan(action.top),
             );
           }
@@ -426,11 +429,14 @@ void main() {
           checkDisconnected();
           await tap('连接网络');
           await tap('家庭存储');
-          expect(find.text('24 毫秒'), findsOneWidget);
+          expect(find.text('24 毫秒', findRichText: true), findsOneWidget);
+          expect(tester.getTopLeft(find.byType(Plate)), plate);
           await tap('192.0.2.3');
           expect(clipboard, '192.0.2.3');
           expect(find.text('已复制地址'), findsOneWidget);
           await tester.pump(const Duration(seconds: 5));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byType(BackButton));
           await tester.pumpAndSettle();
           await tester.drag(find.byType(ListView), Offset(0, size.height));
           await tester.pumpAndSettle();
@@ -442,7 +448,7 @@ void main() {
           await tester.pumpAndSettle();
           await tap('网络信息');
           expect(find.text('本机地址'), findsOneWidget);
-          await tester.tap(find.byTooltip('关闭').last);
+          await tester.tap(find.byType(BackButton));
           await tester.pumpAndSettle();
           await tester.pumpWidget(const SizedBox.shrink());
         },

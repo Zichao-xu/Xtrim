@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'controls.dart';
+import 'frame.dart';
 import 'look.dart';
 import 'stage.dart';
 
@@ -28,10 +29,48 @@ class XtrimApp extends StatelessWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: appearance(Brightness.light, plain: plain),
       darkTheme: appearance(Brightness.dark, plain: plain),
-      builder: (_, child) => NavigationControls(tv: tv, child: child!),
+      builder: (_, child) => NavigationControls(
+        tv: tv,
+        child: Stage(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [child!, const _Island()],
+          ),
+        ),
+      ),
       home: Dashboard(tv: tv),
     ),
   );
+}
+
+/// The name, hidden behind the Dynamic Island; screenshots show it.
+class _Island extends StatelessWidget {
+  const _Island();
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.viewPaddingOf(context).top;
+    if (Theme.of(context).platform != TargetPlatform.iOS ||
+        MediaQuery.orientationOf(context) != Orientation.portrait ||
+        top < 59) {
+      return const SizedBox.shrink();
+    }
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: EdgeInsets.only(top: top - 36),
+        child: IgnorePointer(
+          child: Image.asset(
+            'assets/XtrimWordmark.png',
+            excludeFromSemantics: true,
+            height: 12,
+            color: context.ink,
+            filterQuality: FilterQuality.high,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 typedef Device = ({
@@ -50,11 +89,8 @@ class Dashboard extends StatefulWidget {
 }
 
 class _DashboardState extends State<Dashboard> {
-  final action = FocusNode();
+  final action = FocusNode(), power = FocusNode();
   static const channel = MethodChannel('xtrim/mesh');
-
-  /// The part of the connected page left open for the stage.
-  static const _open = 120.0;
   static const network = '我的网络';
   Timer? timer;
   bool polling = false, busy = false, joined = false;
@@ -127,6 +163,24 @@ class _DashboardState extends State<Dashboard> {
       ? '已连接'
       : '直连';
 
+  /// Pages opened from here show the same state, and follow it.
+  final pulse = ValueNotifier(0);
+
+  @override
+  void setState(VoidCallback change) {
+    super.setState(change);
+    pulse.value++;
+  }
+
+  Future<T?> open<T>(WidgetBuilder page) => Navigator.of(context).push<T>(
+    MaterialPageRoute(
+      builder: (_) => ListenableBuilder(
+        listenable: pulse,
+        builder: (context, _) => page(context),
+      ),
+    ),
+  );
+
   @override
   void initState() {
     super.initState();
@@ -138,6 +192,8 @@ class _DashboardState extends State<Dashboard> {
   void dispose() {
     timer?.cancel();
     action.dispose();
+    power.dispose();
+    pulse.dispose();
     super.dispose();
   }
 
@@ -289,99 +345,91 @@ class _DashboardState extends State<Dashboard> {
     }
   }
 
-  Future<String?> invite() async {
+  Future<String?> invite() {
     String input = '';
     String? error;
-    return sheet<String>('加入网络', [
-      Text(
-        widget.tv
-            ? '可用手机遥控器的键盘粘贴一次性邀请。首次连接时，请允许 Xtrim 添加 VPN 配置。'
-            : '粘贴管理员生成的私密邀请。首次连接时，请允许 Xtrim 添加 VPN 配置。',
-      ),
-      const SizedBox(height: 16),
-      StatefulBuilder(
-        builder: (context, update) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              textInputAction: TextInputAction.next,
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              enableIMEPersonalizedLearning: false,
-              onChanged: (s) => input = s.trim(),
-              decoration: InputDecoration(
-                labelText: '一次性邀请',
-                errorText: error,
-                border: const OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () {
-                if (!RegExp(r'^4158493[6789][a-f0-9]+$').hasMatch(input) ||
-                    input.length.isOdd) {
-                  update(() => error = '请输入完整的 Xtrim 网络邀请');
-                  return;
-                }
-                Navigator.pop(context, input);
-              },
-              child: const Text('加入并连接'),
-            ),
-          ],
+    return open<String>(
+      (page) => StatefulBuilder(
+        builder: (context, update) => Frame(
+          shot: Shot.alone,
+          bar: const Place('Xtrim', back: true),
+          lead: const Lead('加入网络'),
+          note: widget.tv
+              ? '可用手机遥控器的键盘粘贴一次性邀请。首次连接时，请允许 Xtrim 添加 VPN 配置。'
+              : '粘贴管理员生成的私密邀请。首次连接时，请允许 Xtrim 添加 VPN 配置。',
+          field: TextField(
+            textInputAction: TextInputAction.next,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            onChanged: (s) => input = s.trim(),
+            decoration: InputDecoration(labelText: '一次性邀请', errorText: error),
+          ),
+          plate: Plate(
+            '加入并连接',
+            autofocus: true,
+            onTap: () {
+              if (!RegExp(r'^4158493[6789][a-f0-9]+$').hasMatch(input) ||
+                  input.length.isOdd) {
+                update(() => error = '请输入完整的 Xtrim 网络邀请');
+                return;
+              }
+              Navigator.pop(context, input);
+            },
+          ),
         ),
       ),
-    ]);
+    );
   }
 
-  Future<void> openSettings() => sheet<void>('设置', [
-    Group(
-      children: [
-        ListTile(
-          leading: const Icon(Icons.shield_outlined),
-          title: Text(purity ? '纯良模式' : '自动守护'),
-          subtitle: Text(
-            guardInactive
-                ? '需要检查'
-                : managed
-                ? '已开启'
-                : '未开启',
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => protection(fromSettings: true),
-        ),
+  Future<void> openSettings() => open<void>(
+    (page) => Frame(
+      shot: joined ? Shot.far : Shot.alone,
+      bar: Place(joined ? network : 'Xtrim', back: true),
+      lead: const Lead('设置'),
+      plate: Plate(
+        purity ? '纯良模式' : '自动守护',
+        value: guardInactive
+            ? '需要检查'
+            : managed
+            ? '已开启'
+            : '未开启',
+        autofocus: true,
+        onTap: () => protection(fromSettings: true),
+      ),
+      rows: [
         if (joined)
-          ListTile(
-            leading: const Icon(Icons.hub_outlined),
-            title: const Text('网络信息'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: choose,
-          ),
-        const LookSwitch('简洁外观', icon: Icon(Icons.contrast_rounded)),
+          Line('网络信息', icon: Icons.arrow_forward_rounded, onTap: choose),
+        const LookChoice('简洁外观'),
+        if (core.isNotEmpty)
+          Line('AXIS 核心', value: core.replaceFirst('-dirty', '（本地构建）')),
       ],
     ),
-    if (core.isNotEmpty)
-      Padding(
-        padding: const EdgeInsets.only(top: 20),
-        child: Text(
-          'AXIS 核心 ${core.replaceFirst('-dirty', '（本地构建）')}',
-          style: TextStyle(color: muted),
-        ),
-      ),
-  ]);
+  );
 
   Future<void> protection({bool fromSettings = false}) async {
     if (purity) {
-      final leave = await sheet<bool>('纯良模式', [
-        Text(hint),
-        const Text('所有 Wi-Fi 和蜂窝网络都请求连接。受信任名单已暂停。系统必要流量可能例外。手动关闭 VPN 后无法保护。'),
-        const Text('退出后将断开 VPN 并恢复手动控制，网络可以直连。'),
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('退出纯良并断开'),
+      final leave = await open<bool>(
+        (page) => Frame(
+          shot: Shot.close,
+          bar: const Place(network, back: true),
+          lead: const Lead('纯良模式'),
+          note: hint,
+          plate: Plate(
+            '退出纯良并断开',
+            autofocus: true,
+            onTap: () => Navigator.pop(page, true),
+          ),
+          rows: const [
+            Line(
+              '所有 Wi-Fi 和蜂窝网络都请求连接',
+              text: '受信任名单已暂停。系统必要流量可能例外。手动关闭 VPN 后无法保护。',
+            ),
+            Line('退出后恢复手动控制', text: '退出后将断开 VPN 并恢复手动控制，网络可以直连。'),
+          ],
         ),
-      ]);
+      );
       if (leave != true || !mounted || busy) return;
       if (fromSettings) Navigator.pop(context);
       generation++;
@@ -414,212 +462,131 @@ class _DashboardState extends State<Dashboard> {
     final names = [...trusted];
     var input = '';
     String? error;
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (context) => Scaffold(
-          appBar: AppBar(
-            title: const Text('守护设置'),
-            centerTitle: true,
-            leading: joined
-                ? null
-                : IconButton(
-                    autofocus: true,
-                    tooltip: '返回',
-                    icon: const BackButtonIcon(),
-                    onPressed: () => Navigator.maybePop(context),
-                  ),
-          ),
-          body: SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
-                  child: StatefulBuilder(
-                    builder: (context, update) {
-                      void save() async {
-                        final next = [...names];
-                        if (input.isNotEmpty) {
-                          if (input.trim().isEmpty ||
-                              utf8.encode(input).length > 32) {
-                            update(() => error = '名称不能为空，最多 32 字节');
-                            return;
-                          }
-                          if (next.contains(input)) {
-                            update(() => error = '已添加这个 Wi-Fi');
-                            return;
-                          }
-                          next.add(input);
-                        }
-                        if (busy || !mounted) return;
-                        generation++;
-                        setState(() => busy = true);
-                        update(() => error = null);
-                        try {
-                          await channel.invokeMethod<void>('guard', {
-                            'enabled': enabled,
-                            'trusted': next,
-                          });
-                          if (!mounted) return;
-                          setState(() {
-                            automatic = enabled;
-                            trusted = next;
-                            message = '';
-                          });
-                          if (context.mounted &&
-                              ModalRoute.of(context)!.isCurrent) {
-                            Navigator.pop(context, true);
-                          }
-                        } catch (e) {
-                          if (context.mounted) update(() => error = failure(e));
-                        } finally {
-                          if (mounted) {
-                            setState(() => busy = false);
-                            if (context.mounted) update(() {});
-                          }
-                        }
-                      }
+    final saved = await open<bool>(
+      (page) => StatefulBuilder(
+        builder: (context, update) {
+          void save() async {
+            final next = [...names];
+            if (input.isNotEmpty) {
+              if (input.trim().isEmpty || utf8.encode(input).length > 32) {
+                update(() => error = '名称不能为空，最多 32 字节');
+                return;
+              }
+              if (next.contains(input)) {
+                update(() => error = '已添加这个 Wi-Fi');
+                return;
+              }
+              next.add(input);
+            }
+            if (busy || !mounted) return;
+            generation++;
+            setState(() => busy = true);
+            update(() => error = null);
+            try {
+              await channel.invokeMethod<void>('guard', {
+                'enabled': enabled,
+                'trusted': next,
+              });
+              if (!mounted) return;
+              setState(() {
+                automatic = enabled;
+                trusted = next;
+                message = '';
+              });
+              if (context.mounted && ModalRoute.of(context)!.isCurrent) {
+                Navigator.pop(context, true);
+              }
+            } catch (e) {
+              if (context.mounted) update(() => error = failure(e));
+            } finally {
+              if (mounted) {
+                setState(() => busy = false);
+                if (context.mounted) update(() {});
+              }
+            }
+          }
 
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Group(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  4,
-                                  16,
-                                  16,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    SwitchListTile.adaptive(
-                                      activeTrackColor: context.live,
-                                      activeThumbColor: context.thumb,
-                                      autofocus: joined,
-                                      contentPadding: EdgeInsets.zero,
-                                      secondary: const Icon(
-                                        Icons.shield_outlined,
-                                      ),
-                                      title: const Text(
-                                        '自动守护',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      value: enabled,
-                                      onChanged: busy || !joined
-                                          ? null
-                                          : (v) => update(() => enabled = v),
-                                    ),
-                                    const Text('受信任的 Wi-Fi 下断开 VPN，其他网络自动连接。'),
-                                    if (!joined)
-                                      const Padding(
-                                        padding: EdgeInsets.only(top: 10),
-                                        child: Text('请先在首页加入网络，再开启自动守护。'),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (joined) ...[
-                            const SizedBox(height: 16),
-                            const Text('纯良模式需在设备列表中点选在线出口开启。请先关闭自动守护。'),
-                            const SizedBox(height: 24),
-                            Group(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Text(
-                                        '受信任的 Wi-Fi',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      const Text('同名 Wi-Fi 也会被信任，请避免添加常见名称。'),
-                                      if (Theme.of(context).platform ==
-                                          TargetPlatform.android)
-                                        const Text(
-                                          'Android 需要精确位置权限才能识别 Wi-Fi 名称。无法识别时仍连接 VPN。',
-                                        ),
-                                      for (final name in names)
-                                        ListTile(
-                                          contentPadding: EdgeInsets.zero,
-                                          title: Text(name),
-                                          trailing: IconButton(
-                                            tooltip: '移除',
-                                            icon: const Icon(
-                                              Icons.remove_circle_outline,
-                                            ),
-                                            onPressed: busy
-                                                ? null
-                                                : () => update(
-                                                    () => names.remove(name),
-                                                  ),
-                                          ),
-                                        ),
-                                      const SizedBox(height: 12),
-                                      TextField(
-                                        enabled: !busy,
-                                        textInputAction: TextInputAction.next,
-                                        autocorrect: false,
-                                        enableSuggestions: false,
-                                        smartQuotesType:
-                                            SmartQuotesType.disabled,
-                                        smartDashesType:
-                                            SmartDashesType.disabled,
-                                        decoration: const InputDecoration(
-                                          labelText: '添加 Wi-Fi 名称',
-                                          border: OutlineInputBorder(),
-                                        ),
-                                        onChanged: (v) => update(() {
-                                          input = v;
-                                          error = null;
-                                        }),
-                                      ),
-                                      if (enabled &&
-                                          names.isEmpty &&
-                                          input.isEmpty)
-                                        const Text('列表为空，所有网络都会自动连接 VPN。'),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (error != null)
-                              Text(
-                                error!,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
-                                ),
-                              ),
-                            const SizedBox(height: 16),
-                            FilledButton(
-                              onPressed: busy ? null : save,
-                              child: Text(busy ? '保存中…' : '保存'),
-                            ),
-                          ],
-                        ],
-                      );
-                    },
+          return Frame(
+            shot: joined ? Shot.far : Shot.alone,
+            bar: Place(joined ? network : 'Xtrim', back: true),
+            lead: const Lead('守护设置'),
+            note:
+                error ??
+                (joined
+                    ? '受信任的 Wi-Fi 下断开 VPN，其他网络自动连接。'
+                    : '请先在首页加入网络，再开启自动守护。'),
+            warn: error != null,
+            plate: joined
+                ? Plate(
+                    busy ? '保存中…' : '保存',
+                    icon: Icons.check_rounded,
+                    onTap: busy ? null : save,
+                  )
+                : Plate(
+                    '返回首页',
+                    icon: Icons.arrow_back_rounded,
+                    autofocus: true,
+                    onTap: () => Navigator.popUntil(page, (r) => r.isFirst),
+                  ),
+            rows: [
+              if (joined) ...[
+                Choice(
+                  '自动守护',
+                  text: '纯良模式需在设备列表中点选在线出口开启。请先关闭自动守护。',
+                  value: enabled,
+                  autofocus: true,
+                  onChanged: busy ? null : (v) => update(() => enabled = v),
+                ),
+                const SizedBox(height: 26),
+                const Heading('受信任的 Wi-Fi'),
+                for (final name in names)
+                  Line(
+                    name,
+                    end: IconButton(
+                      tooltip: '移除',
+                      icon: const Icon(Icons.remove_circle_outline),
+                      onPressed: busy
+                          ? null
+                          : () => update(() => names.remove(name)),
+                    ),
+                  ),
+                const Divider(height: 1, indent: Frame.indent),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    Frame.indent,
+                    8,
+                    Frame.edge(context),
+                    0,
+                  ),
+                  child: TextField(
+                    enabled: !busy,
+                    textInputAction: TextInputAction.next,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    smartQuotesType: SmartQuotesType.disabled,
+                    smartDashesType: SmartDashesType.disabled,
+                    decoration: InputDecoration(
+                      labelText: '添加 Wi-Fi 名称',
+                      helperMaxLines: 4,
+                      helperText: [
+                        if (enabled && names.isEmpty && input.isEmpty)
+                          '列表为空，所有网络都会自动连接 VPN。',
+                        '同名 Wi-Fi 也会被信任，请避免添加常见名称。',
+                        if (Theme.of(context).platform ==
+                            TargetPlatform.android)
+                          'Android 需要精确位置权限才能识别 Wi-Fi 名称。无法识别时仍连接 VPN。',
+                      ].join('\n'),
+                    ),
+                    onChanged: (v) => update(() {
+                      input = v;
+                      error = null;
+                    }),
                   ),
                 ),
-              ),
-            ),
-          ),
-        ),
+              ],
+            ],
+          );
+        },
       ),
     );
     if (saved == true && mounted) {
@@ -628,53 +595,59 @@ class _DashboardState extends State<Dashboard> {
     }
   }
 
-  Future<void> choose() => sheet<void>(network, [
-    Text(hint),
-    if (address.isNotEmpty)
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('本机地址'),
-        subtitle: Text(address),
-        trailing: const Icon(Icons.copy_rounded),
-        onTap: () => copy(address),
-      ),
-  ]);
+  Future<void> choose() => open<void>(
+    (page) => Frame(
+      shot: Shot.far,
+      bar: const Place(network, back: true),
+      lead: address.isEmpty ? Lead(label) : Lead(address, label: '本机地址'),
+      note: hint,
+      plate: address.isEmpty
+          ? null
+          : Plate(
+              '复制地址',
+              icon: Icons.copy_rounded,
+              autofocus: true,
+              onTap: () => copy(address),
+            ),
+    ),
+  );
 
   String get exitName => selected.isEmpty ? '不使用出口' : gateway?.name ?? '出口已失效';
 
   Future<void> chooseExit() async {
-    final options = devices.where((d) => d.exitId != null);
-    final choice = await sheet<String>('选择出口节点', [
-      Text(managed ? manualHint : exitWarning),
-      const SizedBox(height: 16),
-      Group(
-        children: [
-          ListTile(
-            title: const Text('不使用出口'),
-            trailing: selected.isEmpty
-                ? Icon(Icons.check, color: context.live)
-                : null,
-            enabled: !managed && !busy,
-            onTap: () => Navigator.pop(context, ''),
-          ),
+    final choice = await open<String>((page) {
+      final options = devices.where((d) => d.exitId != null);
+      final free = !managed && !busy;
+      return Frame(
+        shot: Shot.out,
+        bar: const Place('出口节点', back: true),
+        lead: Lead(selected.isEmpty ? '不使用' : exitName, label: '当前出口'),
+        note: managed ? manualHint : exitWarning,
+        // Quiet while it is already so.
+        plate: Plate(
+          '不使用出口',
+          quiet: selected.isEmpty,
+          icon: selected.isEmpty
+              ? Icons.check_rounded
+              : Icons.arrow_forward_rounded,
+          autofocus: true,
+          onTap: free ? () => Navigator.pop(page, '') : null,
+        ),
+        rows: [
+          Heading(options.isEmpty ? '网络中还没有可用的出口节点。' : '可用出口'),
           for (final d in options)
-            ListTile(
-              title: Text(d.name),
-              subtitle: Text(d.active ? d.ip : '${d.ip} · 离线'),
-              trailing: selected == d.exitId
-                  ? Icon(Icons.check, color: context.live)
-                  : null,
-              enabled: d.active && !managed && !busy,
-              onTap: () => Navigator.pop(context, d.exitId),
+            Line(
+              d.name,
+              text: d.ip,
+              mark: d.active,
+              value: d.active ? '' : '离线',
+              icon: selected == d.exitId ? Icons.check_rounded : null,
+              on: d.active && free,
+              onTap: () => Navigator.pop(page, d.exitId),
             ),
         ],
-      ),
-      if (options.isEmpty)
-        const Padding(
-          padding: EdgeInsets.only(top: 16),
-          child: Text('网络中还没有可用的出口节点。'),
-        ),
-    ]);
+      );
+    });
     if (mounted && choice != null && choice != selected) {
       await switchExit(choice);
     }
@@ -703,157 +676,66 @@ class _DashboardState extends State<Dashboard> {
       );
   }
 
-  Future<T?> sheet<T>(String title, List<Widget> children) {
-    Widget contents(BuildContext context) => SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: '关闭',
-                autofocus: true,
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          ...children,
-        ],
-      ),
-    );
-    if (MediaQuery.sizeOf(context).shortestSide >= 600 || widget.tv) {
-      return showDialog<T>(
-        context: context,
-        builder: (context) => Dialog(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: contents(context),
-            ),
-          ),
-        ),
-      );
-    }
-    return showModalBottomSheet<T>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: contents(context),
-        ),
-      ),
-    );
-  }
-
-  List<Widget> deviceContent(Device d, void Function(String) finish) {
+  List<Line> deviceLines(Device d, void Function(String) act) {
+    if (d.exitId == null || managed) return const [];
     final current = d.exitId == selected;
     return [
-      Row(
-        children: [
-          Mark(d.active),
-          const SizedBox(width: 8),
-          Text(route(d), style: TextStyle(color: muted)),
-        ],
+      Line(
+        current ? '停用出口并重新连接' : '设为出口节点并重连',
+        text: exitWarning,
+        icon: Icons.arrow_forward_rounded,
+        on: current || d.active,
+        onTap: () => act(current ? 'clear' : 'exit'),
       ),
-      const SizedBox(height: 20),
-      Group(
-        children: [
-          ListTile(
-            title: Text(d.ip, style: context.look.figures),
-            subtitle: const Text('网络地址'),
-            trailing: const Icon(Icons.copy_rounded, size: 18),
-            onTap: () => finish('copy'),
-          ),
-          Fact(
-            '往返延迟',
-            online && d.active && d.latency != null ? '${d.latency} 毫秒' : '暂无',
-          ),
-        ],
-      ),
-      if (d.exitId != null) ...[
-        const SizedBox(height: 24),
-        if (managed)
-          Text(manualHint, style: TextStyle(color: muted))
-        else ...[
-          OutlinedButton(
-            onPressed: current || d.active
-                ? () => finish(current ? 'clear' : 'exit')
-                : null,
-            child: Text(current ? '停用出口并重新连接' : '设为出口节点并重连'),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            exitWarning,
-            style: TextStyle(fontSize: 13, color: muted, height: 1.5),
-          ),
-          if (d.active) ...[
-            const SizedBox(height: 20),
-            OutlinedButton(
-              onPressed: () => finish('purity'),
-              child: const Text('开启纯良并重连'),
-            ),
-            const SizedBox(height: 8),
-            Text(
+      if (d.active)
+        Line(
+          '开启纯良并重连',
+          text:
               '纯良模式会在所有网络上自动连接此出口，国内也走出口。出口掉线可能断网，局域网、推送和 IPv6 可能不可用。重连期间保护有空窗。',
-              style: TextStyle(fontSize: 13, color: muted, height: 1.5),
-            ),
-          ],
-        ],
-      ],
+          icon: Icons.arrow_forward_rounded,
+          onTap: () => act('purity'),
+        ),
     ];
   }
 
-  Future<void> details(Device d, {required bool split}) async {
-    if (split) {
-      setState(() => inspected = d.ip);
-      return;
-    }
-    final navigator = Navigator.of(context);
-    final action = widget.tv
-        ? await sheet<String>(d.name, deviceContent(d, (a) => navigator.pop(a)))
-        : await navigator.push<String>(
-            MaterialPageRoute(
-              builder: (page) => Scaffold(
-                appBar: AppBar(title: Text(d.name)),
-                body: SafeArea(
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 600),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(22),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: deviceContent(
-                            d,
-                            (a) => Navigator.pop(page, a),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
+  /// One device: on a page of its own, or beside the list.
+  Widget device(
+    Device d, {
+    List<Widget>? side,
+    required void Function(String) act,
+  }) {
+    final ms = online && d.active ? d.latency : null;
+    final place = Place(
+      d.name,
+      state: ms == null ? '' : route(d),
+      back: side == null,
+    );
+    return Frame(
+      shot: Shot.close,
+      side: side,
+      bar: side == null ? place : bar,
+      heading: place,
+      tools: side == null ? null : gear,
+      lead: ms == null
+          ? Lead(route(d))
+          : Lead('$ms', label: '往返延迟', unit: '毫秒'),
+      note: d.exitId != null && managed ? manualHint : '',
+      plate: Plate(
+        d.ip,
+        value: '网络地址',
+        icon: Icons.copy_rounded,
+        autofocus: side == null,
+        onTap: () => copy(d.ip),
+      ),
+      rows: deviceLines(d, act),
+    );
+  }
+
+  Future<void> details(Device d) async {
+    final action = await open<String>((page) {
+      final now = devices.where((other) => other.ip == d.ip).firstOrNull;
+      return device(now ?? d, act: (action) => Navigator.pop(page, action));
+    });
     if (mounted && action != null) await deviceAction(d, action);
   }
 
@@ -861,11 +743,7 @@ class _DashboardState extends State<Dashboard> {
     if (action == 'purity') await switchExit(d.exitId!, protect: true);
     if (action == 'exit' && d.exitId != selected) await switchExit(d.exitId!);
     if (action == 'clear' && d.exitId == selected) await switchExit('');
-    if (action == 'copy') await copy(d.ip);
   }
-
-  Color get ink => context.ink;
-  Color get muted => context.muted;
 
   String get actionLabel => purity
       ? '纯良设置'
@@ -885,377 +763,175 @@ class _DashboardState extends State<Dashboard> {
       ? () => protection()
       : toggle;
 
-  /// Always on top: the switch, the network with its state, and settings.
-  Widget get bar => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-    child: Row(
-      children: [
-        if (joined) ...[
-          MergeSemantics(
-            child: Semantics(
-              label: network,
-              child: Switch.adaptive(
-                value: running,
-                activeTrackColor: context.live,
-                activeThumbColor: context.thumb,
-                onChanged: press == null ? null : (_) => press!(),
-              ),
+  Widget get bar => Row(
+    children: [
+      if (joined) ...[
+        const SizedBox(width: Frame.indent),
+        MergeSemantics(
+          child: Semantics(
+            label: network,
+            child: Switch.adaptive(
+              focusNode: power,
+              value: running,
+              activeTrackColor: context.live,
+              activeThumbColor: context.thumb,
+              onChanged: press == null ? null : (_) => press!(),
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  network,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                ),
-                Text(label, style: TextStyle(fontSize: 13, color: muted)),
-              ],
-            ),
-          ),
-        ] else
-          const Spacer(),
-        IconButton(
-          tooltip: '设置',
-          style: IconButton.styleFrom(
-            foregroundColor: muted,
-            minimumSize: const Size.square(44),
-          ),
-          onPressed: busy ? null : openSettings,
-          icon: const Icon(Icons.settings_outlined),
         ),
       ],
-    ),
-  );
-
-  Widget get waiting => Moment(
-    moving: state == 'starting' || state == 'stopping',
-    title: joined ? label : '连接你的设备',
-    text: hint,
-    children: [
-      if (running && !managed)
-        OutlinedButton(
-          focusNode: action,
-          autofocus: true,
-          onPressed: press,
-          child: Text(actionLabel),
-        )
-      else
-        FilledButton(
-          focusNode: action,
-          autofocus: true,
-          onPressed: press,
-          child: Text(actionLabel),
-        ),
+      Expanded(
+        child: Place(joined ? network : 'Xtrim', state: connected ? label : ''),
+      ),
     ],
   );
 
-  Widget deviceRow({
-    required String name,
-    required String ip,
-    required bool active,
-    required String note,
-    required VoidCallback onTap,
-    bool chosen = false,
-  }) => InkWell(
-    key: ValueKey(ip),
-    onTap: onTap,
-    child: Builder(
-      builder: (context) {
-        // The remote's cursor must be seen from across the room.
-        final remote = widget.tv && Focus.of(context).hasFocus;
-        final page = Theme.of(context).colorScheme.surface;
-        final ink = remote ? page : this.ink;
-        final muted = remote ? page : this.muted;
-        return ColoredBox(
-          color: remote
-              ? this.ink
-              : chosen
-              ? ink.withValues(alpha: .1)
-              : Colors.transparent,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-            child: Row(
-              children: [
-                Mark(active, color: remote ? page : null),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          color: active ? ink : muted,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        ip,
-                        style: context.look.figures.copyWith(
-                          fontSize: 13,
-                          color: muted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  note,
-                  textAlign: TextAlign.end,
-                  style: context.look.figures.copyWith(
-                    fontSize: 13,
-                    color: muted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+  Widget get gear => IconButton(
+    tooltip: '设置',
+    style: IconButton.styleFrom(
+      foregroundColor: context.muted,
+      minimumSize: const Size.square(44),
+    ),
+    onPressed: busy ? null : openSettings,
+    icon: const Icon(Icons.settings_outlined),
+  );
+
+  Widget get waiting => Frame(
+    shot: joined ? Shot.home : Shot.alone,
+    bar: bar,
+    tools: gear,
+    lead: Lead(joined ? label : '连接你的设备'),
+    note: hint,
+    plate: Plate(
+      actionLabel,
+      focusNode: action,
+      autofocus: true,
+      quiet: running && !managed,
+      icon: running && !managed
+          ? Icons.close_rounded
+          : Icons.arrow_forward_rounded,
+      onTap: press,
     ),
   );
 
-  List<Widget> members({required bool split}) {
+  List<Widget> members({required bool split}) => [
+    Heading(
+      '网络设备',
+      value: devices.isEmpty
+          ? ''
+          : '${devices.where((d) => d.active).length} / ${devices.length} 在线',
+    ),
+    Line(
+      '这台设备',
+      text: address,
+      mark: true,
+      chosen: split && inspected == null,
+      onTap: split
+          ? () => setState(() => inspected = null)
+          : () => copy(address),
+    ),
+    for (final d in devices)
+      Line(
+        d.name,
+        key: ValueKey(d.ip),
+        text: d.ip,
+        mark: d.active,
+        chosen: split && inspected == d.ip,
+        value: d.exitId == selected
+            ? '出口节点'
+            : !d.active
+            ? '离线'
+            : d.latency == null
+            ? ''
+            : '${d.latency} ms',
+        onTap: split
+            ? () => setState(() => inspected = d.ip)
+            : () => details(d),
+      ),
+  ];
+
+  Widget home({required bool split}) {
+    final list = members(split: split);
     final important =
         selected.isNotEmpty ||
         purity ||
         guardInactive ||
         message.isNotEmpty ||
         devices.isEmpty;
-    return [
-      if (!context.look.plain && MediaQuery.sizeOf(context).aspectRatio < 1)
-        const SizedBox(height: _open),
-      Traffic(labels: ('接收', '发送'), down: down, up: up),
-      const SizedBox(height: 12),
-      Group(
-        inverse: true,
-        children: [
-          if (managed)
-            ListTile(
-              onTap: press,
-              title: Text(actionLabel),
-              trailing: const Icon(Icons.chevron_right),
-            ),
-          ListTile(
-            autofocus: widget.tv,
-            onTap: busy ? null : chooseExit,
-            title: const Text('出口节点'),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 160),
-                  child: Builder(
-                    builder: (context) => Text(
-                      exitName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, color: context.muted),
-                    ),
-                  ),
-                ),
-                const Icon(Icons.chevron_right),
-              ],
-            ),
-          ),
-        ],
+    return Frame(
+      shot: Shot.home,
+      side: split ? list : null,
+      bar: bar,
+      heading: const Place('这台设备'),
+      tools: gear,
+      lead: Rates(const ('接收', '发送'), down: down, up: up),
+      note: important ? hint : '',
+      warn: message.isNotEmpty || guardInactive,
+      plate: Plate(
+        '出口节点',
+        value: exitName,
+        focusNode: action,
+        autofocus: widget.tv,
+        onTap: busy ? null : chooseExit,
       ),
-      if (important)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          child: Text(
-            hint,
-            style: TextStyle(fontSize: 13, color: muted, height: 1.5),
-          ),
-        ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text('网络设备', style: TextStyle(fontSize: 13, color: muted)),
-            ),
-            if (devices.isNotEmpty)
-              Text(
-                '${devices.where((d) => d.active).length} / ${devices.length} 在线',
-                style: TextStyle(fontSize: 13, color: muted),
+      rows: split
+          ? [
+              Line(
+                address,
+                text: '网络地址',
+                icon: Icons.copy_rounded,
+                onTap: () => copy(address),
               ),
-          ],
-        ),
-      ),
-      Group(
-        indent: 42,
-        children: [
-          deviceRow(
-            name: '这台设备',
-            ip: address,
-            active: true,
-            note: '',
-            onTap: () => copy(address),
-          ),
-          for (final d in devices)
-            deviceRow(
-              name: d.name,
-              ip: d.ip,
-              active: d.active,
-              chosen: split && inspected == d.ip,
-              note: d.exitId == selected
-                  ? '出口节点'
-                  : !d.active
-                  ? '离线'
-                  : d.latency == null
-                  ? ''
-                  : '${d.latency} ms',
-              onTap: () => details(d, split: split),
-            ),
-        ],
-      ),
-    ];
+            ]
+          : list,
+    );
   }
-
-  Widget inspection(Device d, {required bool split}) => ListView(
-    padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
-    children: [
-      Row(
-        children: [
-          if (!split)
-            BackButton(onPressed: () => setState(() => inspected = null)),
-          Expanded(
-            child: Text(
-              d.name,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 6),
-      ...deviceContent(d, (action) {
-        if (action != 'copy') setState(() => inspected = null);
-        deviceAction(d, action);
-      }),
-    ],
-  );
 
   @override
   Widget build(BuildContext context) {
     final picked = devices.where((d) => d.ip == inspected).firstOrNull;
-    return Scaffold(
-      body: PopScope(
-        canPop: picked == null || !connected,
-        onPopInvokedWithResult: (popped, _) {
-          if (!popped && inspected != null) setState(() => inspected = null);
-        },
-        child: LayoutBuilder(
-          builder: (context, box) {
-            // A list and a device side by side, each at least a phone wide.
-            final split =
-                !widget.tv &&
-                box.maxWidth >= 720 &&
-                box.maxWidth >= box.maxHeight &&
-                box.maxHeight >= 440;
-            final Widget body;
-            if (!connected) {
-              body = waiting;
-            } else if (!split && picked != null) {
-              body = Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 600),
-                  child: inspection(picked, split: false),
-                ),
-              );
-            } else {
-              final list = ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                children: members(split: split),
-              );
-              body = split
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(width: 380, child: list),
-                        const VerticalDivider(width: 1),
-                        Expanded(
-                          child: picked != null
-                              ? inspection(picked, split: true)
-                              : Align(
-                                  alignment: Alignment(
-                                    0,
-                                    context.look.plain ? 0 : .9,
-                                  ),
-                                  child: Text(
-                                    '点一台设备查看详情',
-                                    style: TextStyle(color: muted),
-                                  ),
-                                ),
-                        ),
-                      ],
-                    )
-                  : Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 600),
-                        child: list,
-                      ),
-                    );
-            }
-            final inset = MediaQuery.paddingOf(context).top;
-            final size = box.biggest;
-            final beside = split && connected;
-            return Stage(
-              on: connected,
-              busy: state == 'starting' || state == 'stopping',
-              down: down,
-              up: up,
-              size: size,
-              // In the open part of an upright page, else beside the list.
-              y: !connected || size.width > size.height
-                  ? null
-                  : inset + 64 + _open * .4,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  SafeArea(
-                    child: Column(
-                      children: [
-                        bar,
-                        if (beside) const Divider(height: 1),
-                        Expanded(child: body),
-                      ],
-                    ),
-                  ),
-                  // Hidden behind the Dynamic Island; screenshots show the name.
-                  if (Theme.of(context).platform == TargetPlatform.iOS &&
-                      size.height > size.width &&
-                      inset >= 59)
-                    Positioned(
-                      top: inset - 36,
-                      left: 0,
-                      right: 0,
-                      child: IgnorePointer(
-                        child: Center(
-                          child: Image.asset(
-                            'assets/XtrimWordmark.png',
-                            excludeFromSemantics: true,
-                            height: 12,
-                            color: context.ink,
-                            filterQuality: FilterQuality.high,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
+    Stage.of(context)?.show(
+      on: connected,
+      busy: state == 'starting' || state == 'stopping',
+      down: down,
+      up: up,
+    );
+    final split = !widget.tv && Frame.wide(MediaQuery.sizeOf(context));
+    if (widget.tv) {
+      // A plate that could not be pressed for a moment has lost the cursor.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            FocusScope.of(this.context).focusedChild == null &&
+            ModalRoute.of(this.context)!.isCurrent) {
+          action.requestFocus();
+        }
+      });
+    }
+    return PopScope(
+      canPop: picked == null || !connected,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && inspected != null) setState(() => inspected = null);
+      },
+      child: !connected
+          ? waiting
+          : picked == null
+          ? CallbackShortcuts(
+              bindings: {
+                // From anywhere in a long list, without scrolling back.
+                if (widget.tv)
+                  const SingleActivator(LogicalKeyboardKey.arrowLeft):
+                      power.requestFocus,
+              },
+              child: home(split: split),
+            )
+          : device(
+              picked,
+              side: split ? members(split: true) : null,
+              act: (action) {
+                setState(() => inspected = null);
+                deviceAction(picked, action);
+              },
+            ),
     );
   }
 }

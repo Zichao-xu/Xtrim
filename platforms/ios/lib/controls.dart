@@ -122,11 +122,10 @@ class _NavigationControlsState extends State<NavigationControls> {
     return KeyEventResult.ignored;
   }
 
-  // Use the existing button shapes, and never paint a remote focus ring
-  // during touch interaction just because a route has an autofocus target.
+  // Only what the remote points at is light. Never during touch, where a page
+  // has an autofocus target too.
   ThemeData directionalTheme(ThemeData theme) {
     final ink = theme.colorScheme.onSurface;
-    final surface = theme.colorScheme.surface;
     final outline = BorderSide(color: ink, width: 2);
     ButtonStyle focused(ButtonStyle? base) =>
         (base ?? const ButtonStyle()).copyWith(
@@ -136,6 +135,19 @@ class _NavigationControlsState extends State<NavigationControls> {
                 : base?.side?.resolve(states),
           ),
         );
+    final page = theme.scaffoldBackgroundColor;
+    final quiet = Color.alphaBlend(ink.withValues(alpha: .14), page);
+    WidgetStateProperty<Color> tone(Color here, Color there) =>
+        WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused) ? here : there,
+        );
+    final cursor = ButtonStyle(
+      backgroundColor: tone(ink, quiet),
+      foregroundColor: tone(page, ink),
+      iconColor: tone(page, ink),
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      side: const WidgetStatePropertyAll(BorderSide.none),
+    );
     return theme.copyWith(
       focusColor: ink.withValues(alpha: .22),
       iconButtonTheme: IconButtonThemeData(
@@ -144,22 +156,11 @@ class _NavigationControlsState extends State<NavigationControls> {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: focused(theme.elevatedButtonTheme.style),
       ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: focused(theme.outlinedButtonTheme.style),
-      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: cursor),
       textButtonTheme: TextButtonThemeData(
         style: focused(theme.textButtonTheme.style),
       ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: focused(theme.filledButtonTheme.style).copyWith(
-          backgroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.focused) ? surface : null,
-          ),
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.focused) ? ink : null,
-          ),
-        ),
-      ),
+      filledButtonTheme: FilledButtonThemeData(style: cursor),
     );
   }
 

@@ -1,3 +1,4 @@
+import 'package:axis/frame.dart';
 import 'package:axis/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -51,8 +52,8 @@ void main() {
       await launch(t, const Size(960, 540), tv: true);
       expect(focused(t, find.text('加入网络')), isTrue);
       await key(t, LogicalKeyboardKey.select);
-      expect(find.byType(Dialog), findsOneWidget);
-      await key(t, LogicalKeyboardKey.arrowDown);
+      expect(focused(t, find.text('加入并连接')), isTrue);
+      await key(t, LogicalKeyboardKey.arrowUp);
       expect(
         t.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
         isTrue,
@@ -64,7 +65,6 @@ void main() {
       await key(t, LogicalKeyboardKey.gameButtonB);
       expect(focused(t, find.text('加入网络')), isTrue);
       await key(t, LogicalKeyboardKey.arrowUp);
-      await key(t, LogicalKeyboardKey.arrowUp);
       await key(t, LogicalKeyboardKey.enter);
       expect(find.text('自动守护'), findsOneWidget);
       await key(t, LogicalKeyboardKey.escape);
@@ -72,6 +72,49 @@ void main() {
       await t.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('TV keeps a cursor while it connects', (t) async {
+    await launch(t, const Size(960, 540), tv: true);
+    var state = 'off';
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('xtrim/mesh'),
+      (call) async {
+        if (call.method == 'start') state = 'starting';
+        return {'state': state, 'saved': true, 'ip': '192.0.2.1'};
+      },
+    );
+    Future<void> poll() async {
+      for (var i = 0; i < 15; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    // The cursor has to be seen, not only to be there.
+    void lit(String label) {
+      expect(focused(t, find.text(label)), isTrue);
+      final surface = find
+          .descendant(
+            of: find.byType(FilledButton),
+            matching: find.byType(Material),
+          )
+          .first;
+      expect(
+        t.widget<Material>(surface).color,
+        Theme.of(t.element(surface)).colorScheme.onSurface,
+        reason: label,
+      );
+    }
+
+    await poll();
+    lit('连接网络');
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await poll();
+    lit('断开连接');
+    state = 'up';
+    await poll();
+    lit('出口节点');
+    await t.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'TV device list scrolls, opens details and returns to the same peer',
@@ -86,7 +129,7 @@ void main() {
       }
       await key(t, LogicalKeyboardKey.gameButtonA);
       expect(find.text('网络地址'), findsOneWidget);
-      for (final label in ['192.0.2.17', '设为出口节点并重连', '开启纯良并重连']) {
+      for (final label in ['设为出口节点并重连', '开启纯良并重连']) {
         await key(t, LogicalKeyboardKey.arrowDown);
         expect(focused(t, find.text(label).last), isTrue, reason: label);
       }
@@ -115,14 +158,14 @@ void main() {
       }
 
       await press('select');
-      expect(find.byType(Dialog), findsOneWidget);
-      await press('down');
+      expect(find.text('加入并连接'), findsOneWidget);
+      await press('up');
       expect(
         t.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
         isTrue,
       );
       await press('back');
-      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('加入并连接'), findsNothing);
       await t.pumpWidget(const SizedBox.shrink());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
@@ -145,17 +188,16 @@ void main() {
           lessThan(t.getRect(find.text('网络设备')).top),
         );
         expect(
-          find.text('点一台设备查看详情'),
+          find.text('网络地址'),
           size.width > size.height ? findsOneWidget : findsNothing,
         );
         await t.tap(find.byTooltip('设置'));
         await t.pumpAndSettle();
         await t.tap(find.text('自动守护'));
         await t.pumpAndSettle();
-        expect(t.getSize(find.byType(SwitchListTile)).width, lessThan(600));
         await t.tap(find.byType(BackButton));
         await t.pumpAndSettle();
-        await t.tap(find.byTooltip('关闭'));
+        await t.tap(find.byType(BackButton));
         await t.pumpAndSettle();
       }
       await t.pumpWidget(const SizedBox.shrink());
@@ -173,7 +215,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('网络地址'), findsOneWidget);
       expect(find.text('设备 1'), findsOneWidget);
-      expect(find.byType(Dialog), findsNothing);
+      expect(find.byType(BackButton), findsNothing);
       await t.tap(find.text('设备 1'));
       await t.pumpAndSettle();
       expect(find.text('192.0.2.2'), findsNWidgets(2));
@@ -201,8 +243,7 @@ void main() {
     }
     expect(focused(t, find.text('出口节点')), isTrue);
     await key(t, LogicalKeyboardKey.select);
-    expect(find.text('选择出口节点'), findsOneWidget);
-    await key(t, LogicalKeyboardKey.arrowDown);
+    expect(find.text('可用出口'), findsOneWidget);
     await key(t, LogicalKeyboardKey.arrowDown);
     expect(focused(t, find.text('设备 1').last), isTrue);
     await key(t, LogicalKeyboardKey.gameButtonB);
@@ -234,21 +275,18 @@ void main() {
       await key(t, LogicalKeyboardKey.arrowRight);
       expect(focused(t, find.byIcon(Icons.settings_outlined)), isTrue);
       await key(t, LogicalKeyboardKey.select);
-      await key(t, LogicalKeyboardKey.arrowDown);
+      expect(focused(t, find.text('自动守护')), isTrue);
       await key(t, LogicalKeyboardKey.select);
       await key(t, LogicalKeyboardKey.gameButtonA);
-      expect(
-        t.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isTrue,
-      );
+      expect(t.widget<Choice>(find.byType(Choice)).value, isTrue);
       await key(t, LogicalKeyboardKey.arrowDown);
       expect(
         t.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
         isTrue,
       );
       await t.enterText(find.byType(TextField), 'Lab');
-      await t.testTextInput.receiveAction(TextInputAction.next);
-      await t.pumpAndSettle();
+      await key(t, LogicalKeyboardKey.arrowUp);
+      await key(t, LogicalKeyboardKey.arrowUp);
       expect(focused(t, find.text('保存')), isTrue);
       await key(t, LogicalKeyboardKey.gameButtonB);
       await key(t, LogicalKeyboardKey.gameButtonB);
@@ -264,14 +302,15 @@ void main() {
     await t.sendKeyRepeatEvent(LogicalKeyboardKey.select);
     await t.sendKeyUpEvent(LogicalKeyboardKey.select);
     await t.pumpAndSettle();
-    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.text('加入并连接'), findsOneWidget);
+    expect(find.text('请输入完整的 Xtrim 网络邀请'), findsNothing);
     await t.pumpWidget(const SizedBox.shrink());
   });
   testWidgets(
     'TV keeps a visible initial selection after the window gains width',
     (t) async {
       await launch(t, const Size(650, 540), tv: true);
-      void expectRing() {
+      void expectCursor() {
         final surface = find
             .descendant(
               of: find.byType(FilledButton),
@@ -279,15 +318,15 @@ void main() {
             )
             .first;
         expect(
-          (t.widget<Material>(surface).shape as OutlinedBorder).side.width,
-          greaterThan(1),
+          t.widget<Material>(surface).color,
+          Theme.of(t.element(surface)).colorScheme.onSurface,
         );
       }
 
-      expectRing();
+      expectCursor();
       t.view.physicalSize = const Size(960, 540);
       await t.pumpAndSettle();
-      expectRing();
+      expectCursor();
       await t.pumpWidget(const SizedBox.shrink());
     },
   );
