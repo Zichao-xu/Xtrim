@@ -2,15 +2,15 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Xtrim package repositories · 软件源</title>
+<title>Xtrim package repositories</title>
 <style>body{margin:8vh auto;padding:0 5%;max-width:50em;font:17px/1.6 system-ui;color:#17273a}pre{overflow:auto;padding:1em;background:#edf4f6}a{color:#056a68}</style>
-<h1>Xtrim · v@VERSION@ · Preview / 预览版</h1>
+<a href="zh-CN.html" lang="zh-CN">简体中文</a>
+<h1>Xtrim · v@VERSION@ · Preview</h1>
 <p>Debian / Ubuntu / Fedora / Arch / Alpine · x86_64, aarch64<br>OpenWrt · x86_64, aarch64_cortex-a53</p>
-<h2>Add the repository · 添加软件源</h2>
+<h2>Add the repository</h2>
 <p>Run as root with wget and CA certificates installed. Review <a href="setup.sh">setup.sh</a> before running it.</p>
-<p lang="zh">请先检查安装脚本，安装 wget 和 CA 证书后以 root 身份运行。每台设备只需配置一次。</p>
 <pre>wget -O /tmp/xtrim-setup.sh @BASE@/setup.sh &amp;&amp; sh /tmp/xtrim-setup.sh</pre>
-<h2>Install · 安装</h2>
+<h2>Install</h2>
 <pre>apt install xtrim     # Debian / Ubuntu
 dnf install xtrim     # Fedora / RPM
 yum install xtrim     # RPM / yum
@@ -18,6 +18,6 @@ pacman -Syu xtrim     # Arch Linux
 apk add xtrim         # Alpine Linux
 opkg install xtrim    # OpenWrt / opkg
 apk add xtrim         # OpenWrt / apk</pre>
-<p>Use your package manager for later upgrades. <span lang="zh">后续使用系统包管理器更新。</span></p>
-<a href="https://github.com/Zichao-xu/Xtrim/releases/tag/v@VERSION@">Release notes / 更新说明</a> · <a href="SHA256SUMS">Checksums / 文件校验</a>
+<p>Use your package manager for later upgrades.</p>
+<a href="https://github.com/Zichao-xu/Xtrim/releases/tag/v@VERSION@">Release notes</a> · <a href="SHA256SUMS">Checksums</a>
 </html>

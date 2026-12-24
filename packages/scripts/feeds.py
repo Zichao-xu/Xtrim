@@ -114,8 +114,9 @@ def build(src, site, number):
         setup = setup.replace(f"@{token}@", sha(site / key))
     setup = setup.replace("@FPR@", fingerprint()).replace("@KEYID@", opkg_id).replace("@REPO@", (site / "xtrim.repo").read_text().strip().replace(BASE + "/xtrim.asc", "file:///etc/pki/rpm-gpg/Xtrim"))
     (site / "setup.sh").write_text(setup.replace("@SOURCES@", (site / "xtrim.sources").read_text().strip()))
-    html = (FEEDS / "index.html").read_text()
-    (site / "index.html").write_text(html.replace("@VERSION@", number).replace("@BASE@", BASE))
+    for page in ("index.html", "zh-CN.html"):
+        html = (FEEDS / page).read_text()
+        (site / page).write_text(html.replace("@VERSION@", number).replace("@BASE@", BASE))
     (site / "version.txt").write_text(number + "\n")
     (site / "SHA256SUMS").write_text("".join(
         f"{sha(f)}  {f.relative_to(site)}\n" for f in sorted(site.rglob("*")) if f.is_file()))

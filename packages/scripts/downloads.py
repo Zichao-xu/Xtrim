@@ -5,7 +5,17 @@ import sys
 from pathlib import Path
 
 
-def downloads(tag, names):
+BASE = "https://github.com/Zichao-xu/Xtrim"
+
+
+def chinese_notes(tag):
+    return f"{BASE}/blob/main/docs/releases/{tag}.zh-CN.md"
+
+
+def downloads(tag, names, zh=False):
+    def label(en, cn):
+        return cn if zh else en
+
     if not re.fullmatch(r"v[1-9][0-9]*", tag):
         raise ValueError(tag)
     remaining = set(names)
@@ -15,7 +25,7 @@ def downloads(tag, names):
         if name not in remaining:
             raise ValueError(f"Missing or repeated download: {name}")
         remaining.remove(name)
-        return f"[{label}](https://github.com/Zichao-xu/Xtrim/releases/download/{tag}/{name})"
+        return f"[{label}]({BASE}/releases/download/{tag}/{name})"
 
     def pair(pattern, labels=("x64", "ARM64"), arch=("amd64", "arm64")):
         return " · ".join(link(label, pattern.format(cpu)) for label, cpu in zip(labels, arch))
@@ -24,18 +34,18 @@ def downloads(tag, names):
     router = ("x86_64", "aarch64_cortex-a53")
     mac = ""
     if "Xtrim-macOS.dmg" in remaining:
-        mac = "- macOS 14+ · Xtrim Pro · " + link("Apple Silicon / Apple 芯片", "Xtrim-macOS.dmg") + "\n"
-    guide = f"""## Apps · 应用下载
+        mac = "- macOS 14+ · Xtrim Pro · " + link(label("Apple Silicon", "Apple 芯片"), "Xtrim-macOS.dmg") + "\n"
+    guide = f"""## {label("Apps", "应用下载")}
 
-- Android 9+ (64-bit / 64 位) · **{link("Universal (recommended) / 通用版（推荐）", "Xtrim-Android.apk")}** · {link("ARM64", "Xtrim-Android-arm64.apk")} · {link("x86_64", "Xtrim-Android-x86_64.apk")}
-- iPhone / iPad (iOS 15+) · {link("IPA", "Xtrim-iOS.ipa")} · Self-signing required / 需自签
+- Android 9+ ({label("64-bit", "64 位")}) · **{link(label("Universal (recommended)", "通用版（推荐）"), "Xtrim-Android.apk")}** · {link("ARM64", "Xtrim-Android-arm64.apk")} · {link("x86_64", "Xtrim-Android-x86_64.apk")}
+- iPhone / iPad (iOS 15+) · {link("IPA", "Xtrim-iOS.ipa")} · {label("Self-signing required", "需自签")}
 {mac}
-## Binaries · 二进制下载
+## {label("Binaries", "二进制下载")}
 
-**Command line · 命令行 (ZIP)**
+**{label("Command line", "命令行")} (ZIP)**
 
 - Windows · {pair("xtrim-windows-{}.zip", ("x64 (Intel / AMD)", "ARM64"))}
-- macOS · {pair("xtrim-darwin-{}.zip", ("Intel", "Apple Silicon / Apple 芯片"))}
+- macOS · {pair("xtrim-darwin-{}.zip", ("Intel", label("Apple Silicon", "Apple 芯片")))}
 
 **Linux**
 
@@ -43,16 +53,16 @@ def downloads(tag, names):
 - Fedora / RHEL (RPM) · {pair(f"xtrim-{version}-1.{{}}.rpm", arch=linux)}
 - Arch Linux (Pacman) · {pair(f"xtrim-{version}-1-{{}}.pkg.tar.zst", arch=linux)}
 - Alpine Linux (APK) · {pair(f"xtrim_{version}-r1_{{}}.apk", arch=linux)}
-- Portable / 通用 (ZIP) · {pair("xtrim-linux-{}.zip")}
+- {label("Portable", "通用")} (ZIP) · {pair("xtrim-linux-{}.zip")}
 
 **OpenWrt**
 
 - IPK (opkg) · {pair(f"openwrt-xtrim_{version}-1_{{}}.ipk", router, router)}
 - APK · {pair(f"openwrt-xtrim-{version}-r1_{{}}.apk", router, router)}
 
-[Linux & OpenWrt repositories / 软件源](https://zichao-xu.github.io/Xtrim/)
+[{label("Linux & OpenWrt repositories", "Linux 和 OpenWrt 软件源")}](https://zichao-xu.github.io/Xtrim/{'zh-CN.html' if zh else ''})
 
-## Checksums · 文件校验
+## {label("Checksums", "文件校验")}
 
 {link("SHA256SUMS", "SHA256SUMS")}"""
     if remaining:
@@ -60,22 +70,27 @@ def downloads(tag, names):
     return guide
 
 
-def render(tag, names, body):
-    guide = downloads(tag, names)
+def render(tag, names, body, zh=False):
+    guide = downloads(tag, names, zh)
+    switch = (f"[English]({BASE}/releases/tag/{tag})" if zh
+              else f"[简体中文]({chinese_notes(tag)})")
     title = f"# Xtrim {tag}"
+    if body.startswith(f"{title}\n\n{switch}\n") and "\n---\n\n" in body:
+        body = body.split("\n---\n\n", 1)[1]
     if body.startswith(title + "\n"):
         body = body[len(title):].lstrip()
-    return f"{title}\n\n{guide}\n\n---\n\n{body}"
+    return f"{title}\n\n{switch}\n\n{guide}\n\n---\n\n{body}"
 
 
-def readme(text, tag, names):
+def readme(text, tag, names, zh=False):
     start, end = "<!-- downloads -->", "<!-- /downloads -->"
     if text.count(start) != 1 or text.count(end) != 1:
         raise ValueError("Expected one README download section")
     before, rest = text.split(start)
     _, after = rest.split(end)
-    notes = f"[**{tag}** · Release notes / 更新说明](https://github.com/Zichao-xu/Xtrim/releases/tag/{tag})"
-    return f"{before}{start}\n{notes}\n\n{downloads(tag, names)}\n{end}{after}"
+    notes = (f"[**{tag}** · 更新说明]({chinese_notes(tag)})" if zh
+             else f"[**{tag}** · Release notes]({BASE}/releases/tag/{tag})")
+    return f"{before}{start}\n{notes}\n\n{downloads(tag, names, zh)}\n{end}{after}"
 
 
 if __name__ == "__main__":
@@ -85,7 +100,10 @@ if __name__ == "__main__":
         sys.exit("Incomplete release upload")
     tag, names = release["tagName"], [a["name"] for a in assets]
     if sys.argv[1:] == ["--readme"]:
-        path = Path("README.md")
-        path.write_text(readme(path.read_text(), tag, names))
+        for zh, suffix in [(False, ""), (True, ".zh-CN")]:
+            path = Path(f"README{suffix}.md")
+            path.write_text(readme(path.read_text(), tag, names, zh))
+            notes = Path(f"docs/releases/{tag}{suffix}.md")
+            notes.write_text(render(tag, names, notes.read_text(), zh))
     else:
         sys.stdout.write(render(tag, names, release["body"]))

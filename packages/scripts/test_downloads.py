@@ -2,7 +2,7 @@
 import re
 import unittest
 from pathlib import Path
-from downloads import readme, render
+from downloads import downloads, readme, render
 
 
 class Downloads(unittest.TestCase):
@@ -14,9 +14,9 @@ class Downloads(unittest.TestCase):
         self.assertEqual(render("v57", self.assets, self.notes.split("\n---\n\n", 1)[1]), self.notes)
 
     def test_categories(self):
-        apps, rest = self.notes.split("## Binaries · 二进制下载")
-        programs, checks = rest.split("## Checksums · 文件校验")
-        self.assertIn("## Apps · 应用下载", apps)
+        apps, rest = self.notes.split("## Binaries")
+        programs, checks = rest.split("## Checksums")
+        self.assertIn("## Apps", apps)
         for name in self.assets:
             section = checks if name == "SHA256SUMS" else apps if name.startswith("Xtrim-") else programs
             self.assertIn("/" + name + ")", section)
@@ -24,9 +24,23 @@ class Downloads(unittest.TestCase):
     def test_readme(self):
         base = "intro\n<!-- downloads -->old<!-- /downloads -->\nfooter"
         text = readme(base, "v57", self.assets)
-        self.assertIn(self.notes.split("\n---")[0].split("\n\n", 1)[1], text)
+        self.assertIn(downloads("v57", self.assets), text)
         self.assertEqual(readme(text, "v57", self.assets), text)
         self.assertTrue(text.startswith("intro") and text.endswith("footer"))
+
+    def test_languages(self):
+        root = Path(__file__).resolve().parents[2]
+        cn = (root / "docs/releases/v57.zh-CN.md").read_text()
+        self.assertEqual(render("v57", self.assets, cn, True), cn)
+        self.assertEqual(render("v57", self.assets, self.notes), self.notes)
+        self.assertIn("[English]", cn)
+        self.assertIn("[简体中文]", self.notes)
+        self.assertCountEqual(re.findall(r"/releases/download/v57/([^)]*)\)", cn), self.assets)
+        for file in ("README.md", "docs/releases/v57.md", "packages/README.md", "packages/feeds/index.html"):
+            en = (root / file).read_text().replace("简体中文", "")
+            self.assertNotRegex(en, r"[一-鿿]")
+        self.assertNotIn("## Apps", cn)
+        self.assertIn("## 应用下载", cn)
 
     def test_next(self):
         names = [n.replace("57.0.0", "58.0.0") for n in self.assets if not n.endswith(".dmg")]
