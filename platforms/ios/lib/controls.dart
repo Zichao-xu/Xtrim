@@ -77,7 +77,10 @@ class _NavigationControlsState extends State<NavigationControls> {
       return;
     }
     final navigator = Navigator.maybeOf(target);
-    if (navigator != null && navigator.canPop()) {
+    if (navigator != null &&
+        (navigator.canPop() ||
+            ModalRoute.of(target)?.popDisposition ==
+                RoutePopDisposition.doNotPop)) {
       navigator.maybePop();
     } else if (Theme.of(target).platform == TargetPlatform.android) {
       SystemNavigator.pop();

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="branding/wgsense-icon.svg">
-    <img src="branding/wgsense-icon-light.svg" width="112" height="112" alt="Xtrim 图标：贯穿边缘的交错斜面与朱红短线">
+    <source media="(prefers-color-scheme: dark)" srcset="branding/xtrim-dark.png">
+    <img src="branding/xtrim-light.png" width="112" height="112" alt="Xtrim 图标：交错斜面与右上短线">
   </picture>
 </p>
 
@@ -71,13 +71,13 @@
 
 ## 深色沉静，浅色清晰
 
-黑白几何与少量状态色构成整个 HUD。浅色使用浅背景与黑色斜面，深色反转；品牌上的朱红短线保持一致。可在「设置 → 外观」选择浅色、深色或跟随系统，并调整背景材质。
+黑白几何与少量状态色构成整个 HUD。浅色使用浅背景与黑色斜面，深色反转；品牌短线在浅色下为朱红，深色下为橙色。可在「设置 → 外观」选择浅色、深色或跟随系统，并调整背景材质。
 
 ![Xtrim 浅色链路舞台](docs/images/hud-light.png)
 
-<p align="center"><img src="docs/images/brand-appearance.png" width="680" alt="应用内品牌图标：浅色为浅底黑 X，深色为黑底白 X，红线保持同色"></p>
+<p align="center"><img src="docs/images/brand-appearance.png" width="680" alt="应用内品牌图标：浅底黑 X 配朱红短线，深底白 X 配橙色短线"></p>
 
-<p align="center"><sub>应用内图标跟随外观；Dock、Finder 和通知使用固定的深色平面图标。</sub></p>
+<p align="center"><sub>应用内图标跟随外观；Dock、Finder 和通知使用固定的深色图标。</sub></p>
 
 ## 开始使用
 

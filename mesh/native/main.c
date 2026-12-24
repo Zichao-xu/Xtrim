@@ -185,6 +185,14 @@ static void apply_update(int valid) {
     current = me;
     printf("Applied signed roster %s\n", p->version);
 }
+static const char *exit_choice(void) {
+    static char chosen[80];
+    struct stat st;
+    if (*chosen || lstat("exit-node", &st)) return chosen;
+    load("exit-node", chosen, sizeof chosen);
+    chosen[strcspn(chosen, "\r\n")] = 0;
+    return chosen;
+}
 // Local owner policy only. Neither invitation nor roster can grant these
 // permissions. Explicit command-line settings keep their existing checks.
 static void authorized_paths(void) {
@@ -206,12 +214,7 @@ static void authorized_paths(void) {
     }
     if (!options.turn && !options.ice && !lstat("allow-turn", &st))
         options.turn = "allow-turn";
-    static char chosen[80];
-    if (!lstat("exit-node", &st)) {
-        load("exit-node", chosen, sizeof chosen);
-        chosen[strcspn(chosen, "\r\n")] = 0;
-        options.selected = chosen;
-    }
+    if (*exit_choice()) options.selected = exit_choice();
 }
 // The owner's exit choice for this device. Only a signed exit can be chosen; a roster cannot set it.
 static void choose_exit(const char *id) {
@@ -346,7 +349,7 @@ static int mesh_main(int argc, char **argv) {
         verify(&b);
         SigningKey k;
         credentials("node.pq", &k, 0);
-        roster(&b.p, &k, argc == 3);
+        roster(&b.p, &k, argc == 3, exit_choice(), !access("admin.vault", F_OK));
         axis_wipe(&k, sizeof k);
         return 0;
     }

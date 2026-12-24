@@ -20,9 +20,15 @@ Long-running background and cellular performance need further testing.
 
 ## Larger windows and controllers
 
-On iPad and Android tablets, the connection controls and the device list
-share a row in wide windows. Portrait and narrow multitasking windows keep a
-single column. Details open in a centered dialog on larger screens.
+Join with an invitation or reconnect with the saved identity. Once connected,
+the dashboard shows the exit picker above the devices. A phone opens device
+details on a separate page. Back returns to the list. Settings groups network
+information and protection controls.
+
+On iPad and Android tablets, wide landscape windows keep the list on the
+right. Selecting a device replaces the controls on the left with its details.
+Portrait and narrow windows keep a single column. TV uses a dialog and
+returns focus to the selected device.
 
 The dashboard accepts touch, keyboard and directional input. In the two-column
 layout, Right moves from the connection controls to the first device. Up and
@@ -41,12 +47,12 @@ Grant the role on the administrator device with a matching AXIS build.
 For example, use `axis mesh --home ./alice set-exit 10.77.0.1 192.0.2.1`
 with the member address and its reachable outer IPv4 address. Configure
 forwarding, NAT or return routes and DNS on the gateway. Only an authorized online device can be selected.
-Open its details and tap **设为出口节点并重连**. IPv4 and system DNS now use that
+Choose it in **出口节点** or tap **设为出口节点并重连** in its details. IPv4 and system DNS now use that
 member. IPv6 stays local. Local routes and OS exceptions can take precedence.
 Switching reconnects the VPN. Traffic can use local routes during that gap.
 The choice is pinned to a node ID in the VPN configuration. While the VPN is up,
 an unavailable or withdrawn exit does not fall back to another member.
-Open **我的网络** and tap **停用出口并重新连接** to clear a stale selection.
+Open **出口节点** and tap **不使用出口** to clear a stale selection.
 
 ## Purity (纯良模式)
 
@@ -94,7 +100,7 @@ system VPN status, member traffic and the selected exit after reconnecting.
 ## Core updates
 
 The iOS build compiles the packet extension from the same native
-sources and records the pinned AXIS revision. See **我的网络** while connected.
+sources and records the pinned AXIS revision. See **设置**.
 Signed roster changes apply while connected. Native code is part of the signed
 extension. Re-sign both targets with the same identity and install in place
 to update it. Keep the previous signed package for rollback. The macOS engine

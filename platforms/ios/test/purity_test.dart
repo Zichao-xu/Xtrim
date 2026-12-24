@@ -73,7 +73,7 @@ void main() {
     expect(find.textContaining('国内外 IPv4 和系统 DNS 经 Gateway'), findsOneWidget);
     await tap('Gateway');
     expect(find.text('停用出口并重新连接'), findsNothing);
-    await tester.tap(find.byTooltip('关闭'));
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     active = false;
     await poll();

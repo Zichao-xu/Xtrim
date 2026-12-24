@@ -26,7 +26,6 @@ enum WgExit: String, CaseIterable, Identifiable {
 }
 
 /// 出口标识：单色、跟随前景色（图纸语言只有黑白灰）。
-/// AXIS 是 Xtrim 自己的协议，用 Xtrim 品牌标识的剪影（几何取自 branding/GenerateAppIcon.swift）。
 struct WgExitLogo: View {
     var exit: WgExit
     var size: CGFloat = 14
@@ -35,8 +34,8 @@ struct WgExitLogo: View {
         Group {
             switch exit {
             case .none: Image(systemName: "network").resizable().scaledToFit()
-            case .axis: XtrimMark().fill(.foreground)
-            case .mihomo: Image("ExitMihomo").renderingMode(.template).resizable().interpolation(.high).scaledToFit()
+            case .axis, .mihomo: Image(exit == .axis ? "ExitXtrim" : "ExitMihomo")
+                .renderingMode(.template).resizable().interpolation(.high).scaledToFit()
             }
         }
         .frame(width: size, height: size)
@@ -44,28 +43,6 @@ struct WgExitLogo: View {
     }
 }
 
-/// Xtrim 品牌标识「双侧贯穿」的单色剪影：两块交错斜面 + 右上短线，去掉圆角底板。
-/// 坐标与 branding/wgsense-icon.svg（由 GenerateAppIcon.swift 生成）相同，裁在底板范围内。
-struct XtrimMark: Shape {
-    private static let tile = CGRect(x: 102, y: 104, width: 1050, height: 1044)
-    private static let polygons: [[CGPoint]] = [
-        [(474, 599), (574, 359), (740, 277), (619, 598), (1152, 461), (1152, 588), (574, 738), (600, 649), (533, 665), (560, 579)],
-        [(102, 700), (474, 599), (433, 714), (588, 677), (509, 886), (318, 966), (403, 764), (102, 840)],
-        [(742, 479), (1027, 403), (1027, 461), (742, 534)],
-    ].map { $0.map { CGPoint(x: $0.0, y: $0.1) } }
-
-    func path(in rect: CGRect) -> Path {
-        let t = Self.tile
-        let scale = min(rect.width / t.width, rect.height / t.height)
-        let dx = rect.midX - t.midX * scale, dy = rect.midY - t.midY * scale
-        var path = Path()
-        for poly in Self.polygons {
-            path.addLines(poly.map { CGPoint(x: $0.x * scale + dx, y: $0.y * scale + dy) })
-            path.closeSubpath()
-        }
-        return path
-    }
-}
 
 /// 出口标签：三段平行排列。点一段只是查看那个出口的页面，不会切换出口——
 /// 真正切换要点页面里的「切换到 …」按钮（误点标签不会断开当前连接）。

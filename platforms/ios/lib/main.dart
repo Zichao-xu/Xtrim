@@ -134,6 +134,10 @@ class _DashboardState extends State<Dashboard> {
   List<String> trusted = [];
   List<Device> devices = [];
   String selected = '', core = '';
+  String? inspected;
+  bool get connected => state == 'up' && !missingReport;
+  static const exitWarning =
+      '普通出口可查看和转发 IPv4 流量及系统 DNS。IPv6 仍走本地。切换时 VPN 会短暂断开。';
   ({String id, bool purity})? pendingExit;
   Device? get gateway => devices.where((d) => d.exitId == selected).firstOrNull;
   double? sampleTime;
@@ -262,6 +266,9 @@ class _DashboardState extends State<Dashboard> {
               latency: p['rtt'] as int?,
             ),
         ];
+        if (!connected || !devices.any((d) => d.ip == inspected)) {
+          inspected = null;
+        }
         final t = (s['time'] as num?)?.toDouble();
         final received = s['rx'] as int? ?? 0;
         final sent = s['tx'] as int? ?? 0;
@@ -396,7 +403,46 @@ class _DashboardState extends State<Dashboard> {
     ]);
   }
 
-  Future<void> openSettings() async {
+  Future<void> openSettings() => sheet<void>('设置', [
+    panel(
+      Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.shield_outlined),
+            title: Text(purity ? '纯良模式' : '自动守护'),
+            subtitle: Text(
+              guardInactive
+                  ? '需要检查'
+                  : managed
+                  ? '已开启'
+                  : '未开启',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => protection(fromSettings: true),
+          ),
+          if (joined) ...[
+            Divider(height: 1, color: Theme.of(context).dividerColor),
+            ListTile(
+              leading: const Icon(Icons.hub_outlined),
+              title: const Text('网络信息'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: choose,
+            ),
+          ],
+        ],
+      ),
+    ),
+    if (core.isNotEmpty)
+      Padding(
+        padding: const EdgeInsets.only(top: 20),
+        child: Text(
+          'AXIS 核心 ${core.replaceFirst('-dirty', '（本地构建）')}',
+          style: TextStyle(color: muted),
+        ),
+      ),
+  ]);
+
+  Future<void> protection({bool fromSettings = false}) async {
     if (purity) {
       final leave = await sheet<bool>('纯良模式', [
         Text(hint),
@@ -409,6 +455,7 @@ class _DashboardState extends State<Dashboard> {
         ),
       ]);
       if (leave != true || !mounted || busy) return;
+      if (fromSettings) Navigator.pop(context);
       generation++;
       setState(() => busy = true);
       try {
@@ -443,7 +490,7 @@ class _DashboardState extends State<Dashboard> {
       MaterialPageRoute(
         builder: (context) => Scaffold(
           appBar: AppBar(
-            title: const Text('设置'),
+            title: const Text('守护设置'),
             centerTitle: true,
             leading: joined
                 ? null
@@ -634,44 +681,67 @@ class _DashboardState extends State<Dashboard> {
         ),
       ),
     );
-    if (saved == true && mounted) await refresh();
+    if (saved == true && mounted) {
+      if (fromSettings) Navigator.pop(context);
+      await refresh();
+    }
   }
 
-  Future<void> choose() async {
-    if (!joined && !running) {
-      await toggle();
-      return;
-    }
-    final clear = await sheet<bool>(network, [
-      Text(hint),
-      if (core.isNotEmpty)
-        Text('AXIS 核心 ${core.replaceFirst('-dirty', '（本地构建）')}'),
-      if (address.isNotEmpty)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('本机地址'),
-          subtitle: Text(address),
-          trailing: IconButton(
-            icon: const Icon(Icons.copy),
-            onPressed: () => copy(address),
-          ),
+  Future<void> choose() => sheet<void>(network, [
+    Text(hint),
+    if (address.isNotEmpty)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('本机地址'),
+        subtitle: Text(address),
+        trailing: const Icon(Icons.copy_rounded),
+        onTap: () => copy(address),
+      ),
+  ]);
+
+  String get exitName => selected.isEmpty ? '不使用出口' : gateway?.name ?? '出口已失效';
+
+  Future<void> chooseExit() async {
+    final options = devices.where((d) => d.exitId != null);
+    final choice = await sheet<String>('选择出口节点', [
+      Text(managed ? manualHint : exitWarning),
+      const SizedBox(height: 16),
+      panel(
+        Column(
+          children: [
+            ListTile(
+              title: const Text('不使用出口'),
+              trailing: selected.isEmpty ? const Icon(Icons.check) : null,
+              enabled: !managed && !busy,
+              onTap: () => Navigator.pop(context, ''),
+            ),
+            for (final d in options) ...[
+              Divider(height: 1, color: Theme.of(context).dividerColor),
+              ListTile(
+                title: Text(d.name),
+                subtitle: Text(d.active ? d.ip : '${d.ip} · 离线'),
+                trailing: selected == d.exitId ? const Icon(Icons.check) : null,
+                enabled: d.active && !managed && !busy,
+                onTap: () => Navigator.pop(context, d.exitId),
+              ),
+            ],
+          ],
         ),
-      if (managed && selected.isNotEmpty) Text(manualHint),
-      if (!managed &&
-          selected.isNotEmpty &&
-          !busy &&
-          (state == 'up' || state == 'off'))
-        exitAction(
-          current: true,
-          onPressed: () => Navigator.pop(context, true),
+      ),
+      if (options.isEmpty)
+        const Padding(
+          padding: EdgeInsets.only(top: 16),
+          child: Text('网络中还没有可用的出口节点。'),
         ),
     ]);
-    if (mounted && clear == true) await switchExit('');
+    if (mounted && choice != null && choice != selected) {
+      await switchExit(choice);
+    }
   }
 
   Future<void> switchExit(String id, {bool protect = false}) async {
     if (managed) return;
-    if (busy || (state != 'up' && state != 'off')) return;
+    if (busy || !connected) return;
     if (id.isNotEmpty && !devices.any((d) => d.exitId == id && d.active)) {
       return;
     }
@@ -771,9 +841,9 @@ class _DashboardState extends State<Dashboard> {
     ),
   );
 
-  Future<void> details(Device d) async {
+  List<Widget> deviceContent(Device d, void Function(String) finish) {
     final current = d.exitId == selected;
-    final action = await sheet<String>(d.name, [
+    return [
       for (final row in [
         ('所在网络', network),
         ('连接方式', route(d)),
@@ -796,11 +866,11 @@ class _DashboardState extends State<Dashboard> {
         if (managed)
           Text(manualHint)
         else ...[
-          const Text('普通出口可查看和转发 IPv4 流量及系统 DNS。IPv6 仍走本地。切换时 VPN 会短暂断开。'),
+          const Text(exitWarning),
           exitAction(
             current: current,
             onPressed: current || d.active
-                ? () => Navigator.pop(context, 'exit')
+                ? () => finish(current ? 'clear' : 'exit')
                 : null,
           ),
           if (d.active) ...[
@@ -809,8 +879,12 @@ class _DashboardState extends State<Dashboard> {
               '纯良模式会在所有网络上自动连接此出口，国内也走出口。出口掉线可能断网，局域网、推送和 IPv6 可能不可用。重连期间保护有空窗。',
             ),
             const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(context, 'purity'),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                shape: cut,
+                minimumSize: const Size(0, 48),
+              ),
+              onPressed: () => finish('purity'),
               icon: const Icon(Icons.shield_outlined),
               label: const Text('开启纯良并重连'),
             ),
@@ -819,14 +893,53 @@ class _DashboardState extends State<Dashboard> {
       ],
       const SizedBox(height: 18),
       FilledButton.icon(
-        onPressed: () => Navigator.pop(context, 'copy'),
+        onPressed: () => finish('copy'),
         icon: const Icon(Icons.copy_rounded, size: 18),
         label: const Text('复制地址'),
       ),
-    ]);
-    if (!mounted) return;
+    ];
+  }
+
+  Future<void> details(Device d, {required bool split}) async {
+    if (split) {
+      setState(() => inspected = d.ip);
+      return;
+    }
+    final navigator = Navigator.of(context);
+    final action = widget.tv
+        ? await sheet<String>(d.name, deviceContent(d, (a) => navigator.pop(a)))
+        : await navigator.push<String>(
+            MaterialPageRoute(
+              builder: (page) => Scaffold(
+                appBar: AppBar(title: Text(d.name)),
+                body: SafeArea(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 600),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(22),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: deviceContent(
+                            d,
+                            (a) => Navigator.pop(page, a),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+    if (mounted && action != null) await deviceAction(d, action);
+  }
+
+  Future<void> deviceAction(Device d, String action) async {
     if (action == 'purity') await switchExit(d.exitId!, protect: true);
-    if (action == 'exit') await switchExit(current ? '' : d.exitId!);
+    if (action == 'exit' && d.exitId != selected) await switchExit(d.exitId!);
+    if (action == 'clear' && d.exitId == selected) await switchExit('');
     if (action == 'copy') await copy(d.ip);
   }
 
@@ -899,178 +1012,247 @@ class _DashboardState extends State<Dashboard> {
     ],
   );
 
-  Widget get connection => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  String get actionLabel => purity
+      ? '纯良设置'
+      : automatic
+      ? guardInactive
+            ? '检查守护设置'
+            : '自动守护中'
+      : running
+      ? '断开连接'
+      : joined
+      ? '连接网络'
+      : '加入网络';
+
+  Widget get connection {
+    final VoidCallback? press = busy || state == 'stopping'
+        ? null
+        : managed
+        ? () => protection()
+        : toggle;
+    if (!connected) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            flex: 5,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextButton.icon(
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                  onPressed: choose,
-                  iconAlignment: IconAlignment.end,
-                  icon: const Icon(Icons.expand_more),
-                  label: Text(
-                    network,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: missingReport || (purity && !strict) ? 23 : 32,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: address.isEmpty ? null : () => copy(address),
-                  iconAlignment: IconAlignment.end,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    foregroundColor: muted,
-                  ),
-                  icon: const Icon(Icons.content_copy_rounded, size: 14),
-                  label: Text(
-                    address.isEmpty ? '暂无地址' : address,
-                    style: const TextStyle(
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          brand,
+          const SizedBox(height: 32),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
           ),
-          Expanded(
-            flex: 7,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  readout('接收', down, ink),
-                  const SizedBox(height: 8),
-                  readout('发送', up, ink),
-                ],
+          const SizedBox(height: 12),
+          Text(hint, style: TextStyle(color: muted, height: 1.5)),
+          const SizedBox(height: 28),
+          ElevatedButton.icon(
+            focusNode: panes.action,
+            autofocus: true,
+            style: ElevatedButton.styleFrom(
+              shape: cut,
+              minimumSize: const Size(0, 56),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              foregroundColor: ink,
+              backgroundColor: Colors.white.withValues(
+                alpha: Theme.of(context).brightness == Brightness.dark
+                    ? .14
+                    : .68,
               ),
+              surfaceTintColor: Colors.transparent,
+              shadowColor: Colors.black.withValues(alpha: .28),
+              elevation: 4,
+            ),
+            onPressed: press,
+            icon: Icon(
+              managed
+                  ? Icons.shield_outlined
+                  : Icons.power_settings_new_rounded,
+            ),
+            label: Text(
+              actionLabel,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
             ),
           ),
+          if (missingReport)
+            const Padding(
+              padding: EdgeInsets.only(top: 16),
+              child: Text('状态同步中'),
+            ),
         ],
-      ),
-      const SizedBox(height: 24),
-      ElevatedButton.icon(
-        focusNode: panes.action,
-        autofocus: true,
-        style: ElevatedButton.styleFrom(
-          shape: cut,
-          minimumSize: const Size(0, 56),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          foregroundColor: ink,
-          backgroundColor: Colors.white.withValues(
-            alpha: Theme.of(context).brightness == Brightness.dark ? .14 : .68,
-          ),
-          surfaceTintColor: Colors.transparent,
-          shadowColor: Colors.black.withValues(alpha: .28),
-          elevation: 4,
-        ),
-        onPressed: busy || state == 'stopping'
-            ? null
-            : managed
-            ? openSettings
-            : toggle,
-        icon: Icon(
-          managed ? Icons.shield_outlined : Icons.power_settings_new_rounded,
-          size: 24,
-        ),
-        label: Text(
-          purity
-              ? '纯良设置'
-              : automatic
-              ? guardInactive
-                    ? '检查守护设置'
-                    : '自动守护中'
-              : running
-              ? '断开连接'
-              : joined
-              ? '连接网络'
-              : '加入网络',
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-        ),
-      ),
-    ],
-  );
-  Widget deviceRow(Device d) {
-    final active = d.active;
-    return InkWell(
-      key: ValueKey(d.ip),
-      onTap: () => details(d),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-        child: Row(
+      );
+    }
+    final large = widget.tv || MediaQuery.sizeOf(context).shortestSide >= 600;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (large) ...[brand, const SizedBox(height: 16)],
+        Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: active ? ink.withValues(alpha: .08) : null,
-                border: Border.all(color: ink.withValues(alpha: .16)),
-                borderRadius: BorderRadius.circular(6),
+            if (!large) ...[
+              Image.asset(
+                'assets/brand-${Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light'}.png',
+                width: 40,
+                height: 40,
+                semanticLabel: 'Xtrim',
               ),
-              child: Icon(
-                Icons.devices_outlined,
-                color: active ? ink : muted,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
+              const SizedBox(width: 8),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    d.name,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                      color: active ? ink : muted,
+                    label,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    d.ip,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: muted,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
+                  Text(network, style: TextStyle(fontSize: 13, color: muted)),
                 ],
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  route(d),
-                  style: TextStyle(color: active ? ink : muted, fontSize: 13),
-                ),
-                if (active && d.latency != null)
-                  Text(
-                    '${d.latency} ms',
-                    style: TextStyle(color: muted, fontSize: 13),
-                  ),
-              ],
+            OutlinedButton(
+              focusNode: panes.action,
+              autofocus: true,
+              onPressed: press,
+              style: OutlinedButton.styleFrom(
+                shape: cut,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 44),
+              ),
+              child: Text(actionLabel),
             ),
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right, color: muted, size: 18),
+            if (!large)
+              IconButton(
+                tooltip: '设置',
+                onPressed: busy ? null : openSettings,
+                icon: const Icon(Icons.settings_outlined),
+              ),
           ],
         ),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          children: [
+            TextButton.icon(
+              onPressed: () => copy(address),
+              iconAlignment: IconAlignment.end,
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                foregroundColor: muted,
+              ),
+              icon: const Icon(Icons.content_copy_rounded, size: 14),
+              label: Text(
+                address,
+                style: const TextStyle(
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            if (down != null && up != null)
+              Wrap(
+                spacing: 12,
+                children: [readout('接收', down, ink), readout('发送', up, ink)],
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget get exitPicker => panel(
+    ListTile(
+      onTap: busy ? null : chooseExit,
+      leading: const Icon(Icons.logout_rounded),
+      title: const Text('出口节点', style: TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(exitName, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: const Icon(Icons.unfold_more_rounded),
+    ),
+  );
+
+  Widget deviceRow(Device d, bool split) {
+    final active = d.active;
+    return InkWell(
+      key: ValueKey(d.ip),
+      onTap: () => details(d, split: split),
+      child: Builder(
+        builder: (context) {
+          // Keep the remote's selection distinct from a peer's online state.
+          final selected = widget.tv
+              ? Focus.of(context).hasFocus
+              : split && inspected == d.ip;
+          final ink = selected
+              ? Theme.of(context).colorScheme.surface
+              : this.ink;
+          final muted = selected ? ink : this.muted;
+          return ColoredBox(
+            color: selected ? this.ink : Colors.transparent,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: active ? ink.withValues(alpha: .08) : null,
+                      border: Border.all(color: ink.withValues(alpha: .16)),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Icon(
+                      Icons.devices_outlined,
+                      color: active ? ink : muted,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          d.name,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                            color: active ? ink : muted,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          d.ip,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: muted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        route(d),
+                        style: TextStyle(
+                          color: active ? ink : muted,
+                          fontSize: 13,
+                        ),
+                      ),
+                      if (active && d.latency != null)
+                        Text(
+                          '${d.latency} ms',
+                          style: TextStyle(color: muted, fontSize: 13),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right, color: muted, size: 18),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1080,12 +1262,51 @@ class _DashboardState extends State<Dashboard> {
     final count = devices.where((d) => d.active).length;
     final top = MediaQuery.viewPaddingOf(context).top;
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
-    final status = LinkStage(
-      key: stageKey,
-      online: online,
-      child: Column(children: [brand, const SizedBox(height: 16), connection]),
+    final stage = LinkStage(key: stageKey, online: online, child: connection);
+    final note = Text(
+      hint,
+      textAlign: TextAlign.center,
+      style: TextStyle(fontSize: 13, color: muted),
     );
-    List<Widget> members({bool wide = false}) => [
+    final important =
+        selected.isNotEmpty || purity || guardInactive || message.isNotEmpty;
+    final status = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        stage,
+        if (connected) ...[
+          const SizedBox(height: 12),
+          exitPicker,
+          if (important) ...[const SizedBox(height: 12), note],
+        ],
+      ],
+    );
+    final picked = devices.where((d) => d.ip == inspected).firstOrNull;
+    Widget inspection(Device d) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            BackButton(onPressed: () => setState(() => inspected = null)),
+            Expanded(
+              child: Text(
+                d.name,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        ...deviceContent(d, (action) {
+          setState(() => inspected = null);
+          deviceAction(d, action);
+        }),
+      ],
+    );
+    List<Widget> members({bool wide = false, bool split = false}) => [
+      if (wide) const SizedBox(height: 12),
       Row(
         children: [
           Transform(
@@ -1105,23 +1326,25 @@ class _DashboardState extends State<Dashboard> {
             ),
           ),
           Text(
-            missingReport
-                ? '状态同步中'
-                : state == 'up'
-                ? '$count / ${devices.length} 在线'
-                : state == 'off'
-                ? '已断开'
-                : label,
+            '$count / ${devices.length} 在线',
             style: TextStyle(color: muted, fontSize: 13),
           ),
         ],
       ),
-      if (wide && devices.isEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 32),
-          child: Icon(Icons.devices_outlined, size: 56, color: muted),
+      SizedBox(height: wide ? 24 : 12),
+      if (wide && devices.isEmpty && !important)
+        panel(
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                Icon(Icons.devices_outlined, size: 44, color: muted),
+                const SizedBox(height: 16),
+                note,
+              ],
+            ),
+          ),
         ),
-      const SizedBox(height: 12),
       if (devices.isNotEmpty)
         panel(
           Column(
@@ -1133,17 +1356,15 @@ class _DashboardState extends State<Dashboard> {
                     indent: 62,
                     color: Theme.of(context).dividerColor,
                   ),
-                deviceRow(d),
+                deviceRow(d, split),
               ],
             ],
           ),
         ),
-      const SizedBox(height: 16),
-      Text(
-        hint,
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 13, color: muted),
-      ),
+      if (!important && (!wide || devices.isNotEmpty)) ...[
+        const SizedBox(height: 16),
+        note,
+      ],
     ];
     final content = SafeArea(
       child: LayoutBuilder(
@@ -1155,18 +1376,42 @@ class _DashboardState extends State<Dashboard> {
               box.maxWidth >= 2 * (320 + margin) + gap &&
               box.maxWidth >= box.maxHeight &&
               box.maxHeight >= 440;
+          if (!connected) {
+            return Center(
+              child: SingleChildScrollView(
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.all(margin),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: status,
+                ),
+              ),
+            );
+          }
+          if (!wide && picked != null) {
+            return ListView(
+              padding: const EdgeInsets.all(margin),
+              children: [inspection(picked)],
+            );
+          }
           if (!wide) {
             final tablet = box.maxWidth >= 600 && box.maxHeight >= 600;
             return Align(
-              alignment: tablet
-                  ? const Alignment(0, -.35)
-                  : Alignment.topCenter,
+              alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 600),
                 child: ListView(
-                  shrinkWrap: tablet,
-                  padding: const EdgeInsets.fromLTRB(margin, 12, margin, 24),
-                  children: [status, const SizedBox(height: 24), ...members()],
+                  padding: EdgeInsets.fromLTRB(
+                    margin,
+                    tablet ? gap : 12,
+                    margin,
+                    24,
+                  ),
+                  children: [
+                    status,
+                    SizedBox(height: tablet ? gap : 24),
+                    ...members(wide: tablet),
+                  ],
                 ),
               ),
             );
@@ -1179,12 +1424,15 @@ class _DashboardState extends State<Dashboard> {
                 child: FocusTraversalGroup(
                   policy: panes,
                   child: Row(
+                    crossAxisAlignment: widget.tv
+                        ? CrossAxisAlignment.center
+                        : CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: SingleChildScrollView(
                           clipBehavior: Clip.none,
                           padding: const EdgeInsets.symmetric(vertical: 24),
-                          child: status,
+                          child: picked == null ? status : inspection(picked),
                         ),
                       ),
                       const SizedBox(width: gap),
@@ -1195,7 +1443,7 @@ class _DashboardState extends State<Dashboard> {
                             primary: false,
                             shrinkWrap: true,
                             padding: const EdgeInsets.symmetric(vertical: 24),
-                            children: members(wide: true),
+                            children: members(wide: true, split: !widget.tv),
                           ),
                         ),
                       ),
@@ -1214,7 +1462,15 @@ class _DashboardState extends State<Dashboard> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          content,
+          PopScope(
+            canPop: picked == null || !connected,
+            onPopInvokedWithResult: (popped, _) {
+              if (!popped && inspected != null) {
+                setState(() => inspected = null);
+              }
+            },
+            child: content,
+          ),
           if (Theme.of(context).platform == TargetPlatform.iOS &&
               portrait &&
               top >= 59)

@@ -89,7 +89,7 @@ static void check_info(const Policy *p, int i) {
     for (int j = 0; j < i; j++)
         CHECK(strcmp(m->endpoint, p->info[j].endpoint), "duplicate endpoint");
 }
-static void roster(const Policy *p, const SigningKey *k, int json) {
+static void roster(const Policy *p, const SigningKey *k, int json, const char *exit, int admin) {
     uint8_t id[32], digest[32];
     char key[65], network[65];
     axis_node_id(id, k->seed);
@@ -97,7 +97,8 @@ static void roster(const Policy *p, const SigningKey *k, int json) {
     axis_sha3(digest, p->admin, sizeof p->admin);
     hex(network, digest, 32);
     if (json)
-        printf("{\"format\":7,\"network\":\"%s\",\"members\":[", network);
+        printf("{\"format\":7,\"network\":\"%s\",\"admin\":%s,\"exit\":\"%s\",\"members\":[", network,
+               admin ? "true" : "false", exit);
     else
         puts("Signed members (availability not checked)");
     for (int i = 0; i < p->count; i++) {

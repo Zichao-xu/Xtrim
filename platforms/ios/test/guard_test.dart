@@ -51,6 +51,7 @@ void main() {
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     await tap('自动守护');
+    await tap('自动守护');
     await tester.enterText(find.byType(TextField), '家' * 11);
     await tap('保存');
     expect(actions, isEmpty);

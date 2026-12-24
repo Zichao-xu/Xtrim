@@ -115,6 +115,14 @@ jobs:
           "$RUNNER_TEMP/guard-test"
           flutter build ios --release --no-codesign --no-pub --build-number="$GITHUB_RUN_NUMBER"
           sh ios/export.sh
+      - name: Verify and build Xtrim for the Mac
+        if: matrix.target == 'ios'
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          dart analyze
+          flutter test --no-pub
+          sh build.sh
       - name: Build Xtrim for Android
         if: matrix.target == 'android'
         run: sh android/apks.sh --build-number="$GITHUB_RUN_NUMBER"

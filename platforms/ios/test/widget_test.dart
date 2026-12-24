@@ -73,6 +73,12 @@ void main() {
                   'active': true,
                   if (allowed) 'exitId': id,
                 },
+                {
+                  'name': 'Offline',
+                  'ip': '192.0.2.3',
+                  'exitId': 'b' * 64,
+                  'active': false,
+                },
               ],
           };
         }
@@ -85,7 +91,12 @@ void main() {
     await tester.pumpWidget(const XtrimApp());
     Future<void> tap(String label) async {
       await tester.pumpAndSettle();
-      await tester.tap(find.text(label).first);
+      final target = label == '出口节点'
+          ? find.text(label).first
+          : find.text(label).last;
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
       await tester.pumpAndSettle();
     }
 
@@ -94,6 +105,20 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tap('出口节点');
+    final offline = find.widgetWithText(ListTile, 'Offline');
+    expect(tester.widget<ListTile>(offline).enabled, isFalse);
+    await tap('Gateway');
+    await poll();
+    await poll();
+    expect(selected, id);
+    await tap('出口节点');
+    await tap('不使用出口');
+    await poll();
+    await poll();
+    expect(selected, '');
+    expect(actions, ['stop', 'start', 'stop', 'start']);
+    actions.clear();
     await tap('Gateway');
     await tap('设为出口节点并重连');
     await poll();
@@ -102,14 +127,13 @@ void main() {
     expect(find.textContaining('系统 DNS 经 Gateway'), findsOneWidget);
     await tap('Gateway');
     checkExitButton();
-    await tester.tap(find.byTooltip('关闭'));
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     allowed = false;
     await poll();
     expect(find.textContaining('出口授权已失效'), findsOneWidget);
-    await tap('我的网络');
-    checkExitButton();
-    await tap('停用出口并重新连接');
+    await tap('出口节点');
+    await tap('不使用出口');
     await poll();
     await poll();
     expect(selected, '');
@@ -234,6 +258,10 @@ void main() {
           }
 
           expect(find.bySemanticsLabel('Xtrim'), findsOneWidget);
+          expect(
+            find.image(AssetImage('assets/brand-${mode.name}.png')),
+            findsOneWidget,
+          );
           final wordmark = find.byWidgetPredicate(
             (w) =>
                 w is Image &&
@@ -255,7 +283,7 @@ void main() {
           );
           expect(find.text('3 / 4 在线'), findsOneWidget);
           final stage = find.byType(LinkStage);
-          void checkLayout(String status) {
+          void checkDisconnected() {
             final action = find.byType(ElevatedButton);
             expect(tester.getSize(action).height, greaterThanOrEqualTo(56));
             final style = tester.widget<ElevatedButton>(action).style!;
@@ -264,22 +292,29 @@ void main() {
               inExclusiveRange(0, 1),
             );
             expect(style.elevation!.resolve({}), greaterThan(0));
-            final text = tester.getRect(find.text(status).first);
+            final text = tester.getRect(find.text('未连接').first);
             final graphic = tester.getRect(stage);
             expect(tester.getSize(action).width, graphic.width);
-            expect(
-              tester.getRect(action).top,
-              greaterThan(tester.getRect(find.text("发送")).bottom),
-            );
-            expect(text.right, lessThan(graphic.center.dx));
-            expect(
-              text.center.dy,
-              inInclusiveRange(graphic.top, graphic.bottom),
-            );
+            expect(tester.getRect(action).top, greaterThan(text.bottom));
             expect(graphic.contains(text.center), isTrue);
           }
 
-          checkLayout('已连接');
+          final disconnect = find.byType(OutlinedButton);
+          expect(tester.getSize(disconnect).height, greaterThanOrEqualTo(44));
+          expect(
+            tester.getRect(stage).contains(tester.getCenter(disconnect)),
+            isTrue,
+          );
+          expect(
+            tester
+                .getRect(stage)
+                .contains(tester.getCenter(find.text('已连接').first)),
+            isTrue,
+          );
+          expect(
+            tester.getRect(find.text('出口节点')).bottom,
+            lessThan(tester.getRect(find.text('网络设备')).top),
+          );
           final canvas = find.descendant(
             of: stage,
             matching: find.byWidgetPredicate(
@@ -301,10 +336,11 @@ void main() {
           await tester.pumpAndSettle();
           expect(projection().tilt, 0);
           await tap('断开连接');
-          expect(find.text('—'), findsNWidgets(2));
+          for (final label in ['—', '接收', '网络设备', '出口节点', '已断开']) {
+            expect(find.text(label), findsNothing);
+          }
           expect(projection().level, 0);
-          checkLayout('未连接');
-          expect(find.text('已断开'), findsOneWidget);
+          checkDisconnected();
           await tap('连接网络');
           await tap('家庭存储');
           expect(find.text('24 毫秒'), findsOneWidget);
@@ -317,13 +353,13 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.byTooltip('设置'));
           await tester.pumpAndSettle();
-          expect(find.text('自动守护'), findsOneWidget);
+          await tap('自动守护');
           expect(find.text('受信任的 Wi-Fi'), findsOneWidget);
           await tester.tap(find.byType(BackButton));
           await tester.pumpAndSettle();
-          await tap('我的网络');
+          await tap('网络信息');
           expect(find.text('本机地址'), findsOneWidget);
-          await tester.tap(find.byTooltip('关闭'));
+          await tester.tap(find.byTooltip('关闭').last);
           await tester.pumpAndSettle();
           await tester.pumpWidget(const SizedBox.shrink());
         },

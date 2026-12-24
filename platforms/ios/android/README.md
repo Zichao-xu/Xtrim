@@ -70,7 +70,7 @@ that closing details returns focus to the selected row.
    Reconnecting briefly removes VPN routes. Always-on VPN is disabled.
 4. Withdraw the exit role while connected. Verify that the test destination
    becomes unreachable and the default route remains captured until the user
-   clears the selection in **我的网络**. Check member traffic again.
+   clears the selection in **出口节点 → 不使用出口**. Check member traffic again.
 
 ## Automatic guard and Purity
 

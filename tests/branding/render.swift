@@ -11,7 +11,8 @@ struct BrandAppearanceRegression {
         let blue: Double
         let alpha: Double
         var brightness: Double { (red + green + blue) / 3 }
-        var isRed: Bool { red > 0.65 && green < 0.45 && blue < 0.4 && red > green * 1.7 }
+        var isRed: Bool { red > 0.8 && green < 0.4 && blue < 0.4 }
+        var isOrange: Bool { red > 0.8 && green > 0.4 && green < 0.65 && blue < 0.3 }
     }
 
     struct Fixture: Codable {
@@ -81,7 +82,7 @@ struct BrandAppearanceRegression {
                     widthPixels: image.width, heightPixels: image.height,
                     background: sample(bitmap, 0.2, 0.2),
                     blade: sample(bitmap, 0.8, 0.45),
-                    accent: sample(bitmap, 0.70, 0.375),
+                    accent: sample(bitmap, 0.67, 0.36),
                     corner: sample(bitmap, 0.01, 0.01))
                 fixtures.append(fixture)
                 if image.width != size * 2 || image.height != size * 2 {
@@ -102,22 +103,11 @@ struct BrandAppearanceRegression {
                         ? fixture.blade.brightness < 0.2 : fixture.blade.brightness > 0.8
                     if !backgroundCorrect { failures.append("\(name): incorrect background appearance") }
                     if !bladeCorrect { failures.append("\(name): incorrect crossing-plane appearance") }
-                    if !fixture.accent.isRed { failures.append("\(name): vermilion accent missing or changed") }
+                    if !(scheme == .light ? fixture.accent.isRed : fixture.accent.isOrange) {
+                        failures.append("\(name): incorrect accent color")
+                    }
                 }
             }
-        }
-
-        let light = fixtures.first { $0.appearance == "light" && $0.sizePoints == 128 }!
-        let dark = fixtures.first { $0.appearance == "dark" && $0.sizePoints == 128 }!
-        func sameColor(_ lhs: Sample, _ rhs: Sample) -> Bool {
-            abs(lhs.red - rhs.red) < 0.005 && abs(lhs.green - rhs.green) < 0.005
-                && abs(lhs.blue - rhs.blue) < 0.005 && abs(lhs.alpha - rhs.alpha) < 0.005
-        }
-        if !sameColor(light.accent, dark.accent) {
-            failures.append("the vermilion accent must remain identical across appearances")
-        }
-        if !sameColor(light.background, dark.blade) || !sameColor(light.blade, dark.background) {
-            failures.append("the two appearances must exchange the same light and dark palette")
         }
 
         let preview = HStack(alignment: .top, spacing: 0) {

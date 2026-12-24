@@ -1,77 +1,39 @@
-// Canonical geometry of the approved bilateral-breakthrough WgSense mark.
-// Run: xcrun swift branding/GenerateAppIcon.swift [--check]
-// All catalog sizes and the SVG master are generated together; never edit PNGs.
+// Xtrim PBR masters are transparent, tightly cropped, sRGB PNGs.
 import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-struct Plane {
-    let color: String
-    let points: [[CGFloat]]
-}
-
-let canvas: CGFloat = 1254
-let tile = CGRect(x: 102, y: 104, width: 1050, height: 1044)
-let radius: CGFloat = 154
-enum BrandAppearance: String, CaseIterable {
-    case light, dark
-    var background: String { self == .light ? "E9E8E2" : "101214" }
-    var foreground: String { self == .light ? "101214" : "E9E8E2" }
-    func resolve(_ color: String) -> String { color == "E9E8E2" ? foreground : color }
-}
-let planes = [
-    Plane(color: "E9E8E2", points: [
-        [474,599], [574,359], [740,277], [619,598],
-        [1152,461], [1152,588], [574,738], [600,649], [533,665], [560,579]
-    ]),
-    Plane(color: "E9E8E2", points: [
-        [102,700], [474,599], [433,714], [588,677],
-        [509,886], [318,966], [403,764], [102,840]
-    ]),
-    Plane(color: "EF4236", points: [[742,479], [1027,403], [1027,461], [742,534]])
-]
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-let catalog = root.appendingPathComponent("platforms/macos/WgSense/Assets.xcassets/AppIcon.appiconset")
+let mac = root.appendingPathComponent("platforms/macos/WgSense/Assets.xcassets")
+let mobile = root.appendingPathComponent("platforms/ios")
+let ios = mobile.appendingPathComponent("ios/Runner/Assets.xcassets")
 let checking = CommandLine.arguments.contains("--check")
 
-func color(_ hex: String) -> CGColor {
-    let value = UInt32(hex, radix: 16)!
-    return CGColor(srgbRed: CGFloat((value >> 16) & 255) / 255,
-                   green: CGFloat((value >> 8) & 255) / 255,
-                   blue: CGFloat(value & 255) / 255, alpha: 1)
+func master(_ theme: String) throws -> CGImage {
+    let url = root.appendingPathComponent("branding/xtrim-\(theme).png")
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+          image.width == 1024, image.height == 1024, image.alphaInfo == .last || image.alphaInfo == .premultipliedLast
+    else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: url.path]) }
+    return image
+}
+let dark = try master("dark")
+
+func bitmap(_ size: Int, opaque: Bool = false) -> CGContext {
+    let alpha: CGImageAlphaInfo = opaque ? .noneSkipLast : .premultipliedLast
+    return CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
+                     bytesPerRow: size * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                     bitmapInfo: alpha.rawValue)!
 }
 
-func bitmap(_ size: Int) -> CGContext {
-    CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
-              bytesPerRow: size * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+func render(_ image: CGImage, _ size: Int, opaque: Bool = false) -> CGImage {
+    let context = bitmap(size, opaque: opaque)
+    let bounds = CGRect(x: 0, y: 0, width: size, height: size)
+    let inset = opaque ? 0 : bounds.width * 102 / 1254
+    context.interpolationQuality = .high
+    context.draw(image, in: bounds.insetBy(dx: inset, dy: inset))
+    return context.makeImage()!
 }
-
-func render(_ size: Int, appearance: BrandAppearance = .dark) -> CGImage {
-    // Supersample the tiny menu/Finder representations as well as the master.
-    let factor = size <= 256 ? 4 : 2
-    let context = bitmap(size * factor)
-    let scale = CGFloat(size * factor) / canvas
-    context.translateBy(x: 0, y: CGFloat(size * factor))
-    context.scaleBy(x: scale, y: -scale)
-    context.addPath(CGPath(roundedRect: tile, cornerWidth: radius, cornerHeight: radius, transform: nil))
-    context.clip()
-    context.setFillColor(color(appearance.background))
-    context.fill(tile)
-    for plane in planes {
-        context.beginPath()
-        context.move(to: CGPoint(x: plane.points[0][0], y: plane.points[0][1]))
-        for p in plane.points.dropFirst() { context.addLine(to: CGPoint(x: p[0], y: p[1])) }
-        context.closePath()
-        context.setFillColor(color(appearance.resolve(plane.color)))
-        context.fillPath()
-    }
-    let output = bitmap(size)
-    output.interpolationQuality = .high
-    output.draw(context.makeImage()!, in: CGRect(x: 0, y: 0, width: size, height: size))
-    return output.makeImage()!
-}
-
 func png(_ image: CGImage) -> Data {
     let data = NSMutableData()
     let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
@@ -104,7 +66,7 @@ func samePixels(_ actual: Data, _ expected: Data) -> Bool {
     }
     guard let a = decode(actual), let b = decode(expected),
           a.width == b.width, a.height == b.height,
-          a.alphaInfo != .none, a.alphaInfo != .noneSkipLast, a.alphaInfo != .noneSkipFirst else { return false }
+          a.alphaInfo == b.alphaInfo else { return false }
     let first = bitmap(a.width), second = bitmap(b.width)
     let rect = CGRect(x: 0, y: 0, width: a.width, height: a.height)
     first.draw(a, in: rect); second.draw(b, in: rect)
@@ -116,54 +78,63 @@ func samePixels(_ actual: Data, _ expected: Data) -> Bool {
     return Double(difference) / Double(bytes) < 0.75
 }
 
-let contents = try JSONSerialization.jsonObject(with: Data(contentsOf: catalog.appendingPathComponent("Contents.json"))) as! [String: Any]
-let entries = contents["images"] as! [[String: String]]
-precondition(entries.count == 10, "Audit the macOS icon slot count before changing the catalog")
-let expected = Set(entries.compactMap { $0["filename"] })
-let present = Set(try FileManager.default.contentsOfDirectory(atPath: catalog.path).filter { $0.hasSuffix(".png") })
-precondition(present.subtracting(expected).isEmpty, "Remove orphan icon PNGs from the catalog")
-for entry in entries {
-    let points = Int(entry["size"]!.split(separator: "x")[0])!
-    let scale = Int(entry["scale"]!.dropLast())!
-    let size = points * scale
-    try persist(png(render(size)), at: catalog.appendingPathComponent(entry["filename"]!))
+struct Catalog: Decodable {
+    struct Slot: Decodable {
+        let filename: String
+        let size: String?
+        let scale: String
+    }
+    let images: [Slot]
 }
 
-func number(_ value: CGFloat) -> String { String(Int(value)) }
-func svg(for appearance: BrandAppearance) -> String {
-let polygons = planes.map { plane in
-    let points = plane.points.map { "\(number($0[0])),\(number($0[1]))" }.joined(separator: " ")
-    return "    <polygon fill=\"#\(appearance.resolve(plane.color))\" points=\"\(points)\"/>"
-}.joined(separator: "\n")
-return """
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1254 1254">
-  <title>WgSense — bilateral breakthrough</title>
-  <defs><clipPath id="tile"><rect x="102" y="104" width="1050" height="1044" rx="154"/></clipPath></defs>
-  <g clip-path="url(#tile)">
-    <rect x="102" y="104" width="1050" height="1044" fill="#\(appearance.background)"/>
-\(polygons)
-  </g>
-</svg>
-
-"""
+func generate(_ directory: URL, slots: Int, launch: Bool = false, opaque: Bool) throws {
+    let data = try Data(contentsOf: directory.appendingPathComponent("Contents.json"))
+    let images = try JSONDecoder().decode(Catalog.self, from: data).images
+    precondition(images.count == slots, "Review changed icon slots")
+    var pixels = [String: Int]()
+    for slot in images {
+        let points = launch ? 80 : Double(slot.size!.split(separator: "x")[0])!
+        let size = Int(points * Double(slot.scale.dropLast())!)
+        if let existing = pixels.updateValue(size, forKey: slot.filename) {
+            precondition(existing == size)
+        }
+    }
+    let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+    precondition(Set(files.filter { $0.hasSuffix(".png") }).subtracting(pixels.keys).isEmpty)
+    for (name, size) in pixels {
+        try persist(png(render(opaque ? fullBleed : dark, size, opaque: opaque)), at: directory.appendingPathComponent(name))
+    }
 }
 
-let brandCatalog = catalog.deletingLastPathComponent().appendingPathComponent("BrandIcon.imageset")
-if !checking { try FileManager.default.createDirectory(at: brandCatalog, withIntermediateDirectories: true) }
-let brandContents = """
-{
-  "images": [
-    { "filename": "brand-light.png", "idiom": "universal" },
-    { "filename": "brand-dark.png", "idiom": "universal", "appearances": [{ "appearance": "luminosity", "value": "dark" }] }
-  ],
-  "info": { "author": "xcode", "version": 1 }
+// The dark tile's brightest rim reaches 145 red in premultiplied sRGB.
+// Both strokes exceed 200. Keep the transition between these bands antialiased.
+let mask = bitmap(dark.width)
+mask.draw(dark, in: CGRect(x: 0, y: 0, width: dark.width, height: dark.height))
+let bytes = mask.data!.assumingMemoryBound(to: UInt8.self)
+let square = bitmap(dark.width, opaque: true)
+let rgb = square.data!.assumingMemoryBound(to: UInt8.self)
+let backdrop = [16, 18, 20] // launch storyboard
+for offset in stride(from: 0, to: mask.bytesPerRow * mask.height, by: 4) {
+    let alpha = min(255, max(0, (Int(bytes[offset]) - 150) * 5))
+    for channel in 0..<3 {
+        let value = Int(bytes[offset + channel])
+        rgb[offset + channel] = UInt8((value * alpha + backdrop[channel] * (255 - alpha)) / 255)
+    }
+    for channel in 0..<4 { bytes[offset + channel] = UInt8(alpha) }
 }
+let fullBleed = square.makeImage()!
+try generate(mac.appendingPathComponent("AppIcon.appiconset"), slots: 10, opaque: false)
+try generate(root.appendingPathComponent("app/macos/Runner/Assets.xcassets/AppIcon.appiconset"), slots: 10, opaque: false)
+try generate(ios.appendingPathComponent("AppIcon.appiconset"), slots: 19, opaque: true)
+try generate(ios.appendingPathComponent("LaunchImage.imageset"), slots: 3, launch: true, opaque: true)
+for theme in ["dark", "light"] {
+    let file = "brand-\(theme).png"
+    let data = png(render(try master(theme), 1024))
+    try persist(data, at: mac.appendingPathComponent("BrandIcon.imageset/\(file)"))
+    try persist(data, at: mobile.appendingPathComponent("assets/\(file)"))
+}
+let android = mobile.appendingPathComponent("android/app/src/main/res/drawable/brand.png")
+precondition(android.resolvingSymlinksInPath().path == mobile.appendingPathComponent("assets/brand-dark.png").resolvingSymlinksInPath().path)
 
-"""
-try persist(Data(brandContents.utf8), at: brandCatalog.appendingPathComponent("Contents.json"))
-for appearance in BrandAppearance.allCases {
-    try persist(png(render(1024, appearance: appearance)), at: brandCatalog.appendingPathComponent("brand-\(appearance.rawValue).png"))
-    let suffix = appearance == .dark ? "" : "-light"
-    try persist(Data(svg(for: appearance).utf8), at: root.appendingPathComponent("branding/wgsense-icon\(suffix).svg"))
-}
-print("\(checking ? "Verified" : "Generated") 10/10 AppIcon sizes and 2/2 adaptive BrandIcon appearances, with both SVG masters.")
+try persist(png(mask.makeImage()!), at: mac.appendingPathComponent("ExitXtrim.imageset/ExitXtrim.png"))
+print("Xtrim: 20 macOS icons (Xtrim and Pro), 19 iOS slots, 3 launch images, 4 theme images, Android link and exit glyph OK")

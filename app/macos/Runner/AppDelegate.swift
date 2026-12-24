@@ -1,0 +1,106 @@
+import Cocoa
+import FlutterMacOS
+import Security
+
+// What Flutter cannot do itself: the menu bar item, the keychain and the names given to devices.
+@main
+class AppDelegate: FlutterAppDelegate {
+  private var item: NSStatusItem?
+  private var channel: FlutterMethodChannel?
+
+  override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+  override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+  override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    openWindow()
+    return true
+  }
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    signal(SIGPIPE, SIG_IGN)  // a program that hangs up is an error to report, not a reason to die
+    let channel = FlutterMethodChannel(name: "xtrim/host", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, reply in
+      let args = call.arguments as? [String: Any] ?? [:]
+      let key = args["key"] as? String ?? ""
+      switch call.method {
+      case "secret": reply(Secret.read(key))
+      case "keep": reply(Secret.write(key, args["value"] as? String ?? ""))
+      case "names": reply(UserDefaults.standard.dictionary(forKey: "names") ?? [:])
+      case "rename":
+        var names = UserDefaults.standard.dictionary(forKey: "names") ?? [:]
+        names[key] = args["value"] as? String
+        UserDefaults.standard.set(names, forKey: "names")
+        reply(nil)
+      case "computer": reply(Host.current().localizedName)
+      case "programs": reply(Bundle.main.resourceURL?.appendingPathComponent("bin").path)
+      case "menu":
+        self?.menu(args)
+        reply(nil)
+      default: reply(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+  }
+
+  private func menu(_ state: [String: Any]) {
+    let item = self.item ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    self.item = item
+    let on = state["on"] as? Bool ?? false
+    let title = state["title"] as? String ?? "Xtrim"
+    item.button?.image = NSImage(
+      systemSymbolName: on ? "point.3.filled.connected.trianglepath.dotted" : "point.3.connected.trianglepath.dotted",
+      accessibilityDescription: title)
+    item.button?.appearsDisabled = !on
+    let menu = NSMenu()
+    menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+    if let toggle = state["toggle"] as? String { add(toggle, #selector(toggleConnection), to: menu) }
+    let devices = state["devices"] as? [[String: String]] ?? []
+    if !devices.isEmpty {
+      menu.addItem(.separator())
+      menu.addItem(withTitle: state["copy"] as? String ?? "", action: nil, keyEquivalent: "")
+    }
+    for device in devices {
+      let entry = add("\(device["name"] ?? "")  \(device["ip"] ?? "")", #selector(copyAddress(_:)), to: menu)
+      entry.representedObject = device["ip"]
+    }
+    menu.addItem(.separator())
+    add(state["open"] as? String ?? "", #selector(openWindow), to: menu)
+    let quit = menu.addItem(withTitle: state["quit"] as? String ?? "", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    quit.target = NSApp
+    item.menu = menu
+  }
+
+  @discardableResult
+  private func add(_ title: String, _ action: Selector, to menu: NSMenu) -> NSMenuItem {
+    let entry = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+    entry.target = self
+    return entry
+  }
+
+  @objc private func toggleConnection() { channel?.invokeMethod("toggle", arguments: nil) }
+  @objc private func copyAddress(_ sender: NSMenuItem) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(sender.representedObject as? String ?? "", forType: .string)
+  }
+  @objc private func openWindow() {
+    NSApp.activate(ignoringOtherApps: true)
+    mainFlutterWindow?.makeKeyAndOrderFront(nil)
+  }
+}
+
+// The administrator passphrase of a network, in the login keychain.
+private enum Secret {
+  private static func query(_ key: String) -> [CFString: Any] {
+    [kSecClass: kSecClassGenericPassword, kSecAttrService: "Xtrim", kSecAttrAccount: key]
+  }
+  static func read(_ key: String) -> String? {
+    var found: CFTypeRef?
+    let query = query(key).merging([kSecReturnData: true]) { $1 }
+    guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
+    return String(data: data, encoding: .utf8)
+  }
+  static func write(_ key: String, _ value: String) -> Bool {
+    let data = [kSecValueData: Data(value.utf8)]
+    if SecItemUpdate(query(key) as CFDictionary, data as CFDictionary) == errSecSuccess { return true }
+    return SecItemAdd(query(key).merging(data) { $1 } as CFDictionary, nil) == errSecSuccess
+  }
+}

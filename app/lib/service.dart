@@ -1,0 +1,267 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// One device of the network, joined from its membership and its tunnel state.
+class Device {
+  Device(this.member, this.peer);
+  final Map<String, dynamic> member;
+  final Map<String, dynamic>? peer;
+
+  String get id => member['id'] as String;
+  String get ip => member['ip'] as String;
+  bool get self => member['self'] as bool;
+  bool get canExit => member['exit'] as bool;
+
+  Map<String, dynamic>? get _path => (peer?['paths'] as List? ?? [])
+      .cast<Map<String, dynamic>>()
+      .where((p) => p['state'] == 'up')
+      .firstOrNull;
+
+  /// A working path, or a handshake within the engine's three-minute session life.
+  bool get online {
+    final last = peer?['last_handshake_time_sec'] as int? ?? 0;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    return _path != null || (last > 0 && now - last < 180);
+  }
+
+  double? get milliseconds {
+    final us = _path?['rtt_usec'] as int? ?? 0;
+    return us == 0 ? null : us / 1000;
+  }
+
+  int get received => peer?['rx_bytes'] as int? ?? 0;
+  int get sent => peer?['tx_bytes'] as int? ?? 0;
+}
+
+/// The reply to "state".
+class Status {
+  Status(this.json);
+  final Map<String, dynamic> json;
+
+  Map<String, dynamic>? get _network => json['network'] as Map<String, dynamic>?;
+  String get version => json['version'] as String;
+  bool get running => json['running'] as bool;
+  bool get joined => _network != null;
+  String get network => _network?['network'] as String? ?? '';
+  bool get admin => _network?['admin'] as bool? ?? false;
+  String get exit => _network?['exit'] as String? ?? '';
+
+  late final List<Device> devices = _devices();
+  Device? get self => devices.where((d) => d.self).firstOrNull;
+  bool get connected => running && _tunnel != null;
+
+  /// This network's own interface; other software may run the same engine.
+  Map<String, dynamic>? get _tunnel {
+    final members = (_network?['members'] as List? ?? []).cast<Map<String, dynamic>>();
+    final own = members.where((m) => m['self'] == true).firstOrNull?['ip'];
+    return (json['tunnels'] as List)
+        .cast<Map<String, dynamic>>()
+        .where((t) => (t['addresses'] as List).contains('$own/32'))
+        .firstOrNull;
+  }
+
+  List<Device> _devices() {
+    final peers = (_tunnel?['peers'] as List? ?? []).cast<Map<String, dynamic>>();
+    final list = [
+      for (final m in (_network?['members'] as List? ?? []).cast<Map<String, dynamic>>())
+        Device(m, peers.where((p) => (p['allowed_ips'] as List).contains('${m['ip']}/32')).firstOrNull),
+    ];
+    return [...list.where((d) => d.self), ...list.where((d) => !d.self)];
+  }
+}
+
+/// A finished command: its exit code and everything it printed.
+class Result {
+  Result(this.code, this.text);
+  final int code;
+  final String text;
+  bool get ok => code == 0;
+  bool get wrongPassphrase => text.contains('incorrect passphrase');
+}
+
+/// A running command. Closing it stops the command.
+class Command {
+  Command._(this._socket, this.lines, this.result);
+  final Socket _socket;
+  final Stream<String> lines;
+  final Future<Result> result;
+  void stop() => _socket.destroy();
+}
+
+/// The xtrim programs, reached through the socket that "xtrim install" sets up.
+class Service extends ChangeNotifier {
+  Service({String? socket, this.host = const MethodChannel('xtrim/host')})
+      : socket = socket ?? Platform.environment['XTRIM_SOCKET'] ?? '/var/run/xtrim.sock';
+
+  final String socket;
+  final MethodChannel host;
+  Status? status;
+  bool installed = true;
+  bool loaded = false;
+  bool busy = false;
+
+  /// What the switch was last moved to, while the programs carry it out.
+  bool? target;
+  String? _bundled;
+  Map<String, String> names = {};
+  String computer = 'Mac';
+  Timer? _timer;
+
+  /// Received and sent, in KB/s, between the last two readings.
+  ({double down, double up})? rate;
+  ({DateTime at, int received, int sent})? _sample;
+
+  bool get outdated => status != null && _bundled != null && _bundled != status!.version;
+
+  Future<void> start() async {
+    computer = await host.invokeMethod<String>('computer') ?? computer;
+    names = (await host.invokeMapMethod<String, String>('names')) ?? {};
+    try {
+      final version = await Process.run('${await _programs()}/xtrim', ['version']);
+      _bundled = (version.stdout as String).split(' ').elementAtOrNull(1);
+    } on ProcessException {
+      _bundled = null; // a development run without the programs
+    }
+    await refresh();
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) => refresh());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<String> _programs() async => await host.invokeMethod<String>('programs') ?? '';
+
+  String? nameOf(Device d) => names[d.id] ?? (d.self ? computer : null);
+
+  Future<void> rename(Device d, String name) async {
+    name.isEmpty ? names.remove(d.id) : names[d.id] = name;
+    await host.invokeMethod('rename', {'key': d.id, 'value': name.isEmpty ? null : name});
+    notifyListeners();
+  }
+
+  Future<Command> open(String verb, [String secret = '']) async {
+    final link = await Socket.connect(InternetAddress(socket, type: InternetAddressType.unix), 0);
+    link.write('$verb\n$secret\n');
+    final lines = StreamController<String>.broadcast();
+    final done = Completer<Result>();
+    final text = StringBuffer();
+    var last = '';
+    link.cast<List<int>>().transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).listen(
+      (line) {
+        if (last.isNotEmpty) text.writeln(last);
+        last = line;
+        lines.add(line);
+      },
+      onError: (Object _) {},
+      onDone: () {
+        final code = RegExp(r'^exit (\d+)$').firstMatch(last)?.group(1);
+        if (code == null && last.isNotEmpty) text.writeln(last);
+        done.complete(Result(int.parse(code ?? '1'), text.toString()));
+        lines.close();
+        link.destroy();
+      },
+    );
+    return Command._(link, lines.stream, done.future);
+  }
+
+  Future<Result> run(String verb, [String secret = '']) async {
+    try {
+      return await (await open(verb, secret)).result;
+    } on SocketException catch (e) {
+      return Result(1, e.message);
+    }
+  }
+
+  Future<void> refresh() async {
+    try {
+      final text = (await (await open('state')).result).text;
+      final at = text.indexOf('{"version"'); // messages of the program may come first
+      if (at >= 0) status = Status(jsonDecode(text.substring(at)) as Map<String, dynamic>);
+      installed = at >= 0;
+      _measure();
+    } on SocketException {
+      installed = false;
+    }
+    loaded = true;
+    notifyListeners();
+  }
+
+  void _measure() {
+    final s = status;
+    final now = (
+      at: DateTime.now(),
+      received: s?.devices.fold<int>(0, (n, d) => n + d.received) ?? 0,
+      sent: s?.devices.fold<int>(0, (n, d) => n + d.sent) ?? 0,
+    );
+    final last = _sample;
+    final ms = last == null ? 0 : now.at.difference(last.at).inMilliseconds;
+    if (!(s?.connected ?? false) || last == null || now.received < last.received || now.sent < last.sent) {
+      rate = null;
+    } else if (ms > 0) {
+      rate = (down: (now.received - last.received) / ms, up: (now.sent - last.sent) / ms);
+    }
+    _sample = now;
+  }
+
+  Future<Result> act(String verb, [String secret = '']) async {
+    busy = true;
+    notifyListeners();
+    final result = await run(verb, secret);
+    await refresh();
+    busy = false;
+    notifyListeners();
+    return result;
+  }
+
+  Future<Result> toggle() async {
+    final on = target = !(status?.running ?? false);
+    final result = await act(on ? 'up' : 'down');
+    target = null;
+    notifyListeners();
+    return result;
+  }
+
+  /// macOS asks for the administrator password itself.
+  Future<Result> install() async {
+    final run = await Process.run('/usr/bin/osascript', [
+      '-e', 'on run argv',
+      '-e', 'do shell script quoted form of (item 1 of argv) & " install 2>&1" with administrator privileges',
+      '-e', 'end run',
+      '${await _programs()}/xtrim',
+    ]);
+    for (var i = 0; i < 10; i++) {
+      await refresh();
+      if (installed && !outdated) break;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    return Result(run.exitCode, '${run.stdout}${run.stderr}');
+  }
+
+  /// The passphrase is random and kept in the keychain, saved before the network exists.
+  Future<Result> create() async {
+    final random = Random.secure();
+    final secret = base64Url.encode(List.generate(24, (_) => random.nextInt(256)));
+    if (await host.invokeMethod<bool>('keep', {'key': 'new', 'value': secret}) != true) {
+      return Result(1, 'The keychain refused to save the passphrase.');
+    }
+    final result = await act('create', secret);
+    if (status?.joined ?? false) await keep(secret);
+    return result;
+  }
+
+  Future<String?> secret() async =>
+      await host.invokeMethod<String>('secret', {'key': status!.network}) ??
+      await host.invokeMethod<String>('secret', {'key': 'new'});
+
+  Future<void> keep(String secret) => host.invokeMethod('keep', {'key': status!.network, 'value': secret});
+
+  void menu(Map<String, Object?> state) => host.invokeMethod<void>('menu', state).ignore();
+}

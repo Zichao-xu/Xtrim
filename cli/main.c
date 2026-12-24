@@ -296,6 +296,9 @@ static int endpoint(const char *s, char *host, char *service) {
 #include "profile.h"
 #include "status.h"
 #include "terminal.h"
+#ifndef SERVICE
+#define SERVICE "/Library/LaunchDaemons/xtrim.plist"
+#endif
 static int service(char *cmd, char *name) {
     if (!name_ok(name) || strlen(name) > 240)
         return bad();
@@ -323,6 +326,14 @@ static int service(char *cmd, char *name) {
     if (eq(cmd, "logs"))
         return eq(name, "xtrim") ? run(args("tail", "-n", "80", "/var/log/xtrim.log"))
                                 : run(args("/usr/bin/log", "show", "--last", "10m", "--predicate", "process == \"axis\""));
+    if (eq(name, "xtrim")) { // launchd restarts a stopped service, so down unloads it until up or the next boot
+        char quiet[1 << 16];
+        int loaded = !child(args("launchctl", "print", unit), quiet, sizeof quiet, 1, -1);
+        if (eq(cmd, "down"))
+            return loaded ? run(args("launchctl", "bootout", unit)) : 0;
+        if (!loaded)
+            return run(args("launchctl", "bootstrap", "system", SERVICE));
+    }
     if (eq(cmd, "down"))
         return run(args("launchctl", "kill", "SIGTERM", unit));
     if (eq(cmd, "restart"))
@@ -357,7 +368,7 @@ static int install_service(void) {
         return error("install Xtrim in a path without spaces or quotes");
     char text[sizeof mesh + 1024]; // the definition around the engine path
 #ifdef __APPLE__
-    const char *file = "/Library/LaunchDaemons/xtrim.plist";
+    const char *file = SERVICE;
     snprintf(text, sizeof text,
              "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
              "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
@@ -410,7 +421,14 @@ static int onboard(int n, char **v) {
     puts("Xtrim now runs in the background and starts at boot: xtrim status shows it, xtrim down stops it.");
     return 0;
 }
+#include "control.h"
 static int cli(int n, char **v) {
+#ifdef __APPLE__
+    if (n == 1 && eq(*v, "control"))
+        return control();
+    if (n == 1 && eq(*v, "install"))
+        return install_control();
+#endif
 #ifdef __linux__
     if (n > 1 && eq(*v, "mesh") && eq(v[1], "gateway")) { v++; n--; }
     if (n && eq(*v, "gateway")) {
