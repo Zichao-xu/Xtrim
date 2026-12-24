@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          gh release download "v$VERSION" -D downloads -p SHA256SUMS -p 'xtrim[-_]*' -p 'openwrt-*'
+          gh release download "v$VERSION" -D downloads -p SHA256SUMS -p 'xtrim-*' -p 'xtrim_*' -p 'openwrt-*'
           rm downloads/*.zip
           grep -E ' (xtrim|openwrt-)[^ ]*[.](deb|rpm|zst|apk|ipk)$' downloads/SHA256SUMS > downloads/SHA256SUMS-linux
           rm downloads/SHA256SUMS

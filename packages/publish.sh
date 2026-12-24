@@ -1,19 +1,22 @@
 #!/bin/sh
 # Finish the draft that the Release workflow made: sign the Android packages with the key kept on this Mac,
-# publish every platform together and start the package feeds.
+# publish every platform together and start the package feeds. RUN names another Release run than the last good one.
+# Usage: sh packages/publish.sh [RUN]
 set -eu
 cd "$(dirname "$0")/.."
 version=$(sh packages/version.sh) tag=v$version
 keys=${XTRIM_ANDROID_KEYS:-$HOME/.local/share/xtrim-android-signing}
 cert=0345d69f6d497246807e7585aaee5f6e5970f8e9af13eb8d2774fa82fbfff7ca # installed apps only accept this one
 tools=$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/* | tail -1)
+export JAVA_HOME="${JAVA_HOME:-$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home}" # for apksigner
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-set -- $(gh run list -w release.yml -b main -s success -L 1 --json databaseId,headSha -q '.[0]|"\(.databaseId) \(.headSha)"')
-[ "$(gh release view "$tag" --json isDraft,targetCommitish -q '"\(.isDraft) \(.targetCommitish)"')" = "true $2" ] ||
-    { echo "$tag is not the draft of the last Release run" >&2; exit 1; }
-gh run download "$1" -n android -D "$tmp/apk"
+run=${1:-$(gh run list -w release.yml -b main -s success -L 1 --json databaseId -q '.[0].databaseId')}
+[ "$(gh release view "$tag" --json isDraft,targetCommitish -q '"\(.isDraft) \(.targetCommitish)"')" = \
+    "true $(gh run view "$run" --json headSha -q .headSha)" ] ||
+    { echo "$tag is not the draft of Release run $run" >&2; exit 1; }
+gh run download "$run" -n android -D "$tmp/apk"
 gh release download "$tag" -D "$tmp/out"
 cd "$tmp/out"
 grep -v 'Xtrim-Android' SHA256SUMS > "$tmp/sums" && mv "$tmp/sums" SHA256SUMS
