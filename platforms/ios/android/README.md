@@ -48,7 +48,7 @@ uses Android directional events and A/B. A held OK must not activate the
 next page. Enter an invitation with the system keyboard or a compatible
 remote keyboard, then confirm in Xtrim and approve the system VPN prompt.
 
-Check the launcher banner, initial focus, every dialog and the Wi-Fi editor
+Check the launcher banner, initial focus, every page and the Wi-Fi editor
 with no touch input. Test portrait, landscape and narrow windows on a tablet.
 Repeat with an enrolled device and a list longer than the screen, then verify
 that closing details returns focus to the selected row.

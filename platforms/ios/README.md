@@ -21,21 +21,20 @@ Long-running background and cellular performance need further testing.
 ## Larger windows and controllers
 
 Join with an invitation or reconnect with the saved identity. Once connected,
-the dashboard shows the exit picker above the devices. A phone opens device
-details on a separate page. Back returns to the list. Settings groups network
-information and protection controls.
+the dashboard shows the current rates, the exit and the devices. Details, exits
+and settings open as full pages. Back returns to the list.
 
-On iPad and Android tablets, wide landscape windows keep the list on the
-right. Selecting a device replaces the controls on the left with its details.
-Portrait and narrow windows keep a single column. TV uses a dialog and
-returns focus to the selected device.
+On iPad and Android tablets, wide landscape windows keep the device list on the
+left and show the selected device on the right. Portrait and narrow windows
+keep a single column. TV keeps a single column and returns focus to the
+selected device.
 
-The dashboard accepts touch, keyboard and directional input. In the two-column
-layout, Right moves from the connection controls to the first device. Up and
-Down move through the list, Left returns to the connection action. Enter or A
-activates the selected control. Escape or B closes the current page. With a
-single-line field focused, Up and Down leave it and the keyboard's Next action
-moves to the next control. Enter text with the system or an external keyboard.
+The dashboard accepts touch, keyboard and directional input. The arrow keys
+move between controls. On TV, Left goes from the list to the connection switch
+and Right from there to settings. Enter or A activates the selected control.
+Escape or B closes the current page. With a single-line field focused, Up and
+Down leave it and the keyboard's Next action moves to the next control. Enter
+text with the system or an external keyboard.
 
 On iOS and iPadOS, the system Game Controller framework supplies the D-pad,
 left stick and A/B button presses. Compact controllers use A/X. The iOS build

@@ -9,6 +9,8 @@ app="$dir/Payload/Xtrim.app"
 ext="$app/PlugIns/AxisTunnel.appex"
 ditto build/ios/iphoneos/Runner.app "$app"
 test -s "$ext/CoreLicenses.txt"
+# Debug symbols name the build machine's folders.
+strip -S "$app/Runner" "$ext/AxisTunnel"
 for f in "$app"/Frameworks/*.framework; do
     codesign --force --sign - --timestamp=none "$f"
 done
@@ -24,6 +26,10 @@ for f in "$ext" "$app"; do
     test -n "$(plutil -extract CFBundleName raw -expect string "$f/Info.plist")"
     codesign -d --entitlements - "$f" | grep -q 'packet-tunnel-provider'
 done
+if grep -rqa "$HOME" "$app"; then
+    echo "A path of this machine is left in the package" >&2
+    exit 1
+fi
 for key in CFBundleShortVersionString CFBundleVersion; do
     test "$(plutil -extract "$key" raw "$app/Info.plist")" = "$(plutil -extract "$key" raw "$ext/Info.plist")"
 done
