@@ -24,7 +24,7 @@ Flutter and Dart provide a shared graphical interface and connection model. The 
 
 ## macOS integration
 
-The Flutter client uses the Xtrim name and artwork. The existing native macOS client remains separate. Whether to integrate AXIS into that client or use Flutter on macOS remains open.
+The [Flutter app](../app/) bundles the Xtrim programs on macOS. The native SwiftUI app and its Go service are maintained in [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro).
 
 The app shows what the core and Mesh report. It does not add connection logic, retry policy, or path selection of its own.
 

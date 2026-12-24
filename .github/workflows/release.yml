@@ -15,63 +15,6 @@ jobs:
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
 
-  macos:
-    if: github.ref == 'refs/heads/main'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: core/go.mod
-          cache-dependency-path: core/go.sum
-      - name: Verify Go core
-        working-directory: core
-        run: |
-          go vet ./...
-          ../platforms/macos/vendor/fetch-axis.sh "$PWD"
-          go test -race -tags axis_embed ./...
-
-      - name: Build macOS app
-        working-directory: platforms/macos
-        run: |
-          brew install xcodegen
-          xcodegen generate
-          xcodebuild -project WgSense.xcodeproj -scheme WgSense \
-            -configuration Release build \
-            -destination 'platform=macOS' \
-            CODE_SIGN_IDENTITY="-" \
-            -derivedDataPath build
-
-      - name: Verify app bundle
-        run: |
-          app="platforms/macos/build/Build/Products/Release/Xtrim.app"
-          test -x "$app/Contents/Resources/libexec/wgsense-daemon"
-          test -x "$app/Contents/Resources/packaging/wgsense-install-services.sh"
-          test -x "$app/Contents/Resources/packaging/wgsense-uninstall-services.sh"
-          test -f "$app/Contents/Resources/packaging/router-sync.sh"
-          test -x "$app/Contents/Resources/bin/xtrim"
-          test "$(lipo -archs "$app/Contents/Resources/bin/xtrim")" = "arm64"
-          test -f "$app/Contents/Resources/AppIcon.icns"
-          plutil -lint "$app/Contents/Info.plist"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" = "14.0"
-          version=$(sh packages/version.sh)
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version"
-          widget="$app/Contents/PlugIns/WgSenseWidget.appex"
-          test "$(lipo -archs "$app/Contents/MacOS/Xtrim")" = "arm64"
-          test "$(lipo -archs "$widget/Contents/MacOS/WgSenseWidget")" = "arm64"
-          test "$(lipo -archs "$app/Contents/Resources/libexec/wgsense-daemon")" = "arm64"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$widget/Contents/Info.plist")" = "$version"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$widget/Contents/Info.plist")" = "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")"
-          codesign --verify --deep --strict "$app"
-
-      - name: Create install DMG
-        run: |
-          brew install create-dmg
-          chmod +x packaging/create-dmg.sh
-          packaging/create-dmg.sh platforms/macos/build/Build/Products/Release/Xtrim.app Xtrim-macOS.dmg
-      - uses: actions/upload-artifact@v4
-        with: { name: macos, path: Xtrim-macOS.dmg }
-
   mesh-darwin:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
@@ -120,7 +63,7 @@ jobs:
         with: { name: programs, path: out/* }
 
   draft:
-    needs: [checks, macos, programs]
+    needs: [checks, programs]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -128,8 +71,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: macos, path: out }
       - uses: actions/download-artifact@v4
         with: { name: programs, path: out }
       - uses: actions/download-artifact@v4

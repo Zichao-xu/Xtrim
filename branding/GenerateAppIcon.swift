@@ -4,7 +4,6 @@ import ImageIO
 import UniformTypeIdentifiers
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-let mac = root.appendingPathComponent("platforms/macos/WgSense/Assets.xcassets")
 let mobile = root.appendingPathComponent("platforms/ios")
 let ios = mobile.appendingPathComponent("ios/Runner/Assets.xcassets")
 let checking = CommandLine.arguments.contains("--check")
@@ -123,18 +122,10 @@ for offset in stride(from: 0, to: mask.bytesPerRow * mask.height, by: 4) {
     for channel in 0..<4 { bytes[offset + channel] = UInt8(alpha) }
 }
 let fullBleed = square.makeImage()!
-try generate(mac.appendingPathComponent("AppIcon.appiconset"), slots: 10, opaque: false)
 try generate(root.appendingPathComponent("app/macos/Runner/Assets.xcassets/AppIcon.appiconset"), slots: 10, opaque: false)
 try generate(ios.appendingPathComponent("AppIcon.appiconset"), slots: 19, opaque: true)
 try generate(ios.appendingPathComponent("LaunchImage.imageset"), slots: 3, launch: true, opaque: true)
-for theme in ["dark", "light"] {
-    let file = "brand-\(theme).png"
-    let data = png(render(try master(theme), 1024))
-    try persist(data, at: mac.appendingPathComponent("BrandIcon.imageset/\(file)"))
-    if theme == "dark" { try persist(data, at: mobile.appendingPathComponent("assets/\(file)")) }
-}
+try persist(png(render(dark, 1024)), at: mobile.appendingPathComponent("assets/brand-dark.png"))
 let android = mobile.appendingPathComponent("android/app/src/main/res/drawable/brand.png")
 precondition(android.resolvingSymlinksInPath().path == mobile.appendingPathComponent("assets/brand-dark.png").resolvingSymlinksInPath().path)
-
-try persist(png(mask.makeImage()!), at: mac.appendingPathComponent("ExitXtrim.imageset/ExitXtrim.png"))
-print("Xtrim: 20 macOS icons (Xtrim and Pro), 19 iOS slots, 3 launch images, 3 theme images, Android link and exit glyph OK")
+print("Xtrim: 10 macOS icons, 19 iOS slots, 3 launch images and Android link OK")

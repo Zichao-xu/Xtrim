@@ -8,55 +8,6 @@ on:
   workflow_call: # by the release, which ships the phone packages built here
 
 jobs:
-  go-core:
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: core
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: core/go.mod
-          cache-dependency-path: core/go.sum
-      - run: go build ./...
-      - run: go vet ./...
-      - run: go test ./...
-
-  macos-build:
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: platforms/macos
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: core/go.mod
-          cache-dependency-path: core/go.sum
-      - name: Verify HUD model and motion
-        working-directory: .
-        run: |
-          ./tests/appearance/check.sh "${{ runner.temp }}/wgsense-region-colors"
-          ./tests/hud/check-monitor.sh
-          ./tests/hud/check-motion.sh
-      - name: Verify product README
-        working-directory: .
-        run: |
-          python3 tests/docs/check-readme.py
-          python3 docs/images/check-media.py --static
-      - name: Verify spacing, type and radius tokens
-        working-directory: .
-        run: python3 tests/tokens/tokens.py platforms/macos/WgSense --check
-      - name: Verify all app icon representations
-        working-directory: .
-        run: xcrun swift branding/GenerateAppIcon.swift --check
-      - run: brew install xcodegen
-      - run: xcodegen generate
-      - run: xcodebuild -project WgSense.xcodeproj -scheme WgSense -configuration Debug build -destination 'platform=macOS' CODE_SIGN_IDENTITY="-" -derivedDataPath build
-      - name: Verify native light and dark brand artwork
-        run: zsh ../../tests/branding/check-appearance.sh build/Build/Products/Debug/Xtrim.app build/brand-checks
-
   xtrim: # the programs: client, Mesh and the pinned AXIS engine
     strategy:
       fail-fast: false
@@ -104,6 +55,10 @@ jobs:
           echo "$GITHUB_WORKSPACE/flutter-sdk/bin" >> "$GITHUB_PATH"
           # Xcode checks the vendored sources before its build phases run.
           sh vendor/fetch-axis.sh
+      - name: Verify Xtrim icon catalogs
+        if: matrix.target == 'ios'
+        working-directory: .
+        run: xcrun swift branding/GenerateAppIcon.swift --check
       - name: Verify the shared Flutter dashboard
         run: |
           flutter pub get --enforce-lockfile

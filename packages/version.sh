@@ -1,3 +1,6 @@
 #!/bin/sh
-# The one version of a release. The Mac app is built from it, tests/docs/check-readme.py compares the phone app.
-sed -n 's/.*MARKETING_VERSION: "\(.*\)"/\1/p' "$(dirname "$0")/../platforms/macos/project.yml" | sort -u
+set -eu
+cd "$(dirname "$0")/.."
+version=$(awk '/^version: / {split($2,v,"[.]"); if ($2 == v[1] ".0.0+" v[1] && v[1] ~ /^[0-9]+$/) print v[1]}' platforms/ios/pubspec.yaml)
+test -n "$version"
+printf '%s\n' "$version"

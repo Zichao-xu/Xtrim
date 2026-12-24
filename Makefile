@@ -15,6 +15,7 @@ endif
 axis:
 	sh axis.sh
 test: axis
+	version=$$(sh packages/version.sh) && test -f "docs/releases/v$$version.md" && grep -Fq "version: \"$$version.0.0+$$version\"" app/pubspec.lock
 	sh mesh/tests/exit-routes.sh
 	sh cli/test.sh
 	python3 mesh/tests/reasons.py

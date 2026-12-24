@@ -6,8 +6,8 @@
 - **组成：** Xtrim 分为二进制和 App。二进制负责组网、连接、后台服务和更新，可以单独用在服务器和路由器上；App 只是它的界面，不另写一套逻辑。手机系统不允许 App 另带后台程序，因此把同一份代码编进 App。
 - **取用方式：** Xtrim 固定使用某个 AXIS 版本，可以单独更新核心，更新失败自动退回。
 - **命名：** 原来的 `axis` 客户端现在是 `xtrim`，组网程序是 `xtrim-mesh`；AXIS 的引擎 `axis-tun` 现在是 `axis`。三个文件放在同一个目录。
-- **Mac：** 现在的 Mac 版改为 Xtrim Pro，只修严重问题。新的 Mac 版用 Flutter 开发，默认走用户态；内核驱动只放在 Pro。
-- **发版：** 所有平台一起发，一个版本号、一个发布页，步骤见 [packages](../packages/README.md)。
+- **Mac：** 原生 Mac 版独立维护于 [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro)，只修严重问题。新的 Mac 版用 Flutter 开发，默认走用户态；内核驱动只放在 Pro。
+- **发版：** 普通版各平台一起发，Pro 独立发版。普通版共用一个版本号、一个发布页，步骤见 [packages](../packages/README.md)。
 - **不做迁移：** 拆分后，现有设备重新组网一次，不留兼容代码。
 - **不变的标识：** 手机 App 和现有 Mac 版的系统标识，以及组网协议内部的标记。
 
@@ -22,7 +22,7 @@
 | `app/` | 新的 Mac 版 App；主题、造型和标识直接引用手机 App 的代码，`sh app/build.sh` 构建 |
 | `mesh/` | `xtrim-mesh`：找设备、打洞、中继、成员和出口；`mesh/ios` 供手机 App 编入 |
 | `packages/` | Linux 和 OpenWrt 安装包、软件源、WinGet |
-| `platforms/`、`core/` | 现有的手机 App 和 Mac 版，位置暂时不变 |
+| `platforms/` | 手机、平板和电视 App |
 
 ## 界面分工
 
@@ -35,12 +35,10 @@
 - **iPadOS 和安卓平板。** 横屏宽窗口左侧是列表，右侧是所选设备。竖屏和窄分屏回到单栏。旋转时保留选择。
 - **Android TV。** 单栏，保留电视安全边距和大字。只有遥控器所在的一处反色。上下键选择，左键到开关，再按右键到设置，返回后焦点留在原设备上。
 - **Mac。** 左侧是可搜索的设备列表，右侧是本机、所选设备或出口。右键菜单提供快捷操作，详情保留相同入口。出口失效后仍可停用。只有改名、移除、口令和错误详情使用小窗。
-- **Mac Pro。** 保留原有模块、链路仪表和专业控制。普通版只展示当前连接需要的数据。
+- **Xtrim Pro。** 保留原有模块、链路仪表和专业控制。普通版只展示当前连接需要的数据。
 
 ## 还没做
 
 - **WinGet 和引擎热更新：** 仍是 AXIS 的旧地址和旧文件名（`packages/scripts/winget.py`、`engine-feed.sh`、`cli/engineupdate`）。软件源已改由 Xtrim 发布，见 [packages](../packages/README.md)。
 - **新的 Mac 版：** 只在本机构建，还没有签名和公开发布；添加设备要复制邀请码，设备名称只保存在本机。
 - **手机 App：** 仍使用 `platforms/ios/vendor` 固定的旧版 AXIS，之后改用 `mesh/ios` 和 `axis.sh`。
-- **现有目录调整：** 等进行中的 iPhone 工作合并后，再把 Mac 版移到 `pro/`，手机 App 移到 `app/`。
-- **命令重名：** Mac 版自带的 `core/cmd/xtrim` 届时改名 `xtrim-pro`。
