@@ -1,6 +1,6 @@
 # Xtrim 品牌图标
 
-项目首页和 App 图标使用同一对 1024 × 1024 的 PBR 正面母图。深色版 [xtrim-dark.png](xtrim-dark.png) 用橙色短线，浅色版 [xtrim-light.png](xtrim-light.png) 用朱红短线。两图均为 sRGB，图形贴边，四角透明，无摄影棚背景。替换时保留两款各自的中心切口和高光。
+项目首页和 App 图标使用同一对 1024 × 1024 的 PBR 正面母图。深色版 [xtrim-dark.png](xtrim-dark.png) 统一使用高对比度黑底、亮白双刃和橙色短线，浅色版 [xtrim-light.png](xtrim-light.png) 用朱红短线。两图均为 sRGB，图形贴边，四角透明，无摄影棚背景。替换时保留两款各自的中心切口和高光。
 
 在仓库根目录运行
 
