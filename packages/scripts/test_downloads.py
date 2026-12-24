@@ -25,8 +25,8 @@ class Downloads(unittest.TestCase):
         names = [n.replace("57.0.0", "58.0.0") for n in self.assets if not n.endswith(".dmg")]
         result = render("v58", names, "# Xtrim v58\n\nChanges")
         self.assertCountEqual(re.findall(r"/releases/download/v58/([^)]*)\)", result), names)
-        self.assertNotIn("Mac 图形版", result)
-        self.assertIn("Mac 命令行", result)
+        self.assertNotIn(".dmg)", result)
+        self.assertIn("xtrim-darwin-arm64.zip", result)
         self.assertTrue(result.endswith("Changes"))
         for inventory in (names + ["new.zip"], [n for n in names if n != "Xtrim-Android.apk"]):
             with self.assertRaises(ValueError):
