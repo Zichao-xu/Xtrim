@@ -92,11 +92,16 @@ class _HomeState extends State<Home> {
       const SizedBox(width: 84),
       Transform.scale(
         scale: .72,
-        child: Switch.adaptive(
-          value: service.target ?? s.running,
-          activeTrackColor: context.live,
-          activeThumbColor: context.thumb,
-          onChanged: service.busy ? null : (_) => attempt(context, service.toggle()),
+        child: MergeSemantics(
+          child: Semantics(
+            label: t('连接网络', 'Connect'),
+            child: Switch.adaptive(
+              value: service.target ?? s.running,
+              activeTrackColor: context.live,
+              activeThumbColor: context.thumb,
+              onChanged: service.busy ? null : (_) => attempt(context, service.toggle()),
+            ),
+          ),
         ),
       ),
       const SizedBox(width: 4),

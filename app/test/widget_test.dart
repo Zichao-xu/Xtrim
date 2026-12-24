@@ -191,6 +191,12 @@ void main() {
     expect(find.text('No device in this network can be an exit yet'), findsOneWidget);
   });
 
+  testWidgets('a screen reader hears what the switch is for', (tester) async {
+    final handle = tester.ensureSemantics();
+    await show(tester, state());
+    expect(tester.getSemantics(find.byType(Switch).first), isSemantics(label: '连接网络', hasToggledState: true));
+    handle.dispose();
+  });
   testWidgets('settings shows this Mac and opens its name editor', (tester) async {
     await show(tester, state());
     await tester.tap(find.byTooltip('设置'));

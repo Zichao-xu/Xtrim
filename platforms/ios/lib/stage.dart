@@ -9,8 +9,8 @@ import 'look.dart';
 /// two crossed blades that run from its rim out over the right edge, on an even
 /// field of dots. Outlines while nothing is connected; a sweep while it
 /// connects; then the wide blade is what arrives and the narrow one what
-/// leaves. At full rate a blade reaches the rim, and light runs along it. It
-/// moves only when something changes.
+/// leaves. At full rate a blade reaches the rim. Light runs along both when a
+/// rate moves a step; otherwise the stage rests.
 class Stage extends StatefulWidget {
   const Stage({
     super.key,
@@ -77,8 +77,10 @@ class _StageState extends State<Stage> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(Stage old) {
     super.didUpdateWidget(old);
-    final traffic = level(widget.down) + level(widget.up) > 0;
-    if (widget.on && traffic && !_still && _frame.flow == 0) _frame.flow = 1;
+    final changed =
+        level(widget.down) != level(old.down) ||
+        level(widget.up) != level(old.up);
+    if (widget.on && changed && !_still && _frame.flow == 0) _frame.flow = 1;
     _wake();
   }
 
@@ -288,7 +290,6 @@ class _StagePainter extends CustomPainter {
             colors: [fill(1), fill(.25)],
           ).createShader(Rect.fromLTRB(tail, -h, r * 1.3, h)),
       );
-      // Light that follows the traffic.
       final t = busy > .5 ? frame.sweep : 1 - frame.flow;
       final light = busy > .5 ? .4 : (frame.flow > 0 ? .2 : 0.0);
       if (light > 0) {

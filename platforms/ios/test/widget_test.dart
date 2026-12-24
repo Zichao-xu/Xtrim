@@ -41,6 +41,76 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+  testWidgets('rates stay apart at every text size', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final width in [320.0, 402.0]) {
+      for (final scale in [1.0, 1.4, 2.0, 3.1]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: appearance(Brightness.dark),
+            home: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              child: const Scaffold(
+                body: Traffic(labels: ('接收', '发送'), down: 999.9, up: 888.8),
+              ),
+            ),
+          ),
+        );
+        final page = Offset.zero & Size(width, 800);
+        final down = [tester.getRect(find.text('999.9'))];
+        final up = tester.getRect(find.text('888.8'));
+        for (final unit in find.text('KB/s').evaluate()) {
+          down.add(tester.getRect(find.byWidget(unit.widget)));
+        }
+        expect(down[0].overlaps(up) || down[1].overlaps(up), isFalse);
+        expect(page.intersect(down[1]), down[1]);
+        expect(page.intersect(down[2]), down[2]);
+      }
+    }
+  });
+  testWidgets('the stage rests while a rate keeps its step', (tester) async {
+    final theme = appearance(Brightness.dark);
+    Future<void> show(double rate) => tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: Stage(
+          size: const Size(800, 600),
+          on: true,
+          down: rate,
+          up: 1,
+          child: const SizedBox(),
+        ),
+      ),
+    );
+    await show(500);
+    await tester.pumpAndSettle();
+    await show(520);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.hasRunningAnimations, isFalse);
+    await show(5000);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpAndSettle();
+  });
+  testWidgets('a screen reader hears what the switch is for', (tester) async {
+    final handle = tester.ensureSemantics();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('xtrim/mesh'),
+      (call) async => {'state': 'off', 'saved': true},
+    );
+    await tester.pumpWidget(const XtrimApp());
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.byType(Switch)),
+      isSemantics(label: '我的网络', hasToggledState: true, isToggled: false),
+    );
+    handle.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('the plain look is chosen in settings and remembered', (
     tester,
   ) async {

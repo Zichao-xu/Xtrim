@@ -54,7 +54,7 @@ class _DashboardState extends State<Dashboard> {
   static const channel = MethodChannel('xtrim/mesh');
 
   /// The part of the connected page left open for the stage.
-  static const _open = 176.0;
+  static const _open = 120.0;
   static const network = '我的网络';
   Timer? timer;
   bool polling = false, busy = false, joined = false;
@@ -891,11 +891,16 @@ class _DashboardState extends State<Dashboard> {
     child: Row(
       children: [
         if (joined) ...[
-          Switch.adaptive(
-            value: running,
-            activeTrackColor: context.live,
-            activeThumbColor: context.thumb,
-            onChanged: press == null ? null : (_) => press!(),
+          MergeSemantics(
+            child: Semantics(
+              label: network,
+              child: Switch.adaptive(
+                value: running,
+                activeTrackColor: context.live,
+                activeThumbColor: context.thumb,
+                onChanged: press == null ? null : (_) => press!(),
+              ),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1212,7 +1217,7 @@ class _DashboardState extends State<Dashboard> {
               // In the open part of an upright page, else beside the list.
               y: !connected || size.width > size.height
                   ? null
-                  : inset + 64 + _open * .55,
+                  : inset + 64 + _open * .4,
               child: Stack(
                 fit: StackFit.expand,
                 children: [

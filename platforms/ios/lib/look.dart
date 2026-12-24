@@ -256,6 +256,7 @@ class Traffic extends StatelessWidget {
     Widget line(List<Widget> children) => Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
+      mainAxisSize: plain ? MainAxisSize.max : MainAxisSize.min,
       children: children,
     );
     if (plain) return line([Expanded(child: name), ...value]);
@@ -263,7 +264,7 @@ class Traffic extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         name,
-        line(value),
+        FittedBox(fit: BoxFit.scaleDown, child: line(value)),
         const SizedBox(height: 5),
         Row(
           children: [
@@ -307,12 +308,26 @@ class Traffic extends StatelessWidget {
     // On the page itself: the stage behind it shows the same two rates.
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Expanded(child: readings.first),
-          const SizedBox(width: 28),
-          Expanded(child: readings.last),
-        ],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Large text needs a line for each: 999.9 KB/s is 110 wide.
+          final wide = MediaQuery.textScalerOf(context).scale(110);
+          return wide > (box.maxWidth - 28) / 2
+              ? Column(
+                  children: [
+                    readings.first,
+                    const SizedBox(height: 14),
+                    readings.last,
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: readings.first),
+                    const SizedBox(width: 28),
+                    Expanded(child: readings.last),
+                  ],
+                );
+        },
       ),
     );
   }
