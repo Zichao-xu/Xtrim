@@ -24,19 +24,23 @@ def render(tag, names, body):
     mac = ""
     if "Xtrim-macOS.dmg" in remaining:
         mac = "- Mac 图形版（macOS 14 及以上） · " + link("Apple 芯片（M 系列）", "Xtrim-macOS.dmg") + "\n"
-    guide = f"""## 按设备下载
+    guide = f"""## App 下载（图形界面）
 
-**手机、平板和电视**
+想打开应用直接操作，请选这里。本版 Windows 仅提供命令行程序。
 
-- Android 9 及以上（64 位） · **{link("通用版（推荐）", "Xtrim-Android.apk")}** · {link("仅 ARM64", "Xtrim-Android-arm64.apk")} · {link("仅 x86_64", "Xtrim-Android-x86_64.apk")}
+- Android 手机、平板和电视（Android 9 及以上，64 位） · **{link("通用版（推荐）", "Xtrim-Android.apk")}** · {link("仅 ARM64", "Xtrim-Android-arm64.apk")} · {link("仅 x86_64", "Xtrim-Android-x86_64.apk")}
 - iPhone 和 iPad（系统 15 及以上） · {link("下载 IPA", "Xtrim-iOS.ipa")}，需自行签名
+{mac}
+## 二进制下载（命令行和系统软件包）
 
-**Windows 和 Mac**
+以下程序没有图形界面，可在终端里使用，也可部署到服务器或路由器。
 
-{mac}- Windows 命令行 · {pair("xtrim-windows-{}.zip", ("Intel / AMD 64 位（大多数电脑）", "ARM64（如骁龙）"))}
+**Windows 和 Mac（ZIP）**
+
+- Windows 命令行 · {pair("xtrim-windows-{}.zip", ("Intel / AMD 64 位（大多数电脑）", "ARM64（如骁龙）"))}
 - Mac 命令行 · {pair("xtrim-darwin-{}.zip", ("Intel", "Apple 芯片（M 系列）"))}
 
-**Linux**
+**Linux 服务器和电脑**
 
 Intel 和 AMD 处理器选 x64，64 位 ARM 处理器选 ARM64。
 
@@ -53,7 +57,11 @@ Intel 和 AMD 处理器选 x64，64 位 ARM 处理器选 ARM64。
 - opkg（IPK） · {pair(f"openwrt-xtrim_{version}-1_{{}}.ipk", router, router)}
 - apk（APK） · {pair(f"openwrt-xtrim-{version}-r1_{{}}.apk", router, router)}
 
-[Linux 和 OpenWrt 软件源](https://zichao-xu.github.io/Xtrim/) · {link("文件校验值（SHA256）", "SHA256SUMS")}"""
+[Linux 和 OpenWrt 软件源](https://zichao-xu.github.io/Xtrim/)
+
+## 文件校验
+
+{link("下载 SHA256 校验值", "SHA256SUMS")}（含 App 和二进制文件）"""
     if remaining:
         raise ValueError(f"Unlisted release assets: {sorted(remaining)}")
     title = f"# Xtrim {tag}"
