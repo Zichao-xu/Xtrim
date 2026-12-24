@@ -44,11 +44,7 @@ void main() {
     addTearDown(tester.view.reset);
     void checkExitButton() {
       final button = find.widgetWithText(OutlinedButton, '停用出口并重新连接');
-      expect(tester.getSize(button), const Size(276, 48));
-      expect(
-        tester.widget<OutlinedButton>(button).style!.shape!.resolve({}),
-        cut,
-      );
+      expect(tester.getSize(button).height, 48);
     }
 
     final id = 'a' * 64;
@@ -156,9 +152,9 @@ void main() {
       );
       await tester.pumpWidget(const XtrimApp());
       await tester.pumpAndSettle();
-      expect(find.text('VPN 已启动'), findsOneWidget);
+      expect(find.text('VPN 已启动'), findsWidgets);
       expect(find.text('0 / 0 在线'), findsNothing);
-      expect(find.text('等待对端'), findsNothing);
+      expect(find.text('等待其他设备'), findsNothing);
       reply = {
         'state': 'up',
         'saved': true,
@@ -169,32 +165,29 @@ void main() {
       };
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      expect(
-        find.descendant(of: find.byType(LinkStage), matching: find.text('已连接')),
-        findsOneWidget,
-      );
+      expect(find.text('已连接'), findsOneWidget);
       expect(find.text('1 / 1 在线'), findsOneWidget);
       reply = {'state': 'up', 'saved': true, 'reconnect': true};
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      expect(find.text('状态同步中'), findsOneWidget);
+      expect(find.textContaining('请断开再连接一次'), findsOneWidget);
       expect(find.text('已连接'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
   for (final mode in Brightness.values) {
-    for (final (size, top, showMark) in const [
-      (Size(320, 568), 20.0, false),
-      (Size(375, 812), 44.0, false),
-      (Size(390, 844), 47.0, false),
-      (Size(414, 896), 48.0, false),
-      (Size(393, 852), 59.0, true),
-      (Size(430, 932), 59.0, true),
-      (Size(402, 874), 62.0, true),
-      (Size(440, 956), 62.0, true),
-      (Size(420, 912), 68.0, true),
-      (Size(852, 393), 0.0, false),
+    for (final (size, top) in const [
+      (Size(320, 568), 20.0),
+      (Size(375, 812), 44.0),
+      (Size(390, 844), 47.0),
+      (Size(414, 896), 48.0),
+      (Size(393, 852), 59.0),
+      (Size(430, 932), 59.0),
+      (Size(402, 874), 62.0),
+      (Size(440, 956), 62.0),
+      (Size(420, 912), 68.0),
+      (Size(852, 393), 0.0),
     ]) {
       testWidgets(
         'Dashboard and settings $mode at $size',
@@ -257,94 +250,38 @@ void main() {
             await tester.pumpAndSettle();
           }
 
-          expect(find.bySemanticsLabel('Xtrim'), findsOneWidget);
-          expect(
-            find.image(AssetImage('assets/brand-${mode.name}.png')),
-            findsOneWidget,
-          );
-          final wordmark = find.byWidgetPredicate(
-            (w) =>
-                w is Image &&
-                w.image == const AssetImage('assets/XtrimWordmark.png'),
-          );
-          if (showMark &&
-              Theme.of(tester.element(find.byType(Scaffold).first)).platform ==
-                  TargetPlatform.iOS) {
-            final rect = tester.getRect(wordmark);
-            expect(rect.center.dx, moreOrLessEquals(size.width / 2));
-            expect(rect.bottom, lessThan(top));
-            expect(rect.width, lessThan(100));
-          } else {
-            expect(wordmark, findsNothing);
-          }
           expect(
             tester.getRect(find.byTooltip('设置')).top,
             greaterThanOrEqualTo(top),
           );
           expect(find.text('3 / 4 在线'), findsOneWidget);
-          final stage = find.byType(LinkStage);
+          // One action, centred, with the state above it.
           void checkDisconnected() {
-            final action = find.byType(ElevatedButton);
-            expect(tester.getSize(action).height, greaterThanOrEqualTo(56));
-            final style = tester.widget<ElevatedButton>(action).style!;
+            final action = tester.getRect(find.byType(FilledButton));
+            expect(action.height, greaterThanOrEqualTo(48));
+            expect(action.center.dx, moreOrLessEquals(size.width / 2));
+            expect(find.text('未连接'), findsNWidgets(2));
             expect(
-              style.backgroundColor!.resolve({})!.a,
-              inExclusiveRange(0, 1),
+              tester.getRect(find.text('未连接').last).bottom,
+              lessThan(action.top),
             );
-            expect(style.elevation!.resolve({}), greaterThan(0));
-            final text = tester.getRect(find.text('未连接').first);
-            final graphic = tester.getRect(stage);
-            expect(tester.getSize(action).width, graphic.width);
-            expect(tester.getRect(action).top, greaterThan(text.bottom));
-            expect(graphic.contains(text.center), isTrue);
           }
 
-          final disconnect = find.byType(OutlinedButton);
-          expect(tester.getSize(disconnect).height, greaterThanOrEqualTo(44));
-          expect(
-            tester.getRect(stage).contains(tester.getCenter(disconnect)),
-            isTrue,
-          );
-          expect(
-            tester
-                .getRect(stage)
-                .contains(tester.getCenter(find.text('已连接').first)),
-            isTrue,
-          );
           expect(
             tester.getRect(find.text('出口节点')).bottom,
             lessThan(tester.getRect(find.text('网络设备')).top),
           );
-          final canvas = find.descendant(
-            of: stage,
-            matching: find.byWidgetPredicate(
-              (w) => w is CustomPaint && w.painter is LinkProjection,
-            ),
-          );
-          LinkProjection projection() =>
-              tester.widget<CustomPaint>(canvas).painter! as LinkProjection;
-          final bounds = tester.getRect(canvas);
-          expect(bounds.width, greaterThan(tester.getSize(stage).width));
-          final gesture = await tester.startGesture(
-            bounds.centerRight - const Offset(80, 0),
-          );
-          await gesture.moveBy(const Offset(30, 0));
-          await gesture.moveBy(const Offset(50, 0));
+          await tester.tap(find.byType(Switch));
+          await tester.pump(const Duration(seconds: 1));
           await tester.pumpAndSettle();
-          expect(projection().tilt, greaterThan(0));
-          await gesture.up();
-          await tester.pumpAndSettle();
-          expect(projection().tilt, 0);
-          await tap('断开连接');
           for (final label in ['—', '接收', '网络设备', '出口节点', '已断开']) {
             expect(find.text(label), findsNothing);
           }
-          expect(projection().level, 0);
           checkDisconnected();
           await tap('连接网络');
           await tap('家庭存储');
           expect(find.text('24 毫秒'), findsOneWidget);
-          await tap('复制地址');
+          await tap('192.0.2.3');
           expect(clipboard, '192.0.2.3');
           expect(find.text('已复制地址'), findsOneWidget);
           await tester.pump(const Duration(seconds: 5));
@@ -400,7 +337,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(invitation, ticket);
-    expect(find.text('等待对端'), findsOneWidget);
+    expect(find.text('等待其他设备'), findsOneWidget);
     expect(find.text('已连接'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });

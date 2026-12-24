@@ -77,7 +77,8 @@ void main() {
     'TV device list scrolls, opens details and returns to the same peer',
     (t) async {
       await launch(t, const Size(960, 540), tv: true, count: 16);
-      await key(t, LogicalKeyboardKey.arrowRight);
+      await key(t, LogicalKeyboardKey.arrowDown);
+      await key(t, LogicalKeyboardKey.arrowDown);
       for (int i = 1; i <= 16; i++) {
         expect(focused(t, find.text('设备 $i')), isTrue, reason: 'device $i');
         expect(t.getCenter(find.text('设备 $i')).dy, inInclusiveRange(27, 513));
@@ -85,14 +86,17 @@ void main() {
       }
       await key(t, LogicalKeyboardKey.gameButtonA);
       expect(find.text('网络地址'), findsOneWidget);
-      for (final label in ['设为出口节点并重连', '开启纯良并重连', '复制地址']) {
+      for (final label in ['192.0.2.17', '设为出口节点并重连', '开启纯良并重连']) {
         await key(t, LogicalKeyboardKey.arrowDown);
-        expect(focused(t, find.text(label)), isTrue, reason: label);
+        expect(focused(t, find.text(label).last), isTrue, reason: label);
       }
       await key(t, LogicalKeyboardKey.gameButtonB);
       expect(focused(t, find.text('设备 16')), isTrue);
       await key(t, LogicalKeyboardKey.arrowLeft);
-      expect(focused(t, find.text('断开连接')), isTrue);
+      expect(
+        primaryFocus!.context!.findAncestorWidgetOfExactType<Switch>(),
+        isNotNull,
+      );
       await t.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -136,17 +140,14 @@ void main() {
       ]) {
         t.view.physicalSize = size;
         await t.pumpAndSettle();
-        final status = t.getRect(find.byType(LinkStage));
-        final devices = t.getRect(find.text('网络设备'));
         expect(
-          size.width > size.height
-              ? status.right < devices.left
-              : status.bottom < devices.top,
-          isTrue,
+          t.getRect(find.byType(Switch)).bottom,
+          lessThan(t.getRect(find.text('网络设备')).top),
         );
-        if (size.width > size.height) {
-          expect(devices.center.dy, closeTo(status.top + 22, 4));
-        }
+        expect(
+          find.text('点一台设备查看详情'),
+          size.width > size.height ? findsOneWidget : findsNothing,
+        );
         await t.tap(find.byTooltip('设置'));
         await t.pumpAndSettle();
         await t.tap(find.text('自动守护'));
@@ -214,7 +215,8 @@ void main() {
     Color? nameColor(int row) =>
         t.widget<Text>(find.text('设备 $row')).style?.color;
     final normal = nameColor(1);
-    await key(t, LogicalKeyboardKey.arrowRight);
+    await key(t, LogicalKeyboardKey.arrowDown);
+    await key(t, LogicalKeyboardKey.arrowDown);
     final selected = nameColor(1);
     expect(selected, isNot(normal));
     expect(nameColor(2), normal);
@@ -228,9 +230,8 @@ void main() {
     'TV settings can be edited and cancelled without touching the screen',
     (t) async {
       await launch(t, const Size(960, 540), tv: true, count: 2);
-      for (int i = 0; i < 3; ++i) {
-        await key(t, LogicalKeyboardKey.arrowUp);
-      }
+      await key(t, LogicalKeyboardKey.arrowUp);
+      await key(t, LogicalKeyboardKey.arrowRight);
       expect(focused(t, find.byIcon(Icons.settings_outlined)), isTrue);
       await key(t, LogicalKeyboardKey.select);
       await key(t, LogicalKeyboardKey.arrowDown);
@@ -273,7 +274,7 @@ void main() {
       void expectRing() {
         final surface = find
             .descendant(
-              of: find.byType(ElevatedButton),
+              of: find.byType(FilledButton),
               matching: find.byType(Material),
             )
             .first;

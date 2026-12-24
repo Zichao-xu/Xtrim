@@ -186,7 +186,7 @@ void main() {
     service.status = Status(json);
     await tester.pumpWidget(XtrimApp(service: service));
     expect(find.byType(DevicePane), findsNothing);
-    expect(tester.widget<ListTile>(find.widgetWithText(ListTile, 'No exit')).onTap, isNotNull);
+    expect(tester.widget<Pick>(find.widgetWithText(Pick, 'No exit')).onTap, isNotNull);
     expect(find.text('Unavailable'), findsOneWidget);
     expect(find.text('No device in this network can be an exit yet'), findsOneWidget);
   });

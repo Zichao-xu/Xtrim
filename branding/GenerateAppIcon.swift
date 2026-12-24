@@ -131,10 +131,10 @@ for theme in ["dark", "light"] {
     let file = "brand-\(theme).png"
     let data = png(render(try master(theme), 1024))
     try persist(data, at: mac.appendingPathComponent("BrandIcon.imageset/\(file)"))
-    try persist(data, at: mobile.appendingPathComponent("assets/\(file)"))
+    if theme == "dark" { try persist(data, at: mobile.appendingPathComponent("assets/\(file)")) }
 }
 let android = mobile.appendingPathComponent("android/app/src/main/res/drawable/brand.png")
 precondition(android.resolvingSymlinksInPath().path == mobile.appendingPathComponent("assets/brand-dark.png").resolvingSymlinksInPath().path)
 
 try persist(png(mask.makeImage()!), at: mac.appendingPathComponent("ExitXtrim.imageset/ExitXtrim.png"))
-print("Xtrim: 20 macOS icons (Xtrim and Pro), 19 iOS slots, 3 launch images, 4 theme images, Android link and exit glyph OK")
+print("Xtrim: 20 macOS icons (Xtrim and Pro), 19 iOS slots, 3 launch images, 3 theme images, Android link and exit glyph OK")
