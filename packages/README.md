@@ -28,9 +28,11 @@ macOS and Windows: unpack the release ZIP and keep its files together. Direct do
 
 Xtrim clients ship together, independently of Xtrim Pro, under one version and one `vN` tag.
 
-1. Raise the version in [pubspec.yaml](../platforms/ios/pubspec.yaml), write `docs/releases/vN.md` and push to `main`. Refresh the Flutter lockfile in app/ and run make test.
+1. Raise the version in [pubspec.yaml](../platforms/ios/pubspec.yaml), write the changes in `docs/releases/vN.md` without a download table and push to `main`. Refresh the Flutter lockfile in app/ and run make test.
 2. Start [Release](../.github/workflows/release.yml). It runs every check, builds all platforms from that commit and collects them in a draft.
-3. Run `sh packages/publish.sh` on the Mac that holds the Android key. It signs the Android packages, publishes the release and starts [Package feeds](../.github/workflows/feeds.yml), which signs the six Linux and OpenWrt repositories, installs from them and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online.
+3. Run `sh packages/publish.sh` on the Mac that holds the Android key. It signs and uploads the Android packages, generates the [download guide](scripts/downloads.py) from the final draft assets, publishes the release and starts [Package feeds](../.github/workflows/feeds.yml), which signs the six Linux and OpenWrt repositories, installs from them and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online.
+
+If a package is missing or has no download label, publication stops with the draft intact. Update the guide when changing package formats or OS requirements.
 
 Mac v57 and earlier check this repository for updates. Coordinate the first post-split release with [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro). Attach its transition build as `Xtrim-macOS.dmg` to the draft before signing and publishing. Keep that filename reserved for the native app. New Pro builds check their own repository.
 

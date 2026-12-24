@@ -18,6 +18,7 @@ run=${1:-$(gh run list -w release.yml -b main -s success -L 1 --json databaseId 
     { echo "$tag is not the draft of Release run $run" >&2; exit 1; }
 gh run download "$run" -n android -D "$tmp/apk"
 gh release download "$tag" -D "$tmp/out"
+guide=$PWD/packages/scripts/downloads.py
 cd "$tmp/out"
 grep -v 'Xtrim-Android' SHA256SUMS > "$tmp/sums" && mv "$tmp/sums" SHA256SUMS
 shasum -a 256 --quiet -c SHA256SUMS
@@ -30,5 +31,7 @@ for pair in app-release:Xtrim-Android app-arm64-v8a-release:Xtrim-Android-arm64 
     shasum -a 256 "$apk" >> SHA256SUMS
 done
 gh release upload "$tag" -R Zichao-xu/Xtrim --clobber Xtrim-Android*.apk SHA256SUMS
-gh release edit "$tag" -R Zichao-xu/Xtrim --draft=false --latest
+gh release view "$tag" -R Zichao-xu/Xtrim --json tagName,assets,body > "$tmp/release.json"
+python3 "$guide" < "$tmp/release.json" > "$tmp/notes.md"
+gh release edit "$tag" -R Zichao-xu/Xtrim --notes-file "$tmp/notes.md" --draft=false --latest
 gh workflow run feeds.yml -R Zichao-xu/Xtrim --ref main -f version="$version"
