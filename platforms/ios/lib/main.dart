@@ -63,7 +63,7 @@ class _DashboardState extends State<Dashboard> {
   Device? get gateway => devices.where((d) => d.exitId == selected).firstOrNull;
   double? sampleTime;
   int rx = 0, tx = 0;
-  String? down, up;
+  double? down, up; // KB/s
 
   bool get running => state == 'up' || state == 'starting';
   bool get missingReport => state == 'up' && address.isEmpty;
@@ -200,8 +200,8 @@ class _DashboardState extends State<Dashboard> {
           down = up = null;
         } else if (t > sampleTime!) {
           final elapsed = t - sampleTime!;
-          down = ((received - rx) / elapsed / 1000).toStringAsFixed(1);
-          up = ((sent - tx) / elapsed / 1000).toStringAsFixed(1);
+          down = (received - rx) / elapsed / 1000;
+          up = (sent - tx) / elapsed / 1000;
         }
         sampleTime = t;
         rx = received;
@@ -485,7 +485,10 @@ class _DashboardState extends State<Dashboard> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     SwitchListTile.adaptive(
-                                      activeTrackColor: live,
+                                      activeTrackColor: ink,
+                                      activeThumbColor: Theme.of(
+                                        context,
+                                      ).colorScheme.onPrimary,
                                       autofocus: joined,
                                       contentPadding: EdgeInsets.zero,
                                       secondary: const Icon(
@@ -638,7 +641,7 @@ class _DashboardState extends State<Dashboard> {
         children: [
           ListTile(
             title: const Text('不使用出口'),
-            trailing: selected.isEmpty ? Icon(Icons.check, color: live) : null,
+            trailing: selected.isEmpty ? Icon(Icons.check, color: ink) : null,
             enabled: !managed && !busy,
             onTap: () => Navigator.pop(context, ''),
           ),
@@ -647,7 +650,7 @@ class _DashboardState extends State<Dashboard> {
               title: Text(d.name),
               subtitle: Text(d.active ? d.ip : '${d.ip} · 离线'),
               trailing: selected == d.exitId
-                  ? Icon(Icons.check, color: live)
+                  ? Icon(Icons.check, color: ink)
                   : null,
               enabled: d.active && !managed && !busy,
               onTap: () => Navigator.pop(context, d.exitId),
@@ -753,7 +756,7 @@ class _DashboardState extends State<Dashboard> {
     return [
       Row(
         children: [
-          Dot(d.active),
+          Mark(d.active),
           const SizedBox(width: 8),
           Text(route(d), style: TextStyle(color: muted)),
         ],
@@ -762,7 +765,7 @@ class _DashboardState extends State<Dashboard> {
       Group(
         children: [
           ListTile(
-            title: Text(d.ip),
+            title: Text(d.ip, style: figures),
             subtitle: const Text('网络地址'),
             trailing: const Icon(Icons.copy_rounded, size: 18),
             onTap: () => finish('copy'),
@@ -851,7 +854,6 @@ class _DashboardState extends State<Dashboard> {
 
   Color get ink => context.ink;
   Color get muted => context.muted;
-  Color get live => context.live;
 
   String get actionLabel => purity
       ? '纯良设置'
@@ -879,7 +881,8 @@ class _DashboardState extends State<Dashboard> {
         if (joined) ...[
           Switch.adaptive(
             value: running,
-            activeTrackColor: live,
+            activeTrackColor: ink,
+            activeThumbColor: Theme.of(context).colorScheme.onPrimary,
             onChanged: press == null ? null : (_) => press!(),
           ),
           const SizedBox(width: 12),
@@ -911,18 +914,7 @@ class _DashboardState extends State<Dashboard> {
   );
 
   Widget get waiting => Moment(
-    icon: switch (state) {
-      'starting' || 'stopping' => const SizedBox.square(
-        dimension: 40,
-        child: Padding(
-          padding: EdgeInsets.all(6),
-          child: CircularProgressIndicator(strokeWidth: 2.5),
-        ),
-      ),
-      _ => Icon(
-        joined ? Icons.power_settings_new_rounded : Icons.devices_outlined,
-      ),
-    },
+    moving: state == 'starting' || state == 'stopping',
     title: joined ? label : '连接你的设备',
     text: hint,
     children: [
@@ -970,7 +962,7 @@ class _DashboardState extends State<Dashboard> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
             child: Row(
               children: [
-                Dot(active),
+                Mark(active, color: remote ? page : null),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -989,11 +981,7 @@ class _DashboardState extends State<Dashboard> {
                       const SizedBox(height: 2),
                       Text(
                         ip,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: muted,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                        style: figures.copyWith(fontSize: 13, color: muted),
                       ),
                     ],
                   ),
@@ -1002,11 +990,7 @@ class _DashboardState extends State<Dashboard> {
                 Text(
                   note,
                   textAlign: TextAlign.end,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: muted,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                  style: figures.copyWith(fontSize: 13, color: muted),
                 ),
               ],
             ),
@@ -1024,6 +1008,8 @@ class _DashboardState extends State<Dashboard> {
         message.isNotEmpty ||
         devices.isEmpty;
     return [
+      Traffic(labels: ('接收', '发送'), down: down, up: up),
+      const SizedBox(height: 12),
       Group(
         children: [
           if (managed)
@@ -1078,15 +1064,13 @@ class _DashboardState extends State<Dashboard> {
         ),
       ),
       Group(
-        indent: 38,
+        indent: 42,
         children: [
           deviceRow(
             name: '这台设备',
             ip: address,
             active: true,
-            note: down == null || up == null
-                ? ''
-                : '接收 $down KB/s\n发送 $up KB/s',
+            note: '',
             onTap: () => copy(address),
           ),
           for (final d in devices)

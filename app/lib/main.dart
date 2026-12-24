@@ -20,7 +20,6 @@ String t(String zh, String en) => WidgetsBinding.instance.platformDispatcher.loc
 /// The program prints an invitation as one long line of hexadecimal digits.
 final inviteCode = RegExp(r'^[0-9a-f]{200,}$');
 
-const _digits = [FontFeature.tabularFigures()];
 
 class XtrimApp extends StatelessWidget {
   const XtrimApp({super.key, required this.service});
@@ -90,7 +89,8 @@ class _HomeState extends State<Home> {
         scale: .72,
         child: Switch.adaptive(
           value: service.target ?? s.running,
-          activeTrackColor: context.live,
+          activeTrackColor: context.ink,
+          activeThumbColor: Theme.of(context).colorScheme.onPrimary,
           onChanged: service.busy ? null : (_) => attempt(context, service.toggle()),
         ),
       ),
@@ -295,7 +295,6 @@ class InstallPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Moment(
-    icon: const Icon(Icons.devices_outlined),
     title: t('连接你的设备', 'Connect your devices'),
     text: t('安装后台服务，让这台 Mac 保持连接。\n安装时，Mac 会请你输入登录密码。', 'Install the background service to stay connected.\nYour Mac will ask for your login password.'),
     children: [Action(label: t('安装', 'Install'), run: () => attempt(context, service.install()))],
@@ -308,7 +307,6 @@ class StartPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Moment(
-    icon: const Icon(Icons.devices_outlined),
     title: t('这是第一台设备吗？', 'Is this your first device?'),
     text: t('第一台设备负责邀请其他设备。之后的设备加入它就行。', 'The first device invites the others. Every later device just joins.'),
     children: [
@@ -460,12 +458,7 @@ class _NetworkPageState extends State<NetworkPage> {
   Widget _off(Status s) {
     final idle = !s.running && service.target == null;
     return Moment(
-      icon: idle
-          ? const Icon(Icons.power_settings_new_rounded)
-          : const SizedBox.square(
-              dimension: 40,
-              child: Padding(padding: EdgeInsets.all(6), child: CircularProgressIndicator(strokeWidth: 2.5)),
-            ),
+      moving: !idle,
       title: stateText(s, service.target),
       text: t('连接后就能访问你的其他设备。', 'Connect to reach your other devices.'),
       children: [
@@ -578,7 +571,7 @@ class _NetworkPageState extends State<NetworkPage> {
               filled: true,
               fillColor: context.ink.withValues(alpha: .06),
               contentPadding: EdgeInsets.zero,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: BorderSide.none),
               prefixIcon: Icon(Icons.search, size: 18, color: context.muted),
               prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               hintText: t('搜索', 'Search'),
@@ -596,7 +589,7 @@ class _NetworkPageState extends State<NetworkPage> {
                   child: Row(
                     children: [
                       Expanded(child: Text(t('不使用出口', 'No exit'))),
-                      if (s.exit.isEmpty) Icon(Icons.check, size: 18, color: context.live),
+                      if (s.exit.isEmpty) Icon(Icons.check, size: 18, color: context.ink),
                     ],
                   ),
                 ),
@@ -641,7 +634,7 @@ class _NetworkPageState extends State<NetworkPage> {
             : null,
         child: Row(
           children: [
-            Dot(on),
+            Mark(on),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -654,7 +647,7 @@ class _NetworkPageState extends State<NetworkPage> {
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: on ? context.ink : context.muted),
                   ),
                   const SizedBox(height: 2),
-                  Text(d.ip, style: TextStyle(fontSize: 12, color: context.muted, fontFeatures: _digits)),
+                  Text(d.ip, style: figures.copyWith(fontSize: 12, color: context.muted)),
                 ],
               ),
             ),
@@ -699,7 +692,7 @@ class _PickState extends State<Pick> {
     onExit: (_) => setState(() => _over = false),
     child: Material(
       color: widget.selected ? context.ink.withValues(alpha: .1) : Colors.transparent,
-      shape: rounded,
+      shape: cutControl,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.onTap,
@@ -768,8 +761,6 @@ class DevicePane extends StatelessWidget {
     return '${v.toStringAsFixed(i == 0 || v >= 100 ? 0 : 1)} ${units[i]}';
   }
 
-  static String _rate(double? value) => value == null ? '—' : '${value.toStringAsFixed(1)} KB/s';
-
   @override
   Widget build(BuildContext context) {
     final s = service.status!;
@@ -798,7 +789,7 @@ class DevicePane extends StatelessWidget {
         ),
         Row(
           children: [
-            Dot(device.self || device.online),
+            Mark(device.self || device.online),
             const SizedBox(width: 8),
             Text(device.self ? stateText(s) : deviceState(s, device), style: TextStyle(fontSize: 13, color: context.muted)),
           ],
@@ -806,20 +797,18 @@ class DevicePane extends StatelessWidget {
         const SizedBox(height: 20),
         Group(children: [CopyLine(label: t('网络地址', 'Address'), value: device.ip)]),
         const SizedBox(height: 12),
-        Group(
-          children: [
-            if (device.self) ...[
-              Fact(t('接收', 'In'), _rate(service.rate?.down)),
-              Fact(t('发送', 'Out'), _rate(service.rate?.up)),
-            ] else ...[
+        if (device.self)
+          Traffic(labels: (t('接收', 'In'), t('发送', 'Out')), down: service.rate?.down, up: service.rate?.up)
+        else
+          Group(
+            children: [
               Fact(t('往返延迟', 'Round trip'), device.online && ms != null ? t('${ms.round()} 毫秒', '${ms.round()} ms') : t('暂无', 'None yet')),
               if (device.peer != null) ...[
                 Fact(t('已接收', 'Received'), _size(device.received)),
                 Fact(t('已发送', 'Sent'), _size(device.sent)),
               ],
             ],
-          ],
-        ),
+          ),
         if (device.canExit && !device.self) ...[
           const SizedBox(height: 20),
           Action(
@@ -942,13 +931,13 @@ class _CopyLineState extends State<CopyLine> with _Copies {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(widget.value, style: const TextStyle(fontFeatures: _digits)),
+                Text(widget.value, style: figures.copyWith(fontSize: 13)),
                 const SizedBox(height: 1),
                 Text(copied ? t('已复制', 'Copied') : widget.label, style: TextStyle(fontSize: 12, color: context.muted)),
               ],
             ),
           ),
-          Icon(copied ? Icons.check : Icons.content_copy_rounded, size: 15, color: copied ? context.live : context.muted),
+          Icon(copied ? Icons.check : Icons.content_copy_rounded, size: 15, color: copied ? context.ink : context.muted),
         ],
       ),
     ),

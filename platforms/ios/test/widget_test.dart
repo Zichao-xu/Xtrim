@@ -1,9 +1,16 @@
 import 'package:flutter/services.dart';
+import 'package:axis/look.dart';
 import 'package:axis/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('rates use the same eight steps as Xtrim Pro', () {
+    // KB/s; Pro counts bytes: nothing up to 100 B/s, full at 10 MB/s.
+    expect([null, 0.0, .1, .2, 8.7, 17.3, 562.7, 1e4, 1e6].map(level), [
+      0, 0, 0, 1, 4, 4, 7, 8, 8, //
+    ]);
+  });
   testWidgets('Android consent denial keeps the join action available', (
     tester,
   ) async {

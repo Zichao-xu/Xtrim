@@ -1,17 +1,32 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
-/// The look shared by the phone, tablet, TV and Mac apps: plain surfaces, one
-/// shape, and one colour, which only ever means "working".
-const rounded = RoundedRectangleBorder(
-  borderRadius: BorderRadius.all(Radius.circular(10)),
+/// The look shared by the phone, tablet, TV and Mac apps, taken from Xtrim Pro:
+/// black, white and grey, corners cut at the top right and bottom left, and
+/// slanted marks that always show something. Colour is for trouble only.
+OutlinedBorder cut(double size) => BeveledRectangleBorder(
+  borderRadius: BorderRadius.only(
+    topRight: Radius.circular(size),
+    bottomLeft: Radius.circular(size),
+  ),
+);
+
+/// Pro's three sizes: windows, cards, and what can be pressed.
+final cutPanel = cut(22), cutCard = cut(12), cutControl = cut(8);
+
+/// Addresses and measurements.
+const figures = TextStyle(
+  fontFamily: 'Menlo',
+  fontFamilyFallback: ['monospace'],
+  letterSpacing: -.3,
 );
 
 ThemeData appearance(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final ink = dark ? const Color(0xfff2f2f3) : const Color(0xff1b1b1d);
-  final page = dark ? const Color(0xff18181a) : const Color(0xfff5f5f7);
-  final surface = dark ? const Color(0xff242427) : Colors.white;
-  final live = dark ? const Color(0xff34c065) : const Color(0xff1f9d4d);
+  final page = dark ? const Color(0xff101114) : const Color(0xfff1f2f4);
+  final surface = dark ? const Color(0xff1c1d21) : Colors.white;
   const height = Size(0, 48);
   return ThemeData(
     brightness: brightness,
@@ -21,10 +36,10 @@ ThemeData appearance(Brightness brightness) {
       brightness: brightness,
       primary: ink,
       onPrimary: page,
-      secondary: live,
+      error: dark ? const Color(0xffff6b5c) : const Color(0xffc73329),
       surface: surface,
       onSurface: ink,
-      onSurfaceVariant: ink.withValues(alpha: .62),
+      onSurfaceVariant: ink.withValues(alpha: .66),
       surfaceTint: Colors.transparent,
     ),
     dividerTheme: DividerThemeData(
@@ -33,26 +48,32 @@ ThemeData appearance(Brightness brightness) {
       thickness: 1,
     ),
     appBarTheme: AppBarTheme(backgroundColor: page, scrolledUnderElevation: 0),
-    dialogTheme: DialogThemeData(backgroundColor: page, shape: rounded),
-    bottomSheetTheme: BottomSheetThemeData(backgroundColor: page),
-    popupMenuTheme: PopupMenuThemeData(color: surface, shape: rounded),
+    dialogTheme: DialogThemeData(backgroundColor: page, shape: cutPanel),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: page,
+      shape: const BeveledRectangleBorder(
+        borderRadius: BorderRadius.only(topRight: Radius.circular(22)),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(color: surface, shape: cutControl),
     listTileTheme: ListTileThemeData(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16),
       iconColor: ink.withValues(alpha: .62),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(shape: rounded, minimumSize: height),
+      style: FilledButton.styleFrom(shape: cutControl, minimumSize: height),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        shape: rounded,
+        shape: cutControl,
         minimumSize: height,
         foregroundColor: ink,
-        side: BorderSide(color: ink.withValues(alpha: .2)),
+        backgroundColor: ink.withValues(alpha: .08),
+        side: BorderSide.none,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(shape: rounded),
+      style: TextButton.styleFrom(shape: cutControl),
     ),
   );
 }
@@ -60,23 +81,245 @@ ThemeData appearance(Brightness brightness) {
 extension Tones on BuildContext {
   Color get ink => Theme.of(this).colorScheme.onSurface;
   Color get muted => Theme.of(this).colorScheme.onSurfaceVariant;
-  Color get live => Theme.of(this).colorScheme.secondary;
 }
 
-/// Filled and green while something works, an outline when it does not.
-class Dot extends StatelessWidget {
-  const Dot(this.on, {super.key});
+Path _slant(double width, double height, [double lean = 0]) => Path()
+  ..moveTo(-width / 2, -height / 2)
+  ..lineTo(width / 2 - lean, -height / 2)
+  ..lineTo(width / 2, height / 2)
+  ..lineTo(-width / 2 + lean, height / 2)
+  ..close();
+
+/// Solid while a device is online, an outline when it is not.
+class Mark extends StatelessWidget {
+  const Mark(this.on, {super.key, this.color});
+  final bool on;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size(12, 8),
+    painter: _MarkPainter(color ?? (on ? context.ink : context.muted), on),
+  );
+}
+
+class _MarkPainter extends CustomPainter {
+  const _MarkPainter(this.color, this.on);
+  final Color color;
   final bool on;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 8,
-    height: 8,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: on ? context.live : null,
-      border: on ? null : Border.all(color: context.muted, width: 1.5),
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.drawPath(
+      _slant(size.width, size.height, 4),
+      Paint()
+        ..color = color
+        ..style = on ? PaintingStyle.fill : PaintingStyle.stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MarkPainter old) => old.color != color || old.on != on;
+}
+
+/// Pro's eight steps for a rate in KB/s, from 0.1 KB/s to 10 MB/s.
+int level(double? rate) => rate == null || rate <= .1
+    ? 0
+    : ((math.log(rate) / math.ln10 + 1) * 8 / 5).ceil().clamp(1, 8);
+
+/// Pro's two crossed blades. The wide one is what arrives and the narrow one
+/// what leaves; each grows with its rate. Outlines while nothing is connected.
+class Blades extends StatefulWidget {
+  const Blades({
+    super.key,
+    this.on = false,
+    this.moving = false,
+    this.down = 0,
+    this.up = 0,
+    this.size = const Size(180, 104),
+  });
+  final bool on, moving;
+  final int down, up;
+  final Size size;
+
+  @override
+  State<Blades> createState() => _BladesState();
+}
+
+class _BladesState extends State<Blades> with SingleTickerProviderStateMixin {
+  late final _turn = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  void _run() => widget.moving ? _turn.repeat(reverse: true) : _turn.stop();
+
+  @override
+  void initState() {
+    super.initState();
+    _run();
+  }
+
+  @override
+  void didUpdateWidget(Blades old) {
+    super.didUpdateWidget(old);
+    if (old.moving != widget.moving) _run();
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder(
+    tween: Tween(end: Offset(widget.down.toDouble(), widget.up.toDouble()) / 8),
+    duration: const Duration(milliseconds: 300),
+    builder: (context, rate, _) => CustomPaint(
+      size: widget.size,
+      painter: _BladesPainter(
+        context.ink,
+        widget.on,
+        rate,
+        widget.moving ? _turn : null,
+      ),
     ),
+  );
+}
+
+class _BladesPainter extends CustomPainter {
+  const _BladesPainter(this.ink, this.on, this.rate, this.turn)
+    : super(repaint: turn);
+  final Color ink;
+  final bool on;
+  final Offset rate;
+  final Animation<double>? turn;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Pro's drawing is 277 units wide with both blades at full length.
+    final unit = size.width / 277;
+    canvas.translate(size.width / 2, size.height / 2);
+    void blade(double angle, double length, double width, double shade) {
+      canvas.save();
+      canvas.rotate(angle);
+      final shape = _slant(length * unit, width * unit, width * unit * .6);
+      final sweep = turn?.value;
+      if (on || sweep != null) {
+        canvas.drawPath(
+          shape,
+          Paint()..color = ink.withValues(alpha: shade * (on ? 1 : sweep!)),
+        );
+      }
+      if (!on) {
+        canvas.drawPath(
+          shape,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..color = ink.withValues(alpha: .5),
+        );
+      }
+      canvas.restore();
+    }
+
+    final still = !on;
+    blade(.72, still ? 150 : 90 + 110 * rate.dy, 18, .6);
+    blade(-.31, still ? 240 : 120 + 157 * rate.dx, 34, .88);
+  }
+
+  @override
+  bool shouldRepaint(_BladesPainter old) =>
+      old.ink != ink || old.on != on || old.rate != rate || old.turn != turn;
+}
+
+/// What arrives and leaves this device right now, in KB/s.
+class Traffic extends StatelessWidget {
+  const Traffic({
+    super.key,
+    required this.labels,
+    required this.down,
+    required this.up,
+  });
+  final (String, String) labels;
+  final double? down, up;
+
+  Widget _reading(BuildContext context, String label, double? rate) {
+    final big = rate != null && rate >= 1000;
+    final steps = level(rate);
+    return Column(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(fontSize: 13, color: context.muted),
+              ),
+            ),
+            Text(
+              rate == null
+                  ? '—'
+                  : (big ? rate / 1000 : rate).toStringAsFixed(1),
+              style: figures.copyWith(fontSize: 18),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              big ? 'MB/s' : 'KB/s',
+              style: figures.copyWith(fontSize: 11, color: context.muted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Row(
+          children: [
+            for (var i = 0; i < 8; i++) ...[
+              if (i > 0) const SizedBox(width: 3),
+              Expanded(
+                child: Container(
+                  height: 3,
+                  color: context.ink.withValues(alpha: i < steps ? .8 : .12),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Group(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 16, 18, 16),
+        child: Row(
+          children: [
+            ExcludeSemantics(
+              child: Blades(
+                on: true,
+                down: level(down),
+                up: level(up),
+                size: const Size(124, 84),
+              ),
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(
+                children: [
+                  _reading(context, labels.$1, down),
+                  const SizedBox(height: 14),
+                  _reading(context, labels.$2, up),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
   );
 }
 
@@ -89,7 +332,7 @@ class Group extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: Theme.of(context).colorScheme.surface,
-    shape: rounded,
+    shape: cutCard,
     clipBehavior: Clip.antiAlias,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -116,10 +359,7 @@ class Fact extends StatelessWidget {
         Expanded(
           child: Text(label, style: TextStyle(color: context.muted)),
         ),
-        Text(
-          value,
-          style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
-        ),
+        Text(value, style: figures.copyWith(fontSize: 13)),
       ],
     ),
   );
@@ -130,12 +370,12 @@ class Fact extends StatelessWidget {
 class Moment extends StatelessWidget {
   const Moment({
     super.key,
-    this.icon = const Icon(Icons.power_settings_new_rounded),
+    this.moving = false,
     required this.title,
     this.text = '',
     this.children = const [],
   });
-  final Widget icon;
+  final bool moving;
   final String title, text;
   final List<Widget> children;
 
@@ -149,16 +389,13 @@ class Moment extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(
-              child: IconTheme.merge(
-                data: IconThemeData(size: 40, color: context.muted),
-                child: icon,
-              ),
+              child: ExcludeSemantics(child: Blades(moving: moving)),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
             if (text.isNotEmpty) ...[
               const SizedBox(height: 8),
