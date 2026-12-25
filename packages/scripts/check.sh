@@ -34,10 +34,8 @@ for cpu in amd64 arm64; do
             done
         fi
         test "$d/usr/bin/xtrim" -ef "$d/usr/lib/xtrim/xtrim"
-        for tool in xtrim xtrim-mesh axis; do
-            test -x "$d/usr/lib/xtrim/$tool"
-            "$tar" xOf "$bundles/xtrim-linux-$cpu.zip" "xtrim-linux-$cpu/$tool" | cmp - "$d/usr/lib/xtrim/$tool"
-        done
+        test -x "$d/usr/lib/xtrim/xtrim"
+        "$tar" xOf "$bundles/xtrim-linux-$cpu.zip" "xtrim-linux-$cpu/xtrim" | cmp - "$d/usr/lib/xtrim/xtrim"
         echo "$f OK"
     done
 done

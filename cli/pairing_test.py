@@ -5,13 +5,13 @@ import sys
 import tempfile
 
 xtrim = Path(sys.argv[1]).resolve()
-engine = xtrim.with_name("axis" + xtrim.suffix)
+engine = (xtrim, "axis")
 checks = 0
 
 
-def run(*args, binary=xtrim, reject=False):
+def run(*args, binary=(xtrim,), reject=False):
     global checks
-    p = subprocess.run([binary, *args], capture_output=True, text=True, timeout=10)
+    p = subprocess.run([*binary, *args], capture_output=True, text=True, timeout=10)
     assert (p.returncode > 0 if reject else p.returncode == 0), (args[0], p.returncode, p.stderr)
     checks += 1
     return p.stdout.strip()

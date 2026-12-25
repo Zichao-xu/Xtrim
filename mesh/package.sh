@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 axis=$(cd ../axis && pwd)
 out=${1:-native/build/pq/packages}
+version=${2:-dev}
 mkdir -p "$out"
 grep -q '^#define AXIS_PROTOCOL_VERSION 247 ' "$axis/core/include/axis/dataplane.h" &&
 grep -q '^#define AXIS_KIF_VERSION 247 ' "$axis/platform/kernel/axis_kif.h" || {
@@ -11,7 +12,7 @@ grep -q '^#define AXIS_KIF_VERSION 247 ' "$axis/platform/kernel/axis_kif.h" || {
 }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-p="$tmp/xtrim-mesh"
+p="$tmp/xtrim"
 mkdir -p "$p/notices"
 cp LICENSE "$p/notices/AXIS"
 for name in mlkem-native mldsa-native; do cp "$axis/third_party/$name/LICENSE" "$p/notices/$name"; done
@@ -29,15 +30,14 @@ cp native/README.md native/MANAGED.md "$p/"
 for pair in aarch64:arm64 x86_64:amd64; do
     target="${pair%:*}-linux-musl"
     cpu=${pair#*:}
-    native/build.sh "$target"
-    cp "native/build/pq/$target/xtrim-mesh" "$p/xtrim-mesh"
-    cp "native/build/pq/$target/axis" "$p/axis"
-    chmod 755 "$p/xtrim-mesh" "$p/axis"
-    archive="$out/xtrim-mesh-linux-$cpu.tar.gz"
-    tar -czf "$archive" -C "$tmp" xtrim-mesh
+    native/build.sh "$target" "$version"
+    cp "native/build/pq/$target/xtrim" "$p/xtrim"
+    chmod 755 "$p/xtrim"
+    archive="$out/xtrim-linux-$cpu.tar.gz"
+    tar -czf "$archive" -C "$tmp" xtrim
     if [ "$(wc -c < "$archive")" -gt 500000 ]; then
         echo "Mesh archive exceeds 500 kB on $cpu" >&2
         exit 1
     fi
 done
-(cd "$out" && shasum -a 256 xtrim-mesh-linux-arm64.tar.gz xtrim-mesh-linux-amd64.tar.gz >SHA256SUMS)
+(cd "$out" && shasum -a 256 xtrim-linux-arm64.tar.gz xtrim-linux-amd64.tar.gz >SHA256SUMS)

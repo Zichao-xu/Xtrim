@@ -36,7 +36,7 @@ static int request_line(char *s, size_t cap) {
 }
 static int state(void) {
     static char members[1 << 20], quiet[1 << 16];
-    int member = !child(args(mesh, "peers", "--json"), members, sizeof members, 0, -1);
+    int member = !child(args(self, "mesh", "peers", "--json"), members, sizeof members, 0, -1);
     int running = !child(args("launchctl", "print", "system/xtrim"), quiet, sizeof quiet, 1, -1);
     printf("{\"version\":\"%s\",\"running\":%s,\"network\":%s,\"tunnels\":", VERSION, running ? "true" : "false",
            member ? trim(members) : "null");
@@ -99,25 +99,22 @@ static int control(void) {
     fflush(NULL);
     return 0;
 }
-// Copy the three programs where only root can change them and let launchd listen for the app.
+// Copy the program where only root can change it and let launchd listen for the app.
 static int install_control(void) {
     if (geteuid())
         return error("run as root, for example with sudo");
-    static const char *const programs[] = {"xtrim", "xtrim-mesh", "axis"};
     const char *file = "/Library/LaunchDaemons/xtrim.control.plist";
-    char quiet[4096], from[4200], to[64], fresh[72];
+    char quiet[4096];
     if (mkdir(HOME, 0755) && errno != EEXIST)
         return error("cannot create " HOME);
     struct stat st;
-    if (lstat(HOME, &st) || !S_ISDIR(st.st_mode) || st.st_uid || st.st_mode & 022)
+    if (lstat(HOME, &st) || !S_ISDIR(st.st_mode) || st.st_uid || st.st_mode & 022 ||
+        chmod(HOME, 0755)) // everyone may run it, whatever the caller's umask
         return error(HOME " must belong to root only");
-    for (int i = 0; i < 3; i++) {
-        snprintf(from, sizeof from, "%.*s%s", (int)(strrchr(self, '/') + 1 - self), self, programs[i]);
-        snprintf(to, sizeof to, HOME "/%s", programs[i]);
-        snprintf(fresh, sizeof fresh, "%s.new", to); // rename keeps a running program intact
-        if (run(args("/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "755", from, fresh)) || rename(fresh, to))
-            return error("cannot install the programs");
-    }
+    // rename keeps a running program intact
+    if (run(args("/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "755", self, HOME "/xtrim.new")) ||
+        rename(HOME "/xtrim.new", HOME "/xtrim"))
+        return error("cannot install the program");
     FILE *f = fopen(file, "w");
     if (!f || fputs("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                     "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
@@ -131,7 +128,7 @@ static int install_control(void) {
     child(args("launchctl", "bootout", "system/xtrim.control"), quiet, sizeof quiet, 1, -1);
     if (run(args("launchctl", "bootstrap", "system", (char *)file)))
         return error("cannot start the app's service");
-    // An update also moves the running network to the new programs.
+    // An update also moves the running network to the new program.
     return access(SERVICE, F_OK) || child(args("launchctl", "print", "system/xtrim"), quiet, sizeof quiet, 1, -1)
                ? 0 : service("restart", "xtrim");
 }

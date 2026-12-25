@@ -100,8 +100,7 @@ static void launch(const Card *self, const char *priv) {
     char path[MAX_PATH + 16], cmd[MAX_PATH + 32], profile[512], expected[96];
     DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
     CHECK(n && n < MAX_PATH, "cannot locate Xtrim");
-    strcpy(strrchr(path, '\\') + 1, "axis.exe");
-    snprintf(cmd, sizeof cmd, "\"%s\" -f -", path);
+    snprintf(cmd, sizeof cmd, "\"%s\" axis -f -", path);
     SECURITY_ATTRIBUTES sa = {.nLength = sizeof sa, .bInheritHandle = TRUE};
     HANDLE log = (HANDLE)_get_osfhandle(_fileno(stderr)), pass[2];
     CHECK(CreatePipe(&pass[0], &engine_input, &sa, 0) && SetHandleInformation(engine_input, HANDLE_FLAG_INHERIT, 0),
@@ -118,7 +117,7 @@ static void launch(const Card *self, const char *priv) {
     CHECK(si.lpAttributeList && InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &size) &&
           UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, pass, (1 + inherit) * sizeof *pass, NULL, NULL) &&
           CreateProcessA(path, cmd, NULL, NULL, TRUE, EXTENDED_STARTUPINFO_PRESENT, NULL, NULL, &si.StartupInfo, &pi),
-          "cannot start axis.exe next to Xtrim");
+          "cannot start the AXIS engine");
     DeleteProcThreadAttributeList(si.lpAttributeList);
     free(si.lpAttributeList);
     CloseHandle(pass[0]);

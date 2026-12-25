@@ -2,6 +2,8 @@
 #define main axis_entry
 #include "main.c"
 #undef main
+int axis_main(int argc, char **argv) { return !argc || !argv; }
+int mesh_main(int argc, char **argv) { return !argc || !argv; } // both have their own tests
 #include <assert.h>
 #define KEY "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 #define END "errno=0\n\n"

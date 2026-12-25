@@ -2,12 +2,12 @@
 
 Run as root inside a disposable Linux VM or privileged container with TUN,
 iproute2, ping, util-linux, nftables and Python 3.10+ for the test harness.
-Extract the matching Mesh archive first. Keep its axis engine next
-to the executable. Use a guest with no route from the test networks to
+Extract the matching Mesh archive first. The engine is inside
+the executable. Use a guest with no route from the test networks to
 external hosts.
 
 ```sh
-app="$PWD/xtrim-mesh/xtrim-mesh"
+app="$PWD/xtrim/xtrim"
 python3 native/interop.py "$app"
 python3 lab/three.py "$app" --exit
 ```

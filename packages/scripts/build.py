@@ -37,12 +37,11 @@ def stage(folder, cpu, tree):
     (doc / "notices").mkdir(parents=True)
     private.mkdir(parents=True)
     with zipfile.ZipFile(io.BytesIO(checked(folder / (name + ".zip"), folder / "SHA256SUMS"))) as z:
-        for tool in ("xtrim", "xtrim-mesh", "axis"):
-            elf = z.read(f"{name}/{tool}")
-            if elf[:6] != b"\x7fELF\x02\x01" or int.from_bytes(elf[18:20], "little") != ARCH[cpu][1]:
-                raise ValueError(f"Wrong target for {tool} on {cpu}")
-            (private / tool).write_bytes(elf)
-            (private / tool).chmod(0o755)
+        elf = z.read(f"{name}/xtrim")
+        if elf[:6] != b"\x7fELF\x02\x01" or int.from_bytes(elf[18:20], "little") != ARCH[cpu][1]:
+            raise ValueError(f"Wrong target on {cpu}")
+        (private / "xtrim").write_bytes(elf)
+        (private / "xtrim").chmod(0o755)
         for file in ("LICENSE", "README.md", "MANAGED.md", "TERMINAL.md", "axis.conf.example", "source/NOTICE",
                      *("notices/" + n for n in NOTICES)):
             (doc / Path(file).name if file == "source/NOTICE" else doc / file).write_bytes(z.read(f"{name}/{file}"))

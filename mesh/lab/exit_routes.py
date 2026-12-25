@@ -14,7 +14,7 @@ from pathlib import Path
 
 def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
     def run(n, *args, data=None, ok=True):
-        p = sp.run(["ip", "netns", "exec", ns[n], binary, "--home", root/n, *args],
+        p = sp.run(["ip", "netns", "exec", ns[n], binary, "mesh", "--home", root/n, *args],
                    input=data, capture_output=True, text=True, timeout=15)
         assert (p.returncode == 0) == ok, (args, p.stdout, p.stderr)
         return p.stdout if ok else p.stderr
@@ -40,8 +40,8 @@ def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
     def tunnel(n, *args, ticket="/dev/null"):
         return launch(n, n+".log", "unshare", "--mount", "--propagation", "private", "sh", "-ec",
                       'mount --bind "$1" /run/axis; export PATH="$2:$PATH" AXIS_TEST_DNS="$3"; shift 3; '
-                      'if [ "$4" = accept ]; then "$@" < "$0"; set -- "$1" "$2" "$3" connect; fi; exec "$@"',
-                      ticket, root/(n+"-run"), tools, root/(n+".dns"), binary, "--home", root/n, *args)
+                      'if [ "$5" = accept ]; then "$@" < "$0"; set -- "$1" "$2" "$3" "$4" connect; fi; exec "$@"',
+                      ticket, root/(n+"-run"), tools, root/(n+".dns"), binary, "mesh", "--home", root/n, *args)
 
     def member_ip(n):
         rows = json.loads(run(n, "peers", "--json"))["members"]
@@ -107,7 +107,7 @@ while True:
         def admit(n):
             ticket = root/(n+".ticket")
             server = launch("a", "invite-"+n+".log", "sh", "-ec",
-                            'echo fixture | "$1" --home "$2" invite 20 > "$3"', "mesh", binary, root/"a", ticket)
+                            'echo fixture | "$1" mesh --home "$2" invite 20 > "$3"', "mesh", binary, root/"a", ticket)
             wait(lambda: ticket.exists() and ticket.stat().st_size > 0)
             proc = tunnel(n, "accept", ticket=ticket)
             wait(lambda: "Signed peer routes ready" in log(n))

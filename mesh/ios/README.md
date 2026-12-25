@@ -36,7 +36,7 @@ arm64 guest with TUN, iproute2, ping, UTS namespaces, nsenter, iptables and
 tc with sch_netem, run as root
 
 ```sh
-sh mesh/ios/tests/traffic.sh "$PWD/mesh/native/build/pq/aarch64-linux-musl/xtrim-mesh" "$out/flow-test"
+sh mesh/ios/tests/traffic.sh "$PWD/mesh/native/build/pq/aarch64-linux-musl/xtrim" "$out/flow-test"
 ```
 
 TUN substitutes for the Apple packet interface. The test covers invalid

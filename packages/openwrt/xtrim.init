@@ -21,7 +21,7 @@ start_service() {
 start_exit_dns() {
     [ -f /etc/xtrim/managed ] || return 0
     if [ ! -x /usr/sbin/dnsmasq ]; then
-        logger -t xtrim-mesh 'Exit DNS requires dnsmasq on this gateway'
+        logger -t xtrim 'Exit DNS requires dnsmasq on this gateway'
         return 0
     fi
     procd_open_instance exit_dns
