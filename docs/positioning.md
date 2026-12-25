@@ -41,4 +41,3 @@
 
 - **WinGet：** `packages/scripts/winget.py` 仍是 AXIS 的旧地址和旧文件名。只更新引擎的旧机制已删除（2026-12-25），升级单位是整个 `xtrim`。
 - **新的 Mac 版：** 只在本机构建，还没有签名和公开发布；添加设备要复制邀请码，设备名称只保存在本机。
-- **手机 App：** 仍使用 `platforms/ios/vendor` 固定的旧版 AXIS，之后改用 `mesh/ios` 和 `axis.sh`。

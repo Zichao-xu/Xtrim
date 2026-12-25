@@ -107,15 +107,13 @@ cache cannot run an iOS packet extension.
 
 ## Build and sign
 
-Use Flutter 3.41.9, Xcode with the iOS SDK, and the pinned dependencies
-from AXIS. The build runs `vendor/fetch-axis.sh` to verify and unpack
-the pinned [AXIS source](https://github.com/Zichao-xu/AXIS/commit/27d9cab34370731164d9ef5b4e168d111dfdba33).
-The app uses its native iOS adapter and Mesh implementation directly.
-See [the AXIS license](vendor/AXIS-LICENSE). The first build
-needs network access. From `platforms/ios` run
+Use Flutter 3.41.9 and Xcode with the iOS SDK. The extension is built from
+this repository's [Mesh](../../mesh/native), the
+[iOS adapter](../../mesh/ios/README.md) and the AXIS revision in
+[axis.sh](../../axis.sh), the same sources as the `xtrim` program. The first
+build needs network access. From `platforms/ios` run
 
 ```sh
-sh vendor/fetch-axis.sh
 flutter pub get
 dart analyze lib test
 flutter test
@@ -140,13 +138,13 @@ accepts route changes or administrative commands.
 
 ## First connection
 
-On an administrator machine use a matching native AXIS CLI. Use the
+On an administrator machine use a matching `xtrim`. Use the
 existing network home if one exists. For a fresh test network only,
 create a private home and protect the administrator password.
 
 ```sh
-sudo axis mesh --home ./alice create ./initial
-sudo axis mesh --home ./alice invite 300
+sudo xtrim mesh --home ./alice create ./initial
+sudo xtrim mesh --home ./alice invite 300
 ```
 
 Keep the invite command open. Privately transfer the single hex string to
@@ -155,7 +153,7 @@ local network prompts if shown. After admission run the administrator
 node and leave it online.
 
 ```sh
-sudo axis mesh --home ./alice connect
+sudo xtrim mesh --home ./alice connect
 ```
 
 The VPN can be up while Xtrim is waiting for an authenticated peer.
@@ -166,33 +164,13 @@ separately. Never publish an invitation, identity file or vault.
 
 ## Integration test
 
-Run `sh vendor/fetch-axis.sh` first. Build the Linux arm64 CLI with `sh vendor/axis/mesh/native/build.sh aarch64-linux-musl`
-and the provider harness with `sh native/build.sh "$PWD/build/lab" linux`
-from `platforms/ios`. In a disposable Linux arm64 guest with TUN,
-iproute2 and ping, run as root
-
-```sh
-sh vendor/axis/platform/ios/tests/traffic.sh "$PWD/vendor/axis/mesh/native/build/pq/aarch64-linux-musl/axis-mesh" "$PWD/build/lab/flow-test"
-```
-
-The guest substitutes TUN for the Apple packet interface. The test covers
-invalid input, live admission, bidirectional traffic, same-process restart,
-fresh-process recovery, opt-in forwarding through a third namespace,
-private-to-public handover, prevention of packet feedback, offline
-accounting, live exit withdrawal and member revocation. It requires
-UTS namespaces, nsenter, iptables and Linux tc with sch_netem for the 500 ms delay regression.
-
-The packet tunnel provider, status transport and their tests live in
-AXIS [`platform/ios`](https://github.com/Zichao-xu/AXIS/tree/main/platform/ios).
-This app keeps only the Flutter interface, the host bridge, signing and export.
-Run the status transport and provider serialization tests on macOS from `platforms/ios` with
+The traffic, status transport and provider tests live with the
+[iOS adapter](../../mesh/ios/README.md#test). This app keeps only the Flutter
+interface, the host bridge, signing and export. Test the bridge's guard rules
+on macOS from `platforms/ios` with
 
 ```sh
 mkdir -p build
 clang -Wall -Werror -fobjc-arc -framework Foundation -framework NetworkExtension test/guard.m -o build/guard-test
 build/guard-test
-clang -Wall -Wextra -Werror -fobjc-arc -framework Foundation vendor/axis/platform/ios/tests/status.m -o build/status-test
-build/status-test
-clang -Os -Werror -fobjc-arc -Ivendor/axis/platform/ios -framework Foundation -framework NetworkExtension vendor/axis/platform/ios/tests/report.m -o build/report-test
-build/report-test
 ```
