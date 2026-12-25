@@ -186,6 +186,7 @@ static void launch(const Card *self, const char *priv) {
         if (dup2(fds[0], STDIN_FILENO) < 0)
             _exit(1);
         close(fds[0]);
+        if (!access("link", F_OK)) setenv("AXIS_LINK", "1", 1); // loss repair for this home (patches/README.md)
         execl(executable, "xtrim", "axis", "-f", "-", (char *)0);
         _exit(127);
     }

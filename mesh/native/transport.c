@@ -371,8 +371,8 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         int sync = n;
         pf[n++] = (struct pollfd){sync_fd, POLLIN, 0};
 #ifdef AXIS_PACKET_FLOW
-        extern void flow_poll(struct pollfd *);
-        flow_poll(pf+n);
+        extern int flow_poll(struct pollfd *, int);
+        delay = flow_poll(pf+n, delay);
         n += 2;
 #endif
         if (poll(pf, n, delay) < 0) {

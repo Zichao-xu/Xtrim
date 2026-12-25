@@ -1,0 +1,2162 @@
+diff --git a/core/Makefile b/core/Makefile
+index be4469f..9db7aa8 100644
+--- a/core/Makefile
++++ b/core/Makefile
+@@ -8,7 +8,7 @@
+ #   make linux-x86    x86_64 Linux tunnel binary into build/x86 (CI release, lab scripts)
+ CFLAGS ?= -O2 -Wall -Wextra -Wno-unused-parameter
+ INC := -Iinclude -Isrc -Iarch/aarch64 -Iarch/x86_64 -I../platform/kernel -I../platform/linux/kmod
+-SRC := src/allowedips.c src/aead_aarch64.c src/aead_x86_64.c src/dataplane.c src/offload.c src/pq.c src/handshake.c src/device.c
++SRC := src/allowedips.c src/aead_aarch64.c src/aead_x86_64.c src/dataplane.c src/offload.c src/pq.c src/handshake.c src/device.c src/link.c
+ ASM_PQ := src/pq_asm.S
+ ASM_MAC := $(wildcard arch/aarch64/*-ios64.S)
+ ASM_LINUX := $(wildcard arch/aarch64/*-linux64.S)
+@@ -36,7 +36,7 @@ SSL_LIB := -lcrypto
+ LIBS :=
+ endif
+ PQ := -I../third_party/mldsa-native/mldsa
+-TUN_HEADERS := ../platform/kernel/axis_kif.h tools/pair.h src/auth.c include/axis/auth.h tools/conf.h tools/capacity.h tools/kmode.h tools/kmode_core.h tools/status.h tools/edit.h include/axis/rtnl.h
++TUN_HEADERS := ../platform/kernel/axis_kif.h tools/pair.h src/auth.c include/axis/auth.h tools/conf.h tools/capacity.h tools/kmode.h tools/kmode_core.h tools/status.h tools/edit.h tools/ulink.h ../platform/kernel/klink.h include/axis/rtnl.h
+ OBJ := $(OUT)/obj
+ NATIVE := $(addprefix $(OBJ)/,$(SRC:.c=.o) $(ASM_PQ:.S=.o) $(ASM_NATIVE:.S=.o))
+ AUTH := $(OBJ)/src/auth.o
+@@ -105,9 +105,15 @@ $(OUT)/x86/test_vectors: $(SRC) $(ASM_X86) tests/test_vectors.c
+ $(OUT)/test_roam: tests/test_roam.c $(NATIVE)
+ 	$(CC) $(CFLAGS) -Itests/host $(INC) -pthread -MMD -MP -o $@ $< $(NATIVE) $(LIBS)
+ -include $(OUT)/test_roam.d
++$(OUT)/test_klink: tests/test_klink.c
++	! grep -hE '#include "' ../platform/kernel/klink.[ch] | grep -vE '"(klink|axis_simd)\.h"' # it stands alone,
++	! grep -nE 'klink|kl_' ../platform/kernel/kcore.[ch]                                    # and the core does not know it
++	$(CC) $(CFLAGS) -Isrc -MMD -MP -o $@ $<
++-include $(OUT)/test_klink.d
+ 
+-test: $(TESTS) $(OUT)/test_roam
++test: $(TESTS) $(OUT)/test_roam $(OUT)/test_klink
+ 	$(OUT)/test_roam
++	$(OUT)/test_klink
+ 	$(OUT)/test_auth
+ 	$(OUT)/test_path
+ 	$(OUT)/test_core
+diff --git a/core/src/axis_simd.h b/core/src/axis_simd.h
+new file mode 100644
+index 0000000..9d303f3
+--- /dev/null
++++ b/core/src/axis_simd.h
+@@ -0,0 +1,2 @@
++// Hosts let any code use the vector registers.
++#define AXIS_SIMD(stmt) do { stmt; } while (0)
+diff --git a/core/src/link.c b/core/src/link.c
+new file mode 100644
+index 0000000..64cc06e
+--- /dev/null
++++ b/core/src/link.c
+@@ -0,0 +1,2 @@
++// Experiment E061: klink.h in userspace programs; the drivers build the same file.
++#include "../../platform/kernel/klink.c"
+diff --git a/core/tests/test_klink.c b/core/tests/test_klink.c
+new file mode 100644
+index 0000000..4866c54
+--- /dev/null
++++ b/core/tests/test_klink.c
+@@ -0,0 +1,165 @@
++// E061: two ends of klink over a made-up path in virtual time. Every packet must arrive whole, once,
++// and TCP's in order, whatever the path loses or reorders.
++#include <stdio.h>
++#include <stdlib.h>
++#include <time.h>
++#include "../../platform/kernel/klink.c"
++#define CHECK(x) do { if (!(x)) { fprintf(stderr, "klink failed at line %d: %s (seed %d)\n", __LINE__, #x, seed); exit(1); } } while (0)
++
++static int seed; static uint64_t rs;
++static uint32_t rnd(void) { rs ^= rs << 13, rs ^= rs >> 7, rs ^= rs << 17; return (uint32_t)(rs >> 32); }
++static int chance(double p) { return rnd() < p * 4294967296.0; }
++
++typedef struct { uint64_t at; uint32_t n; int to; uint8_t f[KL_FRAME_MAX]; } fly;
++#define FLY 40000
++static fly *air; static int nair;
++typedef struct { double loss, reorder, rate; uint64_t delay, queue, wander; int pauses; } path; // rate: bytes/s, queue: ns; wander: extra delay up to it, elsewhere every 100 ms; pauses: 100 ms of standstill, 3 a second
++static path P; static uint64_t busy[2], now, lostn, sentn, wire[2]; static int burst[2]; static uint64_t lastsent[2]; static double meanburst = 1;
++
++typedef struct { kl *l; int side; uint32_t tcp, udp, small, got_tcp, got_udp, got_small; uint8_t *su, *ss; uint64_t late, bytes, worst; uint64_t smalllate; } end_;
++static end_ E[2];
++#define NP 400000
++static void mk(uint8_t *b, uint32_t len, int proto, uint32_t id) {
++    uint32_t x = id * 2654435761u ^ (uint32_t)proto;
++    memset(b, 0, 40); b[0] = 0x45, b[9] = (uint8_t)proto; b[32] = 0x50, b[33] = 0x18;
++    wr32(b + 4, id), memcpy(b + 12, &now, 8), wr32(b + 20, len);
++    for (uint32_t i = 40; i < len; i++) x = x * 1103515245 + 12345, b[i] = (uint8_t)(x >> 16);
++}
++static void up(void *ctx, const uint8_t *ip, uint32_t len) {
++    end_ *e = ctx; uint32_t id = rd32(ip + 4), x = id * 2654435761u ^ ip[9]; uint64_t t; memcpy(&t, ip + 12, 8);
++    CHECK(rd32(ip + 20) == len);
++    for (uint32_t i = 40; i < len; i++) { x = x * 1103515245 + 12345; CHECK(ip[i] == (uint8_t)(x >> 16)); }
++    e->bytes += len;
++    if (ip[9] == 6) { CHECK(id == e->got_tcp); e->got_tcp++; if (now - t > e->worst) e->worst = now - t; }
++    else if (ip[9] == 17) { CHECK(id < NP && !e->su[id]); e->su[id] = 1, e->got_udp++; }
++    else { CHECK(id < NP && !e->ss[id]); e->ss[id] = 1, e->got_small++; if (now - t > P.delay + 60 * MS) e->smalllate++; }
++}
++static uint64_t wakeat[2];
++static void drive(int s) {
++    static uint8_t f[KL_FRAME_MAX]; size_t n;
++    while ((n = kl_poll(E[s].l, now, f, &wakeat[s]))) {
++        CHECK(n <= KL_FRAME_MAX);
++        uint64_t t = busy[s] > now ? busy[s] : now;
++        sentn++, wire[s] += n + WIRE;
++        if (P.rate > 0) { if (t - now > P.queue) { lostn++; continue; } t += (uint64_t)((double)(n + WIRE) / P.rate * 1e9); busy[s] = t; }
++        if (now > lastsent[s] + 10 * MS) burst[s] = 0; // a burst is a time on the path: silence ends it
++        lastsent[s] = now;
++        if (burst[s] ? !chance(1 / meanburst) : chance(P.loss / meanburst / (1 - P.loss))) { burst[s] = 1, lostn++; continue; }
++        burst[s] = 0;
++        t += P.delay + (chance(P.reorder) ? rnd() % (3 * MS) : 0);
++        if (P.pauses) { uint64_t in = t % (333 * MS); if (in < 100 * MS) t += 100 * MS - in; }
++        if (P.wander) { // in order still
++            static uint64_t last[2]; uint64_t k = t / (100 * MS), v[2];
++            for (int i = 0; i < 2; i++) { uint64_t z = ((k + (uint64_t)i) * 2 + (uint64_t)s + 1) * 0x9e3779b97f4a7c15ull; z = (z ^ z >> 30) * 0xbf58476d1ce4e5b9ull; v[i] = (z ^ z >> 27) % P.wander; }
++            t += (v[0] * (100 * MS - t % (100 * MS)) + v[1] * (t % (100 * MS))) / (100 * MS);
++            if (t < last[s] && last[s] - t < 1000 * MS) t = last[s];
++            last[s] = t;
++        }
++        CHECK(nair < FLY); air[nair].at = t, air[nair].n = (uint32_t)n, air[nair].to = !s, memcpy(air[nair++].f, f, n);
++    }
++}
++static void step(uint64_t until) { // the next arrival or wake before then
++    for (;;) {
++        uint64_t t = until; int k = -1;
++        for (int i = 0; i < nair; i++) if (air[i].at < t) t = air[i].at, k = i;
++        for (int s = 0; s < 2; s++) if (wakeat[s] && wakeat[s] < t) t = wakeat[s], k = -2 - s;
++        if (t > now) now = t;
++        if (k == -1) return;
++        if (k >= 0) { fly x = air[k]; air[k] = air[--nair]; kl_rx(E[x.to].l, now, x.f, x.n, up, &E[x.to]); drive(x.to); }
++        else drive(-2 - k);
++    }
++}
++static void start(void) {
++    rs = (uint64_t)seed * 0x9e3779b97f4a7c15ull + 1, now = 1000 * MS, nair = 0, busy[0] = busy[1] = lostn = sentn = wire[0] = wire[1] = 0, burst[0] = burst[1] = 0, lastsent[0] = lastsent[1] = 0, wakeat[0] = wakeat[1] = 0;
++    for (int s = 0; s < 2; s++) {
++        kl *l = E[s].l; uint8_t *u = E[s].su, *v = E[s].ss;
++        if (!l) l = aligned_alloc(64, (kl_size() + 63) / 64 * 64), u = malloc(NP), v = malloc(NP);
++        memset(u, 0, NP), memset(v, 0, NP); memset(l, 0, kl_size());
++        E[s] = (end_){ .l = l, .side = s, .su = u, .ss = v }; kl_reset(l, (uint16_t)rnd());
++    }
++}
++static void integrity(double loss, double mb, double reorder) { // mixed traffic both ways, random gaps and sizes
++    static uint8_t b[KL_PKT_MAX]; P = (path){ .loss = loss, .reorder = reorder, .delay = 20 * MS }, meanburst = mb; start();
++    for (int i = 0; i < 6000; i++) {
++        int s = chance(0.3), k = rnd() % 10; end_ *e = &E[s];
++        uint32_t len = k < 7 ? 41 + rnd() % (KL_PKT_MAX - 40) : 401 + rnd() % 1000;
++        if (k < 7) { mk(b, len, 6, e->tcp); e->tcp += !kl_put(e->l, now, b, len); }
++        else if (k < 9) { mk(b, len, 17, e->udp); e->udp += !kl_put(e->l, now, b, len); }
++        else { mk(b, 100, 99, e->small); CHECK(!kl_put(e->l, now, b, 100)); e->small++; }
++        drive(s); if (chance(0.7)) step(now + rnd() % (chance(0.02) ? 60 * MS : MS));
++    }
++    step(now + 5000 * MS);
++    if (getenv("KLV")) for (int s = 0; s < 2; s++) { kl *l = E[s].l; fprintf(stderr, "loss %.2f side %d refused %llu una %u nxt %u head %u free %d rate %.2f loss %.3f rtt %u resets %llu\n", loss, s, (unsigned long long)l->st.refused, l->una, l->nxt, l->head, l->nfree, l->rate * 8e-6, l->loss / 65536., l->srtt, (unsigned long long)l->st.resets); }
++    for (int s = 0; s < 2; s++) {
++        CHECK(E[!s].got_tcp == E[s].tcp && E[!s].got_udp == E[s].udp);
++        CHECK(E[s].l->st.refused < 300 && E[s].l->una == E[s].l->head && E[s].l->nfree == POOL);
++        CHECK(E[!s].got_small >= E[s].small * (1 - loss) * 0.9);
++    }
++    CHECK(!wakeat[0] && !wakeat[1]); // idle means silent
++}
++static void restart(void) { // one end forgets everything: traffic goes on by itself
++    static uint8_t b[KL_PKT_MAX]; P = (path){ .loss = 0.05, .delay = 20 * MS }, meanburst = 1; start();
++    for (int i = 0; i < 4000; i++) {
++        if (i == 2000) { memset(E[1].l, 0, kl_size()), kl_reset(E[1].l, 7), E[1].got_tcp = 0; E[0].tcp = 0; step(now + 1000 * MS); E[1].got_tcp = 0; }
++        mk(b, 1000, 17, E[0].udp++); kl_put(E[0].l, now, b, 1000); drive(0); step(now + MS);
++    }
++    step(now + 1000 * MS); CHECK(E[0].l->st.resets == 1 && E[1].got_udp > 3500);
++}
++static double speed(const char *name, double loss, double mb, double mbit, uint64_t delay, uint64_t queue, int pages, int pauses, uint64_t wander) { // a sender that always has more
++    static uint8_t b[KL_PKT_MAX]; P = (path){ .loss = loss, .rate = mbit * 125000, .delay = delay, .queue = queue, .pauses = pauses, .wander = wander }, meanburst = mb; start();
++    for (int i = 0; i < pages; i++) { // short transfers first: their pace is the application's, not the path's
++        for (int j = 0; j < 47; j++) { mk(b, 1400, 6, E[0].tcp); E[0].tcp += !kl_put(E[0].l, now, b, 1400); if (j % 10 == 9) { drive(0); step(now + 2 * delay); } }
++        drive(0); step(now + 2 * delay + rnd() % (100 * MS));
++    }
++    uint64_t t0 = now, half = 0, w = 0; uint32_t win = 10; uint64_t small = now;
++    for (int ms = 0; ms < 20000; ms++) { // the window opens as a TCP's would, and halves at a refusal at most once a round trip
++        static uint64_t cut;
++        if (!ms) cut = 0;
++        while (E[0].tcp - E[1].got_tcp < win) {
++            mk(b, 1400, 6, E[0].tcp);
++            if (kl_put(E[0].l, now, b, 1400)) { if (now > cut) win = win * 7 / 10 + 1, cut = now + 2 * delay; break; }
++            E[0].tcp++;
++        }
++        if (now >= small) { mk(b, 100, 99, E[0].small++); kl_put(E[0].l, now, b, 100); small += 20 * MS; }
++        drive(0); step(t0 + (uint64_t)(ms + 1) * MS);
++        if (ms % (int)(2 * delay / MS) == 0 && win < 3500) win += ms < 3000 && !cut ? win : 20;
++        if (ms == 9999) half = E[1].bytes, w = wire[0];
++    }
++    kl_stats s; kl_get(E[0].l, &s);
++    if (!name) return (double)(E[1].bytes - half) * 8e-7 / mbit;
++    printf("%-22s %6.1f of %5.1f Mbit/s carried, wire/useful %.2f | rate %6.1f loss %4.1f%% rtt %3u ms | refused %llu again %llu rebuilt %llu | small late %.2f%% lost %.2f%%, hold up to %llu ms\n", name,
++           (double)(E[1].bytes - half) * 8e-7, mbit, (double)(wire[0] - w) / (double)(E[1].bytes - half), s.rate * 8e-6, s.loss / 655.36, s.rtt / 1000,
++           (unsigned long long)s.refused, (unsigned long long)s.again, (unsigned long long)E[1].l->st.rebuilt, 100.0 * (double)E[1].smalllate / E[0].small, 100 - 100.0 * E[1].got_small / E[0].small, (unsigned long long)(E[1].worst / MS));
++    return 0;
++}
++int main(int c, char **v) {
++    air = malloc(sizeof *air * FLY); kl_setup();
++    for (int a = 1; a < 256; a++) CHECK(mul((uint8_t)a, inv((uint8_t)a)) == 1);
++    for (seed = 1; seed <= 12; seed++) {
++        integrity(0, 1, 0), integrity(0.01, 1, 0.05), integrity(0.1, 1, 0.02), integrity(0.3, 1, 0.02), integrity(0.05, 8, 0), integrity(0.1, 40, 0.02);
++        restart();
++    }
++    seed = 1;
++    CHECK(speed(NULL, 0, 1, 100, 60 * MS, 120 * MS, 20, 0, 0) > 0.9 && speed(NULL, .05, 1, 100, 60 * MS, 120 * MS, 20, 0, 0) > 0.7);
++    CHECK(speed(NULL, .05, 1, 100, 60 * MS, 120 * MS, 20, 1, 0) > 0.4);
++    CHECK(speed(NULL, .2, 1, 100, 60 * MS, 120 * MS, 20, 0, 0) > 0.5);
++    for (seed = 1; seed <= 4; seed++) { // delay that wanders is neither a queue nor a faster path
++        rs = (uint64_t)seed * 7919;
++        CHECK(speed(NULL, .05, 1, 100, 60 * MS, 120 * MS, 0, 0, 75 * MS) > 0.6);
++        CHECK(speed(NULL, .05, 1, 20, 42 * MS, 84 * MS, 0, 0, 75 * MS) > 0.55);
++        kl_stats s; kl_get(E[0].l, &s); CHECK(s.rate < 1.5 * 20 * 125000);
++    }
++    printf("klink: whole, once and in order at 0 to 30%% loss, bursts, reordering and a restart: passed\n");
++    if (c > 1) {
++        kl *l = E[0].l; rep p = { 0, 64, 1, 0 }; static uint8_t d[KL_SYM + 2]; clock_t t;
++        for (int i = 0; i < 64; i++) l->tx[i].len = KL_PKT_MAX;
++        t = clock(); for (int i = 0; i < 2000; i++) encode(l, &p, d); 
++        printf("coding: %.2f GB/s of packets per repair\n", 2000.0 * 64 * KL_SYM / ((double)(clock() - t) / CLOCKS_PER_SEC) / 1e9);
++        speed("clean", 0, 1, 100, 60 * MS, 120 * MS, 0, 0, 0); speed("1%", .01, 1, 100, 60 * MS, 120 * MS, 0, 0, 0); speed("5%", .05, 1, 100, 60 * MS, 120 * MS, 0, 0, 0);
++        speed("10%", .1, 1, 100, 60 * MS, 120 * MS, 0, 0, 0); speed("20%", .2, 1, 100, 60 * MS, 120 * MS, 0, 0, 0); speed("3% runs of 20", .03, 20, 100, 60 * MS, 120 * MS, 0, 0, 0);
++        speed("policer (no queue) 0%", 0, 1, 50, 40 * MS, 2 * MS, 0, 0, 0); speed("policer 5%", .05, 1, 50, 40 * MS, 2 * MS, 0, 0, 0); speed("20M 84ms 5%", .05, 1, 20, 42 * MS, 84 * MS, 0, 0, 0);
++        speed("clean, pauses", 0, 1, 100, 60 * MS, 120 * MS, 40, 1, 0); speed("5%, pauses", .05, 1, 100, 60 * MS, 120 * MS, 40, 1, 0); speed("clean, wander 20", 0, 1, 100, 60 * MS, 120 * MS, 0, 0, 20 * MS); speed("clean, wander 75", 0, 1, 100, 60 * MS, 120 * MS, 0, 0, 75 * MS); speed("5%, wander 75", .05, 1, 100, 60 * MS, 120 * MS, 0, 0, 75 * MS); speed("20M 5%, wander 75", .05, 1, 20, 42 * MS, 84 * MS, 0, 0, 75 * MS);
++        speed("5% after pages", .05, 1, 100, 60 * MS, 120 * MS, 40, 0, 0); speed("20% after pages", .2, 1, 100, 60 * MS, 120 * MS, 40, 0, 0);
++    }
++    return 0;
++}
+diff --git a/core/tools/axis.c b/core/tools/axis.c
+index 67bbe3b..40ebf23 100644
+--- a/core/tools/axis.c
++++ b/core/tools/axis.c
+@@ -44,6 +44,7 @@
+ #include "capacity.h"
+ #include "pipe.h"
+ #include "prof.h"
++#include "ulink.h"
+ 
+ // Every constant has a source (PRINCIPLES 10).
+ #define MTU 1420     // 1500 - 40 (IPv6) - 8 (UDP) - 32 (AXIS header + tag)
+@@ -93,6 +94,8 @@ typedef struct {
+     struct km *km;       // the peers as the UAPI edits them; in kernel mode also the driver
+     _Alignas(64) _Atomic int hold; // an edit wants every source between two batches
+     _Atomic int busy[2][MAXL]; // per sending and receiving source: inside a batch
++    _Atomic int busy_link;     // the same for link_timer
++    ulink link[TUN_PEERS];     // loss repair (ulink.h, E061)
+ } tun_ctx;
+ 
+ typedef struct { axis_keypair *kp; axis_dpeer *dp; struct sockaddr_in6 to, dup; int has_dup; size_t off, n; } run_t;
+@@ -226,7 +229,7 @@ static void configure_addr(const char *ifn, const char *a) {
+ }
+ 
+ static void link_up(const char *ifn) {
+-    int err = rt_link_set(RTM_NEWLINK, if_nametoindex(ifn), MTU);
++    int err = rt_link_set(RTM_NEWLINK, if_nametoindex(ifn), MTU - UL_COST);
+     if (err) fprintf(stderr, "axis: %s up: %s\n", ifn, strerror(-err)), exit(1);
+ }
+ 
+@@ -418,7 +421,7 @@ static void configure_addr(const char *ifn, const char *a) {
+ 
+ static void link_up(const char *ifn) {
+     char cmd[128];
+-    snprintf(cmd, sizeof cmd, "ifconfig %s mtu %d up", ifn, MTU);
++    snprintf(cmd, sizeof cmd, "ifconfig %s mtu %d up", ifn, MTU - UL_COST);
+     if (run(cmd)) exit(1);
+ }
+ 
+@@ -748,6 +751,7 @@ static void enter(tun_ctx *c, _Atomic int *busy) {
+ }
+ static void hold(tun_ctx *c) {
+     atomic_store(&c->hold, 1);
++    while (atomic_load(&c->busy_link)) sched_yield();
+     for (int l = 0; l < c->L; l++) {
+         while (atomic_load(&c->busy[0][l]) || atomic_load(&c->busy[1][l])) sched_yield();
+         for (int k = 0; k < RJ; k++)
+@@ -782,6 +786,128 @@ static int inner_q(const uint8_t *ip, uint32_t len, int L) {
+     return (int)(h % (uint32_t)L);
+ }
+ 
++// ---- loss repair (ulink.h, E061): the link decides what goes out and when; frames are sealed
++// and sent after its lock is released, so a few may pass each other: it allows for that ----
++#define LINK_BURST 64
++static struct { pthread_mutex_t mu; pthread_cond_t cv; uint64_t at; int early; } g_wake = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0, 0};
++static rxjob *g_up[TUN_PEERS]; // per peer, under its link's lock: packets on their way to the TUN
++
++static uint64_t link_send(tun_ctx *c, int pi) { // returns when to come back, 0: not by time
++    static _Thread_local txjob *j;
++    ulink *k = &c->link[pi];
++    uint64_t wake;
++    size_t n;
++    if (!j && !(j = calloc(1, sizeof *j))) return now_ns() + 1000000;
++    do {
++        pthread_mutex_lock(&k->mu);
++        n = ul_poll(k, now_ns(), j->mem[0], BUFSZ, j->bufs, LINK_BURST);
++        wake = k->wake;
++        pthread_mutex_unlock(&k->mu);
++        run_t u;
++        axis_keypair *kp = n ? peer_tx(c, pi, &u) : NULL;
++        if (!kp) { ADD(c->tx_nokey, n); continue; }
++        axis_aead a;
++        uint64_t by = 0;
++        axis_aead_copy(&a, &kp->tx);
++        n = axis_seal_batch_on(kp, &a, 0, j->bufs, n);
++        axis_aead_wipe(&a);
++        for (size_t i = 0; i < n; i++) by += j->bufs[i].len;
++        udp_send(c, j, c->ss[0], &u.to, j->bufs, n);
++        axis_keypair_put(kp);
++        ADD(c->ptx[pi], by), ADD(c->tx_pk, n), ADD(c->tx_by, by);
++    } while (n == LINK_BURST);
++    return wake;
++}
++
++static void link_run(tun_ctx *c, int pi) {
++    uint64_t at = link_send(c, pi);
++    if (!at) return;
++    pthread_mutex_lock(&g_wake.mu);
++    if (at < g_wake.at || !g_wake.at) g_wake.early = 1, pthread_cond_signal(&g_wake.cv);
++    pthread_mutex_unlock(&g_wake.mu);
++}
++
++static void *link_timer(void *arg) {
++    tun_ctx *c = arg;
++    pipe_setname("link");
++    while (!g_stop) {
++        uint64_t now = now_ns(), at = now + 100000000;
++        enter(c, &c->busy_link);
++        for (int i = 0; i < c->npeers; i++) {
++            ulink *k = &c->link[i];
++            pthread_mutex_lock(&k->mu);
++            uint64_t w = k->wake;
++            pthread_mutex_unlock(&k->mu);
++            if (w && w <= now) w = link_send(c, i);
++            if (w && w < at) at = w;
++        }
++        atomic_store(&c->busy_link, 0);
++        pthread_mutex_lock(&g_wake.mu);
++        if (!g_wake.early && at > (now = now_ns())) {
++            struct timespec t;
++            clock_gettime(CLOCK_REALTIME, &t); // at most 100 ms, should that clock be set meanwhile
++            uint64_t ns = (uint64_t)t.tv_nsec + (at - now);
++            t.tv_sec += (time_t)(ns / 1000000000), t.tv_nsec = (long)(ns % 1000000000);
++            g_wake.at = at;
++            pthread_cond_timedwait(&g_wake.cv, &g_wake.mu, &t);
++        }
++        g_wake.at = 0, g_wake.early = 0;
++        pthread_mutex_unlock(&g_wake.mu);
++    }
++    return NULL;
++}
++
++// Takes a run's packets into the link and keeps the others (IPv6) in b; returns how many it kept.
++static size_t link_take(tun_ctx *c, int pi, axis_buf *b, size_t n) {
++    ulink *k = &c->link[pi];
++    size_t kept = 0;
++    uint64_t now = now_ns();
++    pthread_mutex_lock(&k->mu);
++    kl *l = ul_get(k, c->dev.peers[pi].hs.pub);
++    for (size_t i = 0; i < n; i++) {
++        if (!l || !ul_takes(b[i].data + AXIS_HDR_LEN, b[i].len)) b[kept++] = b[i];
++        else if (kl_put(l, now, b[i].data + AXIS_HDR_LEN, b[i].len)) ADD(c->tx_drop, 1);
++    }
++    pthread_mutex_unlock(&k->mu);
++    if (kept < n) link_run(c, pi);
++    return kept;
++}
++
++typedef struct { tun_ctx *c; int pi; } link_from;
++static void link_flush(tun_ctx *c, int pi) { // under the link's lock: what it handed up, in order
++    rxjob *j = g_up[pi];
++    for (int q = 0; j && j->n && q < c->L; q++) {
++        size_t m = 0;
++        for (size_t i = 0; i < j->n; i++)
++            if (j->q[i] == q) j->pk[m] = j->bufs[i].data, j->pl[m++] = j->bufs[i].len;
++        if (m) tun_write(c, c->tfq[q], j, m);
++    }
++    if (j) j->n = 0;
++}
++static void link_packet(void *ctx, const uint8_t *ip, uint32_t len) {
++    link_from *f = ctx;
++    tun_ctx *c = f->c;
++    rxjob *j = g_up[f->pi];
++    uint32_t n = len >= 20 && ip[0] >> 4 == 4 ? (uint32_t)(ip[2] << 8 | ip[3]) : 0;
++    if (!j && !(j = g_up[f->pi] = calloc(1, sizeof *j))) return;
++    if (n < 20 || n > len || axis_aip_lookup(&c->aip, ip, n, 1) != &c->dev.peers[f->pi]) { ADD(c->rx_spoof, 1); return; }
++    j->bufs[j->n] = (axis_buf){j->mem + j->n * BUFSZ, n, BUFSZ};
++    memcpy(j->bufs[j->n].data, ip, n);
++    j->q[j->n++] = (uint8_t)(c->L > 1 ? inner_q(ip, n, c->L) : 0);
++    ADD(c->rx_pk, 1), ADD(c->prx[f->pi], n + AXIS_OVERHEAD);
++    if (j->n == LINK_BURST) link_flush(c, f->pi);
++}
++static void link_rx(tun_ctx *c, axis_dpeer *p, const uint8_t *f, uint32_t n) { // f NULL: the run is over
++    link_from from = {c, (int)(p - c->dev.peers)};
++    ulink *k = &c->link[from.pi];
++    pthread_mutex_lock(&k->mu);
++    kl *l = f ? ul_get(k, p->hs.pub) : NULL;
++    if (l) kl_rx(l, now_ns(), f, n, link_packet, &from);
++    if (!f) link_flush(c, from.pi);
++    pthread_mutex_unlock(&k->mu);
++    if (!f) link_run(c, from.pi);
++}
++
+ static void tx_process(pjob *h) {
+     txjob *j = (txjob *)h;
+     size_t n = 0;
+@@ -853,6 +979,7 @@ static void *tx_source(void *arg) {
+             u->kp = peer_tx(c, pi, u);
+             u->dp = &c->dev.peers[pi];
+             if (!u->kp) { ADD(c->tx_nokey, m - off); m = off; continue; }
++            if (ul_on() && (m = off + link_take(c, pi, j->bufs + off, m - off)) == off) { axis_keypair_put(u->kp); continue; }
+             u->off = off, u->n = m - off;
+             j->nruns++;
+         }
+@@ -885,13 +1012,18 @@ static void rx_deliver(pjob *h) {
+         run_t *u = &j->run[k];
+         source_check(c, u->dp, j->bufs + u->off, j->st + u->off, u->n);
+         size_t last = SIZE_MAX, any = 0;
+-        int data = 0;
++        int data = 0, linked = 0;
+         axis_out fo[8];
+         size_t nf = 0;
+         for (size_t i = u->off; i < u->off + u->n; i++) {
+             if (j->st[i] == AXIS_EREPLAY) j->st[i] = ST_CONTROL, ADD(c->rx_dup, 1); // the later copy of a duplicate (or a replay)
+             if (j->st[i] != AXIS_OK) continue;
+             any = 1;
++            if (ul_frame(j->bufs[i].data + AXIS_HDR_LEN, j->bufs[i].len)) {
++                link_rx(c, u->dp, j->bufs[i].data + AXIS_HDR_LEN, j->bufs[i].len);
++                last = i, data = linked = 1, j->st[i] = ST_CONTROL;
++                continue;
++            }
+             if (axis_is_frame(j->bufs[i].data + AXIS_HDR_LEN, j->bufs[i].len)) { // tokens, probes (D008)
+                 axis_endpoint f;
+                 ep_of(&f, &j->from[j->src[i]]);
+@@ -914,6 +1046,7 @@ static void rx_deliver(pjob *h) {
+             pthread_mutex_unlock(&c->smu);
+         }
+         for (size_t f = 0; f < nf; f++) send_out(c, &fo[f]);
++        if (linked) link_rx(c, u->dp, NULL, 0);
+         axis_keypair_put(u->kp);
+     }
+     PROF_LAP(PS_CHECK, 0);
+@@ -1081,6 +1214,7 @@ restart:
+         if (!*pc->aips) fprintf(stderr, "axis: peer %d has no allowed IPs (nothing routed to or accepted from it)\n", i);
+     }
+     c.npeers = np;
++    for (int i = 0; i < TUN_PEERS; i++) pthread_mutex_init(&c.link[i].mu, NULL);
+     pthread_t input;
+     if (cf.controlled && pthread_create(&input, NULL, controller, NULL)) die("controller");
+     struct sigaction sa = {.sa_handler = on_sig};
+@@ -1141,7 +1275,7 @@ restart:
+ #endif
+     ppool_start(&g_pool, c.C, &g_pool_stop);
+     static void *args[2 * MAXL][2];
+-    pthread_t th[2 * MAXL];
++    pthread_t th[2 * MAXL + 1];
+     int nth = 0;
+     for (int l = 0; l < c.L; l++) {
+         for (int k = 0; k < RJ; k++) {
+@@ -1157,6 +1291,10 @@ restart:
+         args[l][1] = args[MAXL + l][1] = (void *)(intptr_t)l;
+         if (pthread_create(&th[nth++], NULL, tx_source, args[l]) || pthread_create(&th[nth++], NULL, rx_source, args[MAXL + l])) die("pthread_create");
+     }
++    if (ul_on()) {
++        fprintf(stderr, "axis: loss repair on (experiment E061): the other end must run it too\n");
++        if (pthread_create(&th[nth++], NULL, link_timer, &c)) die("pthread_create");
++    }
+     for (int i = 0; i < nth; i++) pthread_join(th[i], NULL);
+     uapi_stop(&c);
+     g_pool_stop = 1;
+@@ -1166,6 +1304,14 @@ restart:
+             (unsigned long long)c.tx_pk, (unsigned long long)c.tx_by, (unsigned long long)c.tx_drop, (unsigned long long)c.tx_nokey,
+             (unsigned long long)c.tx_rd, (unsigned long long)c.rx_pk, (unsigned long long)c.rx_by, (unsigned long long)c.rx_bad,
+             (unsigned long long)c.rx_msg, (unsigned long long)c.rx_wr);
++    for (int i = 0; i < c.npeers; i++) {
++        kl_stats t;
++        if (!c.link[i].l) continue;
++        kl_get(c.link[i].l, &t);
++        fprintf(stderr, "axis: link %d: rate %u loss %u rtt %u sent %llu repairs %llu again %llu copies %llu rebuilt %llu refused %llu resets %llu\n", i,
++                t.rate, t.loss, t.rtt, (unsigned long long)t.sources, (unsigned long long)t.repairs, (unsigned long long)t.again,
++                (unsigned long long)t.copies, (unsigned long long)t.rebuilt, (unsigned long long)t.refused, (unsigned long long)t.resets);
++    }
+     uint64_t keys = 0;
+     for (int i = 0; i < c.npeers; i++) keys += c.dev.peers[i].handshakes;
+     fprintf(stderr, "axis: handshake msgs ok %llu, rejected %llu, initiations sent %llu, keys installed %llu, cookies sent %llu / received %llu, no route %llu, spoofed source %llu\n",
+diff --git a/core/tools/kmode.h b/core/tools/kmode.h
+index 05c330e..78cec9a 100644
+--- a/core/tools/kmode.h
++++ b/core/tools/kmode.h
+@@ -62,6 +62,13 @@ static int km_open(km_tp *t, const char *name, char *ifn, size_t ifnlen, uint16_
+     if ((t->fam = km_family(t->cmd)) < 0) return -ENODEV;
+     snprintf(ifn, ifnlen, "%s", name && *name ? name : "axis0");
+     if (strspn(ifn, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != strlen(ifn)) return -EINVAL;
++    // The driver reads its switch when a device is created (link.c) and keeps it after us: say on or off every time.
++    int fd = open("/sys/module/axis/parameters/link", O_WRONLY | O_CLOEXEC), set = fd >= 0 && write(fd, ul_on() ? "1" : "0", 1) == 1;
++    if (fd >= 0) close(fd);
++    if (ul_on() ? !set : fd >= 0 && !set) { // an older driver has no switch and no loss repair
++        fprintf(stderr, "axis: cannot turn the driver's loss repair %s (AXIS_LINK)\n", ul_on() ? "on" : "off");
++        return -ENODEV;
++    }
+     if ((err = rt_link_add(ifn, "axis"))) return err;
+     km_index = t->ifi = if_nametoindex(ifn);
+     km_ifn = ifn;
+@@ -115,6 +122,11 @@ static int km_open(km_tp *t, const char *name, char *ifn, size_t ifnlen, uint16_
+     snprintf(ifn, ifnlen, "axis%u", sc.sc_unit - 1);
+     int rcv = 1 << 20;
+     setsockopt(t->fd, SOL_SOCKET, SO_RCVBUF, &rcv, sizeof rcv);
++    int on = 1;
++    if (ul_on() && setsockopt(t->fd, SYSPROTO_CONTROL, AXIS_KIF_LINK, &on, sizeof on)) {
++        fprintf(stderr, "axis: this driver has no loss repair (AXIS_LINK)\n");
++        return -ENODEV;
++    }
+     axis_kif_dev d = { .port = port, .version = AXIS_KIF_VERSION };
+     return setsockopt(t->fd, SYSPROTO_CONTROL, AXIS_KIF_SET_DEV, &d, sizeof d) ? -errno : 0;
+ }
+diff --git a/core/tools/ulink.h b/core/tools/ulink.h
+new file mode 100644
+index 0000000..7340486
+--- /dev/null
++++ b/core/tools/ulink.h
+@@ -0,0 +1,54 @@
++// Experiment E061: what every userspace engine adds to klink.h, as link.c does in the Linux kernel:
++// a lock and memory (about 14 MB, on first use) for each peer, and the switch. Off unless the
++// environment holds AXIS_LINK=1; both ends must run it.
++#pragma once
++#include <pthread.h>
++#include <stdlib.h>
++#include <string.h>
++#include "klink.h"
++#include "axis/crypto.h"
++#include "axis/device.h"
++
++#define UL_KIND 0x40 // control frames of this kind and up belong to the link (kcore.h: KC_EXT)
++#define UL_COST (ul_on() ? KL_COST : 0) // what the inner MTU gives up for the link's own header
++
++typedef struct {
++    pthread_mutex_t mu;
++    kl *l;
++    uint8_t pub[32]; // whose traffic it holds: a slot can get a new peer
++    uint64_t wake;   // when to poll again, 0: not by time
++} ulink;
++
++static int ul_on(void) {
++    static int on = -1;
++    if (on < 0) {
++        const char *v = getenv("AXIS_LINK");
++        on = v && !strcmp(v, "1");
++        if (on) kl_setup();
++    }
++    return on;
++}
++
++static inline int ul_frame(const uint8_t *f, size_t n) { return ul_on() && axis_is_frame(f, n) && f[1] >= UL_KIND; }
++static inline int ul_takes(const uint8_t *ip, size_t n) { return n >= 20 && n <= KL_PKT_MAX && ip[0] >> 4 == 4; }
++
++// under k->mu: the link to this peer, NULL without memory
++static kl *ul_get(ulink *k, const uint8_t pub[32]) {
++    uint16_t epoch;
++    if (k->l && !memcmp(k->pub, pub, 32)) return k->l;
++    if (!k->l && !(k->l = calloc(1, kl_size()))) return NULL;
++    axis_randombytes((uint8_t *)&epoch, sizeof epoch);
++    kl_reset(k->l, epoch);
++    memcpy(k->pub, pub, 32);
++    return k->l;
++}
++
++// under k->mu: up to max frames that may go now, each with room for the header and tag; sets k->wake
++static size_t ul_poll(ulink *k, uint64_t now, uint8_t *mem, size_t stride, axis_buf *b, size_t max) {
++    size_t n = 0, len = 0;
++    k->wake = 0;
++    while (k->l && n < max && (len = kl_poll(k->l, now, mem + n * stride + AXIS_HDR_LEN, &k->wake)))
++        b[n] = (axis_buf){mem + n * stride, (uint32_t)len, (uint32_t)stride}, n++;
++    if (n == max) k->wake = now;
++    return n;
++}
+diff --git a/platform/kernel/axis_kif.h b/platform/kernel/axis_kif.h
+index 0a0175b..22d92cd 100644
+--- a/platform/kernel/axis_kif.h
++++ b/platform/kernel/axis_kif.h
+@@ -27,7 +27,7 @@ typedef uint8_t axis_u8; typedef uint16_t axis_u16; typedef uint32_t axis_u32; t
+ /* down: service to kernel */
+ /* Retire SET_DEV 1. Old drivers ignored the version field. Command 8 is reserved for peer edits. */
+ enum { AXIS_KIF_SET_DEV = 9, AXIS_KIF_SET_PEER = 2, AXIS_KIF_ADD_KEY, AXIS_KIF_SET_TX, AXIS_KIF_DEL_KEY, AXIS_KIF_SEND,
+-       AXIS_KIF_GET_PEER };
++       AXIS_KIF_GET_PEER, AXIS_KIF_LINK = 0x40 /* macOS, before SET_DEV: loss repair on (experiment E061) */ };
+ /* up: kernel to service */
+ enum { AXIS_KIF_EV_RAW = 1, AXIS_KIF_EV_FRAME, AXIS_KIF_EV_KEY_USED };
+ 
+diff --git a/platform/kernel/kcore.c b/platform/kernel/kcore.c
+index e02ca15..dfae686 100644
+--- a/platform/kernel/kcore.c
++++ b/platform/kernel/kcore.c
+@@ -85,6 +85,7 @@ static int set_peer(kc *k, const axis_kif_peer *m) {
+     t = kc_os_wlock(k);
+     kc_st32(&p->naip, 0);
+     kc_os_aip_sync(k);
++    if (!m->naip) kc_st32(&p->left, p->left + 1);
+     for (uint32_t i = 0; i < m->naip; i++) {
+         uint32_t c = m->aip[i].cidr;
+         if (m->aip[i].family != 4 || c > 32) continue; // IPv4 in this phase
+@@ -261,6 +262,18 @@ size_t kc_seal(kc *k, unsigned slot, int pi, unsigned lane, axis_buf *b, size_t
+     return r;
+ }
+ 
++uint32_t kc_inner(kc *k, int pi, const uint8_t *ip, uint32_t len) {
++    kc_peer *p = &k->peer[pi];
++    uint16_t n;
++    kc_add64(&p->rx_data, 1);
++    if (len < 20 || (ip[0] >> 4) != 4 || !owns_source(k, p, rd32(ip + 12))) return 0;
++    memcpy(&n, ip + 2, 2);
++    n = kc_bswap16(n);
++    if (n < 20 || n > len) return 0;
++    kc_add64(&p->rx_bytes, len + AXIS_OVERHEAD);
++    return n;
++}
++
+ static void open_one(kc *k, unsigned slot, kc_rx *x) {
+     uint8_t *w = x->w, st = AXIS_EINDEX;
+     uint32_t lidx, n = x->len < AXIS_KIF_DATA_MAX ? x->len : AXIS_KIF_DATA_MAX;
+@@ -305,6 +318,12 @@ static void open_one(kc *k, unsigned slot, kc_rx *x) {
+         kc_st64(&p->ep, ep);
+         kc_os_ep_changed(k, (int)(p - k->peer));
+     }
++    x->peer = (int)(p - k->peer);
++    if (k->ext && b.len >= 2 && w[AXIS_HDR_LEN] == 0 && w[AXIS_HDR_LEN + 1] >= KC_EXT) {
++        x->pl = (uint32_t)b.len;
++        x->verdict = KC_RX_EXT;
++        return;
++    }
+     if (b.len == 0 || w[AXIS_HDR_LEN] == 0) { // keepalive or control frame: the service's
+         kc_add64(&k->rx_frames, 1);
+         if (!x->lane || b.len)
+@@ -312,18 +331,10 @@ static void open_one(kc *k, unsigned slot, kc_rx *x) {
+         x->verdict = KC_RX_TAKEN;
+         return;
+     }
+-    kc_add64(&p->rx_data, 1);
+-    if (b.len < 20 || (w[AXIS_HDR_LEN] >> 4) != 4 || !owns_source(k, p, rd32(w + AXIS_HDR_LEN + 12))) {
+-        kc_add64(&k->rx_bad, 1); // not IPv4, or a source another peer owns
+-        return;
+-    }
+-    memcpy(&x->pl, w + AXIS_HDR_LEN + 2, 2); // pl is 0 above: the low half on little-endian hosts
+-    x->pl = kc_bswap16((uint16_t)x->pl);
+-    if (x->pl < 20 || x->pl > b.len) {
++    if (!(x->pl = kc_inner(k, x->peer, w + AXIS_HDR_LEN, (uint32_t)b.len))) {
+         kc_add64(&k->rx_bad, 1);
+         return;
+     }
+-    kc_add64(&p->rx_bytes, x->len);
+     x->verdict = KC_RX_DELIVER;
+ }
+ 
+diff --git a/platform/kernel/kcore.h b/platform/kernel/kcore.h
+index c66daee..3319893 100644
+--- a/platform/kernel/kcore.h
++++ b/platform/kernel/kcore.h
+@@ -49,16 +49,19 @@ typedef struct {
+     volatile uint32_t naip;
+     struct { uint32_t addr, mask; } aip[AXIS_KIF_AIPS]; /* host order */
+     volatile uint64_t tx_packets, tx_bytes, rx_packets, rx_bytes, tx_nokey, rx_data;
++    volatile uint32_t left;       /* times this slot was emptied: what a driver keeps for its peer ends with it */
+ } kc_peer;
+ 
+ typedef struct kc {
+     kc_peer peer[KC_PEERS];
+     volatile uint32_t last_peer; /* inclusive high water mark, reset with the table */
+     volatile uint64_t rx_other, rx_frames, rx_auth, rx_bad;
++    int ext; /* the driver takes control frames of kind KC_EXT and up itself, as KC_RX_EXT */
+ } kc;
+ 
+ /* a received datagram, and what kc_open made of it */
+-enum { KC_RX_BAD, KC_RX_AUTH, KC_RX_TAKEN, KC_RX_DELIVER };
++enum { KC_RX_BAD, KC_RX_AUTH, KC_RX_TAKEN, KC_RX_DELIVER, KC_RX_EXT };
++#define KC_EXT 0x40
+ typedef struct {
+     uint8_t *w;      /* the datagram (UDP payload), opened in place */
+     uint32_t len;
+@@ -67,7 +70,8 @@ typedef struct {
+     uint8_t verdict; /* BAD / AUTH: drop; TAKEN: given to the service as an event; DELIVER: */
+     uint8_t lane;    /* an IPv4 packet of pl bytes at w + AXIS_HDR_LEN, sequence seq on lane */
+     uint32_t pl;
+-    uint64_t seq;
++    uint64_t seq;    /* EXT: a frame of pl bytes at the same place, from peer */
++    int peer;
+ } kc_rx;
+ 
+ int kc_cmd(kc *k, int cmd, void *body, uint32_t len, void *reply, uint32_t *rlen); /* 0 or -errno */
+@@ -77,6 +81,7 @@ int kc_peer_of(kc *k, uint32_t dst);      /* longest prefix; -1: none */
+ int kc_peer_ready(kc *k, int pi);         /* a send key and an endpoint; counts tx_nokey if not */
+ size_t kc_seal(kc *k, unsigned slot, int pi, unsigned lane, axis_buf *b, size_t n, uint32_t *addr, uint16_t *port);
+ void kc_open(kc *k, unsigned slot, kc_rx *r, size_t n);  /* in one vector section */
++uint32_t kc_inner(kc *k, int pi, const uint8_t *ip, uint32_t len); /* counts a packet from peer pi; its length, 0: not IPv4 or a source it does not own */
+ uint8_t kc_flow_lane(const uint8_t *ip, uint32_t len); /* 1 .. AXIS_LANES - 1: lane 0 is the service's */
+ 
+ /* atomics on the table */
+diff --git a/platform/kernel/klink.c b/platform/kernel/klink.c
+new file mode 100644
+index 0000000..1041200
+--- /dev/null
++++ b/platform/kernel/klink.c
+@@ -0,0 +1,538 @@
++// SPDX-License-Identifier: MIT OR GPL-2.0
++// Experiment E061 (D021): see klink.h.
++#include <string.h>
++#include "klink.h"
++#include "axis_simd.h" // AXIS_SIMD(stmt): stmt with the vector registers usable
++
++#define MS 1000000ull
++#define BLOCK 64          // packets per block, and
++#define BLOCK_NS (8 * MS) // how long one stays open: E060's choice
++#define FAIL (1ll << 32) / 100 // a block needs a second round once in 100: E060's choice
++#define REPAIRS 192       // a block's coefficients: 256 field elements less BLOCK
++#define SMALLS 256
++#define SMALL_MAX 400
++#define COPIES 4
++#define COPY_NS (5 * MS)
++#define REORDER 3         // RFC 9002 6.1.1
++#define REPORT_NS (5 * MS)
++#define ROUND_US 20000    // shortest round
++#define QUEUE_US 10000    // delay above the path's least that means a queue
++#define DEAD_NS (5000 * MS)
++#define TIMES 8192
++#define HELD 128          // blocks with repairs, not yet whole
++#define POOL 512          // repairs kept
++#define WIRE 60           // AXIS, UDP and IPv4 around a frame
++
++enum { HAVE = 1, UP = 2, PEND = 4, QUEUED = 8 };
++typedef struct { uint32_t id, last; uint16_t len; uint8_t f, twice; } slot;
++typedef struct { uint32_t first; uint16_t n, r, i; } rep;                 // repairs to send
++typedef struct { uint32_t first; uint8_t n, used; uint16_t cnt; uint16_t at[BLOCK]; uint8_t i[BLOCK]; } held;
++typedef struct { uint64_t t; uint32_t id; uint16_t len; uint8_t copies; uint8_t b[SMALL_MAX]; } small;
++typedef struct { int32_t v[2]; uint64_t t; } lowest;                       // least of the last 10 to 20 s
++
++struct kl {
++    // sending
++    uint16_t epoch;
++    uint32_t num, una, nxt, head, bfirst; // packets una .. nxt - 1 are under way, nxt .. head - 1 wait
++    int open;
++    uint64_t topen, tnext, tsent, theard, qbytes;
++    uint32_t xh, xt, rh, rt, sh, sp[COPIES], sid, tries;
++    // the path, from the peer's reports
++    uint32_t hi, cnt, bytes, rxt;          // the last report
++    uint32_t rhi, rcnt, rbytes, rrxt;      // and the one that began this round
++    uint64_t tround;
++    uint32_t rate, bw[10], bi, li, told, loss, lmin[8], phase, gain; // gain in quarters
++    int startup, any, full, held;
++    int32_t owd, late[4], nl;              // least of this round, and the last four
++    lowest lowd, lrtt;
++    uint32_t srtt, plevel;
++    uint8_t need[BLOCK + 1];               // 0: not worked out at plevel, else repairs + 1
++    // receiving
++    uint16_t repoch, old;
++    int joined, due;
++    uint32_t next, top, whi, wcnt, wbytes, smax;
++    uint64_t twhi, treport, tlast;
++    uint64_t seen[16];                     // small packets had
++    uint16_t nfree, freed[POOL];
++    kl_stats st;
++    held hb[HELD];
++    rep reps[HELD];
++    uint32_t again[KL_SLOTS * 2], sentat[TIMES];
++    slot tx[KL_SLOTS], rx[KL_SLOTS];
++    small sm[SMALLS];
++    uint8_t mat[BLOCK][2 * BLOCK], lost[BLOCK];
++    uint8_t txb[KL_SLOTS][KL_SYM + 2], rxb[KL_SLOTS][KL_SYM + 2], pool[POOL][KL_SYM + 2], out[BLOCK][KL_SYM + 2];
++};
++
++static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
++static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; } // little-endian hosts
++static void wr16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v, p[1] = (uint8_t)(v >> 8); }
++static void wr32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
++static int32_t diff(uint32_t a, uint32_t b) { return (int32_t)(a - b); }
++static uint32_t us(uint64_t ns) { return (uint32_t)(ns / 1000); }
++
++// ---- the code: GF(256), Cauchy coefficients, so any n of a block's n + r symbols rebuild it ----
++static uint8_t gexp[510], glog[256];
++void kl_setup(void) {
++    unsigned x = 1;
++    for (int i = 0; i < 255; i++) {
++        gexp[i] = gexp[i + 255] = (uint8_t)x, glog[x] = (uint8_t)i;
++        x = x << 1 ^ (x & 128 ? 0x11d : 0);
++    }
++}
++static uint8_t mul(uint8_t a, uint8_t b) { return a && b ? gexp[glog[a] + glog[b]] : 0; }
++static uint8_t inv(uint8_t a) { return gexp[255 - glog[a]]; }
++static uint8_t coef(unsigned i, unsigned j) { return inv((uint8_t)((BLOCK + i) ^ j)); }
++
++static void muladd(uint8_t *d, const uint8_t *s, uint8_t c, size_t n) { // d ^= c * s; in a vector section
++    uint8_t t[32];
++    size_t k = 0;
++    if (!c) return;
++    for (unsigned i = 0; i < 16; i++) t[i] = mul(c, (uint8_t)i), t[16 + i] = mul(c, (uint8_t)(i << 4));
++#if defined(__aarch64__)
++    if (n >= 16) {
++        size_t m = n & ~(size_t)15;
++        const uint8_t *q = s;
++        uint8_t *e = d;
++        k = m;
++        __asm__ volatile("ldp q0, q1, [%[t]]\n movi v2.16b, #15\n"
++                         "1: ldr q3, [%[q]], #16\n ldr q4, [%[e]]\n"
++                         "and v5.16b, v3.16b, v2.16b\n ushr v3.16b, v3.16b, #4\n"
++                         "tbl v5.16b, {v0.16b}, v5.16b\n tbl v3.16b, {v1.16b}, v3.16b\n"
++                         "eor v4.16b, v4.16b, v5.16b\n eor v4.16b, v4.16b, v3.16b\n"
++                         "str q4, [%[e]], #16\n subs %[m], %[m], #16\n b.ne 1b"
++                         : [q] "+r"(q), [e] "+r"(e), [m] "+r"(m)
++                         : [t] "r"(t)
++                         : "v0", "v1", "v2", "v3", "v4", "v5", "cc", "memory");
++    }
++#endif
++    for (; k < n; k++) d[k] ^= t[s[k] & 15] ^ t[16 + (s[k] >> 4)];
++}
++
++// ---- how many repairs: the exact binomial tail in 1/2^32 ----
++static uint32_t need(kl *l, uint32_t n) {
++    uint32_t p = l->loss + l->loss / 4; // a margin over the measured mean
++    uint64_t *q = (uint64_t *)(void *)l->mat; // scratch: 64 * 128 bytes hold 1024 terms
++    uint32_t lv, N = 0, r = 0;
++    if (l->loss < 33) return 0; // under 0.05 %
++    if (p > 39322) p = 39322;  // 60 %
++    lv = (p + 127) / 128;
++    if (lv != l->plevel) l->plevel = lv, memset(l->need, 0, sizeof l->need);
++    if (l->need[n]) return l->need[n] - 1u;
++    p = lv * 128;
++    q[0] = 1ull << 32;
++    for (;; r++) {
++        uint64_t head = 0;
++        for (; N < n + r; N++) { // one packet more: q[i] = P(i of N lost)
++            q[N + 1] = q[N] * p >> 16;
++            for (uint32_t i = N; i; i--) q[i] = (q[i] * (65536 - p) + q[i - 1] * p) >> 16;
++            q[0] = q[0] * (65536 - p) >> 16;
++        }
++        for (uint32_t i = 0; i <= r; i++) head += q[i];
++        if ((1ll << 32) - (int64_t)head <= FAIL || r == 2 * n + 2) break;
++    }
++    l->need[n] = (uint8_t)(r + 1);
++    return r;
++}
++
++static void low(lowest *w, int32_t v, uint64_t now) {
++    if (!w->t || now - w->t > 10000 * MS) w->v[1] = w->t ? w->v[0] : v, w->v[0] = v, w->t = now;
++    else if (v < w->v[0]) w->v[0] = v;
++}
++static int32_t least(const lowest *w) { return w->v[0] < w->v[1] ? w->v[0] : w->v[1]; }
++
++// ---- sending ----
++static void tx_reset(kl *l, uint16_t epoch) {
++    l->epoch = epoch;
++    l->num = l->una = l->nxt = l->head = l->xh = l->xt = l->rh = l->rt = 0;
++    l->open = 0, l->qbytes = 0, l->tries = 0, l->sh = l->sid = 0;
++    memset(l->sp, 0, sizeof l->sp), memset(l->tx, 0, sizeof l->tx);
++    l->hi = l->cnt = l->bytes = l->rhi = l->rcnt = l->rbytes = 0, l->any = 0;
++}
++
++static void rx_reset(kl *l) {
++    l->next = l->top = l->whi = l->wcnt = l->wbytes = l->smax = 0, l->due = 0;
++    memset(l->rx, 0, sizeof l->rx), memset(l->hb, 0, sizeof l->hb), memset(l->seen, 0, sizeof l->seen);
++    for (l->nfree = 0; l->nfree < POOL; l->nfree++) l->freed[l->nfree] = l->nfree;
++}
++
++void kl_reset(kl *l, uint16_t epoch) {
++    memset(l, 0, offsetof(kl, hb));
++    tx_reset(l, epoch), rx_reset(l);
++    l->startup = 1, l->gain = 4, l->srtt = 100000, l->owd = 0x7fffffff;
++}
++
++size_t kl_size(void) { return sizeof(kl); }
++void kl_get(const kl *l, kl_stats *s) { *s = l->st, s->rate = l->rate, s->loss = l->loss, s->rtt = l->srtt; }
++
++// 0: small, copied in advance; 1: an acknowledgement alone, which a later one replaces; 2: in blocks
++static int class(const uint8_t *ip, uint32_t len) {
++    uint32_t h = (ip[0] & 15) * 4u;
++    if (ip[9] != 6) return len <= SMALL_MAX ? 0 : 2;
++    return len >= h + 20 && len == h + (ip[h + 12] >> 4) * 4u && ip[h + 13] == 16 && len <= SMALL_MAX ? 1 : 2;
++}
++
++static uint32_t patience(const kl *l) { // what the queue here may hold, in us: one round trip
++    uint32_t r = l->lrtt.t ? (uint32_t)least(&l->lrtt) : l->srtt;
++    return r < ROUND_US ? ROUND_US : r;
++}
++
++int kl_put(kl *l, uint64_t now, const uint8_t *ip, uint32_t len) {
++    int c;
++    slot *s;
++    if (len < 20 || len > KL_PKT_MAX) return -1;
++    if ((c = class(ip, len)) < 2) {
++        small *m = &l->sm[l->sh % SMALLS];
++        uint64_t p = l->loss + l->loss / 4, q = p;
++        for (int i = 0; i < COPIES; i++) if (l->sh - l->sp[i] >= SMALLS) l->sp[i]++; // too many: the oldest copy goes
++        m->t = now, m->id = l->sid++, m->len = (uint16_t)len, m->copies = 1;
++        while (!c && m->copies < COPIES && q > 131) q = q * p >> 16, m->copies++; // to 0.2 %
++        memcpy(m->b, ip, len);
++        l->sh++;
++        return 0;
++    }
++    if (l->head - l->una >= KL_SLOTS - 2 * BLOCK || (l->rate && l->head - l->nxt >= BLOCK && l->qbytes * 1000000 > (uint64_t)l->rate * patience(l))) {
++        l->st.refused++;
++        return -1;
++    }
++    s = &l->tx[l->head % KL_SLOTS];
++    *s = (slot){ .id = l->head, .len = (uint16_t)len };
++    wr16(l->txb[l->head % KL_SLOTS], len), memcpy(l->txb[l->head % KL_SLOTS] + 2, ip, len);
++    l->head++, l->qbytes += len;
++    return 0;
++}
++
++static size_t frame(kl *l, uint64_t now, uint8_t *f, uint8_t kind, uint32_t id, size_t body) {
++    size_t n = KL_HDR + body;
++    f[0] = 0, f[1] = kind, wr16(f + 2, l->epoch), wr32(f + 4, ++l->num), wr32(f + 8, id);
++    l->sentat[l->num % TIMES] = us(now) & ~1u; // the low bit: nothing more to send came after it
++    if (l->rate) {
++        uint64_t r = (uint64_t)l->rate * l->gain / 4;
++        if (l->tnext + MS < now) l->tnext = now - MS;
++        l->tnext += (n + WIRE) * 1000000000ull / r;
++    }
++    return n;
++}
++
++static void judge(kl *l, uint32_t first, uint32_t n) { // the block had its last chance with the frame just sent
++    for (uint32_t i = first; i != first + n; i++) {
++        slot *s = &l->tx[i % KL_SLOTS];
++        if (s->id == i && s->f & PEND) s->f &= (uint8_t)~PEND, s->last = l->num;
++    }
++}
++
++static void again(kl *l, uint32_t id) { // twice where a single one is likely to be lost
++    slot *s = &l->tx[id % KL_SLOTS];
++    s->f |= QUEUED, s->twice = l->loss > 655;
++    for (int i = 0; i <= s->twice; i++) l->again[l->xt++ % (KL_SLOTS * 2)] = id;
++}
++
++static void close_block(kl *l) {
++    uint32_t n = l->nxt - l->bfirst, r = need(l, n);
++    l->open = 0;
++    if (!r || l->rt - l->rh == HELD) { judge(l, l->bfirst, n); return; }
++    l->reps[l->rt++ % HELD] = (rep){ l->bfirst, (uint16_t)n, (uint16_t)r, 0 };
++}
++
++static size_t report(kl *l, uint64_t now, uint8_t *f) {
++    uint32_t bits = l->top - l->next, n = (bits + 7) / 8;
++    f[0] = 0, f[1] = KL_REPORT, wr16(f + 2, l->repoch), wr32(f + 4, l->whi), wr32(f + 8, l->next);
++    wr32(f + 12, l->wcnt), wr32(f + 16, l->wbytes), wr32(f + 20, us(l->twhi)), wr32(f + 24, us(now - l->twhi));
++    memset(f + 28, 0, n);
++    for (uint32_t i = 0; i < bits; i++) {
++        slot *s = &l->rx[(l->next + i) % KL_SLOTS];
++        if (s->f & HAVE && s->id == l->next + i) f[28 + i / 8] |= (uint8_t)(1 << i % 8);
++    }
++    l->due = 0, l->tlast = now;
++    return 28 + n;
++}
++
++static void sooner(uint64_t *w, uint64_t t) { if (!*w || t < *w) *w = t; }
++
++static void encode(kl *l, const rep *p, uint8_t *d) {
++    for (uint32_t j = 0; j < p->n; j++) {
++        uint32_t k = (p->first + j) % KL_SLOTS;
++        muladd(d, l->txb[k], coef(p->i, j), 2u + l->tx[k].len);
++    }
++}
++
++size_t kl_poll(kl *l, uint64_t now, uint8_t *f, uint64_t *wake) {
++    uint64_t pto;
++    *wake = 0;
++    if (l->due) {
++        if (now >= l->treport) return report(l, now, f);
++        sooner(wake, l->treport);
++    }
++    for (int c = 0; c < COPIES; c++)
++        for (; l->sp[c] != l->sh; l->sp[c]++) {
++            small *m = &l->sm[l->sp[c] % SMALLS];
++            if (m->copies <= c) continue;
++            if (now < m->t + (uint64_t)c * COPY_NS) { sooner(wake, m->t + (uint64_t)c * COPY_NS); break; }
++            memcpy(f + KL_HDR, m->b, m->len);
++            l->sp[c]++, l->st.copies += c > 0;
++            return frame(l, now, f, KL_SMALL, m->id, m->len);
++        }
++    if (l->open) {
++        if (now >= l->topen + BLOCK_NS) close_block(l);
++        else sooner(wake, l->topen + BLOCK_NS);
++    }
++    if (l->una != l->nxt) { // nothing comes back: the end of what was sent may be lost whole
++        uint64_t since = l->tsent > l->theard ? l->tsent : l->theard;
++        slot *s = &l->tx[l->una % KL_SLOTS];
++        pto = since + ((l->srtt * 1500ull + 10 * MS + REPORT_NS) << (l->tries > 4 ? 4 : l->tries));
++        if (l->tsent > l->theard + DEAD_NS && l->tries > 4) { // the peer is gone or began anew
++            l->st.resets++;
++            tx_reset(l, (uint16_t)(l->epoch + 1));
++            return 0;
++        }
++        if (now >= pto && !(s->f & (PEND | QUEUED))) again(l, l->una), l->tries++;
++        else sooner(wake, pto > now ? pto : now + MS);
++    }
++    while (l->xh != l->xt) { // packets the path lost, unless they have arrived since
++        slot *s = &l->tx[l->again[l->xh % (KL_SLOTS * 2)] % KL_SLOTS];
++        if (diff(l->again[l->xh % (KL_SLOTS * 2)], l->una) >= 0 && !(s->f & HAVE)) break;
++        l->xh++;
++    }
++    while (l->rh != l->rt) { // repairs of a block that has arrived
++        rep *p = &l->reps[l->rh % HELD];
++        if (diff(p->first + p->n, l->una) > 0) break;
++        l->rh++;
++    }
++    if (l->xh == l->xt && l->rh == l->rt && l->nxt == l->head) { l->sentat[l->num % TIMES] |= 1; return 0; }
++    if (l->rate && now < l->tnext) { sooner(wake, l->tnext); return 0; }
++    l->tsent = now;
++    if (l->xh != l->xt) {
++        uint32_t id = l->again[l->xh++ % (KL_SLOTS * 2)];
++        slot *s = &l->tx[id % KL_SLOTS];
++        size_t n;
++        memcpy(f + KL_HDR, l->txb[id % KL_SLOTS] + 2, s->len);
++        n = frame(l, now, f, KL_SOURCE, id, s->len);
++        s->last = l->num, l->st.again++;
++        if (s->twice) s->twice = 0;
++        else s->f &= (uint8_t)~QUEUED;
++        return n;
++    }
++    if (l->rh != l->rt) {
++        rep *p = &l->reps[l->rh % HELD];
++        size_t len = 0, n;
++        for (uint32_t j = 0; j < p->n; j++) {
++            size_t k = 2u + l->tx[(p->first + j) % KL_SLOTS].len;
++            if (k > len) len = k;
++        }
++        f[KL_HDR] = (uint8_t)p->n, f[KL_HDR + 1] = (uint8_t)p->i;
++        memset(f + KL_HDR + 2, 0, len);
++        AXIS_SIMD(encode(l, p, f + KL_HDR + 2));
++        n = frame(l, now, f, KL_REPAIR, p->first, 2 + len);
++        l->st.repairs++;
++        if (++p->i == p->r) judge(l, p->first, p->n), l->rh++;
++        return n;
++    }
++    {
++        uint32_t id = l->nxt++;
++        slot *s = &l->tx[id % KL_SLOTS];
++        size_t n;
++        if (!l->open) l->open = 1, l->bfirst = id, l->topen = now;
++        s->f = PEND, l->qbytes -= s->len, l->st.sources++;
++        memcpy(f + KL_HDR, l->txb[id % KL_SLOTS] + 2, s->len);
++        n = frame(l, now, f, KL_SOURCE, id, s->len);
++        if (l->nxt - l->bfirst == BLOCK) close_block(l);
++        return n;
++    }
++}
++
++// ---- the path: once a round, what arrived and the least delay ----
++static void round_(kl *l, uint64_t now) {
++    uint32_t dt = l->rxt - l->rrxt, dw = l->hi - l->rhi, dc = l->cnt - l->rcnt, db = l->bytes - l->rbytes;
++    uint32_t iv = patience(l), L, m = ~0u, best = 0, samp;
++    uint64_t v, d;
++    int32_t end = 0x7fffffff;
++    int lossy, queue, grew, dry = dw >= TIMES, early = l->told < 400;
++    if (now - l->tround < iv * 1000ull || dt < iv / 2 || !dw) return;
++    if (dw < TIMES) { // delay that falls bunches packets up: the path is no faster than they were sent (as in BBR)
++        v = l->sentat[l->hi % TIMES] - l->sentat[l->rhi % TIMES];
++        if (v > dt && v < 10000000) dt = (uint32_t)v;
++    }
++    L = dc < dw ? (uint32_t)((uint64_t)(dw - dc) * 65536 / dw) : 0;
++    if ((l->told += dw) > 800) l->told = 800; // the mean so far, then of about the last 800
++    l->loss = (uint32_t)((int32_t)l->loss + (int32_t)(((int64_t)L - l->loss) * (dw > 200 ? 200 : dw) / (l->told < 200 ? 200 : l->told)));
++    for (int i = 0; i < 4; i++) if (l->late[i] < end) end = l->late[i];
++    queue = l->owd > least(&l->lowd) + QUEUE_US;
++    for (uint32_t i = l->rhi; i != l->hi && !dry; i++) dry = l->sentat[i % TIMES] & 1;
++    l->lmin[l->li++ % 8] = dw < 100 ? l->loss : L; // too few to tell
++    for (uint32_t i = 0; i < 8 && i < l->li; i++) if (l->lmin[i] < m) m = l->lmin[i];
++    // The path's own loss follows its slowest link, so what it carries is more than what arrives. Loss
++    // that comes only when we push is a full path's: the least of eight rounds, one of which holds back.
++    if (m > 39322) m = 39322;
++    v = (uint64_t)db * 1000000 / dt * 65536 / (65536 - m);
++    samp = v > ~0u ? ~0u : (uint32_t)v;
++    for (int i = 0; i < 10; i++) if (l->bw[i] > best) best = l->bw[i];
++    grew = best && samp > best / 8 * 9; // more was sent and more arrived: whatever the delay does, the path was not full
++    if (!dry || samp > best) l->bw[l->bi++ % 10] = samp; // a sender that ran dry shows its own rate, not the path's
++    for (int i = 0, k = 0; i < 10; i++) { if (!k++) best = 0; if (l->bw[i] > best) best = l->bw[i]; }
++    d = L > m ? L - m : 0;
++    lossy = !early && d > 6554 && d * d / 65536 * dw > 25ull * (m + 1311); // a rise of a tenth, and five standard deviations
++    l->full = queue || lossy ? l->full + 1 : 0;
++    if (l->startup) { // not paced until the path shows a queue, or loses much more than it did; a pause can delay a few packets
++        if (l->full && !grew && (dw >= 100 || l->full > 1)) l->startup = 0, l->phase = 2, l->gain = 3, l->rate = best;
++    } else {
++        l->rate = best;
++        if (l->full && !grew && l->phase != 2 && l->held < 3) l->phase = 2, l->gain = 3, l->held++; // hold back a round; if that does not help, the delay is not ours
++        else if (l->phase == 0) l->phase = 1, l->gain = 4;                       // pushed: the answer comes a round later
++        else if (l->phase == 1 && !dry && (grew || end <= least(&l->lowd) + QUEUE_US)) l->phase = 0, l->gain = 8; // nothing gave: push twice as hard
++        else if (++l->phase > 8) l->phase = 0, l->gain = 5, l->held = 0;
++        else l->gain = l->phase == 2 ? 3 : 4;
++    }
++    m = 10 * 1500 * (1000000 / iv); // never below TCP's first window a round trip (RFC 6928)
++    if (l->rate && l->rate < m) l->rate = m;
++    l->owd = 0x7fffffff, l->tround = now;
++    l->rhi = l->hi, l->rcnt = l->cnt, l->rbytes = l->bytes, l->rrxt = l->rxt;
++}
++
++static void rx_report(kl *l, uint64_t now, const uint8_t *f, uint32_t n) {
++    uint32_t hi = rd32(f + 4), next = rd32(f + 8), bits, i;
++    if (n < 28 || rd16(f + 2) != l->epoch || diff(hi, l->hi) < 0 || diff(l->num, hi) < 0 || diff(l->nxt, next) < 0) return;
++    if (diff(next, l->una) < 0) {
++        if (hi != l->hi) l->st.resets++, tx_reset(l, (uint16_t)(l->epoch + 1)); // the peer began anew
++        return;
++    }
++    if (hi != l->hi || next != l->una) l->tries = 0;
++    l->theard = now, l->cnt = rd32(f + 12), l->bytes = rd32(f + 16), l->rxt = rd32(f + 20);
++    if (hi != l->hi && l->num - hi < TIMES) {
++        uint32_t at = l->sentat[hi % TIMES];
++        int32_t rtt = diff(us(now) - at, rd32(f + 24)), owd = diff(l->rxt, at);
++        if (rtt > 0) low(&l->lrtt, rtt, now), l->srtt = l->any ? l->srtt - l->srtt / 8 + (uint32_t)rtt / 8 : (uint32_t)rtt;
++        low(&l->lowd, owd, now);
++        if (owd < l->owd) l->owd = owd;
++        l->late[l->nl++ & 3] = owd;
++        if (!l->any) l->any = 1, l->rrxt = l->rxt, l->rhi = hi, l->rcnt = l->cnt, l->rbytes = l->bytes, l->tround = now;
++    }
++    l->hi = hi, l->una = next, bits = (n - 28) * 8;
++    for (i = 0; next + i != l->nxt; i++) {
++        slot *s = &l->tx[(next + i) % KL_SLOTS];
++        if (i < bits && f[28 + i / 8] >> i % 8 & 1) s->f |= HAVE;
++        else if (!(s->f & (HAVE | PEND | QUEUED)) && diff(hi, s->last) >= REORDER) again(l, next + i);
++    }
++    round_(l, now);
++}
++
++// ---- receiving ----
++static int have(const kl *l, uint32_t id) { const slot *s = &l->rx[id % KL_SLOTS]; return s->id == id && s->f & HAVE; }
++
++static void store(kl *l, uint32_t id, const uint8_t *ip, uint32_t len, kl_up *up, void *ctx) {
++    uint8_t *b = l->rxb[id % KL_SLOTS];
++    slot *s = &l->rx[id % KL_SLOTS];
++    *s = (slot){ .id = id, .len = (uint16_t)len, .f = HAVE };
++    wr16(b, len), memcpy(b + 2, ip, len);
++    if (len < 20 || ip[9] != 6) { s->f |= UP; if (len >= 20) up(ctx, b + 2, len); } // only TCP waits its turn
++}
++
++static void drop_held(kl *l, held *h) {
++    while (h->cnt) l->freed[l->nfree++] = h->at[--h->cnt];
++    h->used = 0;
++}
++
++// out = the m missing symbols, from as many repairs. In a vector section.
++static void eliminate(kl *l, held *h, uint32_t m, uint32_t len) {
++    for (uint32_t r = 0; r < m; r++) {
++        for (uint32_t j = 0; j < h->n; j++) {
++            uint32_t k = (h->first + j) % KL_SLOTS;
++            if (have(l, h->first + j)) muladd(l->pool[h->at[r]], l->rxb[k], coef(h->i[r], j), 2u + l->rx[k].len);
++        }
++        for (uint32_t c = 0; c < m; c++) l->mat[r][c] = coef(h->i[r], l->lost[c]), l->mat[r][m + c] = r == c;
++    }
++    for (uint32_t c = 0; c < m; c++) { // Gauss-Jordan: every leading minor of a Cauchy matrix is regular
++        uint8_t d = inv(l->mat[c][c]);
++        for (uint32_t k = 0; k < 2 * m; k++) l->mat[c][k] = mul(l->mat[c][k], d);
++        for (uint32_t r = 0; r < m; r++) if (r != c) muladd(l->mat[r], l->mat[c], l->mat[r][c], 2 * m);
++    }
++    for (uint32_t r = 0; r < m; r++) {
++        memset(l->out[r], 0, len);
++        for (uint32_t c = 0; c < m; c++) muladd(l->out[r], l->pool[h->at[c]], l->mat[r][m + c], len);
++    }
++}
++
++// Solves a block that lacks no more packets than it has repairs.
++static void solve(kl *l, held *h, kl_up *up, void *ctx) {
++    uint32_t m = 0, len = 2;
++    for (uint32_t j = 0; j < h->n; j++) if (!have(l, h->first + j)) { if (m == h->cnt) return; l->lost[m++] = (uint8_t)j; }
++    if (m) {
++        for (uint32_t r = 0; r < m; r++) { // what the repairs say about the missing ones alone
++            uint32_t k = rd16(l->pool[h->at[r]] + KL_SYM);
++            if (k > len) len = k;
++        }
++        AXIS_SIMD(eliminate(l, h, m, len));
++        for (uint32_t r = 0; r < m; r++) {
++            uint32_t k = rd16(l->out[r]);
++            if (k < 20 || k > len - 2) continue; // not what we sent: leave it missing
++            store(l, h->first + l->lost[r], l->out[r] + 2, k, up, ctx), l->st.rebuilt++;
++        }
++    }
++    drop_held(l, h);
++}
++
++static void advance(kl *l, kl_up *up, void *ctx) {
++    for (; l->next != l->top && have(l, l->next); l->next++) {
++        slot *s = &l->rx[l->next % KL_SLOTS];
++        if (!(s->f & UP)) s->f |= UP, up(ctx, l->rxb[l->next % KL_SLOTS] + 2, s->len);
++    }
++}
++
++static void rx_repair(kl *l, uint32_t first, const uint8_t *b, uint32_t n, kl_up *up, void *ctx) {
++    uint32_t cnt, k;
++    held *h = NULL;
++    if (n < 4 || n > 2 + KL_SYM || !b[0] || b[0] > BLOCK || b[1] >= REPAIRS) return;
++    cnt = b[0];
++    if (diff(first + cnt, l->next) <= 0 || diff(first + cnt, l->next) > KL_SLOTS - BLOCK) return;
++    if (diff(first + cnt, l->top) > 0) l->top = first + cnt;
++    for (k = 0; k < cnt && have(l, first + k); k++) ;
++    if (k == cnt) return;
++    for (k = 0; k < HELD; k++) {
++        if (l->hb[k].used && l->hb[k].first == first && l->hb[k].n == cnt) { h = &l->hb[k]; break; }
++        if (!l->hb[k].used && !h) h = &l->hb[k];
++    }
++    if (!h || !l->nfree) return; // it will be asked for
++    if (!h->used) h->used = 1, h->first = first, h->n = (uint8_t)cnt, h->cnt = 0;
++    if (h->cnt == BLOCK) return;
++    k = l->freed[--l->nfree];
++    memset(l->pool[k], 0, KL_SYM), memcpy(l->pool[k], b + 2, n - 2), wr16(l->pool[k] + KL_SYM, n - 2);
++    h->i[h->cnt] = b[1], h->at[h->cnt++] = (uint16_t)k;
++    solve(l, h, up, ctx);
++}
++
++void kl_rx(kl *l, uint64_t now, const uint8_t *f, uint32_t n, kl_up *up, void *ctx) {
++    uint32_t num, id;
++    uint16_t ep;
++    if (n < KL_HDR || f[0]) return;
++    if (f[1] == KL_REPORT) { rx_report(l, now, f, n); return; }
++    if (f[1] != KL_SOURCE && f[1] != KL_REPAIR && f[1] != KL_SMALL) return;
++    ep = rd16(f + 2), num = rd32(f + 4), id = rd32(f + 8);
++    if (!l->joined || ep != l->repoch) { // the peer began anew
++        if (l->joined && ep == l->old && l->old != l->repoch) return; // a straggler
++        l->old = l->joined ? l->repoch : ep, l->repoch = ep, l->joined = 1;
++        rx_reset(l);
++    }
++    l->wcnt++, l->wbytes += n + WIRE;
++    if (diff(num, l->whi) > 0) l->whi = num, l->twhi = now;
++    if (!l->due) l->due = 1, l->treport = l->tlast + REPORT_NS > now + MS ? l->tlast + REPORT_NS : now + MS;
++    if (f[1] == KL_SMALL) {
++        int32_t d = diff(id + 1, l->smax);
++        if (d > 0) {
++            for (uint32_t i = l->smax; i != id + 1 && i != l->smax + 1024; i++) l->seen[i / 64 % 16] &= ~(1ull << i % 64);
++            if (d > 1024) memset(l->seen, 0, sizeof l->seen);
++            l->smax = id + 1;
++        } else if (d <= -1024 || l->seen[id / 64 % 16] >> id % 64 & 1) return;
++        l->seen[id / 64 % 16] |= 1ull << id % 64;
++        up(ctx, f + KL_HDR, n - KL_HDR);
++        return;
++    }
++    if (f[1] == KL_REPAIR) rx_repair(l, id, f + KL_HDR, n - KL_HDR, up, ctx);
++    else {
++        int32_t d = diff(id, l->next);
++        if (d < 0 || d >= KL_SLOTS - BLOCK || n < KL_HDR + 20 || n > KL_HDR + KL_PKT_MAX || have(l, id)) return;
++        if (diff(id + 1, l->top) > 0) l->top = id + 1;
++        store(l, id, f + KL_HDR, n - KL_HDR, up, ctx);
++        for (uint32_t k = 0; k < HELD; k++)
++            if (l->hb[k].used && id - l->hb[k].first < l->hb[k].n) solve(l, &l->hb[k], up, ctx);
++    }
++    advance(l, up, ctx);
++}
+diff --git a/platform/kernel/klink.h b/platform/kernel/klink.h
+new file mode 100644
+index 0000000..3b60997
+--- /dev/null
++++ b/platform/kernel/klink.h
+@@ -0,0 +1,48 @@
++/* SPDX-License-Identifier: MIT OR GPL-2.0 */
++/* Experiment E061 (D021): one peer's traffic over a lossy path, hidden from the TCP inside.
++ *  - packets go out in blocks with enough coded repairs for the loss the peer measured;
++ *  - what a block still lacks is sent again once the path has delivered something later;
++ *  - TCP is handed up in order, everything else as soon as it is whole;
++ *  - packets are paced at the rate the path delivers, once it shows a queue, so TCP loses
++ *    packets only in the queue here;
++ *  - small packets that are not TCP go first, with copies in advance on a path that loses.
++ * It stands alone: any sealed channel can carry its frames. No system calls and no clock: the caller holds one lock per kl and passes the time in ns.
++ *
++ * Frames are AXIS control frames, sealed like any DATA:
++ *   0 | kind | LE16 epoch | LE32 number | LE32 id | body
++ *   KL_SOURCE    id = packet's place in order          body = the IP packet
++ *   KL_REPAIR    id = first of the block               body = n | i | coded(LE16 length || packet || 0..)
++ *   KL_SMALL     id = its own count                    body = the IP packet
++ *   KL_REPORT    number = highest received, id = next in order wanted; epoch is the reader's own
++ *                body = LE32 received | LE32 bytes | LE32 arrival us | LE32 us held | bitmap from id on
++ * number counts every frame but reports, so gaps in it are the path's loss. */
++#pragma once
++#include <stddef.h>
++#include <stdint.h>
++
++#define KL_SOURCE 0x41
++#define KL_REPAIR 0x42
++#define KL_SMALL 0x43
++#define KL_REPORT 0x44
++#define KL_HDR 12
++#define KL_COST 16              /* most a frame adds to a packet: KL_HDR, n, i, length */
++#define KL_PKT_MAX 1420
++#define KL_SYM (KL_PKT_MAX + 2)
++#define KL_SLOTS 4096           /* packets waiting, under way or held: the replay window's size */
++#define KL_FRAME_MAX (KL_HDR + 2 + KL_SYM)
++
++typedef struct kl kl;
++typedef void kl_up(void *ctx, const uint8_t *ip, uint32_t len);
++
++typedef struct {
++    uint32_t rate, loss, rtt;   /* bytes/s (0: not paced), 1/65536, us */
++    uint64_t sources, repairs, again, copies, rebuilt, refused, resets;
++} kl_stats;
++
++void kl_setup(void);                                    /* once: the field's tables */
++size_t kl_size(void);
++void kl_reset(kl *l, uint16_t epoch);                   /* zeroed memory, or one in use */
++int kl_put(kl *l, uint64_t now, const uint8_t *ip, uint32_t len); /* 0, or -1: refused, the queue is full */
++size_t kl_poll(kl *l, uint64_t now, uint8_t *f, uint64_t *wake);  /* a frame to send now, or 0 and when to call again (0: when something happens) */
++void kl_rx(kl *l, uint64_t now, const uint8_t *f, uint32_t n, kl_up *up, void *ctx);
++void kl_get(const kl *l, kl_stats *s);
+diff --git a/platform/linux/kmod/Kbuild b/platform/linux/kmod/Kbuild
+index afd20f7..2a7afb9 100644
+--- a/platform/linux/kmod/Kbuild
++++ b/platform/linux/kmod/Kbuild
+@@ -1,6 +1,6 @@
+ # AXIS kernel data path (D009 phase 1). The core sources are copied in by the Makefile.
+ obj-m := axis.o
+-axis-y := main.o nl.o kcore.o dataplane.o
++axis-y := main.o nl.o kcore.o link.o klink.o dataplane.o
+ axis-$(CONFIG_ARM64) += aead_aarch64.o aesv8-armx-linux64.o ghashv8-armx-linux64.o \
+ 	aes-gcm-armv8_64-linux64.o aes-gcm-armv8-unroll8_64-linux64.o
+ axis-$(CONFIG_X86_64) += aead_x86_64.o aesni-x86_64-elf.o ghash-x86_64-elf.o aesni-gcm-x86_64-elf.o \
+diff --git a/platform/linux/kmod/Makefile b/platform/linux/kmod/Makefile
+index 73f1b06..9299085 100644
+--- a/platform/linux/kmod/Makefile
++++ b/platform/linux/kmod/Makefile
+@@ -5,7 +5,7 @@ B := $(CURDIR)/build
+ 
+ all: axis-kctl
+ 	rm -rf $(B) && mkdir -p $(B)/include
+-	cp Kbuild *.c *.h ../../kernel/axis_kif.h ../../kernel/kcore.h ../../kernel/kcore.c $(B)/ && cp -r compat $(B)/ && cp -r $(CORE)/include/axis $(B)/include/
++	cp Kbuild *.c *.h ../../kernel/axis_kif.h ../../kernel/kcore.h ../../kernel/kcore.c ../../kernel/klink.h ../../kernel/klink.c $(B)/ && cp -r compat $(B)/ && cp -r $(CORE)/include/axis $(B)/include/
+ 	cp $(CORE)/src/dataplane.c $(CORE)/src/aead_aarch64.c $(CORE)/src/aead_x86_64.c $(B)/
+ 	cp $(CORE)/arch/aarch64/*-linux64.S $(CORE)/arch/aarch64/arm_arch.h $(B)/
+ 	mkdir -p $(B)/x86 && cp -r $(CORE)/arch/x86_64/openssl $(B)/x86/
+diff --git a/platform/linux/kmod/axis_k.h b/platform/linux/kmod/axis_k.h
+index 2c813a5..552c3c5 100644
+--- a/platform/linux/kmod/axis_k.h
++++ b/platform/linux/kmod/axis_k.h
+@@ -8,6 +8,7 @@
+ #include "axis_uapi.h"
+ #include "axis_kif.h"
+ 
++#include "axis_simd.h"
+ #include "kcore.h"
+ 
+ struct axis_kdev;
+@@ -29,6 +30,8 @@ struct axis_rxl {
+     void *out[AXIS_RESEQ_WINDOW + 1];
+ };
+ 
++struct axis_link;             // link.c
++
+ struct axis_kdev {
+     kc k;                 // the shared kernel core (platform/kernel/kcore.c): peers, keys, seal / open
+     struct dst_cache dst[KC_PEERS]; // per peer: the route to its endpoint
+@@ -39,20 +42,21 @@ struct axis_kdev {
+     u16 port;
+     struct gro_cells gro;
+     struct axis_txq txq[AXIS_LANES];
++    struct axis_link *link; // KC_PEERS, NULL unless the device was created with link=1
+ };
+ 
+-// SIMD sections around every AEAD use: arm64 saves the FP/SIMD registers in a scoped section,
+-// x86-64 brackets with kernel_fpu_begin / end (allowed in softirq context on both).
+-#if defined(CONFIG_ARM64)
+-#include <asm/simd.h>
+-#define AXIS_SIMD(stmt) do { scoped_ksimd() { stmt; } } while (0)
+-#else
+-#include <asm/fpu/api.h>
+-#define AXIS_SIMD(stmt) do { kernel_fpu_begin(); stmt; kernel_fpu_end(); } while (0)
+-#endif
+ struct axis_kdev *axis_kdev_get(struct net *net, int ifindex);
+ int axis_kdev_bind(struct axis_kdev *ad, u16 port);
+ int axis_nl_init(void);
+ void axis_nl_event(struct axis_kdev *ad, u32 kind, u32 lidx, __be32 src, __be16 sport, const void *data, u32 len);
+ int axis_kdev_send(struct axis_kdev *ad, __be32 daddr, __be16 dport, const void *data, u32 len);
+ void axis_nl_exit(void);
++void axis_send_frame(struct axis_kdev *ad, int peer, struct sk_buff *skb, unsigned lane); // a control frame, linear; BH off
++void axis_rx_inner(struct axis_kdev *ad, int peer, const u8 *ip, u32 len); // a packet a layer above recovered
++
++// link.c: loss repair between two ends (klink.h, experiment E061). Off unless link=1 when the device is created.
++int axis_link_init(struct axis_kdev *ad);
++void axis_link_reset(struct axis_kdev *ad);   // a new service: its peers begin anew
++void axis_link_stop(struct axis_kdev *ad);    // before the socket goes: no frame in or out from here on
++bool axis_link_xmit(struct axis_kdev *ad, int peer, struct sk_buff *skb); // false: not on, send it as usual
++void axis_link_rx(struct axis_kdev *ad, int peer, const u8 *f, u32 len);
+diff --git a/platform/linux/kmod/axis_simd.h b/platform/linux/kmod/axis_simd.h
+new file mode 100644
+index 0000000..623c5a7
+--- /dev/null
++++ b/platform/linux/kmod/axis_simd.h
+@@ -0,0 +1,11 @@
++// SPDX-License-Identifier: MIT OR GPL-2.0
++// SIMD sections around every AEAD use: arm64 saves the FP/SIMD registers in a scoped section,
++// x86-64 brackets with kernel_fpu_begin / end (allowed in softirq context on both).
++#pragma once
++#if defined(CONFIG_ARM64)
++#include <asm/simd.h>
++#define AXIS_SIMD(stmt) do { scoped_ksimd() { stmt; } } while (0)
++#else
++#include <asm/fpu/api.h>
++#define AXIS_SIMD(stmt) do { kernel_fpu_begin(); stmt; kernel_fpu_end(); } while (0)
++#endif
+diff --git a/platform/linux/kmod/link.c b/platform/linux/kmod/link.c
+new file mode 100644
+index 0000000..1080e65
+--- /dev/null
++++ b/platform/linux/kmod/link.c
+@@ -0,0 +1,165 @@
++// SPDX-License-Identifier: MIT OR GPL-2.0
++// Experiment E061 (D021): the Linux side of klink.h. It adds a lock, a timer and buffers for each peer.
++// The link decides what goes out and when; frames are sealed and sent after its lock is released,
++// so a few may pass each other: it allows for that.
++#include <linux/ip.h>
++#include <linux/module.h>
++#include <linux/udp.h>
++#include <net/gso.h>
++#include "axis_k.h"
++#include "klink.h"
++
++static bool link; // set before a device is created, at both ends; then 0 sends as without it
++module_param(link, bool, 0644);
++#define LANE 1
++#define BURST 64 // frames per run of link_run
++
++struct axis_link { // its memory (about 14 MB) comes with the peer's first packet, from a work item
++    spinlock_t lock;
++    kl *l;
++    struct hrtimer timer;
++    struct work_struct work;
++    struct axis_kdev *ad;
++    u64 told;
++    u32 left; // kc_peer.left when l began: a slot's next peer gets nothing of this one's
++    int peer;
++};
++
++static kl *link_get(struct axis_link *k) { // under its lock
++    u32 left = READ_ONCE(k->ad->k.peer[k->peer].left);
++    if (k->l && k->left != left) kl_reset(k->l, (u16)get_random_u32()), k->left = left;
++    return k->l;
++}
++
++static void link_run(struct axis_link *k) { // BH off
++    unsigned head = LL_MAX_HEADER + sizeof(struct iphdr) + sizeof(struct udphdr) + AXIS_HDR_LEN;
++    struct sk_buff_head out;
++    struct sk_buff *skb;
++    u64 now, wake = 0;
++    size_t n = 0;
++    int i;
++    __skb_queue_head_init(&out);
++    spin_lock(&k->lock);
++    now = ktime_get_ns();
++    link_get(k);
++    for (i = 0; k->l && i < BURST; i++) {
++        if (!(skb = alloc_skb(head + KL_FRAME_MAX + AXIS_TAG_LEN, GFP_ATOMIC))) { wake = now + NSEC_PER_MSEC; break; }
++        skb_reserve(skb, head);
++        if (!(n = kl_poll(k->l, now, skb->data, &wake))) { kfree_skb(skb); break; }
++        skb_put(skb, n);
++        __skb_queue_tail(&out, skb);
++    }
++    if (k->l && now > k->told + NSEC_PER_SEC) { // dynamic debug: what the link knows, once a second
++        kl_stats t;
++        kl_get(k->l, &t);
++        k->told = now;
++        pr_debug("peer %d rate %u loss %u rtt %u sent %llu repairs %llu again %llu copies %llu rebuilt %llu refused %llu resets %llu\n", k->peer,
++                 t.rate, t.loss, t.rtt, t.sources, t.repairs, t.again, t.copies, t.rebuilt, t.refused, t.resets);
++    }
++    if (i == BURST) wake = now + 1000;
++    if (wake) hrtimer_start(&k->timer, ns_to_ktime(wake > now ? wake - now : 1000), HRTIMER_MODE_REL_SOFT);
++    spin_unlock(&k->lock);
++    while ((skb = __skb_dequeue(&out))) axis_send_frame(k->ad, k->peer, skb, LANE);
++}
++
++static enum hrtimer_restart link_timer(struct hrtimer *t) {
++    link_run(container_of(t, struct axis_link, timer));
++    return HRTIMER_NORESTART;
++}
++
++static void link_alloc(struct work_struct *w) {
++    struct axis_link *k = container_of(w, struct axis_link, work);
++    kl *l = kvzalloc(kl_size(), GFP_KERNEL);
++    if (!l) return;
++    kl_reset(l, (u16)get_random_u32());
++    spin_lock_bh(&k->lock);
++    if (!k->l) k->l = l, k->left = READ_ONCE(k->ad->k.peer[k->peer].left), l = NULL;
++    spin_unlock_bh(&k->lock);
++    kvfree(l);
++}
++
++bool axis_link_xmit(struct axis_kdev *ad, int peer, struct sk_buff *skb) {
++    struct axis_link *k;
++    struct sk_buff *segs = skb, *s, *next;
++    if (!ad->link || !READ_ONCE(link)) return false;
++    k = &ad->link[peer];
++    if (!READ_ONCE(k->l)) { // its memory is on the way
++        schedule_work(&k->work);
++        goto drop;
++    }
++    if (skb_is_gso(skb)) {
++        segs = skb_gso_segment(skb, 0);
++        if (IS_ERR_OR_NULL(segs)) goto drop;
++        consume_skb(skb);
++    } else skb_mark_not_on_list(skb);
++    skb_list_walk_safe(segs, s, next) {
++        int bad = (s->ip_summed == CHECKSUM_PARTIAL && skb_checksum_help(s)) || skb_linearize(s);
++        if (!bad) {
++            spin_lock(&k->lock);
++            bad = kl_put(link_get(k), ktime_get_ns(), s->data, s->len);
++            spin_unlock(&k->lock);
++        }
++        if (bad) DEV_STATS_INC(ad->dev, tx_dropped);
++        skb_mark_not_on_list(s);
++        consume_skb(s);
++    }
++    link_run(k);
++    return true;
++drop:
++    DEV_STATS_INC(ad->dev, tx_dropped);
++    kfree_skb(skb);
++    return true;
++}
++
++struct from { struct axis_kdev *ad; int peer; };
++static void link_up(void *ctx, const u8 *ip, u32 len) { // under the link's lock
++    struct from *c = ctx;
++    axis_rx_inner(c->ad, c->peer, ip, len);
++}
++
++void axis_link_rx(struct axis_kdev *ad, int peer, const u8 *f, u32 len) {
++    struct axis_link *k = &ad->link[peer];
++    struct from c = { ad, peer };
++    if (!READ_ONCE(k->l)) { schedule_work(&k->work); return; }
++    spin_lock(&k->lock);
++    kl_rx(link_get(k), ktime_get_ns(), f, len, link_up, &c);
++    spin_unlock(&k->lock);
++    link_run(k);
++}
++
++int axis_link_init(struct axis_kdev *ad) { // under RTNL
++    static bool ready;
++    if (!READ_ONCE(link)) return 0;
++    if (!(ad->link = kvcalloc(KC_PEERS, sizeof(*ad->link), GFP_KERNEL))) return -ENOMEM;
++    for (int i = 0; i < KC_PEERS; i++) {
++        struct axis_link *k = &ad->link[i];
++        spin_lock_init(&k->lock);
++        hrtimer_setup(&k->timer, link_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
++        INIT_WORK(&k->work, link_alloc);
++        k->ad = ad, k->peer = i;
++    }
++    if (!ready) kl_setup(), ready = true;
++    ad->k.ext = 1;
++    return 0;
++}
++
++void axis_link_reset(struct axis_kdev *ad) {
++    for (int i = 0; ad->link && i < KC_PEERS; i++) {
++        spin_lock_bh(&ad->link[i].lock);
++        if (ad->link[i].l) kl_reset(ad->link[i].l, (u16)get_random_u32());
++        spin_unlock_bh(&ad->link[i].lock);
++    }
++}
++
++void axis_link_stop(struct axis_kdev *ad) {
++    if (!ad->link) return;
++    WRITE_ONCE(ad->k.ext, 0);
++    synchronize_net();
++    for (int i = 0; i < KC_PEERS; i++) {
++        cancel_work_sync(&ad->link[i].work);
++        hrtimer_cancel(&ad->link[i].timer);
++        kvfree(ad->link[i].l);
++    }
++    kvfree(ad->link);
++    ad->link = NULL;
++}
+diff --git a/platform/linux/kmod/main.c b/platform/linux/kmod/main.c
+index b6ae686..fa9d0d1 100644
+--- a/platform/linux/kmod/main.c
++++ b/platform/linux/kmod/main.c
+@@ -223,6 +223,12 @@ static void xmit_list(struct axis_kdev *ad, int pi, struct axis_txq *q, unsigned
+     }
+ }
+ 
++void axis_send_frame(struct axis_kdev *ad, int peer, struct sk_buff *skb, unsigned lane) {
++    skb_push(skb, AXIS_HDR_LEN), skb_put(skb, AXIS_TAG_LEN);
++    *ACB(skb) = (struct axis_cb){ .w = skb->len, .n = 1, .peer = peer };
++    seal_send(ad, skb, lane);
++}
++
+ static netdev_tx_t axis_xmit(struct sk_buff *skb, struct net_device *dev) {
+     struct axis_kdev *ad = netdev_priv(dev);
+     struct sk_buff *segs;
+@@ -234,6 +240,7 @@ static netdev_tx_t axis_xmit(struct sk_buff *skb, struct net_device *dev) {
+         goto drop;
+     pi = kc_peer_of(&ad->k, (u32)ip_hdr(skb)->daddr);
+     if (pi < 0 || !kc_peer_ready(&ad->k, pi)) goto drop; // no key: the service starts a handshake (D011)
++    if (axis_link_xmit(ad, pi, skb)) return NETDEV_TX_OK;
+     // one inner flow, one lane, on both ends: no reordering inside a flow, and the lanes'
+     // outer ports spread flows over the receiver's queues (D007)
+     // lanes 1..15: lane 0 is the service's, which seals its control frames there (D011)
+@@ -299,6 +306,31 @@ static enum hrtimer_restart rx_gap(struct hrtimer *t) { // a gap waited long eno
+     return r;
+ }
+ 
++// An authenticated inner packet as the stack wants it.
++static void rx_ready(struct net_device *dev, struct sk_buff *skb) {
++    skb->dev = dev;
++    skb->protocol = htons(ETH_P_IP);
++    skb->pkt_type = PACKET_HOST;
++    skb->ip_summed = CHECKSUM_UNNECESSARY; // authenticated end to end
++    skb->csum_level = ~0;
++    skb_reset_mac_header(skb);
++    skb_reset_network_header(skb);
++    skb_probe_transport_header(skb);
++    dev_sw_netstats_rx_add(dev, skb->len);
++}
++
++void axis_rx_inner(struct axis_kdev *ad, int peer, const u8 *ip, u32 len) {
++    struct sk_buff *skb;
++    if (!(len = kc_inner(&ad->k, peer, ip, len)) || !(skb = netdev_alloc_skb(ad->dev, len + NET_SKB_PAD))) {
++        DEV_STATS_INC(ad->dev, rx_errors);
++        return;
++    }
++    skb_reserve(skb, NET_SKB_PAD);
++    skb_put_data(skb, ip, len);
++    rx_ready(ad->dev, skb);
++    gro_cells_receive(&ad->gro, skb);
++}
++
+ // UDP encap hook: skb->data is the UDP header. 0 = consumed.
+ static int axis_udp_recv(struct sock *sk, struct sk_buff *skb) {
+     struct axis_kdev *ad = rcu_dereference_sk_user_data(sk);
+@@ -312,27 +344,23 @@ static int axis_udp_recv(struct sock *sk, struct sk_buff *skb) {
+                  .src = (u32)ip_hdr(skb)->saddr, .sport = (u16)udp_hdr(skb)->source };
+     kc_open(&ad->k, smp_processor_id(), &x, 1); // events for the service go out from here (D011)
+     if (x.verdict == KC_RX_TAKEN) { consume_skb(skb); return 0; }
++    if (x.verdict == KC_RX_EXT) {
++        axis_link_rx(ad, x.peer, x.w + AXIS_HDR_LEN, x.pl);
++        consume_skb(skb);
++        return 0;
++    }
+     if (x.verdict == KC_RX_AUTH) DEV_STATS_INC(dev, rx_crc_errors);
+     if (x.verdict != KC_RX_DELIVER) { DEV_STATS_INC(dev, rx_errors); goto drop; }
+     __skb_pull(skb, sizeof(struct udphdr) + AXIS_HDR_LEN);
+     skb_trim(skb, x.pl);
+     skb_scrub_packet(skb, true);
+-    skb->dev = dev;
+-    skb->protocol = htons(ETH_P_IP);
+-    skb->pkt_type = PACKET_HOST;
+-    skb->ip_summed = CHECKSUM_UNNECESSARY; // authenticated end to end
+-    skb->csum_level = ~0;
+-    skb_reset_mac_header(skb);
+-    skb_reset_network_header(skb);
+-    skb_probe_transport_header(skb);
+-    dev_sw_netstats_rx_add(dev, skb->len);
++    rx_ready(dev, skb);
+     rx_deliver(ad, x.lane, skb, x.seq);
+     return 0;
+ drop:
+     kfree_skb(skb);
+     return 0;
+ }
+-
+ static void axis_release_udp(struct socket *sock) {
+     udp_tunnel_sock_release(_Generic(&udp_tunnel_sock_release,
+                                      void (*)(struct socket *): sock,
+@@ -356,12 +384,14 @@ int axis_kdev_bind(struct axis_kdev *ad, u16 port) {
+                                    void (*)(struct net *, struct socket *, struct udp_tunnel_sock_cfg *): sock,
+                                    default: sock->sk),
+                           &tc);
++    axis_link_reset(ad);
+     ad->sock = sock;
+     ad->port = port;
+     return 0;
+ }
+ 
+ static void axis_free_res(struct axis_kdev *ad) {
++    axis_link_stop(ad);
+     if (ad->rxl) { // no receive any more: drop what the resequencers hold
+         for (int l = 0; l < AXIS_LANES; l++) {
+             hrtimer_cancel(&ad->rxl[l].timer);
+@@ -389,6 +419,7 @@ static int axis_dev_init(struct net_device *dev) {
+     for (int i = 0; i < KC_PEERS; i++)
+         if (dst_cache_init(&ad->dst[i], GFP_KERNEL)) goto fail;
+     if (gro_cells_init(&ad->gro, dev)) goto fail;
++    if (axis_link_init(ad)) goto fail;
+     for (int l = 0; l < AXIS_LANES; l++) {
+         skb_queue_head_init(&ad->txq[l].q);
+         INIT_WORK(&ad->txq[l].work, lane_work);
+@@ -410,6 +441,7 @@ static void axis_uninit(struct net_device *dev) {
+             kfree_skb(skb);
+         }
+     }
++    axis_link_stop(ad); // its timer sends through the socket
+     if (ad->sock) axis_release_udp(ad->sock), ad->sock = NULL;
+     synchronize_net();
+     axis_free_res(ad);
+diff --git a/platform/macos/kext/Makefile b/platform/macos/kext/Makefile
+index 69b9592..9f2a5bd 100644
+--- a/platform/macos/kext/Makefile
++++ b/platform/macos/kext/Makefile
+@@ -8,16 +8,18 @@ KEXT := $(OUT)/axis.kext
+ CFLAGS := -target arm64e-apple-macos14 -mkernel -fno-builtin -nostdinc -O2 -Wall -Wno-deprecated-declarations \
+ 	-DAXIS_XNU -I$(SDK)/System/Library/Frameworks/Kernel.framework/Headers \
+ 	-isystem $(shell $(CC) -print-resource-dir)/include \
+-	-I. -I$(CORE)/include -I../../kernel -I$(CORE)/arch/aarch64
++	-I. -I$(CORE)/include -I../../kernel -I$(CORE)/arch/aarch64 -I$(CORE)/src
+ ASM := aesv8-armx ghashv8-armx aes-gcm-armv8_64 aes-gcm-armv8-unroll8_64
+-OBJ := $(OUT)/main.o $(OUT)/kcore.o $(OUT)/dataplane.o $(OUT)/aead_aarch64.o $(ASM:%=$(OUT)/%.o)
++OBJ := $(OUT)/main.o $(OUT)/link.o $(OUT)/klink.o $(OUT)/kcore.o $(OUT)/dataplane.o $(OUT)/aead_aarch64.o $(ASM:%=$(OUT)/%.o)
+ 
+ all: $(KEXT)
+ 
+-$(OUT)/%.o: %.c axis_xnu.h kc_os.h ../../kernel/axis_kif.h ../../kernel/kcore.h | $(OUT)
++$(OUT)/%.o: %.c axis_xnu.h kc_os.h ../../kernel/axis_kif.h ../../kernel/kcore.h ../../kernel/klink.h | $(OUT)
+ 	$(CC) $(CFLAGS) -c $< -o $@
+ $(OUT)/kcore.o: ../../kernel/kcore.c ../../kernel/kcore.h kc_os.h axis_xnu.h | $(OUT)
+ 	$(CC) $(CFLAGS) -c $< -o $@
++$(OUT)/klink.o: ../../kernel/klink.c ../../kernel/klink.h | $(OUT)
++	$(CC) $(CFLAGS) -c $< -o $@
+ $(OUT)/%.o: $(CORE)/src/%.c | $(OUT)
+ 	$(CC) $(CFLAGS) -c $< -o $@
+ $(OUT)/%.o: $(CORE)/arch/aarch64/%-ios64.S | $(OUT)
+diff --git a/platform/macos/kext/axis_xnu.h b/platform/macos/kext/axis_xnu.h
+index 93315cd..916b26b 100644
+--- a/platform/macos/kext/axis_xnu.h
++++ b/platform/macos/kext/axis_xnu.h
+@@ -21,10 +21,11 @@
+ #include <kern/thread.h>
+ #include <IOKit/IOLib.h>
+ #include "kcore.h"
++#include "klink.h"
+ 
+ #define AX_MTU 1420
+ #define AX_BUF 2048                // one datagram: header + packet + tag (no TSO on this interface)
+-#define AX_SLOTS (AXIS_LANES + 1)  // AEAD copies: lane workers use their lane, the receiver AXIS_LANES
++#define AX_SLOTS (AXIS_LANES + 2)  // AEAD copies: lane workers use their lane, the receiver AXIS_LANES, link.c the last
+ #define AX_TXQ 1024                // packets queued per lane
+ #define AX_BATCH 32                // packets a worker or the receiver takes per round
+ #define AX_GAP_NS 1000000ULL       // a gap in a lane's sequence waits at most 1 ms (as Linux and Windows)
+@@ -39,6 +40,13 @@ typedef struct {
+     uint8_t lane;
+ } ax_txq;
+ 
++typedef struct { // link.c: one peer's
++    lck_mtx_t *mu;
++    kl *l;               // about 14 MB, from the link thread after the peer's first packet
++    uint32_t left;       // kc_peer.left when l began: a slot's next peer gets nothing of this one's
++    volatile uint32_t want;
++} ax_link;
++
+ struct ax_dev {
+     kc k;                // first: kc_os.h finds the device from it
+     lck_rw_t *rw;        // the table: shared by readers, exclusive for kc_cmd
+@@ -52,8 +60,24 @@ struct ax_dev {
+     ax_txq txq[AXIS_LANES];
+     axis_reseq reseq[AXIS_LANES];
+     void *rout[AX_BATCH + AXIS_RESEQ_WINDOW];
++    ax_link *link;       // KC_PEERS, NULL unless the service asked for it
++    lck_mtx_t *lmu;      // the link thread's wakeups
++    volatile int lwake;
+ };
+ 
++extern lck_grp_t *ax_grp;
+ void ax_event(ax_dev *d, uint32_t kind, uint32_t lidx, uint32_t src, uint16_t sport, const void *data, uint32_t len);
+ int ax_bind(ax_dev *d, uint16_t port);                                            // 0 or errno
+ int ax_send(ax_dev *d, uint32_t addr, uint16_t port, const void *data, uint32_t len); // 0 or errno
++void ax_deliver(ax_dev *d, void **w, size_t n); // authenticated IPv4 packets at w[i] + AXIS_HDR_LEN, AX_BUF each; frees them
++int ax_send_to(ax_dev *d, uint32_t addr, uint16_t port, void *data, size_t len);
++uint64_t ax_now(void);
++int ax_thread(ax_dev *d, thread_continue_t f, void *arg); // counted in d->threads; f ends with ax_thread_end
++void ax_thread_end(ax_dev *d);
++
++// link.c: loss repair between two ends (klink.h, experiment E061), on after AXIS_KIF_LINK
++int ax_link_start(ax_dev *d);                                             // 0 or errno
++void ax_link_wake(ax_dev *d);
++void ax_link_put(ax_dev *d, int peer, const uint8_t *ip, uint32_t len);   // then ax_link_wake
++void ax_link_rx(ax_dev *d, int peer, const uint8_t *f, uint32_t len);     // the same
++void ax_link_free(ax_dev *d);                                             // when no thread is left
+diff --git a/platform/macos/kext/link.c b/platform/macos/kext/link.c
+new file mode 100644
+index 0000000..bf49a03
+--- /dev/null
++++ b/platform/macos/kext/link.c
+@@ -0,0 +1,161 @@
++// SPDX-License-Identifier: MIT
++// Experiment E061: the macOS side of klink.h. Lane workers put packets in, the receiver hands frames
++// over, and one thread decides by the link what goes out and when, seals and sends it.
++// Locks: a link's, then the table's (d->rw).
++#include "axis_xnu.h"
++#include <sys/random.h>
++
++#define LANE 1 // lane 0 is the service's
++
++static uint16_t epoch(void) {
++    uint16_t e;
++    read_random(&e, sizeof e);
++    return e;
++}
++
++static kl *link_get(ax_dev *d, int pi) { // under its lock
++    ax_link *k = &d->link[pi];
++    uint32_t left = kc_ld32(&d->k.peer[pi].left);
++    if (k->l && k->left != left) kl_reset(k->l, epoch()), k->left = left;
++    return k->l;
++}
++
++void ax_link_wake(ax_dev *d) {
++    lck_mtx_lock(d->lmu);
++    if (!d->lwake) d->lwake = 1, wakeup((void *)&d->lwake);
++    lck_mtx_unlock(d->lmu);
++}
++
++void ax_link_put(ax_dev *d, int pi, const uint8_t *ip, uint32_t len) {
++    ax_link *k = &d->link[pi];
++    uint32_t dst;
++    kl *l;
++    int bad = 1;
++    memcpy(&dst, ip + 16, 4);
++    lck_mtx_lock(k->mu);
++    if (!(l = link_get(d, pi))) kc_st32(&k->want, 1); // its memory is on the way
++    else {
++        lck_rw_lock_shared(d->rw);
++        bad = kc_peer_of(&d->k, dst) != pi; // the packet waited in a lane: the peer may have left
++        lck_rw_unlock_shared(d->rw);
++        if (!bad) bad = kl_put(l, ax_now(), ip, len);
++    }
++    lck_mtx_unlock(k->mu);
++    if (bad) ifnet_stat_increment_out(d->ifp, 0, 0, 1);
++}
++
++struct from { ax_dev *d; int peer; };
++static void link_up(void *ctx, const uint8_t *ip, uint32_t len) { // under the link's lock
++    struct from *c = ctx;
++    void *w;
++    lck_rw_lock_shared(c->d->rw);
++    len = kc_inner(&c->d->k, c->peer, ip, len);
++    lck_rw_unlock_shared(c->d->rw);
++    if (!len || len + AXIS_OVERHEAD > AX_BUF || !(w = IOMalloc(AX_BUF))) {
++        ifnet_stat_increment_in(c->d->ifp, 0, 0, 1);
++        return;
++    }
++    memcpy((uint8_t *)w + AXIS_HDR_LEN, ip, len);
++    ax_deliver(c->d, &w, 1);
++}
++
++void ax_link_rx(ax_dev *d, int pi, const uint8_t *f, uint32_t len) {
++    ax_link *k = &d->link[pi];
++    struct from c = { d, pi };
++    kl *l;
++    lck_mtx_lock(k->mu);
++    if ((l = link_get(d, pi))) kl_rx(l, ax_now(), f, len, link_up, &c);
++    else kc_st32(&k->want, 1);
++    lck_mtx_unlock(k->mu);
++}
++
++static void link_alloc(ax_dev *d, int pi) {
++    ax_link *k = &d->link[pi];
++    kl *l = IOMalloc(kl_size());
++    kc_st32(&k->want, 0);
++    if (!l) return;
++    bzero(l, kl_size());
++    kl_reset(l, epoch());
++    lck_mtx_lock(k->mu);
++    k->l = l, k->left = kc_ld32(&d->k.peer[pi].left);
++    lck_mtx_unlock(k->mu);
++}
++
++static uint64_t link_send(ax_dev *d, int pi, uint8_t *mem) { // returns when to come back, 0: when woken
++    ax_link *k = &d->link[pi];
++    axis_buf b[AX_BATCH];
++    uint64_t wake = 0;
++    size_t n, len, sealed, bytes = 0, errs = 0;
++    uint32_t addr = 0;
++    uint16_t port = 0;
++    kl *l;
++    lck_mtx_lock(k->mu);
++    l = link_get(d, pi);
++    for (n = 0; l && n < AX_BATCH; n++) {
++        uint8_t *w = mem + n * AX_BUF;
++        if (!(len = kl_poll(l, ax_now(), w + AXIS_HDR_LEN, &wake))) break;
++        b[n].data = w, b[n].len = (uint32_t)len, b[n].cap = AX_BUF;
++    }
++    lck_mtx_unlock(k->mu);
++    if (!n) return wake;
++    lck_rw_lock_shared(d->rw);
++    sealed = kc_seal(&d->k, AXIS_LANES + 1, pi, LANE, b, n, &addr, &port);
++    lck_rw_unlock_shared(d->rw);
++    for (size_t i = 0; i < sealed; i++) {
++        if (ax_send_to(d, addr, port, b[i].data, b[i].len)) errs++;
++        else bytes += b[i].len;
++    }
++    ifnet_stat_increment_out(d->ifp, (uint32_t)(sealed - errs), (uint32_t)bytes, (uint32_t)(n - sealed + errs));
++    return n == AX_BATCH ? 1 : wake;
++}
++
++static void link_thread(void *arg, wait_result_t wr) {
++    ax_dev *d = arg;
++    uint8_t *mem = IOMalloc((size_t)AX_BATCH * AX_BUF);
++    (void)wr;
++    while (mem && !d->dying) {
++        uint64_t at = 0, now;
++        lck_mtx_lock(d->lmu);
++        d->lwake = 0; // what comes from here on wakes it again
++        lck_mtx_unlock(d->lmu);
++        for (int i = 0, last = (int)kc_ld32(&d->k.last_peer); i <= last && i < KC_PEERS; i++) {
++            uint64_t w;
++            if (kc_ld32(&d->link[i].want) && !d->link[i].l) link_alloc(d, i);
++            if (d->link[i].l && (w = link_send(d, i, mem)) && (!at || w < at)) at = w;
++        }
++        lck_mtx_lock(d->lmu);
++        now = ax_now();
++        if (!d->lwake && !d->dying && (!at || at > now)) {
++            uint64_t ns = at ? at - now : 0;
++            struct timespec ts = { (long)(ns / 1000000000), (long)(ns % 1000000000) };
++            msleep((void *)&d->lwake, d->lmu, PZERO, "axis_link", at ? &ts : NULL);
++        }
++        lck_mtx_unlock(d->lmu);
++    }
++    if (mem) IOFree(mem, (size_t)AX_BATCH * AX_BUF);
++    ax_thread_end(d);
++}
++
++int ax_link_start(ax_dev *d) {
++    static int ready;
++    int err;
++    if (d->so || d->link) return EBUSY; // before the socket: no packet has come yet
++    if (!ready) kl_setup(), ready = 1;
++    if (!(d->link = IOMalloc(KC_PEERS * sizeof *d->link))) return ENOMEM;
++    bzero(d->link, KC_PEERS * sizeof *d->link);
++    for (int i = 0; i < KC_PEERS; i++)
++        if (!(d->link[i].mu = lck_mtx_alloc_init(ax_grp, LCK_ATTR_NULL))) { ax_link_free(d); return ENOMEM; }
++    if ((err = ax_thread(d, link_thread, d))) { ax_link_free(d); return err; }
++    d->k.ext = 1;
++    return 0;
++}
++
++void ax_link_free(ax_dev *d) {
++    if (!d->link) return;
++    for (int i = 0; i < KC_PEERS; i++) {
++        if (d->link[i].l) IOFree(d->link[i].l, kl_size());
++        if (d->link[i].mu) lck_mtx_free(d->link[i].mu, ax_grp);
++    }
++    IOFree(d->link, KC_PEERS * sizeof *d->link);
++    d->link = NULL;
++}
+diff --git a/platform/macos/kext/main.c b/platform/macos/kext/main.c
+index 4ea7167..9435f2c 100644
+--- a/platform/macos/kext/main.c
++++ b/platform/macos/kext/main.c
+@@ -9,10 +9,10 @@
+ #include <libkern/OSAtomic.h>
+ #include "axis_xnu.h"
+ 
+-static lck_grp_t *ax_grp;
++lck_grp_t *ax_grp;
+ static kern_ctl_ref ax_ctl;
+ 
+-static uint64_t now_ns(void) {
++uint64_t ax_now(void) {
+     uint64_t ns;
+     absolutetime_to_nanoseconds(mach_absolute_time(), &ns);
+     return ns;
+@@ -30,7 +30,7 @@ void ax_event(ax_dev *d, uint32_t kind, uint32_t lidx, uint32_t src, uint16_t sp
+     ctl_enqueuedata(d->ref, d->unit, &e, offsetof(axis_kif_event, data) + len, CTL_DATA_EOR); // dropped when full
+ }
+ 
+-static int send_to(ax_dev *d, uint32_t addr, uint16_t port, void *data, size_t len) {
++int ax_send_to(ax_dev *d, uint32_t addr, uint16_t port, void *data, size_t len) {
+     struct sockaddr_in to = { .sin_len = sizeof to, .sin_family = AF_INET, .sin_port = port };
+     struct iovec iov = { .iov_base = data, .iov_len = len };
+     struct msghdr msg = { .msg_name = &to, .msg_namelen = sizeof to, .msg_iov = &iov, .msg_iovlen = 1 };
+@@ -40,7 +40,26 @@ static int send_to(ax_dev *d, uint32_t addr, uint16_t port, void *data, size_t l
+ }
+ 
+ int ax_send(ax_dev *d, uint32_t addr, uint16_t port, const void *data, uint32_t len) {
+-    return send_to(d, addr, port, (void *)(uintptr_t)data, len);
++    return ax_send_to(d, addr, port, (void *)(uintptr_t)data, len);
++}
++
++// ---- threads: dev_stop waits until none is left ----
++int ax_thread(ax_dev *d, thread_continue_t f, void *arg) {
++    thread_t t;
++    lck_mtx_lock(d->mu);
++    d->threads++;
++    lck_mtx_unlock(d->mu);
++    if (kernel_thread_start(f, arg, &t) == KERN_SUCCESS) { thread_deallocate(t); return 0; }
++    lck_mtx_lock(d->mu);
++    d->threads--;
++    lck_mtx_unlock(d->mu);
++    return ENOMEM;
++}
++void ax_thread_end(ax_dev *d) {
++    lck_mtx_lock(d->mu);
++    if (--d->threads == 0) wakeup((void *)&d->threads);
++    lck_mtx_unlock(d->mu);
++    thread_terminate(current_thread());
+ }
+ 
+ // ---- send ----
+@@ -96,6 +115,11 @@ static void lane_worker(void *arg, wait_result_t wr) {
+             mbuf_freem(m);
+         }
+         lck_mtx_unlock(q->mu);
++        if (d->link) { // the link's thread seals and sends
++            for (i = 0; i < n; i++) ax_link_put(d, peer[i], b[i].data + AXIS_HDR_LEN, b[i].len);
++            ax_link_wake(d);
++            continue;
++        }
+         for (i = 0; i < n; i = j) { // runs of one peer: one key and one destination per seal call
+             uint32_t addr = 0;
+             uint16_t port = 0;
+@@ -105,21 +129,18 @@ static void lane_worker(void *arg, wait_result_t wr) {
+             sealed = kc_seal(&d->k, q->lane, peer[i], q->lane, b + i, j - i, &addr, &port);
+             lck_rw_unlock_shared(d->rw);
+             for (k = 0; k < sealed; k++) {
+-                if (send_to(d, addr, port, b[i + k].data, b[i + k].len)) errs++;
++                if (ax_send_to(d, addr, port, b[i + k].data, b[i + k].len)) errs++;
+                 else bytes += b[i + k].len;
+             }
+             ifnet_stat_increment_out(d->ifp, (uint32_t)(sealed - errs), (uint32_t)bytes, (uint32_t)(j - i - sealed + errs));
+         }
+     }
+     if (mem) IOFree(mem, (size_t)AX_BATCH * AX_BUF);
+-    lck_mtx_lock(d->mu);
+-    if (--d->threads == 0) wakeup((void *)&d->threads);
+-    lck_mtx_unlock(d->mu);
+-    thread_terminate(current_thread());
++    ax_thread_end(d);
+ }
+ 
+ // ax_demux reads the first mbuf. With an empty chain, mbuf_copyback grows only the last one.
+-static void deliver(ax_dev *d, void **w, size_t n) {
++void ax_deliver(ax_dev *d, void **w, size_t n) {
+     for (size_t i = 0; i < n; i++) {
+         uint8_t *ip = (uint8_t *)w[i] + AXIS_HDR_LEN;
+         uint32_t pl = (uint32_t)ip[2] << 8 | ip[3], af = htonl(AF_INET);
+@@ -155,7 +176,7 @@ static void receiver(void *arg, wait_result_t wr) {
+     kc_rx r[AX_BATCH];
+     (void)wr;
+     while (!d->dying) {
+-        size_t n = 0, held = 0;
++        size_t n = 0, held = 0, linked = 0;
+         while (n < AX_BATCH && d->so) {
+             struct sockaddr_in from;
+             struct msghdr msg = { .msg_name = &from, .msg_namelen = sizeof from };
+@@ -175,21 +196,27 @@ static void receiver(void *arg, wait_result_t wr) {
+             kc_open(&d->k, AXIS_LANES, r, n);
+             lck_rw_unlock_shared(d->rw);
+         }
+-        uint64_t now = now_ns();
++        uint64_t now = ax_now();
+         for (size_t i = 0; i < n; i++) {
+             void *w = r[i].w;
++            if (r[i].verdict == KC_RX_EXT) {
++                ax_link_rx(d, r[i].peer, r[i].w + AXIS_HDR_LEN, r[i].pl), linked++;
++                IOFree(w, AX_BUF);
++                continue;
++            }
+             if (r[i].verdict != KC_RX_DELIVER) {
+                 if (r[i].verdict != KC_RX_TAKEN) ifnet_stat_increment_in(d->ifp, 0, 0, 1);
+                 IOFree(w, AX_BUF);
+                 continue;
+             }
+-            deliver(d, d->rout, axis_reseq_push(&d->reseq[r[i].lane], &w, &r[i].seq, 1, now, AX_GAP_NS, d->rout));
++            ax_deliver(d, d->rout, axis_reseq_push(&d->reseq[r[i].lane], &w, &r[i].seq, 1, now, AX_GAP_NS, d->rout));
+         }
+         for (int l = 0; l < AXIS_LANES; l++) {
+             if (!d->reseq[l].held) continue;
+-            deliver(d, d->rout, axis_reseq_flush(&d->reseq[l], now, AX_GAP_NS, 0, d->rout));
++            ax_deliver(d, d->rout, axis_reseq_flush(&d->reseq[l], now, AX_GAP_NS, 0, d->rout));
+             held += d->reseq[l].held;
+         }
++        if (linked) ax_link_wake(d);
+         if (n == AX_BATCH) continue;
+         lck_mtx_lock(d->mu);
+         if (!d->rxwake && !d->dying) { // a held gap ends by time, even if nothing else arrives
+@@ -203,16 +230,12 @@ static void receiver(void *arg, wait_result_t wr) {
+         size_t k = axis_reseq_flush(&d->reseq[l], 0, 0, 1, d->rout);
+         while (k) IOFree(d->rout[--k], AX_BUF);
+     }
+-    lck_mtx_lock(d->mu);
+-    if (--d->threads == 0) wakeup((void *)&d->threads);
+-    lck_mtx_unlock(d->mu);
+-    thread_terminate(current_thread());
++    ax_thread_end(d);
+ }
+ 
+ int ax_bind(ax_dev *d, uint16_t port) {
+     struct sockaddr_in a = { .sin_len = sizeof a, .sin_family = AF_INET, .sin_port = htons(port) };
+     int rcv = 4 << 20, err;
+-    thread_t t;
+     socket_t so = NULL;
+     if (d->so) return d->port == port ? 0 : EBUSY; // one socket per connection
+     err = sock_socket(PF_INET, SOCK_DGRAM, IPPROTO_UDP, ax_upcall, d, &so);
+@@ -223,17 +246,7 @@ int ax_bind(ax_dev *d, uint16_t port) {
+         return err;
+     }
+     d->so = so, d->port = port;
+-    lck_mtx_lock(d->mu);
+-    d->threads++;
+-    lck_mtx_unlock(d->mu);
+-    if (kernel_thread_start(receiver, d, &t) == KERN_SUCCESS) thread_deallocate(t);
+-    else {
+-        lck_mtx_lock(d->mu);
+-        d->threads--;
+-        lck_mtx_unlock(d->mu);
+-        return ENOMEM;
+-    }
+-    return 0;
++    return ax_thread(d, receiver, d);
+ }
+ 
+ // ---- the interface ----
+@@ -291,6 +304,8 @@ static void dev_free(ax_dev *d) {
+         lck_mtx_free(q->mu, ax_grp);
+     }
+     kc_reset(&d->k);
++    ax_link_free(d);
++    if (d->lmu) lck_mtx_free(d->lmu, ax_grp);
+     if (d->rw) lck_rw_free(d->rw, ax_grp);
+     if (d->mu) lck_mtx_free(d->mu, ax_grp);
+     IOFree(d, sizeof *d);
+@@ -306,6 +321,7 @@ static void dev_stop(ax_dev *d) { // the workers end; then the socket, then the
+         wakeup(&d->txq[l]);
+         lck_mtx_unlock(d->txq[l].mu);
+     }
++    ax_link_wake(d);
+     lck_mtx_lock(d->mu);
+     while (d->threads) msleep((void *)&d->threads, d->mu, PZERO, "axis_stop", NULL);
+     lck_mtx_unlock(d->mu);
+@@ -322,19 +338,19 @@ static void dev_stop(ax_dev *d) { // the workers end; then the socket, then the
+ static errno_t ctl_connect(kern_ctl_ref ref, struct sockaddr_ctl *sac, void **unitinfo) {
+     ax_dev *d = IOMalloc(sizeof *d);
+     struct ifnet_init_params p = { 0 };
+-    thread_t t;
+     errno_t err;
+     if (!d) return ENOMEM;
+     bzero(d, sizeof *d);
+     d->ref = ref, d->unit = sac->sc_unit;
+     d->rw = lck_rw_alloc_init(ax_grp, LCK_ATTR_NULL);
+     d->mu = lck_mtx_alloc_init(ax_grp, LCK_ATTR_NULL);
++    d->lmu = lck_mtx_alloc_init(ax_grp, LCK_ATTR_NULL);
+     for (int l = 0; l < AXIS_LANES; l++) {
+         d->txq[l].mu = lck_mtx_alloc_init(ax_grp, LCK_ATTR_NULL);
+         d->txq[l].d = d, d->txq[l].lane = (uint8_t)l;
+         if (!d->txq[l].mu) { dev_free(d); return ENOMEM; }
+     }
+-    if (!d->rw || !d->mu) { dev_free(d); return ENOMEM; }
++    if (!d->rw || !d->mu || !d->lmu) { dev_free(d); return ENOMEM; }
+     p.name = "axis", p.unit = sac->sc_unit - 1, p.family = IFNET_FAMILY_TUN, p.type = IFT_OTHER;
+     p.output = ax_output, p.demux = ax_demux, p.add_proto = ax_add_proto, p.del_proto = ax_del_proto;
+     p.softc = d, p.ioctl = ax_ioctl, p.detach = ax_detached;
+@@ -345,17 +361,7 @@ static errno_t ctl_connect(kern_ctl_ref ref, struct sockaddr_ctl *sac, void **un
+     err = ifnet_attach(d->ifp, NULL);
+     if (err) { ifnet_release(d->ifp); d->ifp = NULL; dev_free(d); return err; }
+     bpfattach(d->ifp, DLT_NULL, 4);
+-    for (int l = 1; l < AXIS_LANES; l++) { // lanes 1-15: lane 0 is the service's (D011)
+-        lck_mtx_lock(d->mu);
+-        d->threads++;
+-        lck_mtx_unlock(d->mu);
+-        if (kernel_thread_start(lane_worker, &d->txq[l], &t) == KERN_SUCCESS) thread_deallocate(t);
+-        else {
+-            lck_mtx_lock(d->mu);
+-            d->threads--;
+-            lck_mtx_unlock(d->mu);
+-        }
+-    }
++    for (int l = 1; l < AXIS_LANES; l++) ax_thread(d, lane_worker, &d->txq[l]); // lanes 1-15: lane 0 is the service's (D011)
+     *unitinfo = d;
+     return 0;
+ }
+@@ -371,7 +377,9 @@ static errno_t ctl_disconnect(kern_ctl_ref ref, uint32_t unit, void *unitinfo) {
+ 
+ static errno_t ctl_setopt(kern_ctl_ref ref, uint32_t unit, void *unitinfo, int opt, void *data, size_t len) {
+     (void)ref, (void)unit;
+-    if (!unitinfo || !data || len > 0xffff) return EINVAL;
++    if (!unitinfo) return EINVAL;
++    if (opt == AXIS_KIF_LINK) return ax_link_start(unitinfo);
++    if (!data || len > 0xffff) return EINVAL;
+     return -kc_cmd(&((ax_dev *)unitinfo)->k, opt, data, (uint32_t)len, NULL, NULL);
+ }
+ 

@@ -4,6 +4,7 @@
 #include "flow.h"
 #include "inner.h"
 #include "capacity.h"
+#include "ulink.h"
 #include <setjmp.h>
 #include <stdatomic.h>
 #include <time.h>
@@ -16,6 +17,8 @@ static uint64_t received, reported;
 static axis_load gate;
 static atomic_int stopped, used;
 static jmp_buf failed;
+static ulink links[AXIS_KIF_PEERS]; // loss repair (AXIS ulink.h); only this thread uses them
+enum { FLOW_WIRE = FLOW_MTU + KL_COST + AXIS_OVERHEAD };
 static uint64_t now_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -26,9 +29,16 @@ _Noreturn void flow_fail(void) { longjmp(failed, 1); }
 int flow_stopping(void) { return atomic_load(&stopped); }
 void flow_stop(void) { atomic_store(&stopped, 1); }
 void flow_refresh(void) { dirty = 1; }
-void flow_poll(struct pollfd *p) {
+int flow_poll(struct pollfd *p, int delay) {
     p[0] = (struct pollfd){udp_fd, POLLIN, 0};
     p[1] = (struct pollfd){io.fd, POLLIN, 0};
+    uint64_t now = now_ns();
+    for (size_t i = 0; i < dev.npeers; i++) {
+        if (!links[i].wake) continue;
+        uint64_t ms = links[i].wake > now ? (links[i].wake - now) / 1000000 : 0;
+        if (ms < (uint64_t)delay) delay = (int)ms;
+    }
+    return delay;
 }
 void start_tunnel(const Card *self, const char *priv) {
     CHECK(self && identity_key && !axis_device_init(&dev, identity_key->seed, AXIS_KIF_PEERS), "device initialization");
@@ -98,6 +108,31 @@ static void transmit(const axis_endpoint *ep, const void *data, size_t n) {
 static void emit(void *unused, const axis_out *out) {
     if (out->len) transmit(&out->to,out->msg,out->len);
 }
+static void link_run(axis_dpeer *peer) {
+    static uint8_t mem[FLOW_BURST][FLOW_WIRE];
+    ulink *k = links + (peer - dev.peers);
+    axis_buf b[FLOW_BURST];
+    size_t n;
+    do {
+        n = ul_poll(k,now_ns(),mem[0],FLOW_WIRE,b,FLOW_BURST);
+        if (!n) return;
+        axis_out out;
+        axis_keypair *kp = axis_device_tx(&dev,peer,now_ns(),&out);
+        emit(NULL,&out);
+        if (!kp) continue;
+        axis_endpoint primary, secondary;
+        if (axis_device_paths(&dev,peer,0,&primary,&secondary)) {
+            size_t sealed = axis_seal_batch(kp,b,n);
+            for (size_t i=0;i<sealed;i++) transmit(&primary,b[i].data,b[i].len);
+        }
+        axis_keypair_put(kp);
+    } while (n==FLOW_BURST);
+}
+static void links_run(void) {
+    uint64_t now=now_ns();
+    for (size_t i=0;i<dev.npeers;i++)
+        if (links[i].wake && links[i].wake<=now && !dev.peers[i].removed) link_run(dev.peers+i);
+}
 static void outgoing_ip(uint8_t *buf, size_t n) {
     axis_dpeer *peer = axis_aip_lookup(&allowed,buf+AXIS_HDR_LEN,n,0);
     if (!peer) return;
@@ -105,6 +140,15 @@ static void outgoing_ip(uint8_t *buf, size_t n) {
     axis_keypair *kp = axis_device_tx(&dev,peer,now_ns(),&out);
     emit(NULL,&out);
     if (!kp) return;
+    if (ul_on() && ul_takes(buf+AXIS_HDR_LEN,n)) {
+        kl *l = ul_get(links+(peer-dev.peers),peer->hs.pub);
+        if (l) {
+            axis_keypair_put(kp);
+            kl_put(l,now_ns(),buf+AXIS_HDR_LEN,n); // refused: the queue is full
+            link_run(peer);
+            return;
+        }
+    }
     axis_buf b = {buf,n,n+AXIS_OVERHEAD};
     axis_endpoint primary, secondary;
     if (axis_device_paths(&dev,peer,0,&primary,&secondary) && axis_seal_batch(kp,&b,1)) {
@@ -148,15 +192,31 @@ int flow_read_notice(struct sockaddr_in *from, void *data, size_t cap) {
     memcpy(data,notice_ip+28,n);
     return (int)n;
 }
+static int is_notice(const uint8_t *ip,size_t n) {
+    return n>=28 && ip[0]==0x45 && ip[9]==IPPROTO_UDP && !(get16(ip+6)&0x3fff) &&
+        get16(ip+20)==SYNC_PORT && get16(ip+22)==SYNC_PORT && get16(ip+24)==n-20;
+}
 static void incoming_ip(uint8_t *ip,size_t n) {
     uint32_t dst=local_ip();
     if (n<20 || ip[0]>>4!=4 || get16(ip+2)!=n || memcmp(ip+16,&dst,4)) return;
-    if (n>=28 && ip[0]==0x45 && ip[9]==IPPROTO_UDP && !(get16(ip+6)&0x3fff) &&
-        get16(ip+20)==SYNC_PORT && get16(ip+22)==SYNC_PORT && get16(ip+24)==n-20) {
+    if (is_notice(ip,n)) {
         notice_ip=ip;
         roster_receive();
         notice_ip=NULL;
     } else if (write(io.fd,ip,n)==(ssize_t)n) received+=n;
+}
+
+// What a link hands up. A roster notice may remove the very peer whose link is
+// at work, so notices wait until it is done; a lost one is sent again.
+static struct { size_t n; uint8_t ip[FLOW_MTU]; } notices[4];
+static int notice_count;
+static void link_packet(void *ctx,const uint8_t *ip,uint32_t len) {
+    if (len<20 || len>FLOW_MTU || axis_aip_lookup(&allowed,ip,len,1)!=ctx) return;
+    if (!is_notice(ip,len)) incoming_ip((uint8_t *)(uintptr_t)ip,len);
+    else if (notice_count<(int)(sizeof notices/sizeof *notices)) {
+        notices[notice_count].n=len;
+        memcpy(notices[notice_count++].ip,ip,len);
+    }
 }
 
 static void incoming_wire(uint8_t *buf,size_t n,axis_endpoint *from) {
@@ -180,7 +240,11 @@ static void incoming_wire(uint8_t *buf,size_t n,axis_endpoint *from) {
     axis_buf b={buf,n,n};
     uint8_t status,*ip=buf+AXIS_HDR_LEN;
     int deliver_ip=0;
-    if (axis_open_batch(kp,&b,1,&status) && status==AXIS_OK) {
+    if (axis_open_batch(kp,&b,1,&status) && status==AXIS_OK && ul_frame(ip,b.len)) {
+        axis_device_rx_ok(&dev,peer,kp,buf[15] ? NULL : from,t,1);
+        kl *l=ul_get(links+(peer-dev.peers),peer->hs.pub);
+        if (l) kl_rx(l,t,ip,b.len,link_packet,peer), link_run(peer);
+    } else if (status==AXIS_OK) {
         int frame=axis_is_frame(ip,b.len);
         if (frame || !b.len || axis_aip_lookup(&allowed,ip,b.len,1)==peer) {
             if (frame) axis_device_frame(&dev,peer,kp,ip,b.len,from,t,&out);
@@ -191,6 +255,7 @@ static void incoming_wire(uint8_t *buf,size_t n,axis_endpoint *from) {
     }
     axis_keypair_put(kp);
     if (deliver_ip) incoming_ip(ip,b.len); // sync may remove peers
+    while (notice_count) notice_count--, incoming_ip(notices[notice_count].ip,notices[notice_count].n);
 }
 
 static void report(void) {
@@ -226,8 +291,9 @@ int running(void) {
     if (flow_stopping()) return 0;
     if (dirty || now_ns()-reported>=1000000000) report();
     axis_device_tick(&dev,now_ns(),emit,NULL);
+    links_run();
     for (int i=0;i<FLOW_BURST && !dirty;i++) {
-        uint8_t buf[FLOW_MTU+AXIS_OVERHEAD+1];
+        uint8_t buf[FLOW_WIRE+1];
         axis_endpoint from={0};
         socklen_t len=sizeof from.b;
         ssize_t n=recvfrom(udp_fd,buf,sizeof buf,0,(void *)from.b,&len);
@@ -258,6 +324,7 @@ int flow_run(PacketFlow callbacks,const char *home,const char *invitation) {
     flow_node_close();
     flow_transport_close();
     axis_device_free(&dev);
+    for (int i=0;i<AXIS_KIF_PEERS;i++) free(links[i].l), links[i]=(ulink){0};
     axis_aip_free(&allowed);
     axis_wipe(psk,sizeof psk);
     if (udp_fd>=0) close(udp_fd);

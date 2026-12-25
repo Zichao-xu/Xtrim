@@ -1,0 +1,38 @@
+# Patches to AXIS
+
+`axis.sh` applies these to the pinned AXIS revision after fetching it.
+
+## axis-loss-link.patch
+
+Experimental loss repair (AXIS experiment E061, [issue 19](https://github.com/Zichao-xu/AXIS/issues/19)): coded
+repairs, resending and pacing below TCP. **Off by default**, and both ends must turn it on: an end without it
+drops the other's traffic.
+
+One algorithm, `platform/kernel/klink.c`, serves every data path:
+
+| Data path | Bound in | Turn on |
+|---|---|---|
+| Linux kernel | `platform/linux/kmod/link.c`, needs the driver built from this tree | `AXIS_LINK=1`, set by the engine in `/sys/module/axis/parameters/link` |
+| Linux and macOS userspace | `core/tools/axis.c` through `core/tools/ulink.h` | `AXIS_LINK=1` in the environment of `xtrim` |
+| iPhone and Android | `mesh/ios/flow.c` through `ulink.h` | `AXIS_LINK=1` in the process; the apps have no setting |
+| macOS kernel | `platform/macos/kext/link.c`, needs the driver built from this tree; compiled and simulated, never loaded | `AXIS_LINK=1`; with an older driver the engine says so and uses userspace |
+| Windows kernel | Not bound: needs a new signed driver; `AXIS_LINK` has no effect | |
+
+On Linux and macOS an empty file `link` in the mesh home (`/var/lib/xtrim`, `/etc/xtrim` on a router) sets
+`AXIS_LINK=1` for the engine at its next start, for services that pass no environment. Remove the file to turn it off.
+
+It costs about 14 MB for each peer with traffic, which may exceed an iPhone extension's limit with several peers.
+Lab, 100 Mbit/s and 120 ms round trip, TCP:
+
+| | Off | On |
+|---|---:|---:|
+| 5% loss, Linux kernel | 0.9 to 1.0 | 70 to 76 Mbit/s (5 runs) |
+| 5% loss, userspace | 2.3 to 2.9 | 21 to 58, median 51 (5 runs) |
+| Clean, Linux kernel, 8 s | 83.0, 83.2 | 82.6, 84.1 |
+| Clean, userspace, 8 s | 82.5, 79.1 | 78.3, 78.5 |
+| Clean, userspace, 24 s | 86.0 | 86.1 |
+
+In userspace about five small packets are lost while the link learns the rate of a clean path. On a real path the
+kernel version gained 3 to 5 times, unevenly, and small packets did not reliably improve.
+
+To change it, edit `axis/`, then write the difference from the pinned revision back to the patch.
