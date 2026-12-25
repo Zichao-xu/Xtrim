@@ -1,4 +1,4 @@
-#include "transport.h"
+#include "paths.h"
 #include <pthread.h>
 #ifndef _WIN32
 #include <netdb.h>
@@ -142,13 +142,12 @@ static int discovery_refresh(void) {
     return 1;
 }
 // WAIT: enrollment needs the services at once. A tunnel starts without them.
-void discovery_init(int wait) {
+void discovery_init(int wait, int presets) {
     if (initialized) return;
     initialized = 1;
-    // Public discovery is on by default (D017); `internet off` disables the presets.
     // An environment list replaces a preset, an empty one disables it.
     const char *stun = getenv("AXIS_INVITE_STUN"), *mqtt = getenv("AXIS_HINT_MQTT");
-    const char *off = access("no-internet", F_OK) ? NULL : "";
+    const char *off = presets ? NULL : "";
     add_names(stun ? stun : off ? off : "stun.cloudflare.com:3478,stun.l.google.com:19302,"
                                         "stun.miwifi.com:3478,stun.chat.bilibili.com:3478", 0, 4, !stun && !off);
     add_names(mqtt ? mqtt : off ? off : "test.mosquitto.org:1883,broker.emqx.io:1883", 1, PROVIDERS, !mqtt && !off);
@@ -168,14 +167,14 @@ void discovery_init(int wait) {
 #include "signal_path.h"
 static unsigned word(const uint8_t *b) { return (b[0] << 8) | b[1]; }
 int stun_receive(Addr *a, const uint8_t *b, size_t n) {
-    // Member-only Binding requests carry a pair tag in a padding attribute.
+    // Binding requests between peers carry a pair tag in a padding attribute.
     // Never expose an open responder. Require the verified outer tuple too.
-    if (options.automatic && n == sizeof observers[0].request &&
+    if (n == sizeof observers[0].request &&
         !memcmp(b, (uint8_t[]){0,1,0,36,0x21,0x12,0xa4,0x42}, 8) &&
         !memcmp(b + 20, (uint8_t[]){0,0x26,0,32}, 4)) {
-        for (int i = 0; i < network->count; i++) {
+        for (int i = 0; i < npeers; i++) {
             Addr seen;
-            if (i == local_id || !observed_peer(i, 0, &seen) || !equal(a, &seen) ||
+            if (i == self || !observed_peer(i, 0, &seen) || !equal(a, &seen) ||
                 !valid_tag(b + 24, i, b, 24)) continue;
             uint8_t r[32] = {1,1,0,12};
             memcpy(r + 4, b + 4, 16);
@@ -258,11 +257,11 @@ static void binding_request(Observer *o) {
 }
 void stun_tick(void) {
     if (now < next) return;
-    if (options.automatic && !attempt) {
+    if (!attempt) {
         count = configured;
-        for (int i = 0; i < network->count && (size_t)count < sizeof observers / sizeof *observers; i++) {
+        for (int i = 0; i < npeers && (size_t)count < sizeof observers / sizeof *observers; i++) {
             Addr a;
-            if (i == local_id || !observed_peer(i, 0, &a)) continue;
+            if (i == self || !observed_peer(i, 0, &a)) continue;
             observers[count++] = (Observer){.server = a, .peer = i + 1};
         }
     }
@@ -304,8 +303,8 @@ void refresh_mapping(int fd) {
         sendto(fd, (const char *)o->request, 20, 0, &o->server.sa, addrsize(0));
     }
 }
-// Names can resolve after members already took places. The services replace those
-// members, which return in the next round, and never exceed the table.
+// Names can resolve after peers already took places. The services replace those
+// peers, which return in the next round, and never exceed the table.
 static void load_observers(void) {
     count = configured;
     attempt = 0; // a new round, each observer needs its own request
@@ -377,7 +376,7 @@ int invite_mapping(int fd, uint8_t endpoint[6]) {
 }
 
 
-// After a network change, restart the encrypted address exchange while a member stays unreachable.
+// After a network change, restart the encrypted address exchange while a peer stays unreachable.
 void signal_retry(void) {
     static int64_t last;
     if (started_pair != 1 || signal_active() || !nservers || !nbrokers || now < last + 60000) return;
@@ -385,24 +384,24 @@ void signal_retry(void) {
     stun_reset();
 }
 void signal_paths(void) {
-    if (!options.automatic || network->count < 2 || udp[0] < 0) return;
+    if (npeers < 2 || udp[0] < 0) return;
     if (started_pair == 2 && discovery_refresh()) started_pair = 0; // skipped before the names resolved
     if (!started_pair) {
         started_pair = 1;
         if (configured) return;
         if (!nservers || !nbrokers) { started_pair = 2; return; }
-        // Neighbors in signed order agree on the same edges. Bound
-        // public subscriptions independently of total membership.
-        int n = network->count;
-        // Pair opposite members on even rings, covering every pair
-        // in a four-member network when the creator goes offline.
+        // Neighbors in the shared order agree on the same edges. Bound
+        // public subscriptions independently of the number of peers.
+        int n = npeers;
+        // Pair opposite peers on even rings, covering every pair
+        // among four when one goes offline.
         int offsets[] = {1, n - 1, n / 2};
         int edges = n == 2 ? 1 : n % 2 ? 2 : 3;
         for (int side = 0; side < edges; side++) {
-            int peer = (local_id + offsets[side]) % n;
+            int peer = (self + offsets[side]) % n;
             Addr verified;
             if (observed_peer(peer, 0, &verified)) continue;
-            start_channels(peer, probe_key[peer], local_id > peer, millis() + 2 * PATH_LEASE_MS, 0);
+            start_channels(peer, peers[peer].secret, self > peer, millis() + 2 * PATH_LEASE_MS, 0);
         }
         if (signal_active()) { load_observers(); transient = 1; }
     }

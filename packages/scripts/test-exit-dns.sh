@@ -57,7 +57,7 @@ run sync
 test ! -e "$d/config"
 printf '#!/bin/sh\nexit 0\n' >"$d/service"
 run on >/dev/null
-hub=$(sed -n 's/.*HUB_PORT = \([0-9]*\).*/\1/p' ../../mesh/native/wan.h)
+hub=$(sed -n 's/.*HUB_PORT = \([0-9]*\).*/\1/p' ../../mesh/native/mesh.h)
 grep -q "axispq_in.dest_port='$hub'" "$d/config"
 ! grep -q 'axispq_dns\|axispq_wan\|axispq_lan' "$d/config"
 : >"$d/config"

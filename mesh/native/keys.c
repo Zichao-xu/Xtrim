@@ -1,19 +1,18 @@
-#include "wan.h"
+#include "mesh.h"
 #define MLD_CONFIG_PARAMETER_SET 44
 #include "mldsa_native.h"
 void invitation_key(uint8_t *pk, uint8_t *sk, const uint8_t seed[32]) {
     _Static_assert(MLDSA_SEEDBYTES == 32, "invitation seed");
     CHECK(!PQCP_MLDSA_NATIVE_MLDSA44_keypair_internal(pk, sk, seed), "cannot derive invitation key");
 }
-uint8_t psk[SLOTS][32], probe_key[SLOTS][32];
-void randombytes(void *b, size_t n) { CHECK(!axis_randombytes(b, n), "system entropy unavailable"); }
-void hex(char *out, const uint8_t *in, size_t n) {
-    const char h[] = "0123456789abcdef";
-    for (size_t i = 0; i < n; i++) {
-        *out++ = h[in[i] >> 4];
-        *out++ = h[in[i] & 15];
-    }
-    *out = 0;
+uint8_t psk[SLOTS][32];
+_Noreturn void net_fail(const char *why) {
+    fprintf(stderr, "Xtrim: %s\n", why);
+#ifdef AXIS_PACKET_FLOW
+    flow_fail();
+#else
+    exit(1);
+#endif
 }
 void decode(uint8_t *out, const char *in, size_t n) {
     const char *h = "0123456789abcdef";
@@ -65,23 +64,4 @@ void credentials(const char *file, SigningKey *k, int create) {
         save_exact(file, k, sizeof *k);
     } else
         read_exact(file, k, sizeof *k, 1);
-}
-void tag(uint8_t *out, int i, const uint8_t *msg, size_t n) {
-    axis_hmac(out, probe_key[i], 32, msg, n, NULL, 0);
-}
-int valid_tag(const uint8_t *mac, int i, const uint8_t *msg, size_t n) {
-    uint8_t expected[32];
-    tag(expected, i, msg, n);
-    return !axis_ct_compare(expected, mac, 32);
-}
-int valid_address(const Addr *a) {
-    if (a->sa.sa_family == AF_INET) {
-        uint32_t u = ntohl(a->v4.sin_addr.s_addr);
-        return u && (u >> 24) != 127 && (u >> 16) != 0xa9fe && (u >> 28) < 14;
-    }
-    if (a->sa.sa_family != AF_INET6)
-        return 0;
-    const struct in6_addr *v = &a->v6.sin6_addr;
-    return !IN6_IS_ADDR_UNSPECIFIED(v) && !IN6_IS_ADDR_LOOPBACK(v) && !IN6_IS_ADDR_MULTICAST(v) &&
-           !IN6_IS_ADDR_LINKLOCAL(v) && !IN6_IS_ADDR_V4MAPPED(v);
 }

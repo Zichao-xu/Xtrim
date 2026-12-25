@@ -7,7 +7,7 @@ static inline int socket_again(void) {
     return err == WSAEWOULDBLOCK || err == WSAEINTR || err == WSAEINPROGRESS;
 }
 static inline int poll(struct pollfd *p, int n, int delay) {
-    WSAPOLLFD active[CHANNELS];
+    WSAPOLLFD active[n];
     int count = 0;
     for (int i = 0; i < n; i++) {
         p[i].revents = 0;

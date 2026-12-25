@@ -47,7 +47,7 @@ val axis = layout.buildDirectory.dir("axis")
 val buildAxis = tasks.register<Exec>("buildAxis") {
     val mobile = rootProject.file("..")
     inputs.files(mobile.resolve("native/android.sh"), mobile.resolve("native/android.c"), mobile.resolve("../../axis.sh"))
-    inputs.files(fileTree(mobile.resolve("../../mesh")) { include("native/*.c", "native/*.h", "native/deps.sh", "ios/*.c", "ios/*.h") })
+    inputs.files(fileTree(mobile.resolve("../../mesh")) { include("connect/*", "native/*.c", "native/*.h", "native/deps.sh", "ios/*.c", "ios/*.h") })
     inputs.property("ndk", android.ndkVersion!!)
     inputs.property("api", android.defaultConfig.minSdk!!)
     outputs.dir(axis)

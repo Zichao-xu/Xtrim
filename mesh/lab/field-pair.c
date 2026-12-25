@@ -1,6 +1,7 @@
 // Lab-only E047 traffic check. No TUN, route, forwarding or firewall changes.
 // A private, one-use test secret derives both disposable identities.
-#include "transport.h"
+#include "mesh.h"
+#include "paths.h"
 #include <axis/device.h>
 #include <poll.h>
 #include <time.h>

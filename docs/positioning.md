@@ -20,7 +20,8 @@
 | `axis.sh` | 固定使用的 AXIS 版本；构建时取到 `axis/`，不提交 |
 | `cli/` | `xtrim`：命令、状态界面、后台服务安装 |
 | `app/` | 新的 Mac 版 App；主题、造型和标识直接引用手机 App 的代码，`sh app/build.sh` 构建 |
-| `mesh/` | `xtrim` 里的组网部分：找设备、打洞、中继、成员和出口；`mesh/ios` 供手机 App 编入 |
+| `mesh/connect/` | 找到对方并保持通路：探测外部地址、端口映射、打洞、ICE。只认识交给它的对端，不知道成员和名册，接口在 `connect.h` |
+| `mesh/` 其余部分 | 成员、地址、角色、签名名册、中继流、路由和出口；依赖 Connect，反过来不行。`mesh/ios` 供手机 App 编入 |
 | `packages/` | Linux 和 OpenWrt 安装包、软件源、WinGet |
 | `platforms/` | 手机、平板和电视 App |
 

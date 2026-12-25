@@ -25,7 +25,7 @@ remains unverified.
 | Mapping lease management | implemented | WAN `--pcp` renewed before expiration. Explicit mapping cases checked DNAT removal after shutdown. |
 | Mapping failure and recovery | implemented | WAN `--recovery` deleted both the rule and connection tracking state, then verified withdrawal, renewal and external traffic. |
 | Mapping verification through nested NAT | implemented | WAN `--nested` retained the working relay and rejected the inner gateway address despite a valid inner rule. |
-| STUN | implemented | [STUN](native/stun.c) and [direct traffic](native/node.c) share the IPv4 UDP socket. WAN `--dual` checked the report. |
+| STUN | implemented | [STUN](connect/stun.c) and [direct traffic](connect/paths.c) share the IPv4 UDP socket. WAN `--dual` checked the report. |
 | Multiple observers | implemented | WAN `--dual` used two isolated observer networks. Three replies differed and one was missing. |
 | NAT mapping behavior | implemented | WAN `--dual` varied destination IP and port separately and verified both changes. |
 | NAT filtering behavior | implemented | WAN `--diagnostics` held the mapping fixed and tested the original source, a different port and a different IP. Both clients detected the two independent changes. |
@@ -52,7 +52,7 @@ remains unverified.
 | Dynamic re-punching | implemented | The default WAN run blocked direct UDP, verified relay fallback and restored direct traffic. |
 | Session recovery after a network change | implemented | [Field handoff](research/README.md#field-handoff) kept the same inner TCP connection over Wi-Fi, USB cellular and Wi-Fi again. The single-initiator run installed one key per side. |
 | Multipath racing | implemented | WAN `--dual` measured the switch to IPv6 within 3.67 s under IPv4 delay. |
-| Path quality measurement | implemented | [Path selection](native/node.c) tracks smoothed RTT, probe loss and consecutive misses. The dual-stack test replaced delayed and blocked paths. |
+| Path quality measurement | implemented | [Path selection](connect/paths.c) tracks smoothed RTT, probe loss and consecutive misses. The dual-stack test replaced delayed and blocked paths. |
 | Relay-to-direct migration | implemented | The default WAN run measured a 30.51 ms maximum transition gap and 12 of 12 ping replies. |
 | TURN | implemented | WAN `--turn` used authenticated UDP allocations at both ends. Direct host-to-relay traffic was blocked. |
 | Trusted member relay | implemented | WAN `--member` blocked A–B UDP and stopped the hub. Both ends received ciphertext via C, listening only on its signed tunnel address. |
@@ -113,7 +113,7 @@ sender delivered 100 sets of four synthetic datagrams (36, 68, 119 and
 1,232 bytes) over the isolated link. The old client dropped 236 of 400.
 The new client queued all 400 in 518,400 bytes.
 
-Both [shared receivers](native/transport.c) request one existing roster
+Both [shared receivers](connect/paths.c) request one existing roster
 window of maximum wire payloads per remote slot, including future joins.
 The lab kernel reported a 985,600-byte limit for a 492,800-byte request.
 Larger defaults are retained. Host limits and per-peer sockets are
@@ -187,7 +187,7 @@ the next two replies, then two suppressed replies and expiry of the
 volunteer's 1,050 ms deadline. With no added delay, the original TCP
 stream stopped after 2,304 echoes in 50.05 s, before scheduled rekey.
 
-The [path handler](native/node.c) now allows three replies per normal
+The [path handler](connect/paths.c) now allows three replies per normal
 350 ms interval independently of outbound probes. An incoming probe can
 still wake a backed-off path. Only verified replies renew reachability.
 The new `--rekey-nat` test caught path loss on the old binary with the

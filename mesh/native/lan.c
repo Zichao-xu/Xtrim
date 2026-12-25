@@ -333,50 +333,6 @@ void apply_members(const Policy *old, int me, const Policy *next, int self) {
     }
 }
 
-int64_t millis(void) {
-#ifdef _WIN32
-    return GetTickCount64();
-#else
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-#endif
-}
-// Ask the OS for the source it would use. UDP connect here sends no
-// packet. Documentation prefixes keep discovery independent of servers.
-void gather_hints(Hints *out) {
-    memset(out, 0, sizeof *out);
-    for (int f = 0; f < FAMILIES; f++) {
-        Addr a = {0};
-        a.sa.sa_family = family(f);
-        *port(&a) = htons(HUB_PORT);
-        inet_pton(family(f), f ? "2001:db8::1" : "192.0.2.1", ipbytes(&a));
-        int fd = socket(family(f), SOCK_DGRAM, 0);
-        if (fd < 0) continue;
-        socklen_t n = addrsize(f);
-        if (!connect(fd, &a.sa, n) && !getsockname(fd, &a.sa, &n) && valid_address(&a)) {
-            if (!f) memcpy(out->v4, ipbytes(&a), 4);
-            else if (!ipv4_only() && (ipbytes(&a)[0] & 0xe0) == 0x20) memcpy(out->v6, ipbytes(&a), 16);
-        }
-        socket_close(fd);
-    }
-    // A disconnected LAN has no default route. Use its only usable
-    // interface, without guessing between multiple isolated interfaces.
-    if (memcmp(out->v4, (uint8_t[4]){0}, 4)) return;
-    struct ifaddrs *list;
-    if (getifaddrs(&list)) return;
-    int count = 0;
-    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
-        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
-            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
-        Addr a = {.v4 = *(struct sockaddr_in *)it->ifa_addr};
-        if (!valid_address(&a)) continue;
-        memcpy(out->v4, ipbytes(&a), 4);
-        count++;
-    }
-    freeifaddrs(list);
-    if (count != 1) memset(out->v4, 0, 4);
-}
 #ifndef AXIS_PACKET_FLOW
 void start_tunnel(const Card *self, const char *priv) {
     setbuf(stdout, NULL);
@@ -506,69 +462,6 @@ static void exit_tick(void) {
 }
 
 #endif
-static int private_v4(uint32_t h) {
-    return (h >> 24) == 10 || (h >> 20) == 0xac1 || (h >> 16) == 0xc0a8 || (h >> 22) == 0x191;
-}
-int usable_v4(const uint8_t raw[4]) {
-    uint32_t ip;
-    memcpy(&ip, raw, 4);
-    uint32_t h = ntohl(ip);
-    if (!h) return 0;
-    if (!private_v4(h))
-        return 1;
-    struct ifaddrs *list;
-    if (getifaddrs(&list)) return 0;
-    int match = 0;
-    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
-        if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != AF_INET) continue;
-        uint32_t local = ((struct sockaddr_in *)it->ifa_addr)->sin_addr.s_addr;
-        uint32_t mask = ((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr;
-        if (mask && local != ip && !((local ^ ip) & mask) && (ip & ~mask) != ~mask) match = 1;
-    }
-    freeifaddrs(list);
-    return match;
-}
-// Offline LAN discovery: send one authenticated request to every private on-link
-// IPv4 broadcast address. Only members can verify it; paths still need a fresh proof.
-void lan_seek(int fd, const uint8_t *b, size_t n) {
-    static int enabled;
-    int on = 1;
-    if (!enabled) enabled = !setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (const char *)&on, sizeof on);
-    struct ifaddrs *list;
-    if (!enabled || getifaddrs(&list)) return;
-    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
-        if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != AF_INET ||
-            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
-        struct sockaddr_in to = *(struct sockaddr_in *)it->ifa_addr;
-        uint32_t mask = ((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr;
-        if (!private_v4(ntohl(to.sin_addr.s_addr)) || !mask || mask == 0xffffffff) continue;
-        to.sin_addr.s_addr |= ~mask;
-        to.sin_port = htons(HUB_PORT);
-        sendto(fd, (const char *)b, n, 0, (struct sockaddr *)&to, sizeof to);
-    }
-    freeifaddrs(list);
-}
-// Only additional global-scope IPv4 addresses fit for remote reachability.
-// Use the signed card's existing spare bytes, without enlarging the roster.
-void gather_alternates(Card *c) {
-    struct ifaddrs *list;
-    if (getifaddrs(&list)) return;
-    unsigned count = 0;
-    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
-        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
-            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
-        Addr a = {.v4 = *(struct sockaddr_in *)it->ifa_addr};
-        if (!valid_address(&a) || private_v4(ntohl(a.v4.sin_addr.s_addr)) ||
-            !memcmp(ipbytes(&a), c->hints.v4, 4)) continue;
-        memcpy(c->alternate[count++], ipbytes(&a), 4);
-        if (count == sizeof c->alternate / sizeof c->alternate[0]) break;
-    }
-    freeifaddrs(list);
-}
-int public_ipv4(Addr *a) {
-    return a->sa.sa_family == AF_INET && valid_address(a) && ipbytes(a)[0] &&
-           !private_v4(ntohl(a->v4.sin_addr.s_addr));
-}
 
 // Reuse the admission event loop in a short-lived child. No vault,
 // passphrase, bearer seed or socket descriptor crosses the exec boundary.

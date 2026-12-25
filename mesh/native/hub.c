@@ -15,12 +15,6 @@ void filter_init(void) {
     alternate[0] = fd;
     memcpy(sources.other_port, port(&a), 2);
 }
-void filter_tag(uint8_t *out, int peer, const uint8_t *token, int source) {
-    uint8_t msg[37] = "AXF4";
-    msg[4] = source;
-    memcpy(msg + 5, token, 32);
-    tag(out, peer, msg, sizeof msg);
-}
 // Report the previous observation on the encrypted stream before the
 // next challenge. The first report only establishes the source tuple.
 static void report(Stream *s, Observation *o) {
@@ -85,7 +79,7 @@ static void login(Stream *s, uint8_t *b, size_t n) {
         return;
     }
     queue(s, 'Y', proof, sizeof proof);
-    available(id, s->instance);
+    connect_available(id, s->instance);
     announce(s, local_id, instance);
     for (int i = 0; i < network->count; i++) {
         Stream *other = online(i);

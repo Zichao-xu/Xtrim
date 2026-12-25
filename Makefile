@@ -15,6 +15,7 @@ test: axis
 	version=$$(sh packages/version.sh) && test -s "docs/releases/v$$version.md" && test -s "docs/releases/v$$version.zh-CN.md" && grep -Fq "version: \"$$version.0.0+$$version\"" app/pubspec.lock
 	sh mesh/tests/exit-routes.sh
 	sh mesh/tests/stun-observers.sh
+	sh mesh/tests/connect.sh
 	sh cli/test.sh
 	python3 mesh/tests/reasons.py
 	python3 -B packages/scripts/test_downloads.py
