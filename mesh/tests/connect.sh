@@ -18,7 +18,9 @@ case "$(uname -s)-$(uname -m)" in
     Linux-aarch64) set -- "$@" "$core"/arch/aarch64/*linux64.S ;;
     Linux-x86_64) set -- "$@" "$core"/arch/x86_64/*elf.S ;;
 esac
-cc -O1 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-sign-compare -Werror=implicit-function-declaration \
+# connect.c stands in for sendto and recvfrom. A fortified libc, the default on Ubuntu, would call
+# its own recvfrom instead.
+cc -O1 -U_FORTIFY_SOURCE -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-sign-compare -Werror=implicit-function-declaration \
     -Dsendto=wire_send -Drecvfrom=wire_receive -pthread -I"$core/include" -I"$core/src" -I"$core/arch/aarch64" -I"$core/arch/x86_64" -I../../axis/platform/kernel -I../../axis/third_party/mldsa-native/mldsa \
     -o "$out/connect" ../tests/connect.c "$@" "$core"/src/*.c "$core/src/pq_asm.S"
 "$out/connect"
