@@ -48,90 +48,122 @@ void stun_add(const char *spec) {
 }
 
 // Two independent providers suffice to tolerate a single outage.
-// Resolve at startup, never inside the transport polling loop. Names that
-// fail before the network is up resolve again on a thread (discovery_refresh).
-enum { PROVIDERS = 2 };
+// Each name resolves on its own thread, so slow DNS never delays the tunnel.
+// A failed name tries again until both kinds of service are known.
+enum { PROVIDERS = 2, NAMES = 4 + PROVIDERS, GRACE_MS = 2000 };
 static Addr brokers[PROVIDERS], discovery[4];
-static int initialized, nbrokers, nservers, missed;
-static int services(Addr *out, int cap, const char *list, int preset) {
-    if (!list || !*list) return 0;
-    int n = 0;
-    while (*list && n < cap) {
+static int initialized, nbrokers, nservers;
+typedef struct {
+    char host[256];
+    int port, broker, preset;
+    enum { PENDING, FAILED, FOUND } state;
+    Addr addr;
+} Name;
+static Name names[NAMES];
+static int nnames, settled;
+static int64_t usable; // when both kinds were first known
+static pthread_mutex_t resolved = PTHREAD_MUTEX_INITIALIZER;
+static void *resolver(void *arg) {
+    Name *n = arg;
+    for (;;) {
+        struct addrinfo hint = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM}, *res;
+        Addr a = {0};
+        int found = !getaddrinfo(n->host, NULL, &hint, &res);
+        if (found) {
+            a.v4 = *(struct sockaddr_in *)res->ai_addr;
+            freeaddrinfo(res);
+            *port(&a) = htons(n->port);
+            found = valid_address(&a) && (!n->preset || public_ipv4(&a));
+        }
+        pthread_mutex_lock(&resolved);
+        if (found) n->addr = a;
+        n->state = found ? FOUND : FAILED;
+        int done = found || settled;
+        pthread_mutex_unlock(&resolved);
+        if (done) return NULL;
+        sleep(PATH_LEASE_MS / 1000);
+    }
+}
+static void add_names(const char *list, int broker, int cap, int preset) {
+    for (int n = 0; *list && n < cap;) {
         size_t len = strcspn(list, ",");
-        char spec[256];
-        if (!len || len >= sizeof spec) break;
-        memcpy(spec, list, len);
-        spec[len] = 0;
+        Name *e = names + nnames;
+        *e = (Name){.broker = broker, .preset = preset};
+        if (!len || len >= sizeof e->host) break;
+        memcpy(e->host, list, len);
         list += len;
         if (*list) list++;
-        Addr a;
-        if (!parse_service(spec, &a)) {
-            char *sep = strrchr(spec, ':');
-            if (!sep || sep == spec || !sep[1] || strspn(sep+1, "0123456789") != strlen(sep+1)) continue;
+        if (parse_service(e->host, &e->addr)) {
+            if (preset && !public_ipv4(&e->addr)) continue;
+            e->state = FOUND;
+        } else {
+            char *sep = strrchr(e->host, ':');
+            if (!sep || sep == e->host || !sep[1] || strspn(sep+1, "0123456789") != strlen(sep+1)) continue;
             *sep++ = 0;
             long portnum = strtol(sep, NULL, 10);
             if (portnum < 1 || portnum > 65535) continue;
-            struct addrinfo hint = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM}, *res;
-            if (getaddrinfo(spec, NULL, &hint, &res)) { missed = 1; continue; }
-            a = (Addr){.v4 = *(struct sockaddr_in *)res->ai_addr};
-            freeaddrinfo(res);
-            *port(&a) = htons(portnum);
+            e->port = portnum;
         }
-        if (!valid_address(&a) || (preset && !public_ipv4(&a))) continue;
-        int i = 0;
-        while (i < n && !equal(&out[i], &a)) i++;
-        if (i == n) out[n++] = a;
+        nnames++, n++;
     }
-    return n;
 }
-static const char *lists[2];
-static int presets[2], retrying, fresh, ready_servers, ready_brokers;
-static Addr ready[4 + PROVIDERS];
-static pthread_mutex_t resolved = PTHREAD_MUTEX_INITIALIZER;
-static void *resolver(void *unused) {
-    (void)unused;
-    for (int done = 0; !done;) {
-        sleep(PATH_LEASE_MS / 1000);
-        Addr r[4 + PROVIDERS];
-        int ns = services(r, 4, lists[0], presets[0]), nb = services(r + 4, PROVIDERS, lists[1], presets[1]);
-        pthread_mutex_lock(&resolved);
-        done = ns && nb;
-        if (done) memcpy(ready, r, sizeof r), ready_servers = ns, ready_brokers = nb, fresh = 1;
-        pthread_mutex_unlock(&resolved);
-    }
-    return NULL;
+static void keep(Addr *out, int *n, Addr *a) {
+    for (int i = 0; i < *n; i++)
+        if (equal(&out[i], a)) return;
+    out[(*n)++] = *a;
 }
-// The main loop adopts a later resolution once; 1 if it did
-int discovery_refresh(void) {
-    int got = 0;
+// 0 while names are pending, otherwise 1 with the known services stored
+static int collect(void) {
     pthread_mutex_lock(&resolved);
-    if (fresh) {
-        memcpy(discovery, ready, sizeof discovery), memcpy(brokers, ready + 4, sizeof brokers);
-        nservers = ready_servers, nbrokers = ready_brokers, fresh = 0, got = 1;
+    int pending = 0, kinds = 0;
+    for (int i = 0; i < nnames; i++) {
+        pending += names[i].state == PENDING;
+        if (names[i].state == FOUND) kinds |= 1 << names[i].broker;
+    }
+    if (kinds == 3 && !usable) usable = millis();
+    int ready = !pending || (kinds == 3 && millis() >= usable + GRACE_MS);
+    if (ready) {
+        nservers = nbrokers = 0;
+        for (int i = 0; i < nnames; i++)
+            if (names[i].state == FOUND)
+                names[i].broker ? keep(brokers, &nbrokers, &names[i].addr) : keep(discovery, &nservers, &names[i].addr);
+        settled = kinds == 3;
     }
     pthread_mutex_unlock(&resolved);
-    if (got) fprintf(stderr, "Discovery endpoints resolved: %d STUN, %d encrypted address channels\n", nservers, nbrokers);
-    return got;
+    return ready;
 }
-void discovery_init(void) {
+static void report_services(void) {
+    fprintf(stderr, "Discovery endpoints: %d STUN, %d encrypted address channels\n", nservers, nbrokers);
+}
+// The main loop adopts the services once both kinds are known; 1 if it did
+static int discovery_refresh(void) {
+    if (!nnames || settled || !collect() || !settled) return 0;
+    report_services();
+    return 1;
+}
+// WAIT: enrollment needs the services at once. A tunnel starts without them.
+void discovery_init(int wait) {
     if (initialized) return;
     initialized = 1;
     // Public discovery is on by default (D017); `internet off` disables the presets.
     // An environment list replaces a preset, an empty one disables it.
     const char *stun = getenv("AXIS_INVITE_STUN"), *mqtt = getenv("AXIS_HINT_MQTT");
     const char *off = access("no-internet", F_OK) ? NULL : "";
-    lists[0] = stun ? stun : off ? off : "stun.cloudflare.com:3478,stun.l.google.com:19302,"
-                                         "stun.miwifi.com:3478,stun.chat.bilibili.com:3478";
-    lists[1] = mqtt ? mqtt : off ? off : "test.mosquitto.org:1883,broker.emqx.io:1883";
-    presets[0] = !stun && !off, presets[1] = !mqtt && !off;
-    nservers = services(discovery, 4, lists[0], presets[0]);
-    nbrokers = services(brokers, PROVIDERS, lists[1], presets[1]);
-    if (*lists[0] || *lists[1])
-        fprintf(stderr, "Discovery endpoints: %d STUN, %d encrypted address channels\n", nservers, nbrokers);
-    pthread_t t;
-    if (missed && (!nservers || !nbrokers) && *lists[0] && *lists[1] &&
-        !pthread_create(&t, NULL, resolver, NULL))
-        pthread_detach(t), retrying = 1;
+    add_names(stun ? stun : off ? off : "stun.cloudflare.com:3478,stun.l.google.com:19302,"
+                                        "stun.miwifi.com:3478,stun.chat.bilibili.com:3478", 0, 4, !stun && !off);
+    add_names(mqtt ? mqtt : off ? off : "test.mosquitto.org:1883,broker.emqx.io:1883", 1, PROVIDERS, !mqtt && !off);
+    for (int i = 0; i < nnames; i++) {
+        pthread_t t;
+        if (names[i].state == FOUND) continue;
+        if (pthread_create(&t, NULL, resolver, names + i)) {
+            pthread_mutex_lock(&resolved);
+            names[i].state = FAILED;
+            pthread_mutex_unlock(&resolved);
+        } else pthread_detach(t);
+    }
+    if (!wait || !nnames) return;
+    while (!collect()) usleep(20000);
+    report_services();
 }
 #include "signal_path.h"
 static unsigned word(const uint8_t *b) { return (b[0] << 8) | b[1]; }
@@ -352,7 +384,8 @@ void signal_paths(void) {
     if (started_pair == 2 && discovery_refresh()) started_pair = 0; // skipped before the names resolved
     if (!started_pair) {
         started_pair = 1;
-        if (!nservers || !nbrokers || configured) { started_pair = retrying && !configured ? 2 : 1; return; }
+        if (configured) return;
+        if (!nservers || !nbrokers) { started_pair = 2; return; }
         // Neighbors in signed order agree on the same edges. Bound
         // public subscriptions independently of total membership.
         int n = network->count;

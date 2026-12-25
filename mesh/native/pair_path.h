@@ -24,6 +24,11 @@ typedef struct {
 } PairState;
 static PairState *pending[SLOTS];
 static uint8_t paired[SLOTS], previous[SLOTS];
+// The leader keeps a finished exchange for one lease to repeat a lost confirmation. A request
+// from a new start of the peer ends that wait. Requests can be replayed, so each peer may do
+// this RESTARTS times in a row and then once per lease. Keys change only when an exchange completes.
+enum { RESTARTS = 4 };
+static struct { uint8_t instance[16]; int64_t spent; } asked[SLOTS];
 int pair_installed(int i) { return previous[i]; }
 static int leader(const Policy *p, int a, int b) {
     return strcmp(p->nodes[a].key, p->nodes[b].key) < 0;
@@ -50,6 +55,7 @@ void pair_roster(const Policy *p, int me) {
             }
         }
     }
+    memset(asked, 0, sizeof asked); // slots follow roster order
     memcpy(previous, paired, sizeof paired);
     memcpy(paired, live, sizeof live);
     memcpy(psk, keys, sizeof keys);
@@ -109,6 +115,15 @@ static void pair_tick(int i) {
     if (s->stage) pair_send(i, s->stage, s->id, &s->tx, sizeof s->tx);
     else if (!paired[i]) pair_send(i, 'N', NULL, instance, 16);
 }
+static int restarted(int i, const uint8_t *from) {
+    if (!memcmp(asked[i].instance, from, 16)) return 0;
+    memcpy(asked[i].instance, from, 16);
+    if (!pending[i] || pending[i]->stage != 'C') return 0;
+    int64_t spent = (asked[i].spent > now ? asked[i].spent : now) + LEASE;
+    if (spent > now + RESTARTS * LEASE) return 0;
+    asked[i].spent = spent;
+    return 1;
+}
 static void activate(int i, PairState *s) {
     memcpy(psk[i], s->key, 32);
     axis_wipe(s->key, 32);
@@ -126,7 +141,8 @@ static void pair_receive(int i, const uint8_t *raw, size_t n) {
     if (!valid_tag(raw+offsetof(PairFrame,mac), i, (uint8_t *)&f, n)) return;
     int first = leader(network, local_id, i);
     PairState *s = pending[i];
-    if (f.kind == 'N' && first && !s && n == h+16) {
+    if (f.kind == 'N' && first && n == h+16) {
+        if (restarted(i, f.data)) forget_exchange(i);
         exchange_state(i);
         return;
     }

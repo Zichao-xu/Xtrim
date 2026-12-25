@@ -32,10 +32,16 @@ Use the same disposable guest with no physical uplink in the test namespaces.
 python3 lab/three.py "$app" --managed
 python3 lab/three.py "$app" --managed-v6
 python3 lab/three.py "$app" --managed-offline
+python3 lab/three.py "$app" --restart
 python3 lab/wan.py "$app" --invite-nat
 python3 lab/wan.py "$app" --invite-remap
 python3 lab/wan.py "$app" --invite-hints
 ```
+
+The restart case stops and starts each side of a pair within one 15-second lease.
+Both must pair again within five seconds. It then replays recorded pair requests
+from the peer's own endpoint for 40 seconds. Exchanges must stay within the
+per-peer limit and live traffic must continue.
 
 The hints case runs local STUN and MQTT fixtures without internet access.
 It checks a wrong transaction, conflicting ports, a split exit with one
