@@ -30,12 +30,16 @@ Lab, 100 Mbit/s and 120 ms round trip, TCP:
 | | Off | On |
 |---|---:|---:|
 | 5% loss, Linux kernel | 0.9 to 1.0 | 70 to 76 Mbit/s (5 runs) |
-| 5% loss, userspace | 2.3 to 2.9 | 21 to 58, median 51 (5 runs) |
+| 5% loss, userspace | 2.3 to 2.9 | 66 to 76, median 74 (10 runs, below) |
 | Clean, Linux kernel, 8 s | 83.0, 83.2 | 82.6, 84.1 |
 | Clean, userspace, 8 s | 82.5, 79.1 | 78.3, 78.5 |
 | Clean, userspace, 24 s | 86.0 | 86.1 |
 
-In userspace about five small packets are lost while the link learns the rate of a clean path. On a real path the
-kernel version gained 3 to 5 times, unevenly, and small packets did not reliably improve.
+The lab's netem drops what it is given whole, and userspace hands it UDP GSO batches of up to 64 frames, so its loss
+came in bursts the kernel path never sees. Same guest, fresh engines each run, 12 s at 5% loss: userspace with UDP GSO
+20 to 77 Mbit/s (29 runs, median 67), without it in a test build 66 to 76 (10 runs, median 74), the kernel path 69 to
+76 (10 runs, median 72). On a clean path userspace with UDP GSO lost 3 to 5 small packets a run, without it none (4
+runs each). Real paths lose single packets, so "On" at 5% in userspace is without UDP GSO; the other cells are with it.
+On a real path the kernel version gained 3 to 5 times, unevenly, and small packets did not reliably improve.
 
 To change it, edit `axis/`, then write the difference from the pinned revision back to the patch.
