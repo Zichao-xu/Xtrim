@@ -20,6 +20,9 @@ One algorithm, `platform/kernel/klink.c`, serves every data path:
 
 On Linux and macOS an empty file `link` in the mesh home (`/var/lib/xtrim`, `/etc/xtrim` on a router) sets
 `AXIS_LINK=1` for the engine at its next start, for services that pass no environment. Remove the file to turn it off.
+Checked in a Linux guest, userspace, with the phone harness of `mesh/ios/tests/traffic.sh` set to `AXIS_LINK=1`: with
+the file the engine has `AXIS_LINK=1` and pings pass both ways; without it the engine has none and every ping is lost.
+With the file and the phone off, the phone never verifies. The router home differs only in `mesh_home()`.
 
 It costs about 14 MB for each peer with traffic, which may exceed an iPhone extension's limit with several peers.
 Lab, 100 Mbit/s and 120 ms round trip, TCP:
