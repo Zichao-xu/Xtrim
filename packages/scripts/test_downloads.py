@@ -28,9 +28,18 @@ class Downloads(unittest.TestCase):
     def test_readme(self):
         base = "intro\n<!-- downloads -->old<!-- /downloads -->\nfooter"
         text = readme(base, "v57", self.assets)
-        self.assertIn(downloads("v57", self.assets), text)
+        self.assertIn(downloads("v57", self.assets, home=True), text)
         self.assertEqual(readme(text, "v57", self.assets), text)
         self.assertTrue(text.startswith("intro") and text.endswith("footer"))
+
+    def test_homepages_match_generator(self):
+        root = Path(__file__).resolve().parents[2]
+        for zh, suffix in ((False, ""), (True, ".zh-CN")):
+            text = (root / f"README{suffix}.md").read_text()
+            tag = re.search(r"\[\*\*(v\d+)\*\*", text)[1]
+            notes = (root / f"docs/releases/{tag}.md").read_text()
+            names = re.findall(rf"/releases/download/{tag}/([^)]*)\)", notes)
+            self.assertEqual(readme(text, tag, names, zh), text)
 
     def test_languages(self):
         root = Path(__file__).resolve().parents[2]
@@ -61,7 +70,8 @@ class Downloads(unittest.TestCase):
         self.assertCountEqual(re.findall(r"/releases/download/v58/([^)]*)\)", result), names)
         updated = readme("<!-- downloads -->v57<!-- /downloads -->", "v58", names)
         self.assertNotIn("v57", updated)
-        self.assertNotIn(".dmg)", updated)
+        self.assertEqual(re.findall(r"\(([^)]*\.dmg)\)", updated), [
+            "https://github.com/Zichao-xu/Xtrim-Pro/releases/latest/download/Xtrim-macOS.dmg"])
         self.assertNotIn(".dmg)", result)
         self.assertIn("xtrim-darwin-arm64.zip", result)
         self.assertTrue(result.endswith("Changes"))

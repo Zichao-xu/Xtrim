@@ -34,7 +34,7 @@ Xtrim clients ship together, independently of Xtrim Pro, under one version and o
 2. Start [Release](../.github/workflows/release.yml). It runs every check, builds all platforms from that commit and collects them in a draft.
 3. Run `sh packages/publish.sh` on the Mac that holds the Android key. It signs and uploads the Android packages, generates the [download guide](scripts/downloads.py) from the final draft assets, publishes the release and starts [Package feeds](../.github/workflows/feeds.yml), which signs the six Linux and OpenWrt repositories, installs from them and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online.
 
-After publication, [README downloads](../.github/workflows/downloads.yml) refreshes both homepages and both release guides from the latest stable release.
+After publication, [README downloads](../.github/workflows/downloads.yml) refreshes both homepages and both release guides from the latest stable release. The Mac app link on the homepages always points to the latest Xtrim Pro release.
 
 If a package is missing or has no download label, publication stops with the draft intact. Update the guide when changing package formats or OS requirements.
 

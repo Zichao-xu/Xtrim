@@ -23,7 +23,7 @@
 
 - Android 9+ (64 位) · **[通用版（推荐）](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-Android.apk)** · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-Android-arm64.apk) · [x86_64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-Android-x86_64.apk)
 - iPhone / iPad (iOS 15+) · [IPA](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-iOS.ipa) · 需自签
-- macOS 14+ · Xtrim Pro v58 · [Apple 芯片](https://github.com/Zichao-xu/Xtrim-Pro/releases/download/v58/Xtrim-macOS.dmg)
+- macOS 14+ · Xtrim Pro · [Apple 芯片](https://github.com/Zichao-xu/Xtrim-Pro/releases/latest/download/Xtrim-macOS.dmg)
 
 ## 二进制下载
 
@@ -49,7 +49,7 @@
 
 ## 文件校验
 
-[Xtrim v57](https://github.com/Zichao-xu/Xtrim/releases/download/v57/SHA256SUMS) · [Xtrim Pro v58](https://github.com/Zichao-xu/Xtrim-Pro/releases/download/v58/SHA256SUMS)
+[Xtrim v57](https://github.com/Zichao-xu/Xtrim/releases/download/v57/SHA256SUMS) · [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro/releases/latest/download/SHA256SUMS)
 <!-- /downloads -->
 
 ## 从源码构建

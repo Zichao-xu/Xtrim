@@ -6,13 +6,14 @@ from pathlib import Path
 
 
 BASE = "https://github.com/Zichao-xu/Xtrim"
+PRO = "https://github.com/Zichao-xu/Xtrim-Pro/releases/latest/download"
 
 
 def chinese_notes(tag):
     return f"{BASE}/blob/main/docs/releases/{tag}.zh-CN.md"
 
 
-def downloads(tag, names, zh=False):
+def downloads(tag, names, zh=False, home=False):
     def label(en, cn):
         return cn if zh else en
 
@@ -33,7 +34,12 @@ def downloads(tag, names, zh=False):
     linux = ("x86_64", "aarch64")
     router = ("x86_64", "aarch64_cortex-a53")
     mac = ""
-    if "Xtrim-macOS.dmg" in remaining:
+    sums = link("SHA256SUMS", "SHA256SUMS")
+    if home:  # The native Mac app is released by Xtrim Pro. Homepages always link its latest build.
+        remaining.discard("Xtrim-macOS.dmg")
+        mac = f"- macOS 14+ · Xtrim Pro · [{label('Apple Silicon', 'Apple 芯片')}]({PRO}/Xtrim-macOS.dmg)\n"
+        sums = sums.replace("[SHA256SUMS]", f"[Xtrim {tag}]") + f" · [Xtrim Pro]({PRO}/SHA256SUMS)"
+    elif "Xtrim-macOS.dmg" in remaining:
         mac = "- macOS 14+ · Xtrim Pro · " + link(label("Apple Silicon", "Apple 芯片"), "Xtrim-macOS.dmg") + "\n"
     guide = f"""## {label("Apps", "应用下载")}
 
@@ -64,7 +70,7 @@ def downloads(tag, names, zh=False):
 
 ## {label("Checksums", "文件校验")}
 
-{link("SHA256SUMS", "SHA256SUMS")}"""
+{sums}"""
     if remaining:
         raise ValueError(f"Unlisted release assets: {sorted(remaining)}")
     return guide
@@ -90,7 +96,7 @@ def readme(text, tag, names, zh=False):
     _, after = rest.split(end)
     notes = (f"[**{tag}** · 更新说明]({chinese_notes(tag)})" if zh
              else f"[**{tag}** · Release notes]({BASE}/releases/tag/{tag})")
-    return f"{before}{start}\n{notes}\n\n{downloads(tag, names, zh)}\n{end}{after}"
+    return f"{before}{start}\n{notes}\n\n{downloads(tag, names, zh, home=True)}\n{end}{after}"
 
 
 if __name__ == "__main__":
