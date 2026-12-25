@@ -672,6 +672,7 @@ void flow_node_close(void) {
     axis_wipe(links, sizeof links);
     axis_wipe(paired, sizeof paired);
     axis_wipe(previous, sizeof previous);
+    axis_wipe(asked, sizeof asked);
     idle.fd = -1;
     idle.seconds = 5;
     interval = INTERVAL;

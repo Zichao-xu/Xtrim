@@ -10,9 +10,9 @@ from pathlib import Path
 os.environ.setdefault("AXIS_INVITE_STUN", "")
 os.environ.setdefault("AXIS_HINT_MQTT", "")
 
-modes = (["--scale"], ["--exit"], ["--managed"], ["--managed-v6"], ["--managed-offline"])
+modes = (["--scale"], ["--exit"], ["--managed"], ["--managed-v6"], ["--managed-offline"], ["--restart"])
 if not __debug__ or len(sys.argv) != 3 or sys.argv[2:] not in modes:
-    raise SystemExit("Run python3 lab/three.py PATH_TO_AXIS_MESH --managed|--managed-v6|--managed-offline|--exit|--scale")
+    raise SystemExit("Run python3 lab/three.py PATH_TO_AXIS_MESH --managed|--managed-v6|--managed-offline|--restart|--exit|--scale")
 axis = Path(sys.argv[1]).resolve(strict=True)
 prefix = f"mesh{os.getpid()}"
 # Format 7 capacity: AXIS_KIF_PEERS remote peers plus the local member.
@@ -120,6 +120,8 @@ with ExitStack() as stack:
         sys.exit(0)
     if sys.argv[2:] == ["--exit"]:
         from exit_routes import exercise
+    elif sys.argv[2:] == ["--restart"]:
+        from restart import exercise
     else:
         from managed import exercise
     exercise(axis, tmp, interfaces, ips, ns, cmd, launch, stop, ping)

@@ -14,6 +14,7 @@ if [[ $(uname -s) == Linux ]]; then
   sudo python3 axis/core/tests/edit.py "$client/axis"
   sudo python3 mesh/lab/three.py "$mesh" --managed
   sudo python3 mesh/lab/three.py "$mesh" --exit
+  sudo python3 mesh/lab/three.py "$mesh" --restart
   sudo bash cli/traffic.sh "$client/xtrim"
 else
   sudo /usr/bin/python3 cli/smoke.py "$client/xtrim"
