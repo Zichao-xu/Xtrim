@@ -45,7 +45,8 @@ it unless it overlaps one of their own attached networks.
 On OpenWrt, `xtrim gateway on` applies the router's signed roles to its
 firewall and the service re-applies them at every start: WAN UDP 42421,
 forwarding to WAN with exit DNS for the exit role, forwarding to LAN for a
-signed subnet. It opens no management service. Other gateways configure
+signed subnet. It opens no service on the router itself
+([services on the gateway](README.md#exits-and-gateway-subnets)). Other gateways configure
 forwarding, return routing or NAT, and TCP/UDP DNS on the member address at
 port 53 themselves. Restrict forwarding and DNS to trusted clients.
 
