@@ -236,7 +236,7 @@ static void up(void) {
     options.automatic = 1;
     CHECK(!options.redeem || !options.invitations, "redemption requires a member without invitation forwarding");
     authorized_paths();
-    discovery_init();
+    discovery_init(0);
     CHECK(!options.turn || options.ice || !strcmp(options.turn, "allow-turn"), "--turn-file requires --ice-net");
     CHECK(!options.share || !options.member, "choose one relay role");
     CHECK(options.mapping ? (options.gateway && options.lease) : (!options.gateway && !options.lease),
@@ -271,7 +271,7 @@ void flow_member(const char *invitation) {
     signal(SIGPIPE, SIG_IGN);
     if (access("network", F_OK)) {
         CHECK(errno == ENOENT && invitation, "invitation required");
-        discovery_init();
+        discovery_init(1);
         accept_invitation(invitation);
     }
     up();
@@ -424,7 +424,7 @@ static int mesh_main(int argc, char **argv) {
         }
         return 0;
     }
-    if (issuing || !strcmp(argv[1], "accept")) discovery_init();
+    if (issuing || !strcmp(argv[1], "accept")) discovery_init(1);
     if (connect_cmd)
         up();
     else if (issuing)

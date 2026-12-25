@@ -128,7 +128,7 @@ int public_ipv4(Addr *a);
 
 enum { PATH_LEASE_MS = 15000 }; // one path lease
 typedef struct { uint8_t mapped[6], v6[16], stamp[8]; } HintMessage;
-void discovery_init(void);
+void discovery_init(int wait);
 void signal_start(const uint8_t secret[32], int role, int64_t end, uint64_t ticket_expiry);
 void signal_stop(void);
 int signal_tick(const HintMessage *local, HintMessage *remote);

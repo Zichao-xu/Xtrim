@@ -1,7 +1,9 @@
-"""A restarted member pairs again at once. Replayed requests stay bounded."""
+"""A restarted member pairs again at once, also with slow DNS. Replayed requests stay bounded."""
+import os
 import socket
 import sys
 import time
+from pathlib import Path
 
 from managed import Managed
 
@@ -28,6 +30,17 @@ while time.monotonic() < end:
     for f in map(bytes.fromhex, frames):
         s.sendto(struct.pack("!4H", int(src), int(dst), 8 + len(f), 0) + f, (host, 0))
         time.sleep(.05)
+"""
+# Answer every A query late with an unused address.
+SLOW_DNS = r"""
+import socket, sys, threading
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind((sys.argv[1], 53))
+print("up", flush=True)
+while True:
+    q, peer = s.recvfrom(512)
+    a = q[:2] + bytes.fromhex("81800001000100000000") + q[12:] + bytes.fromhex("c00c000100010000003c0004c000024d")
+    threading.Timer(float(sys.argv[2]), s.sendto, (a, peer)).start()
 """
 
 
@@ -79,8 +92,31 @@ def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
     print("Restarted leading member paired in", took, "s", flush=True)
     assert took < 5, took
 
-    # Let the budget recover, then record the current ports with one more start.
-    time.sleep(LEASE)
+    time.sleep(LEASE)  # let the budget recover
+    # Slow DNS must not hold back the tunnel, and names must not add up.
+    config, delay = Path("/etc/netns")/ns[asker], 3
+    config.mkdir(parents=True)
+    (config/"resolv.conf").write_text(f"nameserver {outer[leader]}\n")
+    launch(leader, "dns.log", sys.executable, "-c", SLOW_DNS, outer[leader], str(delay))
+    wait(lambda: "up" in (root/"dns.log").read_text())
+    names = {"AXIS_INVITE_STUN": "one.test:3478,two.test:3478,three.test:3478,four.test:3478",
+             "AXIS_HINT_MQTT": "five.test:1883,six.test:1883"}
+    saved = {k: os.environ.get(k, "") for k in names}
+    os.environ.update(names)
+    try:
+        took = restart(asker)
+        assert "Discovery endpoints" not in mesh.log(asker), mesh.log(asker)
+        began = time.monotonic()
+        wait(lambda: "Discovery endpoints: " in mesh.log(asker))
+        waited = took + time.monotonic() - began
+    finally:
+        os.environ.update(saved)
+        (config/"resolv.conf").unlink()
+        config.rmdir()
+    print("With DNS", delay, "s late: paired in", took, "s, names known after", round(waited, 2), "s", flush=True)
+    assert took < delay and waited < 2 * delay
+
+    # Record the current ports with one more start.
     restart(asker)
     frames = {}
     for line in (root/"capture.log").read_text().splitlines():
