@@ -25,12 +25,12 @@ once after `xtrim join` ([exits and gateway subnets](../mesh/native/README.md#ex
 
 Run `xtrim mesh` for usage and see the [Mesh guide](../mesh/native/README.md).
 The dashboard menu verifies a signed network, connects Mesh in the
-foreground and chooses this device's exit. Keep the private engine under
-`lib` on Unix. On Windows keep `xtrim-mesh.exe` and `wintun.dll` next to `xtrim.exe`.
+foreground and chooses this device's exit. On Windows keep `wintun.dll`
+next to `xtrim.exe`.
 
 ## Build from source
 
-Run `make` at the repository root. It fetches the pinned AXIS core and puts `xtrim`, `xtrim-mesh` and the engine `axis` in `build/`. Keep the three together. Cross builds use Zig as the C compiler.
+Run `make` at the repository root. It fetches the pinned AXIS core and puts `xtrim` in `build/`, with the engine inside. Cross builds use Zig as the C compiler.
 
 Reading status and starting a tunnel normally need administrator rights. Use trusted binaries and local configurations.
 

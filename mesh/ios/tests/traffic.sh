@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run as root in a disposable Linux guest with no external routes in either namespace.
 set -eu
-mesh=$1
+xtrim=$1
 flow=$2
 d=$(mktemp -d)
 a=axis-a-$$
@@ -25,7 +25,7 @@ ip -n "$b" addr add 192.168.91.2/24 dev vb$$
 ip -n "$a" link set va$$ up
 ip -n "$b" link set vb$$ up
 mkdir -m700 "$d/b"
-admin() { echo fixture | ip netns exec "$a" "$mesh" --home "$d/a" "$@"; }
+admin() { echo fixture | ip netns exec "$a" "$xtrim" mesh --home "$d/a" "$@"; }
 if echo invalid | ip netns exec "$b" "$flow" "$d/b"; then exit 1; fi
 test ! -e "$d/b/network"
 admin create "$d/initial" >/dev/null
@@ -57,7 +57,7 @@ configure() {
 }
 connect "$d/invitation"
 wait "$issuer"
-ip netns exec "$a" unshare --uts sh -c 'hostname edge-one; exec "$@"' sh "$mesh" --home "$d/a" connect >"$d/peer-a.log" 2>&1 &
+ip netns exec "$a" unshare --uts sh -c 'hostname edge-one; exec "$@"' sh "$xtrim" mesh --home "$d/a" connect >"$d/peer-a.log" 2>&1 &
 gateway_pid=$!
 traffic() {
     wait_for '^verified ' "$d/peer-b.log"

@@ -37,7 +37,7 @@ echo test >"$d/network"
 start_service
 test "$(cat "$d/sync")" = sync
 # Exercise actual gateway configuration against an isolated fake firewall.
-sed -e "s|/etc/xtrim|$d|g;s|/usr/lib/xtrim/xtrim-mesh|$d/mesh|g;s|/etc/config/firewall|$d/firewall|g;s|/etc/init.d/xtrim|$d/service|g" gateway >"$d/gateway"
+sed -e "s|/etc/xtrim|$d|g;s|/usr/lib/xtrim/xtrim|$d/mesh|g;s|/etc/config/firewall|$d/firewall|g;s|/etc/init.d/xtrim|$d/service|g" gateway >"$d/gateway"
 touch "$d/firewall"
 printf '#!/bin/sh\necho "192.0.2.2 self member-1 $role $subnet 00"\n' >"$d/mesh"
 chmod +x "$d/mesh"

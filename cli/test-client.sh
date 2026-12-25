@@ -3,18 +3,18 @@
 set -euo pipefail
 client=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
-if [[ -x "$client/xtrim-mesh" ]]; then
-  usage=$("$client/xtrim" mesh)
-  [[ "$usage" == *"xtrim mesh ["* && "$usage" == *"exit MEMBER"* && "$usage" == *set-subnet* && "$usage" == *--via-member* && "$usage" == *--share-relay* && "$usage" != *--seed* ]]
-fi
+usage=$("$client/xtrim" mesh)
+[[ "$usage" == *"xtrim mesh ["* && "$usage" == *"exit MEMBER"* && "$usage" == *set-subnet* && "$usage" == *--via-member* && "$usage" == *--share-relay* && "$usage" != *--seed* ]]
 if [[ $(uname -s) == Linux ]]; then
-  mesh="$client/xtrim-mesh"
   (cd mesh && python3 -m unittest discover -s tests)
-  python3 mesh/native/interop.py "$mesh"
-  sudo python3 axis/core/tests/edit.py "$client/axis"
-  sudo python3 mesh/lab/three.py "$mesh" --managed
-  sudo python3 mesh/lab/three.py "$mesh" --exit
-  sudo python3 mesh/lab/three.py "$mesh" --restart
+  python3 mesh/native/interop.py "$client/xtrim"
+  engine=$(mktemp)
+  printf '#!/bin/sh\nexec "%s" axis "$@"\n' "$client/xtrim" >"$engine"
+  chmod 755 "$engine"
+  sudo python3 axis/core/tests/edit.py "$engine"
+  sudo python3 mesh/lab/three.py "$client/xtrim" --managed
+  sudo python3 mesh/lab/three.py "$client/xtrim" --exit
+  sudo python3 mesh/lab/three.py "$client/xtrim" --restart
   sudo bash cli/traffic.sh "$client/xtrim"
 else
   sudo /usr/bin/python3 cli/smoke.py "$client/xtrim"

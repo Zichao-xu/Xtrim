@@ -256,7 +256,7 @@ static int edit_peer(int n, char **a) {
         char host[256], port[6];
         if (!prefix(a[4], &wanted) || (n == 6 && !endpoint(a[5], host, port)))
             return bad();
-        if (child(args(engine, "pq-import", path, a[2], a[3]), response, sizeof response, 0, -1))
+        if (child(args(self, "axis", "pq-import", path, a[2], a[3]), response, sizeof response, 0, -1))
             return error("pairing rejected");
         char *ctx, *pub = strtok_r(response, " \r\n", &ctx);
         pin = strtok_r(NULL, " \r\n", &ctx);
@@ -296,8 +296,8 @@ static int profile(char *cmd, int n, char **v) {
     if ((eq(cmd, "pair") && n == 3) ||
         (n == 1 && (eq(cmd, "init") || eq(cmd, "genkey") || eq(cmd, "pubkey") || eq(cmd, "fingerprint")))) {
         if (n == 1)
-            return foreground(args(engine, cmd, v[0]));
-        return foreground(args(engine, cmd, v[0], v[1], v[2]));
+            return foreground(args(self, "axis", cmd, v[0]));
+        return foreground(args(self, "axis", cmd, v[0], v[1], v[2]));
     }
     if (n == 1 && eq(cmd, "config"))
         return preview(*v);

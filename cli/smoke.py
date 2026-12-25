@@ -1,4 +1,4 @@
-"""Run as root on macOS with a sibling axis. No routes or persistent services."""
+"""Run as root on macOS . No routes or persistent services."""
 import fcntl
 import json
 import os
@@ -55,7 +55,7 @@ def screen(*args):
 with tempfile.TemporaryDirectory() as d:
     testkey = pathlib.Path(d)/"test.key"
     pub = call("genkey",testkey)
-    assert pub == call("pubkey",testkey) == sp.check_output([xtrim.with_name("axis"), "pubkey", testkey], text=True).strip()
+    assert pub == call("pubkey",testkey) == sp.check_output([xtrim, "axis", "pubkey", testkey], text=True).strip()
     assert testkey.stat().st_mode & 0o777 == 0o600
     psk = pathlib.Path(d)/"test.psk"
     call("genpsk",psk)
@@ -104,8 +104,16 @@ with tempfile.TemporaryDirectory() as d:
                 ([], slave, sp.PIPE), ([], sp.DEVNULL, slave),
                 (["status"], slave, slave), (["--json"], slave, slave)
             ]:
-                run = sp.run([xtrim, *args], stdin=stdin, stdout=stdout, timeout=5, check=True)
-                data = run.stdout if stdout == sp.PIPE else os.read(master, 65536)
+                run = sp.Popen([xtrim, *args], stdin=stdin, stdout=stdout)
+                if stdout == sp.PIPE:
+                    data = run.communicate(timeout=5)[0]
+                else: # read while it runs: a terminal holds only 1 KB on macOS
+                    data, end = b"", time.monotonic() + 5
+                    while run.poll() is None or select.select([master], [], [], 0)[0]:
+                        assert time.monotonic() < end
+                        if select.select([master], [], [], .1)[0]:
+                            data += os.read(master, 65536)
+                assert run.wait() == 0
                 assert b"\x1b" not in data and n.encode() in data
             assert json.loads(call("--json"))
         finally:

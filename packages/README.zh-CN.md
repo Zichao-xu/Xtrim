@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-每个平台的压缩包都包含 `xtrim`、`xtrim-mesh` 和 `axis`。Linux 和 OpenWrt 也提供系统软件包。
+每个平台的压缩包都包含 `xtrim`，AXIS 引擎在其中。Linux 和 OpenWrt 也提供系统软件包。
 
 ## 安装
 

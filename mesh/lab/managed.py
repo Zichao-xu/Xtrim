@@ -12,7 +12,7 @@ class Managed:
         self.inside, self.launch, self.wait = inside, launch, wait
 
     def run(self, n, *args, data=None, home=None, ok=True):
-        p = sp.run(self.inside(n, self.app, "--home", self.root/(home or n), *args),
+        p = sp.run(self.inside(n, self.app, "mesh", "--home", self.root/(home or n), *args),
                    input=data, capture_output=True, text=True, timeout=40 if args[0] == "invite-offline" else 15)
         assert (p.returncode == 0) == ok, p.stderr
         return p.stdout if ok or args[0] == "invite" else p.stderr
@@ -21,7 +21,7 @@ class Managed:
         ticket = self.root/(name+".ticket")
         ticket.unlink(missing_ok=True)
         server = self.launch(n, name+"-invite.log", "sh", "-ec",
-                        'echo fixture > "$3.in"; exec "$1" --home "$2" invite 45 < "$3.in" > "$3"',
+                        'echo fixture > "$3.in"; exec "$1" mesh --home "$2" invite 45 < "$3.in" > "$3"',
                         "mesh", self.app, self.root/(home or n), ticket)
         self.wait(lambda: ticket.exists() and ticket.stat().st_size)
         return server, ticket
@@ -31,8 +31,8 @@ class Managed:
         # steps in the namespace without installing a system service.
         return self.launch(n, n+".log", "unshare", "--mount", "--propagation", "private",
                            "sh", "-ec", 'mount --bind "$1" /run/axis; shift; '
-                           'if [ "$0" != /dev/null ]; then "$1" --home "$3" accept < "$0"; fi; exec "$@"',
-                           ticket, self.root/(n+"-run"), self.app, "--home", self.root/n, *args)
+                           'if [ "$0" != /dev/null ]; then "$1" mesh --home "$4" accept < "$0"; fi; exec "$@"',
+                           ticket, self.root/(n+"-run"), self.app, "mesh", "--home", self.root/n, *args)
 
     def enroll(self, n, issuer, *options):
         server, ticket = self.invite(issuer, n)

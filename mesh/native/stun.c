@@ -304,8 +304,13 @@ void refresh_mapping(int fd) {
         sendto(fd, (const char *)o->request, 20, 0, &o->server.sa, addrsize(0));
     }
 }
+// Names can resolve after members already took places. The services replace those
+// members, which return in the next round, and never exceed the table.
 static void load_observers(void) {
-    for (int i = 0; i < nservers; i++) add_observer(discovery[i]);
+    count = configured;
+    attempt = 0; // a new round, each observer needs its own request
+    next = 0;
+    for (int i = 0; i < nservers && (size_t)count < sizeof observers / sizeof *observers; i++) add_observer(discovery[i]);
 }
 static int consensus(int fd, uint8_t endpoint[6], int report_result) {
     // Policy routing can produce two consistent answers for different

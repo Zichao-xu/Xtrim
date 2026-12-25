@@ -17,11 +17,12 @@ case "$1" in
        set -- "$core"/arch/aarch64/*-win64.S "$core/src/pq_asm.S" ;;
     *) exit 2 ;;
 esac
-. ./deps.sh
-zig cc -target "$cpu-windows-gnu" -Os -s -Wall -Wno-pointer-sign -Werror=implicit-function-declaration \
+version=${2:-dev}
+. ./program.sh
+zig cc -target "$cpu-windows-gnu" -O2 -s -Wall -Wno-pointer-sign -Werror=implicit-function-declaration \
     -D_WIN32_WINNT=0x0a00 \
     -I. -I../../axis/third_party/mldsa-native/mldsa -I"$core/include" -I"$core/src" \
     -I"$core/arch/aarch64" -I"$core/arch/x86_64" -I../../axis/platform/kernel \
     -I../../axis/platform/windows/compat -isystem "$core/build/sdk/wintun/include" \
-    -o "$out/xtrim-mesh.exe" "$core"/src/*.c "$@" \
+    -o "$out/xtrim.exe" "$core"/src/*.c "$@" \
     -lws2_32 -liphlpapi -lbcrypt -ladvapi32 -lcrypt32 -lole32 -luuid

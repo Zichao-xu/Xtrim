@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-The programs `xtrim`, `xtrim-mesh` and the engine `axis` ship as one bundle per platform and as native Linux and OpenWrt packages. They are part of the one Xtrim release that covers every platform.
+The program `xtrim`, with the AXIS engine inside, ships as one bundle per platform and as native Linux and OpenWrt packages. They are part of the one Xtrim release that covers every platform.
 
 ## Install
 
@@ -49,4 +49,4 @@ To move to a newer AXIS, change `rev` and its tag in `axis.sh` and the checksum 
 ## Not switched yet
 
 - **WinGet:** `scripts/winget.py` and the open submission still describe the AXIS client.
-- **Engine updates:** `scripts/engine-feed.sh` and [cli/engineupdate](../cli/engineupdate) still use the AXIS feed, which stays at v29. New releases carry their engine.
+- **Engine updates:** none of its own. The engine is part of `xtrim` and moves with it.

@@ -277,30 +277,27 @@ void flow_member(const char *invitation) {
     up();
 }
 #else
-static int mesh_main(int argc, char **argv);
+// Called by the xtrim client with its whole command line: xtrim mesh ...
+int mesh_main(int argc, char **argv);
 #ifdef _WIN32
-static char *service_args[3];
-static int service_run(void) { return mesh_main(2, service_args); }
+static char *service_args[4];
+static int service_run(void) { return mesh_main(3, service_args); }
 #endif
-int main(int argc, char **argv) {
+int mesh_main(int argc, char **argv) {
 #ifdef _WIN32
     if (argc == 2 && !strcmp(argv[1], "/service")) { // started by the service manager: connect (D017)
-        service_args[0] = argv[0], service_args[1] = "connect";
+        service_args[0] = argv[0], service_args[1] = "mesh", service_args[2] = "connect";
         return win_service(service_run);
     }
-#endif
-    return mesh_main(argc, argv);
-}
-static int mesh_main(int argc, char **argv) {
-#ifdef _WIN32
     WSADATA w;
     CHECK(!WSAStartup(MAKEWORD(2,2), &w), "Winsock unavailable");
     _set_fmode(_O_BINARY);
 #else
     umask(077);
 #endif
-    const char *home = mesh_home();
     mesh_argv = argv;
+    argc--, argv++;
+    const char *home = mesh_home();
     if (argc >= 3 && !strcmp(argv[1], "--home")) {
         static char absolute[PATH_MAX];
         if (!absolute_path(argv[2])) {
@@ -312,8 +309,8 @@ static int mesh_main(int argc, char **argv) {
         argc -= 2;
         argv += 2;
     }
-    if (argc < 2 || !strcmp(argv[1], "--help")) {
-        puts("Xtrim | Post-quantum preview, format 7\n  xtrim-mesh [--home DIR] create [OUTPUT [ENDPOINT]] | verify NETWORK");
+    if (argc < 2 || !strcmp(argv[1], "--help") || !strcmp(argv[1], "help")) {
+        puts("Xtrim | Post-quantum preview, format 7\n  xtrim mesh [--home DIR] create [OUTPUT [ENDPOINT]] | verify NETWORK");
         puts("  invite VALID_SECONDS | accept (private invitation on stdin) | revoke MEMBER_IP");
         puts("  invite-offline VALID_SECONDS | recover VAULT [NETWORK]");
         puts("  set-exit MEMBER_IP ENDPOINT_IPV4|off | set-subnet MEMBER_IP PRIVATE_CIDR|off");
@@ -322,7 +319,7 @@ static int mesh_main(int argc, char **argv) {
         puts("  connect [--redeem | --share-invites | --share-relay | --via-member MEMBER_IP]");
         puts("  --ice-net CIDR [--turn-file ABSOLUTE_PATH] | --stun IPv4:PORT");
         puts("  --mapping auto|pcp|pmp|upnp --gateway IPv4 --lease SECONDS\n  peers [--json]");
-        return argc < 2 ? 2 : 0;
+        return 0;
     }
     if (!strcmp(argv[1], "verify") && argc == 3) {
         static Bundle b;

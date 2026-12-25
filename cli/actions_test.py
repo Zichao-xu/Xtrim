@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory() as d:
         assert version.startswith("Xtrim ")
         result("V", version)
         result("?", "Post-quantum IP tunnel and Mesh")
-        if linux and (xtrim.parent / "xtrim-mesh").is_file():
+        if linux:
             result("M", "xtrim mesh")
             # Format 7 is formed by create, invite and join; the menu verifies an exported roster.
             sp.run([xtrim, "mesh", "--home", "issuer", "create", "group"], input="menu-fixture\n",
@@ -114,7 +114,7 @@ with tempfile.TemporaryDirectory() as d:
             # Limit service changes to a dedicated throwaway VM.
             with unitfile.open("x") as f:
                 installed = True
-                print(f'[Service]\nExecStart={xtrim.with_name("axis")} -f "{conf}"', file=f)
+                print(f'[Service]\nExecStart={xtrim} axis -f "{conf}"', file=f)
             sp.run(["systemctl", "daemon-reload"], check=True)
             service("u")
             time.sleep(.5)

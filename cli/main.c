@@ -1,5 +1,6 @@
-// The terminal owns presentation and process control. The sibling engine
+// The terminal owns presentation and process control. The AXIS engine
 // owns credentials, pairing, validation and all tunnel operations.
+// Both it and Mesh are linked in: xtrim axis ... and xtrim mesh ...
 #define _GNU_SOURCE
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -52,6 +53,9 @@
 #ifndef VERSION
 #define VERSION "dev"
 #endif
+#ifndef AXIS_VERSION
+#define AXIS_VERSION "dev"
+#endif
 #if defined(__aarch64__) || defined(_M_ARM64)
 #define CPU "arm64"
 #else
@@ -60,7 +64,9 @@
 #define eq(a, b) (strcmp((a), (b)) == 0)
 #define lenof(a) (sizeof(a) / sizeof *(a))
 #define args(...) ((char *[]){__VA_ARGS__, NULL})
-static char self[4096], engine[4100], mesh[4140];
+static char self[4096];
+int axis_main(int argc, char **argv); // engine.c
+int mesh_main(int argc, char **argv); // mesh/native/main.c, with the full xtrim mesh command line
 static int error(const char *msg) {
     fprintf(stderr, "Xtrim: %s\n", msg);
     return 1;
@@ -105,7 +111,6 @@ static int paths_init(void) {
     DWORD n = GetModuleFileNameA(NULL, self, sizeof self);
     if (!n || n >= sizeof self)
         return 1;
-    char *slash = strrchr(self, '\\');
 #else
     char path[sizeof self];
 #ifdef __APPLE__
@@ -120,14 +125,8 @@ static int paths_init(void) {
 #endif
     if (!realpath(path, self))
         return 1;
-    char *slash = strrchr(self, '/');
 #endif
-    if (!slash)
-        return 1;
-    int prefix = (int)(slash - self + 1);
-    if (snprintf(engine, sizeof engine, "%.*saxis" SUFFIX, prefix, self) >= (int)sizeof engine)
-        return 1;
-    return snprintf(mesh, sizeof mesh, "%.*sxtrim-mesh" SUFFIX, prefix, self) >= (int)sizeof mesh;
+    return 0;
 }
 #ifdef _WIN32
 // Quote argv for the Windows CRT, without invoking a command shell.
@@ -260,12 +259,24 @@ static int foreground(char **v) {
     return 1;
 #endif
 }
-static int mesh_foreground(char **v) {
+static int mesh_command(int n, char **v) {
+    char **a = resize(NULL, (n + 3) * sizeof *a);
+    a[0] = self;
+    a[1] = "mesh";
+    memcpy(a + 2, v, n * sizeof *a);
+    a[n + 2] = NULL;
 #ifdef _WIN32
-    int rc = foreground(v);
-    if (rc != 75 || getenv("AXIS_MESH_RECONNECT") || _putenv_s("AXIS_MESH_RECONNECT", "1")) return rc;
+    // Status 75 asks for one restart in userspace. A parent does it once the child has cleaned up.
+    if (n && eq(v[n > 2 && eq(*v, "--home") ? 2 : 0], "connect") && !getenv("XTRIM_MESH_CHILD")) {
+        if (_putenv_s("XTRIM_MESH_CHILD", "1")) return 1;
+        int rc = run(a);
+        if (rc != 75 || getenv("AXIS_MESH_RECONNECT") || _putenv_s("AXIS_MESH_RECONNECT", "1")) return rc;
+        return run(a);
+    }
+#else
+    signal(SIGPIPE, SIG_DFL);
 #endif
-    return foreground(v);
+    return mesh_main(n + 2, a);
 }
 static int numeric(const char *s, unsigned max) {
     if (!*s || s[strspn(s, "0123456789")])
@@ -325,7 +336,7 @@ static int service(char *cmd, char *name) {
     snprintf(unit, sizeof unit, "system/%s", name);
     if (eq(cmd, "logs"))
         return eq(name, "xtrim") ? run(args("tail", "-n", "80", "/var/log/xtrim.log"))
-                                : run(args("/usr/bin/log", "show", "--last", "10m", "--predicate", "process == \"axis\""));
+                                : run(args("/usr/bin/log", "show", "--last", "10m", "--predicate", "process == \"xtrim\""));
     if (eq(name, "xtrim")) { // launchd restarts a stopped service, so down unloads it until up or the next boot
         char quiet[1 << 16];
         int loaded = !child(args("launchctl", "print", unit), quiet, sizeof quiet, 1, -1);
@@ -350,13 +361,13 @@ static int service(char *cmd, char *name) {
 #endif
 #endif
 }
-// The one background service (D017): every system runs the same command, xtrim-mesh connect, from
+// The one background service (D017): every system runs the same command, xtrim connect, from
 // boot, restarts it when it stops and keeps its output in the system log. The name is "xtrim", so
 // xtrim up|down|restart|logs manage it without an argument.
 static int install_service(void) {
 #ifdef _WIN32
     char bin[4200];
-    snprintf(bin, sizeof bin, "\"%s\" /service", mesh);
+    snprintf(bin, sizeof bin, "\"%s\" /service", self);
     char quiet[4096]; // replace a previous definition; a missing one is not an error
     child(args("sc.exe", "stop", "xtrim"), quiet, sizeof quiet, 1, -1);
     child(args("sc.exe", "delete", "xtrim"), quiet, sizeof quiet, 1, -1);
@@ -364,9 +375,9 @@ static int install_service(void) {
            run(args("sc.exe", "failure", "xtrim", "reset=", "60", "actions=", "restart/1000/restart/2000/restart/5000")) ||
            run(args("sc.exe", "failureflag", "xtrim", "1")) || run(args("sc.exe", "start", "xtrim"));
 #else
-    if (strpbrk(mesh, "\"\\<>& \n"))
+    if (strpbrk(self, "\"\\<>& \n"))
         return error("install Xtrim in a path without spaces or quotes");
-    char text[sizeof mesh + 1024]; // the definition around the engine path
+    char text[sizeof self + 1024]; // the definition around the program path
 #ifdef __APPLE__
     const char *file = SERVICE;
     snprintf(text, sizeof text,
@@ -376,7 +387,7 @@ static int install_service(void) {
              "<key>ProgramArguments</key><array><string>%s</string><string>connect</string></array>\n"
              "<key>RunAtLoad</key><true/>\n<key>KeepAlive</key><true/>\n"
              "<key>StandardOutPath</key><string>/var/log/xtrim.log</string>\n"
-             "<key>StandardErrorPath</key><string>/var/log/xtrim.log</string>\n</dict></plist>\n", mesh);
+             "<key>StandardErrorPath</key><string>/var/log/xtrim.log</string>\n</dict></plist>\n", self);
 #else
     if (!access("/etc/init.d/xtrim", X_OK)) // OpenWrt: the package's procd service
         return run(args("/etc/init.d/xtrim", "enable")) || run(args("/etc/init.d/xtrim", "restart"));
@@ -384,7 +395,7 @@ static int install_service(void) {
     snprintf(text, sizeof text,
              "[Unit]\nDescription=Xtrim\nWants=network-online.target\nAfter=network-online.target\n\n"
              "[Service]\nExecStart=%s connect\nRestart=always\nRestartSec=5\n\n"
-             "[Install]\nWantedBy=multi-user.target\n", mesh);
+             "[Install]\nWantedBy=multi-user.target\n", self);
 #endif
     FILE *f = fopen(file, "w");
     if (!f || fputs(text, f) < 0 || fclose(f) || chmod(file, 0644))
@@ -409,11 +420,11 @@ static int onboard(int n, char **v) {
         // A ticket is single-use and the inviter answers it while waiting: ten minutes for one person
         // to pass a line along. Choose another lifetime in seconds.
         char *life = n == 2 ? v[1] : "600";
-        return n > 2 || !numeric(life, INT_MAX) || !atoi(life) ? bad() : run(args(mesh, "invite", life));
+        return n > 2 || !numeric(life, INT_MAX) || !atoi(life) ? bad() : run(args(self, "mesh", "invite", life));
     }
     if (n != 1)
         return bad();
-    int rc = run(args(mesh, eq(*v, "create") ? "create" : "accept"));
+    int rc = run(args(self, "mesh", eq(*v, "create") ? "create" : "accept"));
     if (rc)
         return rc;
     if (install_service())
@@ -438,8 +449,6 @@ static int cli(int n, char **v) {
 #endif
     if (n && (eq(*v, "mesh") || eq(*v, "connect") || eq(*v, "peers") || eq(*v, "exit") || eq(*v, "create") ||
               eq(*v, "invite") || eq(*v, "join"))) {
-        if (access(mesh, 0))
-            return error("install the Xtrim bundle with Mesh support");
 #ifdef __APPLE__
         if (!eq(*v, "mesh") && geteuid()) {
             v[-1] = self;
@@ -453,25 +462,12 @@ static int cli(int n, char **v) {
             return onboard(n, v);
         // This device's exit: a signed exit member, or off. The background service applies it.
         if (eq(*v, "exit"))
-            return n != 2 ? bad() : run(args(mesh, "exit", v[1])) || service("restart", "xtrim");
+            return n != 2 ? bad() : run(args(self, "mesh", "exit", v[1])) || service("restart", "xtrim");
         if (eq(*v, "mesh")) {
             v++;
             n--;
         }
-        if (!n || (n == 1 && (eq(*v, "--help") || eq(*v, "help")))) {
-            char text[65536];
-            int rc = child(args(mesh, "--help"), text, sizeof text, 0, -1);
-            char *p = text, *q;
-            while ((q = strstr(p, "xtrim-mesh "))) {
-                *q = 0;
-                printf("%sxtrim mesh ", p);
-                p = q + 11;
-            }
-            fputs(p, stdout);
-            return rc;
-        }
-        v[-1] = mesh;
-        return mesh_foreground(v - 1);
+        return mesh_command(n, v);
     }
     int json = 0, color = !getenv("NO_COLOR"), k = 0;
     for (int i = 0; i < n; i++)
@@ -525,7 +521,7 @@ static int cli(int n, char **v) {
         return 0;
     }
     if (eq(cmd, "version") || eq(cmd, "--version")) {
-        printf("Xtrim %s (%s/%s)\n", VERSION, PLATFORM, CPU);
+        printf("Xtrim %s (%s/%s), AXIS %s\n", VERSION, PLATFORM, CPU, AXIS_VERSION);
         return 0;
     }
     if (eq(cmd, "ping") && n == 1) {
@@ -540,9 +536,9 @@ static int cli(int n, char **v) {
 #endif
     }
     if (eq(cmd, "up") && n == 2 && eq(*v, "-f")) {
-        if (run(args(engine, "check", v[1])))
-            return error("use a paired profile and matching engine");
-        return foreground(args(engine, "-f", v[1]));
+        if (run(args(self, "axis", "check", v[1])))
+            return error("use a paired profile");
+        return foreground(args(self, "axis", "-f", v[1]));
     }
     if (eq(cmd, "up") || eq(cmd, "down") || eq(cmd, "logs") || eq(cmd, "restart"))
         return n > 1 ? bad() : service(cmd, n ? *v : "xtrim");
@@ -559,5 +555,18 @@ int main(int argc, char **argv) {
 #endif
     if (paths_init())
         return error("cannot locate client");
+#ifdef _WIN32
+    if (argc == 2 && eq(argv[1], "/service")) // started by the service manager: connect (D017)
+        return mesh_main(argc, argv);
+    if (argc > 1 && *argv[1] == '/') // the engine's own service commands
+        return axis_main(argc, argv);
+#endif
+    if (argc > 1 && eq(argv[1], "axis")) {
+#ifndef _WIN32
+        signal(SIGPIPE, SIG_DFL);
+#endif
+        argv[1] = "axis";
+        return axis_main(argc - 1, argv + 1);
+    }
     return cli(argc - 1, argv + 1);
 }

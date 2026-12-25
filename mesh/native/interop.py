@@ -11,12 +11,12 @@ if not __debug__:
 
 with tempfile.TemporaryDirectory() as tmp:
     folder = Path(tmp)
-    cli = folder / "xtrim-mesh"
-    # The missing engine prevents these tests from opening a tunnel.
+    cli = folder / "xtrim"
+    # Without root these tests cannot open a tunnel.
     shutil.copy(sys.argv[1], cli)
 
     def run(*args, error=None, data="fixture\n"):
-        p = subprocess.run([cli, *args], cwd=folder, env={"PATH": "/no-tools", "AXIS_INVITE_STUN": "", "AXIS_HINT_MQTT": ""},
+        p = subprocess.run([cli, "mesh", *args], cwd=folder, env={"PATH": "/no-tools", "AXIS_INVITE_STUN": "", "AXIS_HINT_MQTT": ""},
                            input=data, capture_output=True, text=True, timeout=10)
         if error:
             assert p.returncode == 1 and error in p.stderr, (args, p.stderr)
@@ -95,7 +95,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run("--home", "another", "recover", vault, "first")
     assert not (folder / "another/node.pq").exists()
     for password in ("", "incorrect\n"):
-        result = subprocess.run([cli, "--home", "creator", "invite", "1"], cwd=folder,
+        result = subprocess.run([cli, "mesh", "--home", "creator", "invite", "1"], cwd=folder,
                                 input=password, text=True, capture_output=True, timeout=5)
         assert result.returncode and "locked" in result.stderr and not result.stdout
     damaged = bytearray(vault.read_bytes())

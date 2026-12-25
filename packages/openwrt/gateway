@@ -4,7 +4,7 @@
 set -eu
 umask 077
 home=/etc/xtrim
-mesh=/usr/lib/xtrim/xtrim-mesh
+xtrim=/usr/lib/xtrim/xtrim
 service=/etc/init.d/xtrim
 die() { echo "Xtrim: $*" >&2; exit 1; }
 case "${1:-}" in
@@ -27,7 +27,7 @@ case "$1" in
 esac
 # peers: ADDRESS self|peer NAME ROLE SUBNET ID
 self=''
-[ "$1" = off ] || self=$("$mesh" --home "$home" peers | awk '$2 == "self" {print $1, $4, $5}')
+[ "$1" = off ] || self=$("$xtrim" mesh --home "$home" peers | awk '$2 == "self" {print $1, $4, $5}')
 [ "$1" = off ] || [ -n "$self" ] || die 'this router is not a signed member'
 set -- "$1" $self
 backup=$(mktemp)

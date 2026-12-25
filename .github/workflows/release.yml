@@ -15,7 +15,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
 
-  mesh-darwin:
+  client-darwin:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
     steps:
@@ -23,31 +23,31 @@ jobs:
       - run: sh axis.sh
       - run: |
           for arch in arm64 x86_64; do
-            sh mesh/native/darwin.sh $arch "$PWD/mesh-darwin-${arch/x86_64/amd64}"
+            sh mesh/native/darwin.sh $arch "$PWD/client-darwin-${arch/x86_64/amd64}" "$(sh packages/version.sh)"
           done
-          python3 mesh/native/interop.py mesh-darwin-arm64
-          [ "$(lipo -archs mesh-darwin-amd64)" = x86_64 ]
+          python3 mesh/native/interop.py client-darwin-arm64
+          [ "$(lipo -archs client-darwin-amd64)" = x86_64 ]
       - uses: actions/upload-artifact@v4
-        with: { name: mesh-darwin, path: mesh-darwin-* }
+        with: { name: client-darwin, path: client-darwin-* }
 
   programs:
-    needs: mesh-darwin
+    needs: client-darwin
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: mlugg/setup-zig@v2
         with: { version: 0.15.2 }
       - uses: actions/download-artifact@v4
-        with: { name: mesh-darwin, path: out }
+        with: { name: client-darwin, path: out }
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nasm
       - run: sh axis.sh
-      - run: sh mesh/package.sh
-      - name: Bundle the programs with the published engine
+      - run: sh mesh/package.sh native/build/pq/packages "$(sh packages/version.sh)"
+      - name: Bundle the program with the published Windows drivers
         working-directory: out
         run: |
           sh ../packages/scripts/engine.sh
           bash ../cli/package.sh "$(sh ../packages/version.sh)"
-          rm axis-* mesh-darwin-*
+          rm axis-* client-darwin-*
           sha256sum xtrim-*.zip > SHA256SUMS
       - name: Test the Linux bundle
         run: |
