@@ -260,7 +260,6 @@ int flow_run(PacketFlow callbacks,const char *home,const char *invitation) {
     axis_device_free(&dev);
     axis_aip_free(&allowed);
     axis_wipe(psk,sizeof psk);
-    axis_wipe(probe_key,sizeof probe_key);
     if (udp_fd>=0) close(udp_fd);
     close(io.fd);
     udp_fd = -1;

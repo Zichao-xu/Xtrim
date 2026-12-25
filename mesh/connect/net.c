@@ -1,0 +1,130 @@
+#define _GNU_SOURCE
+#include "net.h"
+#include <time.h>
+#ifndef _WIN32
+#include <ifaddrs.h>
+#endif
+
+int64_t millis(void) {
+#ifdef _WIN32
+    return GetTickCount64();
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+#endif
+}
+void randombytes(void *b, size_t n) { CHECK(!axis_randombytes(b, n), "system entropy unavailable"); }
+void hex(char *out, const uint8_t *in, size_t n) {
+    const char h[] = "0123456789abcdef";
+    for (size_t i = 0; i < n; i++) {
+        *out++ = h[in[i] >> 4];
+        *out++ = h[in[i] & 15];
+    }
+    *out = 0;
+}
+int nonblock(int fd) {
+#ifdef _WIN32
+    u_long one = 1;
+    if (fd >= 0 && ioctlsocket(fd, FIONBIO, &one)) {
+#else
+    if (fd >= 0 && (fcntl(fd, F_SETFD, FD_CLOEXEC) || fcntl(fd, F_SETFL, O_NONBLOCK))) {
+#endif
+        socket_close(fd);
+        return -1;
+    }
+    return fd;
+}
+int same_ip(Addr *a, Addr *b) {
+    return a->sa.sa_family == b->sa.sa_family &&
+           !memcmp(ipbytes(a), ipbytes(b), a->sa.sa_family == AF_INET6 ? 16 : 4);
+}
+int equal(Addr *a, Addr *b) { return same_ip(a, b) && *port(a) == *port(b); }
+int valid_address(const Addr *a) {
+    if (a->sa.sa_family == AF_INET) {
+        uint32_t u = ntohl(a->v4.sin_addr.s_addr);
+        return u && (u >> 24) != 127 && (u >> 16) != 0xa9fe && (u >> 28) < 14;
+    }
+    if (a->sa.sa_family != AF_INET6)
+        return 0;
+    const struct in6_addr *v = &a->v6.sin6_addr;
+    return !IN6_IS_ADDR_UNSPECIFIED(v) && !IN6_IS_ADDR_LOOPBACK(v) && !IN6_IS_ADDR_MULTICAST(v) &&
+           !IN6_IS_ADDR_LINKLOCAL(v) && !IN6_IS_ADDR_V4MAPPED(v);
+}
+// Ask the OS for the source it would use. UDP connect here sends no
+// packet. Documentation prefixes keep discovery independent of servers.
+void gather_hints(Hints *out) {
+    memset(out, 0, sizeof *out);
+    for (int f = 0; f < FAMILIES; f++) {
+        Addr a = {0};
+        a.sa.sa_family = family(f);
+        *port(&a) = htons(9);
+        inet_pton(family(f), f ? "2001:db8::1" : "192.0.2.1", ipbytes(&a));
+        int fd = socket(family(f), SOCK_DGRAM, 0);
+        if (fd < 0) continue;
+        socklen_t n = addrsize(f);
+        if (!connect(fd, &a.sa, n) && !getsockname(fd, &a.sa, &n) && valid_address(&a)) {
+            if (!f) memcpy(out->v4, ipbytes(&a), 4);
+            else if (!ipv4_only() && (ipbytes(&a)[0] & 0xe0) == 0x20) memcpy(out->v6, ipbytes(&a), 16);
+        }
+        socket_close(fd);
+    }
+    // A disconnected LAN has no default route. Use its only usable
+    // interface, without guessing between multiple isolated interfaces.
+    if (memcmp(out->v4, (uint8_t[4]){0}, 4)) return;
+    struct ifaddrs *list;
+    if (getifaddrs(&list)) return;
+    int count = 0;
+    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
+        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
+            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
+        Addr a = {.v4 = *(struct sockaddr_in *)it->ifa_addr};
+        if (!valid_address(&a)) continue;
+        memcpy(out->v4, ipbytes(&a), 4);
+        count++;
+    }
+    freeifaddrs(list);
+    if (count != 1) memset(out->v4, 0, 4);
+}
+int private_v4(uint32_t h) {
+    return (h >> 24) == 10 || (h >> 20) == 0xac1 || (h >> 16) == 0xc0a8 || (h >> 22) == 0x191;
+}
+int usable_v4(const uint8_t raw[4]) {
+    uint32_t ip;
+    memcpy(&ip, raw, 4);
+    uint32_t h = ntohl(ip);
+    if (!h) return 0;
+    if (!private_v4(h))
+        return 1;
+    struct ifaddrs *list;
+    if (getifaddrs(&list)) return 0;
+    int match = 0;
+    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
+        if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != AF_INET) continue;
+        uint32_t local = ((struct sockaddr_in *)it->ifa_addr)->sin_addr.s_addr;
+        uint32_t mask = ((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr;
+        if (mask && local != ip && !((local ^ ip) & mask) && (ip & ~mask) != ~mask) match = 1;
+    }
+    freeifaddrs(list);
+    return match;
+}
+// Only additional global-scope IPv4 addresses fit for remote reachability.
+void gather_alternates(const uint8_t known[4], uint8_t (*out)[4], unsigned cap) {
+    struct ifaddrs *list;
+    if (getifaddrs(&list)) return;
+    unsigned count = 0;
+    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
+        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
+            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
+        Addr a = {.v4 = *(struct sockaddr_in *)it->ifa_addr};
+        if (!valid_address(&a) || private_v4(ntohl(a.v4.sin_addr.s_addr)) ||
+            !memcmp(ipbytes(&a), known, 4)) continue;
+        memcpy(out[count++], ipbytes(&a), 4);
+        if (count == cap) break;
+    }
+    freeifaddrs(list);
+}
+int public_ipv4(Addr *a) {
+    return a->sa.sa_family == AF_INET && valid_address(a) && ipbytes(a)[0] &&
+           !private_v4(ntohl(a->v4.sin_addr.s_addr));
+}

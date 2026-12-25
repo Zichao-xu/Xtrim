@@ -16,7 +16,7 @@ static void create_network(const char *path, const char *endpoint) {
     Card *c = p->nodes;
     assign_ip(c->ip, p);
     gather_hints(&c->hints);
-    gather_alternates(c);
+    gather_alternates(c->hints.v4, c->alternate, sizeof c->alternate / sizeof c->alternate[0]);
     SigningKey k;
     credentials("node.pq", &k, 1);
     uint8_t id[32];

@@ -1,5 +1,5 @@
 #import <Flutter/Flutter.h>
-#import "../../vendor/axis/platform/ios/AxisStatus.h"
+#import "../../../../mesh/ios/AxisStatus.h"
 #import "Guard.h"
 
 @interface AxisBridge : NSObject <FlutterPlugin>

@@ -1,0 +1,133 @@
+// Two peers and Connect, nothing else: no directory, member or role.
+#include "connect.h"
+#include <ifaddrs.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+
+_Noreturn void net_fail(const char *why) {
+    fprintf(stderr, "connect test: %s\n", why);
+    exit(1);
+}
+// The wire. Connect never probes this host, so documentation addresses stand for the two ends.
+#undef sendto
+#undef recvfrom
+ssize_t sendto(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
+ssize_t recvfrom(int, void *, size_t, int, struct sockaddr *, socklen_t *);
+static uint16_t ports[2];
+static const char *ends[] = {"192.0.2.1", "192.0.2.2"};
+ssize_t wire_send(int fd, const void *b, size_t n, int flags, const struct sockaddr *to, socklen_t len) {
+    struct sockaddr_in a;
+    for (int i = 0; i < 2 && to && to->sa_family == AF_INET; i++) {
+        memcpy(&a, to, sizeof a);
+        if (a.sin_addr.s_addr != inet_addr(ends[i])) continue;
+        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        return sendto(fd, b, n, flags, (struct sockaddr *)&a, sizeof a);
+    }
+    return sendto(fd, b, n, flags, to, len);
+}
+ssize_t wire_receive(int fd, void *b, size_t n, int flags, struct sockaddr *from, socklen_t *len) {
+    ssize_t r = recvfrom(fd, b, n, flags, from, len);
+    struct sockaddr_in *a = (struct sockaddr_in *)from;
+    for (int i = 0; i < 2 && r >= 0 && a && a->sin_family == AF_INET; i++)
+        if (a->sin_addr.s_addr == htonl(INADDR_LOOPBACK) && a->sin_port == htons(ports[i]))
+            a->sin_addr.s_addr = inet_addr(ends[i]);
+    return r;
+}
+static int received, relay;
+static void receive(int peer, const uint8_t *data, size_t n) {
+    received += n == 4 && data[0] == 1 && data[1] == 'p' && data[2] == peer;
+}
+static uint8_t outer[4];
+static void carry(int peer, const void *data, size_t n) {
+    uint8_t b[1100];
+    memcpy(b, data, n);
+    memcpy(b, outer, 4); // what a relay adds
+    send(relay, b, n, 0);
+}
+static uint16_t free_port(void) {
+    Addr a = {.v4.sin_family = AF_INET};
+    socklen_t n = addrsize(0);
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    CHECK(fd >= 0 && !bind(fd, &a.sa, n) && !getsockname(fd, &a.sa, &n), "no free port");
+    close(fd);
+    return ntohs(*port(&a));
+}
+// direct: the hints name the other's port. Otherwise only signals can lead to a path.
+static int run(const Peer *peers, const char *net, int self, int direct) {
+    int other = !self, sent = 0;
+    uint8_t key[32], instance[2][16] = {{1}, {2}};
+    memset(key, 5, sizeof key);
+    ConnectHost host = {.context = "connect test", .port = ports[self], .ice = direct ? NULL : net, .receive = receive, .signal = carry};
+    memcpy(host.instance, instance[self], 16);
+    connect_open(&host, peers, 2, self);
+    now = millis();
+    connect_relay(-1, !direct);
+    if (!direct) {
+        connect_available(other, instance[other]);
+        connect_exchange(other, key);
+    }
+    int64_t end = now + 10000, next = 0, done = 0;
+    while (now < end && !(done && now >= done)) {
+        now = millis();
+        connect_tick();
+        if (now >= next) {
+            uint8_t packet[4] = {1, 'p', self};
+            sent += connect_send(other, packet, sizeof packet) == 1;
+            next = now + 50;
+        }
+        // Keep answering while the other end finishes.
+        if (!done && sent >= 5 && received >= 5) done = now + 1500;
+        struct pollfd p[] = {{udp[0], POLLIN, 0}, {udp[1], POLLIN, 0}, {relay, POLLIN, 0}};
+        if (poll(p, 3, 20) <= 0) continue;
+        now = millis();
+        for (int f = 0; f < 2; f++) if (p[f].revents & POLLIN) connect_read(f);
+        uint8_t b[1100];
+        ssize_t n = p[2].revents & POLLIN ? recv(relay, b, sizeof b, 0) : 0;
+        if (n > 0) connect_signal(other, b, n);
+    }
+    int ok = done && (connect_rtt(other) >= 0) == direct;
+    connect_close();
+    if (!ok) fprintf(stderr, "peer %d, %s: sent %d, received %d\n", self, direct ? "hints" : "signals", sent, received);
+    return ok;
+}
+int main(void) {
+    // ICE uses real sockets. A tunnel address would not carry packets back to this host.
+    char net[INET_ADDRSTRLEN + 3] = "";
+    struct ifaddrs *list, *it;
+    CHECK(!getifaddrs(&list), "no interfaces");
+    for (it = list; it && !*net; it = it->ifa_next) {
+        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET || (it->ifa_flags & IFF_LOOPBACK) ||
+            !(it->ifa_flags & IFF_UP) || !(it->ifa_flags & IFF_BROADCAST)) continue;
+        memcpy(outer, &((struct sockaddr_in *)it->ifa_addr)->sin_addr, 4);
+        inet_ntop(AF_INET, outer, net, INET_ADDRSTRLEN);
+        strcat(net, "/32");
+    }
+    freeifaddrs(list);
+    CHECK(*net, "this test needs a network interface besides loopback");
+    setenv("AXIS_MESH_IPV4_ONLY", "1", 1);
+    pid_t child[4];
+    for (int direct = 0; direct < 2; direct++) {
+        for (int i = 0; i < 2; i++) ports[i] = free_port();
+        int pair[2];
+        CHECK(!socketpair(AF_UNIX, SOCK_DGRAM, 0, pair), "no relay");
+        for (int self = 0; self < 2; self++) {
+            pid_t pid = child[2 * direct + self] = fork();
+            CHECK(pid >= 0, "cannot fork");
+            if (pid) continue;
+            relay = pair[self];
+            Peer peers[2] = {{.key = {1}, .inner = "10.255.255.1"}, {.key = {2}, .inner = "10.255.255.2"}};
+            for (int i = 0; i < 2; i++) {
+                memset(peers[i].secret, i == self ? 0 : 9, 32);
+                if (!direct) continue;
+                inet_pton(AF_INET, ends[i], peers[i].v4[0]);
+                peers[i].port = ports[i];
+            }
+            _exit(!run(peers, net, self, direct));
+        }
+        close(pair[0]), close(pair[1]);
+    }
+    int ok = 1, status;
+    for (int i = 0; i < 4; i++) ok &= waitpid(child[i], &status, 0) == child[i] && !status;
+    CHECK(ok, "two peers did not reach each other");
+    puts("Connect alone: two peers met by address hints, and by signals through a relay");
+}

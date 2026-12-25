@@ -1,17 +1,7 @@
 #pragma once
-#include "axis_kif.h"
-#include <axis/auth.h>
-#include <axis/aead.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <unistd.h>
+#include "connect.h"
 #include <sys/stat.h>
-#include <arpa/inet.h>
 #ifdef _WIN32
-#include <windows.h>
 #include <io.h>
 #include <direct.h>
 #define O_CLOEXEC _O_NOINHERIT
@@ -27,23 +17,12 @@ int win_absolute(const char *);
 #ifdef AXIS_PACKET_FLOW
 int flow_stopping(void);
 _Noreturn void flow_fail(void);
-#define MESH_FAIL() flow_fail()
-#else
-#define MESH_FAIL() exit(1)
 #endif
-#define CHECK(x, msg)                                                                                   \
-    do {                                                                                                \
-        if (!(x)) {                                                                                     \
-            fprintf(stderr, "Xtrim: %s\n", msg);                                                    \
-            MESH_FAIL();                                                                                    \
-        }                                                                                               \
-    } while (0)
 // LIMIT bounds concurrent member relay connections (transport.h).
-enum { LIMIT = 17, SLOTS = AXIS_KIF_PEERS + 1 };
+enum { LIMIT = 17, HUB_PORT = 42421 };
 typedef struct {
     uint8_t pk[AXIS_DSA_PK], kem[AXIS_MLKEM_PK_LEN];
 } Public;
-typedef struct { uint8_t v4[4], v6[16]; } Hints;
 typedef struct {
     char key[65], ip[16];
     uint8_t admission[32];
@@ -96,18 +75,14 @@ typedef struct {
     uint8_t seed[32], sk[AXIS_DSA_SK], kem[AXIS_MLKEM_SK_LEN];
     Public auth;
 } SigningKey;
-extern uint8_t psk[SLOTS][32], probe_key[SLOTS][32];
+extern uint8_t psk[SLOTS][32];
 static inline int has_pair(int i) { return memcmp(psk[i], (uint8_t[32]){0}, 32) != 0; }
 void read_exact(const char *, void *, size_t, int);
 void save_exact(const char *, const void *, size_t);
 void generate_key(SigningKey *);
 void credentials(const char *, SigningKey *, int);
 void decode(uint8_t *, const char *, size_t);
-void tag(uint8_t *, int, const uint8_t *, size_t);
-int valid_tag(const uint8_t *, int, const uint8_t *, size_t);
 void invitation_key(uint8_t *, uint8_t *, const uint8_t *);
-void randombytes(void *, size_t);
-void hex(char *, const uint8_t *, size_t);
 void unhex(uint8_t *, const char *);
 size_t load(const char *, char *, size_t);
 typedef struct {
@@ -120,11 +95,7 @@ extern char **mesh_argv;
 int dns_probe(const char *, const char *, int, unsigned char[17]);
 int dns_answered(int, const unsigned char[17]);
 int running(void);
-int usable_v4(const uint8_t raw[4]);
-void gather_alternates(Card *);
-void gather_hints(Hints *);
 void apply_members(const Policy *, int, const Policy *, int);
-int64_t millis(void);
 void run_mesh(const Policy *, int, char *, const SigningKey *, const uint8_t *);
 void start_tunnel(const Card *, const char *);
 void routes(const Policy *, int, char *);

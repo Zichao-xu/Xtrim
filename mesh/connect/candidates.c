@@ -1,10 +1,9 @@
-#include "transport.h"
-
+#include "paths.h"
 
 // The seed forwards opaque offers. Each direction has its own key per boot
 // pair. Sequence numbers survive seed reconnects and never reset on a hint.
 typedef struct {
-    uint8_t boot[16];
+    uint8_t boot[16], key[32], keyed;
     uint64_t received;
 } Remote;
 static Remote remote[SLOTS];
@@ -14,22 +13,21 @@ static void offer_key(axis_aead *a, int i, const uint8_t *from, const uint8_t *t
     label[31] = sender;
     memcpy(label + 32, from, 16);
     memcpy(label + 48, to, 16);
-    axis_kdf(key, NULL, NULL, psk[i], label, sizeof label);
+    axis_kdf(key, NULL, NULL, remote[i].key, label, sizeof label);
     CHECK(!axis_aead_init(a, key), "candidate key unavailable");
     axis_wipe(key, sizeof key);
 }
 void offer(int i, const void *data, size_t n) {
-    if (!has_pair(i)) return;
-    if (!streams->active || streams->peer < 0 || n > 1024 || i == upstream) return;
-    uint8_t b[32 + 4 + 8 + 1024 + 16] = {0};
-    memcpy(b, members[i].key, 32);
+    if (!remote[i].keyed) return;
+    if (!relay.up || n > 1024 || i == relay.peer) return;
+    uint8_t b[4 + 8 + 1024 + 16] = {0};
     ++serial;
-    for (int j = 0; j < 8; j++) b[43-j] = serial >> (8*j);
+    for (int j = 0; j < 8; j++) b[11-j] = serial >> (8*j);
     axis_aead a;
-    offer_key(&a, i, instance, remote[i].boot, local_id);
-    axis_aead_seal(&a, serial, NULL, 0, b + 44, data, n, b + 44 + n);
+    offer_key(&a, i, host->instance, remote[i].boot, self);
+    axis_aead_seal(&a, serial, NULL, 0, b + 12, data, n, b + 12 + n);
     axis_aead_wipe(&a);
-    queue(streams, 'X', b, 60 + n);
+    host->signal(i, b, 28 + n);
 }
 
 typedef struct {
@@ -51,7 +49,7 @@ static void prepare(int i) {
     if (tcp[i]) return;
     int fd = nonblock(socket(AF_INET, SOCK_STREAM, 0));
     if (fd < 0) return;
-    outer_socket(fd, 0);
+    protect(fd, 0);
     Addr a = {0};
     a.sa.sa_family = AF_INET;
     socklen_t n = addrsize(0);
@@ -68,25 +66,27 @@ static void prepare(int i) {
     randombytes(p->request + 3, 32);
     offer(i, p->request, sizeof p->request);
 }
-void candidate_start(int i, const uint8_t *boot) {
+void candidate_start(int i, const uint8_t *boot, const uint8_t *key) {
+    memcpy(remote[i].key, key, 32);
+    remote[i].keyed = 1;
     if (memcmp(remote[i].boot, boot, 16)) {
         release(i);
         ice_close(i);
         remote[i].received = 0;
         memcpy(remote[i].boot, boot, 16);
     }
-    if (!options.turn) ice_start(i);
-    if (i != upstream && !options.share) prepare(i);
+    if (!host->turn) ice_start(i);
+    if (i != relay.peer && !host->no_tcp) prepare(i);
 }
-void candidate_receive(int i, uint8_t *b, size_t n) {
-    if (!has_pair(i)) return;
+void connect_signal(int i, uint8_t *b, size_t n) {
+    if (!remote[i].keyed) return;
     if (n < 29 || n > 1052) return;
     uint64_t seq = 0;
     for (int j = 4; j < 12; j++) seq = (seq << 8) | b[j];
     if (seq <= remote[i].received) return;
     uint8_t data[1024];
     axis_aead a;
-    offer_key(&a, i, remote[i].boot, instance, i);
+    offer_key(&a, i, remote[i].boot, host->instance, i);
     n -= 28;
     int err = axis_aead_open(&a, seq, NULL, 0, data, b + 12, n, b + 12 + n);
     axis_aead_wipe(&a);
@@ -101,9 +101,7 @@ void candidate_receive(int i, uint8_t *b, size_t n) {
         memcpy(ipbytes(&addr), b, 4);
         memcpy(port(&addr), data + 1, 2);
         if (!usable_v4(ipbytes(&addr))) return;
-        if (!valid_address(&addr) || ntohs(*port(&addr)) < 1024) return;
-        for (int k = 0; k < network->count; k++)
-            if (!strcmp(network->nodes[k].ip, inet_ntoa(addr.v4.sin_addr))) return;
+        if (!valid_address(&addr) || ntohs(*port(&addr)) < 1024 || inner_address(&addr)) return;
         int one = 1;
         setsockopt(p->fd, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof one);
         if (connect(p->fd, &addr.sa, addrsize(0)) && !socket_connecting()) { release(i); return; }
@@ -135,14 +133,14 @@ static int pump(int i, Direct *p) {
         p->ready = 1;
         p->last_frame = now;
         off = 32;
-        printf("%s TCP direct\n", network->nodes[i].ip);
+        printf("%s TCP direct\n", peers[i].inner);
     }
     while (p->used >= off + 2) {
         size_t len = p->input[off] * 256 + p->input[off + 1];
         if (!len || len > 2048) return 0;
         if (p->used < off + len + 2) break;
         p->last_frame = now;
-        deliver(i, p->input + off + 2, len);
+        host->receive(i, p->input + off + 2, len);
         off += len + 2;
     }
     memmove(p->input, p->input + off, p->used - off);
@@ -157,7 +155,7 @@ void candidate_tick(int i, int direct) {
     // disappears. Managed peers exchange notices even when apps are idle.
     // With a live relay, stop using an unresponsive candidate after two
     // missed notices. Retire redundant standby streams like ICE lanes.
-    if (p && streams->active && streams->peer >= 0 &&
+    if (p && relay.up &&
         (direct || (p->ready && now - p->last_frame >= 2 * NOTICE_MS))) {
         if (!direct) puts("TCP candidate silent, returning to member relay");
         release(i);
@@ -175,5 +173,10 @@ int candidate_send(int i, uint8_t *b, size_t n) {
     return 1;
 }
 void candidate_close(void) {
-    for (int i = 0; i < network->count; i++) { release(i); ice_close(i); }
+    for (int i = 0; i < npeers; i++) {
+        release(i);
+        ice_close(i);
+        remote[i].keyed = 0;
+        axis_wipe(remote[i].key, sizeof remote[i].key);
+    }
 }

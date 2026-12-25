@@ -50,11 +50,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Prepare the shared mobile project
-        run: |
-          echo "$GITHUB_WORKSPACE/flutter-sdk/bin" >> "$GITHUB_PATH"
-          # Xcode checks the vendored sources before its build phases run.
-          sh vendor/fetch-axis.sh
+      - run: echo "$GITHUB_WORKSPACE/flutter-sdk/bin" >> "$GITHUB_PATH"
+        working-directory: .
       - name: Verify Xtrim icon catalogs
         if: matrix.target == 'ios'
         working-directory: .

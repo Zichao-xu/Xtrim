@@ -1,6 +1,6 @@
 // Only an explicitly chosen IPv4 gateway may receive mapping requests.
 // Run blocking router APIs outside the forwarding loop.
-#include "transport.h"
+#include "paths.h"
 #include <pthread.h>
 #include <miniupnpc.h>
 #include <upnpcommands.h>
@@ -20,8 +20,8 @@ static struct {
 static int pinned(const char *url) {
     if (!url || strncmp(url, "http://", 7)) return 0;
     url += 7;
-    size_t len = strlen(options.gateway);
-    if (strncmp(url, options.gateway, len)) return 0;
+    size_t len = strlen(host->gateway);
+    if (strncmp(url, host->gateway, len)) return 0;
     url += len;
     if (*url == ':') {
         size_t digits = strspn(++url, "0123456789");
@@ -114,10 +114,10 @@ static void *worker(void *unused) {
     int chosen = -1;
     while (recv(gw.channel[1], &op, 1, 0) == 1) {
         if (!op && chosen < 0) break;
-        unsigned life = op ? options.lease : 0;
+        unsigned life = op ? host->lease : 0;
         l.seconds = 0;
         for (int i = 0; i < 3; i++) {
-            if (chosen >= 0 ? chosen != i : strcmp(modes[i], options.mapping) && strcmp("auto", options.mapping))
+            if (chosen >= 0 ? chosen != i : strcmp(modes[i], host->mapping) && strcmp("auto", host->mapping))
                 continue;
             if (i == 2 ? upnp(&l, life) : map_udp(&l, life, i == 0)) {
                 chosen = i;
@@ -135,6 +135,11 @@ static void *worker(void *unused) {
 static int busy, started;
 static int64_t renew, expires, next, requested;
 static Lease current;
+static uint8_t external[4], witnessed;
+void connect_witness(const uint8_t *address) {
+    witnessed = address != NULL;
+    if (address) memcpy(external, address, 4);
+}
 void mapping_close(void) {
     if (!started) return;
     send(gw.channel[0], "", 1, 0);
@@ -142,6 +147,8 @@ void mapping_close(void) {
     socket_close(gw.fd);
     socket_close(gw.channel[0]);
     socket_close(gw.channel[1]);
+    started = busy = 0;
+    renew = expires = next = 0;
 }
 void mapping_refresh(void) {
     if (!started || busy) return;
@@ -149,17 +156,16 @@ void mapping_refresh(void) {
     renew = expires = 0;
 }
 void mapping_tick(void) {
-    if (!options.mapping) return;
+    if (!host->mapping) return;
     if (!started) {
         // An approved gateway is useful only with an outside witness.
-        if ((!streams->active || streams->peer < 0 ||
-            streams->check.report.status != UDP_CONFIRMED)) return;
+        if (!relay.up || !witnessed) return;
         gw.router.v4.sin_family = AF_INET;
         gw.router.v4.sin_port = htons(5351);
         socklen_t n = addrsize(0);
         Addr data;
         gw.fd = socket(AF_INET, SOCK_DGRAM, 0);
-        CHECK(inet_pton(AF_INET, options.gateway, ipbytes(&gw.router)) == 1 && valid_address(&gw.router) &&
+        CHECK(inet_pton(AF_INET, host->gateway, ipbytes(&gw.router)) == 1 && valid_address(&gw.router) &&
               gw.fd >= 0 && !connect(gw.fd, &gw.router.sa, n) && !getsockname(gw.fd, &gw.local.sa, &n) &&
               !getsockname(udp[0], &data.sa, &n), "cannot reach mapping gateway");
         memcpy(gw.internal, port(&data), 2);
@@ -174,7 +180,7 @@ void mapping_tick(void) {
         renew = now + 15000;
         if (result.seconds) {
             current = result;
-            renew = requested + (result.seconds < (unsigned)options.lease ? result.seconds : (unsigned)options.lease) * 500LL;
+            renew = requested + (result.seconds < (unsigned)host->lease ? result.seconds : (unsigned)host->lease) * 500LL;
             expires = requested + result.seconds * 1000LL;
             next = 0;
         }
@@ -183,12 +189,11 @@ void mapping_tick(void) {
         requested = now;
         busy = 1;
     }
-    if (now < next || now >= expires || !streams->active || streams->peer < 0) return;
+    if (now < next || now >= expires || !relay.up) return;
     next = now + 1000;
-    UdpReport *r = &streams->check.report;
-    if (r->status != UDP_CONFIRMED) return;
-    if (memcmp(r->external, current.endpoint, 4)) {
+    if (!witnessed) return;
+    if (memcmp(external, current.endpoint, 4)) {
         puts("Possible upstream NAT: gateway and external addresses differ");
         expires = 0;
-    } else queue(streams, 'M', current.endpoint, 6);
+    } else if (host->mapped) host->mapped(current.endpoint);
 }

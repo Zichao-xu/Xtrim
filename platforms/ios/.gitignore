@@ -44,8 +44,6 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-/vendor/axis/
-/vendor/.fetch-*/
 *.ipa
 *.p12
 *.mobileprovision

@@ -3,8 +3,8 @@ include Makefile
 .PHONY: offline
 offline: $(AUTH) $(NATIVE)
 	@set -eu; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
-	$(CC) $(CFLAGS) $(INC) $(PQ) -I../mesh/native ../mesh/lab/offline.c \
-	    ../mesh/native/keys.c $^ -o "$$d/check"; cd "$$d"; ./check
+	$(CC) $(CFLAGS) $(INC) $(PQ) -I../mesh/connect -I../mesh/native ../mesh/lab/offline.c \
+	    ../mesh/native/keys.c ../mesh/connect/net.c $^ -o "$$d/check"; cd "$$d"; ./check
 
 .PHONY: peer-scale offline-model
 peer-scale: $(NATIVE)

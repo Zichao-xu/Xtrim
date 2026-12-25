@@ -46,7 +46,7 @@ void pair_roster(const Policy *p, int me) {
         if (i == me) continue;
         int first = leader(p, me, i);
         const Card *a = p->nodes + (first ? me : i), *b = p->nodes + (first ? i : me);
-        axis_hmac(probe_key[i], a->admission, 32, "AXIS discovery v7", 17, b->admission, 32);
+        axis_hmac(members[i].secret, a->admission, 32, "AXIS discovery v7", 17, b->admission, 32);
         if (network && local_id >= 0 && retained(p, me, network) == local_id) {
             int old = retained(p, i, network);
             if (old >= 0 && paired[old]) {
@@ -62,15 +62,13 @@ void pair_roster(const Policy *p, int me) {
     axis_wipe(keys, sizeof keys);
 }
 static void pair_send(int i, int kind, const uint8_t *id, const void *data, size_t len) {
-    Link *l = links+i;
     for (size_t off = 0; off < len; off += CHUNK) {
         PairFrame f = {.magic={'A','X','K','7'}, .kind=kind, .index=off/CHUNK};
         if (id) memcpy(f.id, id, 32);
         size_t n = len-off < CHUNK ? len-off : CHUNK;
         memcpy(f.data, (const uint8_t *)data+off, n);
         tag(f.mac, i, (uint8_t *)&f, offsetof(PairFrame,data)+n);
-        if (l->active >= 0) send_udp(l->active, &l->paths[l->active].endpoint, &f, offsetof(PairFrame,data)+n);
-        else if (l->known && streams->active && streams->peer >= 0) {
+        if (!connect_direct(i, &f, offsetof(PairFrame,data)+n) && connect_known(i) && relayed()) {
             uint8_t msg[32+sizeof f];
             memcpy(msg, members[i].key, 32);
             memcpy(msg+32, &f, offsetof(PairFrame,data)+n);
@@ -92,18 +90,17 @@ static PairState *exchange_state(int i) {
     if (!pending[i]) {
         pending[i] = calloc(1, sizeof(PairState));
         CHECK(pending[i], "cannot allocate pair state");
-        pending[i]->until = now + LEASE;
+        pending[i]->until = now + PATH_LEASE_MS;
     }
     return pending[i];
 }
 static void pair_tick(int i) {
-    Link *l = links+i;
     if (pending[i] && pending[i]->until <= now) forget_exchange(i);
-    if ((l->active < 0 && !(l->known && streams->active && streams->peer >= 0)) ||
+    if ((connect_rtt(i) < 0 && !(connect_known(i) && relayed())) ||
         (paired[i] && !pending[i])) return;
     PairState *s = exchange_state(i);
     if (now < s->retry || s->stage == 'C') return;
-    s->retry = now + INTERVAL;
+    s->retry = now + RETRY_MS;
     if (!s->stage && leader(network, local_id, i)) {
         PairOffer o;
         CHECK(!axis_mlkem_keypair(s->tx.value, s->sk), "pair offer failed");
@@ -119,8 +116,8 @@ static int restarted(int i, const uint8_t *from) {
     if (!memcmp(asked[i].instance, from, 16)) return 0;
     memcpy(asked[i].instance, from, 16);
     if (!pending[i] || pending[i]->stage != 'C') return 0;
-    int64_t spent = (asked[i].spent > now ? asked[i].spent : now) + LEASE;
-    if (spent > now + RESTARTS * LEASE) return 0;
+    int64_t spent = (asked[i].spent > now ? asked[i].spent : now) + PATH_LEASE_MS;
+    if (spent > now + RESTARTS * PATH_LEASE_MS) return 0;
     asked[i].spent = spent;
     return 1;
 }
@@ -129,7 +126,7 @@ static void activate(int i, PairState *s) {
     axis_wipe(s->key, 32);
     enable_pair(i, links[i].hint, paired[i]);
     paired[i] = 1;
-    if (links[i].known) candidate_start(i, links[i].boot);
+    connect_exchange(i, psk[i]);
     printf("%s authenticated pair ready\n", network->nodes[i].ip);
 }
 static void pair_receive(int i, const uint8_t *raw, size_t n) {
@@ -170,7 +167,7 @@ static void pair_receive(int i, const uint8_t *raw, size_t n) {
     s->received |= 1u << f.index;
     if (s->received != (1u<<PARTS)-1) return;
     s->received = 0;
-    s->verify = now + INTERVAL;
+    s->verify = now + RETRY_MS;
     PairTranscript t;
     pair_offer(&t.offer, i, first ? s->tx.value : s->rx.value);
     uint8_t hash[32], ss[32], proof[32];
@@ -194,7 +191,7 @@ static void pair_receive(int i, const uint8_t *raw, size_t n) {
     axis_hmac(s->confirm, ss, 32, "initiator", 9, hash, 32);
     axis_hmac(s->key, ss, 32, "pair", 4, hash, 32);
     axis_wipe(ss, 32);
-    s->until = now + LEASE;
+    s->until = now + PATH_LEASE_MS;
     if (first) {
         axis_wipe(s->sk, sizeof s->sk);
         s->stage = 'C';

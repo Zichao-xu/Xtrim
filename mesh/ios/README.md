@@ -9,12 +9,12 @@ signed IPv4 member addresses unless the user selects an authorized
 - `AxisTunnel.m` is the `NEPacketTunnelProvider`.
 - `AxisStatus.h` is the authenticated loopback status transport shared by the
   provider and the host app.
-- `build.sh` compiles Mesh, AXIS and the adapter into one relocatable object for
-  Xcode, or a Linux test harness.
+- `build.sh` fetches AXIS and compiles it with Mesh and the adapter into one
+  relocatable object for Xcode, or a Linux test harness.
 
 [Xtrim for iPhone](https://github.com/Zichao-xu/Xtrim/tree/main/platforms/ios)
 owns the app, its Flutter interface, signing and export. It builds this
-directory from a pinned AXIS revision.
+directory with the AXIS revision in [axis.sh](../../axis.sh).
 
 ## Test
 
@@ -25,7 +25,7 @@ repository root.
 out=$(mktemp -d)
 clang -Wall -Wextra -Werror -fobjc-arc -framework Foundation mesh/ios/tests/status.m -o "$out/status-test"
 "$out/status-test"
-clang -Os -Werror -fobjc-arc -Iplatform/ios -framework Foundation -framework NetworkExtension mesh/ios/tests/report.m -o "$out/report-test"
+clang -Os -Werror -fobjc-arc -Imesh/ios -framework Foundation -framework NetworkExtension mesh/ios/tests/report.m -o "$out/report-test"
 "$out/report-test"
 ```
 

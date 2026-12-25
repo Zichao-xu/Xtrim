@@ -5,8 +5,7 @@
 #include "redemption.h"
 enum {
     BLOCK = 1024, // same payload budget as candidate offers
-    BLOCKS = (sizeof(Wire) + BLOCK - 1) / BLOCK,
-    RETRY_MS = 350 // same as UDP path probes
+    BLOCKS = (sizeof(Wire) + BLOCK - 1) / BLOCK
 };
 typedef struct {
     uint8_t mac[32], magic[4], kind, rev[8], block[2], data[BLOCK];

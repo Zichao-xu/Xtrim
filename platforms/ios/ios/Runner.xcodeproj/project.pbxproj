@@ -9,30 +9,18 @@
 /* Begin PBXBuildFile section */
 		05ECF601D1B41A683EAC251D /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F870BC3AF6D089C250483B74 /* Security.framework */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
-		1E33AD484FE5BFC021383DA7 /* dataplane.c in Sources */ = {isa = PBXBuildFile; fileRef = 266E19D9348A923AD73F0A63 /* dataplane.c */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
-		3C3B29AAFF6F46DAA574BFEB /* aesv8-armx-ios64.S in Sources */ = {isa = PBXBuildFile; fileRef = 34A1984EA7C7FE4B5E25D767 /* aesv8-armx-ios64.S */; };
-		4A3CD2F0B59F2FDCA96A65F0 /* device.c in Sources */ = {isa = PBXBuildFile; fileRef = B82C21F375F624BFFE5806FF /* device.c */; };
 		5A814AD3BC18D0B7FDC997EC /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = E43D981884C34B2C12A8A95C /* NOTICE */; };
 		64E8EA32ACC7A7A9C5BC692A /* notices in Resources */ = {isa = PBXBuildFile; fileRef = 1B4CB4A192FC8D06B26EA09D /* notices */; };
-		73D2A7B4DE31D092E38FF775 /* allowedips.c in Sources */ = {isa = PBXBuildFile; fileRef = C049AB264BE20C19CC7D6999 /* allowedips.c */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
-		7CD70F3AEFE5676309E50F9E /* aead_aarch64.c in Sources */ = {isa = PBXBuildFile; fileRef = 81C3D87DA05EA0791D0B3783 /* aead_aarch64.c */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		9C4747461F29728F27F435DB /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA6182D4DE86CACD213BCCF0 /* Foundation.framework */; };
-		A11F6B520304D7BEC0AAD597 /* ghashv8-armx-ios64.S in Sources */ = {isa = PBXBuildFile; fileRef = 9B8104FE8FD71C3FC46B3903 /* ghashv8-armx-ios64.S */; };
-		B35E80D8C08BF171DF9E3C9F /* pq.c in Sources */ = {isa = PBXBuildFile; fileRef = 24498BD13FE7B1A3421FE68E /* pq.c */; };
 		B3649205EBF99E7696571CE7 /* AxisBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = 5A116F98DDACFFD576ED5BDA /* AxisBridge.m */; };
-		B94539033B871E2FDE93F441 /* handshake.c in Sources */ = {isa = PBXBuildFile; fileRef = 5F17D2E9864DDA59B6C42B43 /* handshake.c */; };
-		CAEFEE50273F7CF7D923C0E3 /* pq_asm.S in Sources */ = {isa = PBXBuildFile; fileRef = 4484337AB7E9DD432BF7EB44 /* pq_asm.S */; };
-		D543EFF09048CBCCCD6F106A /* aes-gcm-armv8-unroll8_64-ios64.S in Sources */ = {isa = PBXBuildFile; fileRef = 9ADB40D62325617D87BDB9B1 /* aes-gcm-armv8-unroll8_64-ios64.S */; };
 		E89D3C05983623456878242D /* AxisTunnel.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = C6FA1C18405A82B1C8D44611 /* AxisTunnel.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		ED6ADA2F08AFB5A3209367E0 /* aes-gcm-armv8_64-ios64.S in Sources */ = {isa = PBXBuildFile; fileRef = 51EA0B99CDBAAD2B15C4C19F /* aes-gcm-armv8_64-ios64.S */; };
-		EF0DA2DC9B624B11F3E4F04D /* auth.c in Sources */ = {isa = PBXBuildFile; fileRef = 96DA3342A83A36B9D6B5614A /* auth.c */; };
 		F2B59BE87D1EC8738AC6D3A1 /* AxisTunnel.m in Sources */ = {isa = PBXBuildFile; fileRef = 5C2E0FCDE104C967EE9BDFFC /* AxisTunnel.m */; };
 /* End PBXBuildFile section */
 
@@ -81,24 +69,16 @@
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		1B4CB4A192FC8D06B26EA09D /* notices */ = {isa = PBXFileReference; includeInIndex = 1; path = notices; sourceTree = "<group>"; };
-		24498BD13FE7B1A3421FE68E /* pq.c */ = {isa = PBXFileReference; includeInIndex = 1; name = pq.c; path = src/pq.c; sourceTree = "<group>"; };
-		266E19D9348A923AD73F0A63 /* dataplane.c */ = {isa = PBXFileReference; includeInIndex = 1; name = dataplane.c; path = src/dataplane.c; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		34A1984EA7C7FE4B5E25D767 /* aesv8-armx-ios64.S */ = {isa = PBXFileReference; includeInIndex = 1; name = "aesv8-armx-ios64.S"; path = "arch/aarch64/aesv8-armx-ios64.S"; sourceTree = "<group>"; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
-		4484337AB7E9DD432BF7EB44 /* pq_asm.S */ = {isa = PBXFileReference; includeInIndex = 1; name = pq_asm.S; path = src/pq_asm.S; sourceTree = "<group>"; };
-		51EA0B99CDBAAD2B15C4C19F /* aes-gcm-armv8_64-ios64.S */ = {isa = PBXFileReference; includeInIndex = 1; name = "aes-gcm-armv8_64-ios64.S"; path = "arch/aarch64/aes-gcm-armv8_64-ios64.S"; sourceTree = "<group>"; };
 		5A116F98DDACFFD576ED5BDA /* AxisBridge.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = AxisBridge.m; sourceTree = "<group>"; };
-		5C2E0FCDE104C967EE9BDFFC /* AxisTunnel.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = AxisTunnel.m; path = ../../vendor/axis/platform/ios/AxisTunnel.m; sourceTree = "<group>"; };
-		5F17D2E9864DDA59B6C42B43 /* handshake.c */ = {isa = PBXFileReference; includeInIndex = 1; name = handshake.c; path = src/handshake.c; sourceTree = "<group>"; };
+		5C2E0FCDE104C967EE9BDFFC /* AxisTunnel.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = AxisTunnel.m; path = ../../../../mesh/ios/AxisTunnel.m; sourceTree = "<group>"; };
 		6871CBEE9DD5CDEF3A330671 /* Axis.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Axis.entitlements; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
-		81C3D87DA05EA0791D0B3783 /* aead_aarch64.c */ = {isa = PBXFileReference; includeInIndex = 1; name = aead_aarch64.c; path = src/aead_aarch64.c; sourceTree = "<group>"; };
-		96DA3342A83A36B9D6B5614A /* auth.c */ = {isa = PBXFileReference; includeInIndex = 1; name = auth.c; path = src/auth.c; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
 		9740EEB31CF90195004384FC /* Generated.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
 		97C146EE1CF9000F007C117D /* Runner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Runner.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -106,11 +86,7 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		9ADB40D62325617D87BDB9B1 /* aes-gcm-armv8-unroll8_64-ios64.S */ = {isa = PBXFileReference; includeInIndex = 1; name = "aes-gcm-armv8-unroll8_64-ios64.S"; path = "arch/aarch64/aes-gcm-armv8-unroll8_64-ios64.S"; sourceTree = "<group>"; };
-		9B8104FE8FD71C3FC46B3903 /* ghashv8-armx-ios64.S */ = {isa = PBXFileReference; includeInIndex = 1; name = "ghashv8-armx-ios64.S"; path = "arch/aarch64/ghashv8-armx-ios64.S"; sourceTree = "<group>"; };
 		AA6182D4DE86CACD213BCCF0 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
-		B82C21F375F624BFFE5806FF /* device.c */ = {isa = PBXFileReference; includeInIndex = 1; name = device.c; path = src/device.c; sourceTree = "<group>"; };
-		C049AB264BE20C19CC7D6999 /* allowedips.c */ = {isa = PBXFileReference; includeInIndex = 1; name = allowedips.c; path = src/allowedips.c; sourceTree = "<group>"; };
 		C6FA1C18405A82B1C8D44611 /* AxisTunnel.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AxisTunnel.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D9A17138A5C32B39DAF80AA1 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E43D981884C34B2C12A8A95C /* NOTICE */ = {isa = PBXFileReference; includeInIndex = 1; path = NOTICE; sourceTree = "<group>"; };
@@ -144,7 +120,7 @@
 				1B4CB4A192FC8D06B26EA09D /* notices */,
 			);
 			name = Notices;
-			path = ../vendor/axis/mesh/native;
+			path = ../../../mesh/native;
 			sourceTree = "<group>";
 		};
 		31C61DF7CFD09C073DC79D5B /* Tunnel */ = {
@@ -195,7 +171,6 @@
 				331C8082294A63A400263BE5 /* RunnerTests */,
 				C6880AED6CD5236ACB3E750A /* Frameworks */,
 				31C61DF7CFD09C073DC79D5B /* Tunnel */,
-				E8A8CB7B5861D3E421CF5C61 /* Core */,
 				0DED7A97C8BA593B8C252A93 /* Notices */,
 			);
 			sourceTree = "<group>";
@@ -233,26 +208,6 @@
 				763421FC1EEE9E770577A244 /* iOS */,
 			);
 			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		E8A8CB7B5861D3E421CF5C61 /* Core */ = {
-			isa = PBXGroup;
-			children = (
-				C049AB264BE20C19CC7D6999 /* allowedips.c */,
-				81C3D87DA05EA0791D0B3783 /* aead_aarch64.c */,
-				266E19D9348A923AD73F0A63 /* dataplane.c */,
-				24498BD13FE7B1A3421FE68E /* pq.c */,
-				5F17D2E9864DDA59B6C42B43 /* handshake.c */,
-				B82C21F375F624BFFE5806FF /* device.c */,
-				96DA3342A83A36B9D6B5614A /* auth.c */,
-				4484337AB7E9DD432BF7EB44 /* pq_asm.S */,
-				9B8104FE8FD71C3FC46B3903 /* ghashv8-armx-ios64.S */,
-				34A1984EA7C7FE4B5E25D767 /* aesv8-armx-ios64.S */,
-				51EA0B99CDBAAD2B15C4C19F /* aes-gcm-armv8_64-ios64.S */,
-				9ADB40D62325617D87BDB9B1 /* aes-gcm-armv8-unroll8_64-ios64.S */,
-			);
-			name = Core;
-			path = ../vendor/axis/core;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -435,7 +390,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\ncase \"$PLATFORM_NAME\" in\n    iphoneos) target=\"arm64-apple-ios$IPHONEOS_DEPLOYMENT_TARGET\" ;;\n    iphonesimulator) target=\"arm64-apple-ios$IPHONEOS_DEPLOYMENT_TARGET-simulator\" ;;\n    *) exit 1 ;;\nesac\nsh \"$SRCROOT/../native/build.sh\" \"$DERIVED_FILE_DIR\" \"$target\"\n";
+			shellScript = "set -eu\ncase \"$PLATFORM_NAME\" in\n    iphoneos) target=\"arm64-apple-ios$IPHONEOS_DEPLOYMENT_TARGET\" ;;\n    iphonesimulator) target=\"arm64-apple-ios$IPHONEOS_DEPLOYMENT_TARGET-simulator\" ;;\n    *) exit 1 ;;\nesac\nsh \"$SRCROOT/../../../mesh/ios/build.sh\" \"$DERIVED_FILE_DIR\" \"$target\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -445,18 +400,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				F2B59BE87D1EC8738AC6D3A1 /* AxisTunnel.m in Sources */,
-				73D2A7B4DE31D092E38FF775 /* allowedips.c in Sources */,
-				7CD70F3AEFE5676309E50F9E /* aead_aarch64.c in Sources */,
-				1E33AD484FE5BFC021383DA7 /* dataplane.c in Sources */,
-				B35E80D8C08BF171DF9E3C9F /* pq.c in Sources */,
-				B94539033B871E2FDE93F441 /* handshake.c in Sources */,
-				4A3CD2F0B59F2FDCA96A65F0 /* device.c in Sources */,
-				EF0DA2DC9B624B11F3E4F04D /* auth.c in Sources */,
-				CAEFEE50273F7CF7D923C0E3 /* pq_asm.S in Sources */,
-				A11F6B520304D7BEC0AAD597 /* ghashv8-armx-ios64.S in Sources */,
-				3C3B29AAFF6F46DAA574BFEB /* aesv8-armx-ios64.S in Sources */,
-				ED6ADA2F08AFB5A3209367E0 /* aes-gcm-armv8_64-ios64.S in Sources */,
-				D543EFF09048CBCCCD6F106A /* aes-gcm-armv8-unroll8_64-ios64.S in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -649,15 +592,7 @@
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/../vendor/axis/core/include",
-					"$(SRCROOT)/../vendor/axis/core/src",
-					"$(SRCROOT)/../vendor/axis/core/tools",
-					"$(SRCROOT)/../vendor/axis/core/arch/aarch64",
-					"$(SRCROOT)/../vendor/axis/platform/kernel",
-					"$(SRCROOT)/../vendor/axis/third_party/mldsa-native/mldsa",
-					"$(SRCROOT)/../vendor/axis/platform/ios",
-				);
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../../../mesh/ios";
 				INFOPLIST_FILE = Tunnel/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
@@ -685,15 +620,7 @@
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/../vendor/axis/core/include",
-					"$(SRCROOT)/../vendor/axis/core/src",
-					"$(SRCROOT)/../vendor/axis/core/tools",
-					"$(SRCROOT)/../vendor/axis/core/arch/aarch64",
-					"$(SRCROOT)/../vendor/axis/platform/kernel",
-					"$(SRCROOT)/../vendor/axis/third_party/mldsa-native/mldsa",
-					"$(SRCROOT)/../vendor/axis/platform/ios",
-				);
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../../../mesh/ios";
 				INFOPLIST_FILE = Tunnel/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
@@ -879,15 +806,7 @@
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/../vendor/axis/core/include",
-					"$(SRCROOT)/../vendor/axis/core/src",
-					"$(SRCROOT)/../vendor/axis/core/tools",
-					"$(SRCROOT)/../vendor/axis/core/arch/aarch64",
-					"$(SRCROOT)/../vendor/axis/platform/kernel",
-					"$(SRCROOT)/../vendor/axis/third_party/mldsa-native/mldsa",
-					"$(SRCROOT)/../vendor/axis/platform/ios",
-				);
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../../../mesh/ios";
 				INFOPLIST_FILE = Tunnel/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";

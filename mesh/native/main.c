@@ -1,5 +1,4 @@
 #include "mesh.h"
-#include "wan.h"
 #include "home.h"
 #include <inttypes.h>
 #include <limits.h>
@@ -185,6 +184,8 @@ static void apply_update(int valid) {
     current = me;
     printf("Applied signed roster %s\n", p->version);
 }
+// Public discovery is on by default (D017); `internet off` disables the presets.
+static void discover(int wait) { discovery_init(wait, access("no-internet", F_OK) != 0); }
 static const char *exit_choice(void) {
     static char chosen[80];
     struct stat st;
@@ -236,7 +237,7 @@ static void up(void) {
     options.automatic = 1;
     CHECK(!options.redeem || !options.invitations, "redemption requires a member without invitation forwarding");
     authorized_paths();
-    discovery_init(0);
+    discover(0);
     CHECK(!options.turn || options.ice || !strcmp(options.turn, "allow-turn"), "--turn-file requires --ice-net");
     CHECK(!options.share || !options.member, "choose one relay role");
     CHECK(options.mapping ? (options.gateway && options.lease) : (!options.gateway && !options.lease),
@@ -271,7 +272,7 @@ void flow_member(const char *invitation) {
     signal(SIGPIPE, SIG_IGN);
     if (access("network", F_OK)) {
         CHECK(errno == ENOENT && invitation, "invitation required");
-        discovery_init(1);
+        discover(1);
         accept_invitation(invitation);
     }
     up();
@@ -421,7 +422,7 @@ int mesh_main(int argc, char **argv) {
         }
         return 0;
     }
-    if (issuing || !strcmp(argv[1], "accept")) discovery_init(1);
+    if (issuing || !strcmp(argv[1], "accept")) discover(1);
     if (connect_cmd)
         up();
     else if (issuing)

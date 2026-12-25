@@ -20,7 +20,8 @@
 | `axis.sh` | 固定使用的 AXIS 版本；构建时取到 `axis/`，不提交 |
 | `cli/` | `xtrim`：命令、状态界面、后台服务安装 |
 | `app/` | 新的 Mac 版 App；主题、造型和标识直接引用手机 App 的代码，`sh app/build.sh` 构建 |
-| `mesh/` | `xtrim` 里的组网部分：找设备、打洞、中继、成员和出口；`mesh/ios` 供手机 App 编入 |
+| `mesh/connect/` | 找到对方并保持通路：探测外部地址、端口映射、打洞、ICE。只认识交给它的对端，不知道成员和名册，接口在 `connect.h` |
+| `mesh/` 其余部分 | 成员、地址、角色、签名名册、中继流、路由和出口；依赖 Connect，反过来不行。`mesh/ios` 供手机 App 编入 |
 | `packages/` | Linux 和 OpenWrt 安装包、软件源、WinGet |
 | `platforms/` | 手机、平板和电视 App |
 
@@ -41,4 +42,3 @@
 
 - **WinGet：** `packages/scripts/winget.py` 仍是 AXIS 的旧地址和旧文件名。只更新引擎的旧机制已删除（2026-12-25），升级单位是整个 `xtrim`。
 - **新的 Mac 版：** 只在本机构建，还没有签名和公开发布；添加设备要复制邀请码，设备名称只保存在本机。
-- **手机 App：** 仍使用 `platforms/ios/vendor` 固定的旧版 AXIS，之后改用 `mesh/ios` 和 `axis.sh`。

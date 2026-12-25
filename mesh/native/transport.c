@@ -4,13 +4,12 @@
 #include <signal.h>
 
 
-Member members[SLOTS];
+Peer members[SLOTS];
 const Policy *network;
 const SigningKey *identity_key;
 const uint8_t *digest;
 uint8_t instance[16];
-int local_id, udp[2] = {-1, -1};
-int64_t now;
+int local_id;
 Stream *streams;
 static int listener[2] = {-1, -1};
 int slots, upstream;
@@ -32,11 +31,6 @@ int lookup(const uint8_t *key) {
             return i;
     return -1;
 }
-int same_ip(Addr *a, Addr *b) {
-    return a->sa.sa_family == b->sa.sa_family &&
-           !memcmp(ipbytes(a), ipbytes(b), a->sa.sa_family == AF_INET6 ? 16 : 4);
-}
-int equal(Addr *a, Addr *b) { return same_ip(a, b) && *port(a) == *port(b); }
 // Each TCP stream carries length-prefixed AXIS packets. The core owns
 // handshake, key confirmation, replay windows, control frames and rekeying.
 static const axis_endpoint path = {.len = 1, .b = {1}};
@@ -100,6 +94,8 @@ static void drop(Stream *s) {
     socket_close(s->fd);
     axis_wipe(s, sizeof *s);
     if (outbound) {
+        connect_relay(upstream, 0);
+        connect_witness(NULL);
         retry_at = now + 2000;
         puts("Seed unavailable, retrying");
     }
@@ -258,42 +254,12 @@ static void process(Stream *s, short events) {
         memmove(s->input, s->input + off, s->used);
     }
 }
-int nonblock(int fd) {
-#ifdef _WIN32
-    u_long one = 1;
-    if (fd >= 0 && ioctlsocket(fd, FIONBIO, &one)) {
-#else
-    if (fd >= 0 && (fcntl(fd, F_SETFD, FD_CLOEXEC) || fcntl(fd, F_SETFL, O_NONBLOCK))) {
-#endif
-        socket_close(fd);
-        return -1;
-    }
-    return fd;
-}
-// One shared receiver can see a window from every remote member before
-// the next poll. Size for a live roster growing to capacity. Per-peer
-// bridges and temporary probe sockets never carry that fan-in.
-int member_udp(int f) {
-    int fd = nonblock(socket(family(f), SOCK_DGRAM, 0));
-    int bytes = (SLOTS - 1) * WINDOW * AXIS_HS1_LEN, current;
-    socklen_t len = sizeof current;
-    if (fd >= 0 && !getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) && current < bytes) {
-        if (setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char *)&bytes, sizeof bytes) ||
-            getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) || current < bytes)
-            fprintf(stderr, "Xtrim: UDP receive buffer below full roster budget\n");
-    }
-    return fd;
-}
-static int bound(int f, int type, Addr addr) {
-    int fd = type == SOCK_DGRAM ? member_udp(f) : nonblock(socket(family(f), type, 0)), one = 1;
+static int bound(Addr addr) {
+    int fd = nonblock(socket(AF_INET, SOCK_STREAM, 0)), one = 1;
     if (fd < 0)
         return -1;
-    if (type == SOCK_DGRAM) outer_socket(fd, f);
-    if (f)
-        setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, (const char *)&one, sizeof one);
-    if (type == SOCK_STREAM)
-        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof one);
-    if (bind(fd, &addr.sa, addrsize(f)) || (type == SOCK_STREAM && listen(fd, CONNECTIONS))) {
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof one);
+    if (bind(fd, &addr.sa, addrsize(0)) || listen(fd, CONNECTIONS)) {
         socket_close(fd);
         return -1;
     }
@@ -309,6 +275,7 @@ static void connect_seed(void) {
     if (fd >= 0) {
         if (!connect(fd, &addr->sa, addrsize(f)) || socket_connecting()) {
             upstream = seeds[i].id;
+            connect_relay(upstream, 0);
             attach(streams, fd, f, addr);
             return;
         }
@@ -342,23 +309,6 @@ static void accept_hub(int f) {
         }
     socket_close(fd);
 }
-int send_udp(int f, Addr *a, const void *data, size_t len) {
-    return udp[f] >= 0 && sendto(udp[f], data, len, 0, &a->sa, addrsize(f)) == (int)len;
-}
-static void incoming(int f) {
-    for (int i = 0; i < 64; i++) {
-        uint8_t b[2049];
-        Addr a = {0};
-        socklen_t sz = sizeof a;
-        ssize_t n = recvfrom(udp[f], b, sizeof b, 0, &a.sa, &sz);
-        if (n < 0)
-            break;
-        if (n == 0 || n > 2048)
-            continue;
-        if ((n == 32 || n == 33) && listener[f] >= 0) hub_udp(f, &a, b, n);
-        node_udp(f, &a, b, n);
-    }
-}
 void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, const uint8_t *hash) {
     network = p;
     local_id = local;
@@ -372,7 +322,6 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         seeds[0].id = inner_seed;
         nseeds = 1;
     }
-    for (int i = 0; i < p->count; i++) unhex(members[i].key, p->nodes[i].key);
     slots = 1 + (options.share ? CONNECTIONS : 0);
     streams = calloc(slots, sizeof *streams);
     CHECK(streams, "cannot allocate queues");
@@ -381,18 +330,11 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
     signal(SIGPIPE, SIG_IGN);
 #endif
     if (options.share) filter_init();
-    for (int f = 0; f < 2; f++) {
-        if (f && ipv4_only()) continue;
-        Addr a = {0};
-        a.sa.sa_family = family(f);
-        *port(&a) = htons(HUB_PORT);
-        udp[f] = bound(f, SOCK_DGRAM, a);
-    }
     randombytes(instance, 16);
-    ice_init();
+    node_open(local);
     routes(p, local, priv);
     if (options.share) {
-        listener[0] = bound(0, SOCK_STREAM, overlay(local));
+        listener[0] = bound(overlay(local));
         CHECK(listener[0] >= 0, "cannot listen on member address");
     }
     while (running()) {
@@ -447,7 +389,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
             if (pf[slots + 2 * f].revents & POLLIN)
                 accept_hub(f);
             if (pf[slots + 2 * f + 1].revents & POLLIN)
-                incoming(f);
+                connect_read(f);
         }
         for (int i = 0; i < p->count; i++)
             if (pf[slots + 4 + i].revents & POLLIN)
@@ -468,10 +410,6 @@ void flow_transport_close(void) {
     free(streams);
     streams = NULL;
     slots = nseeds = retry_at = 0;
-    for (int f = 0; f < 2; f++) {
-        if (udp[f] >= 0) socket_close(udp[f]);
-        udp[f] = -1;
-    }
     network = NULL;
     identity_key = NULL;
     digest = NULL;

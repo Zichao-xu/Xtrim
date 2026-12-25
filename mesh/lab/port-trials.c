@@ -3,7 +3,7 @@
 #define AXIS_ALLOCATION_LAB
 #include "field-pair.c"
 #include <sys/wait.h>
-#include "../native/node.c"
+#include "../connect/paths.c"
 
 enum { BUDGET = 8, SPACE = 65536 - 1024 };
 typedef struct {
@@ -69,10 +69,10 @@ static int attempt(const int *guess, int count, const int *actual, int sources) 
         answer(0, 0, &back, req + 4);
         udp[0] = a->sock;
         answer(1, 0, out, rev + 4);
-        local_id = 0;
+        self = 0;
         CHECK(recv(a->sock, response, sizeof response, MSG_DONTWAIT) == 68, "reply");
         reply(1, 0, out, &out->endpoint, response, 0);
-        local_id = 1;
+        self = 1;
         CHECK(recv(src->sock, response, sizeof response, MSG_DONTWAIT) == 68, "reverse reply");
         reply(0, 0, &back, &back.endpoint, response, 0);
         CHECK(out->deadline > now && back.deadline > now, "unverified pair");
@@ -91,13 +91,16 @@ static void draw(int *v, int start) {
     }
 }
 int main(void) {
-    uint8_t hash[32];
-    randombytes(hash, 32);
-    digest = hash;
-    randombytes(probe_key[0], 32);
-    memcpy(probe_key[1], probe_key[0], 32);
+    static ConnectHost lab;
+    static Peer pair[2];
+    randombytes(lab.context, sizeof lab.context);
+    host = &lab;
+    peers = pair;
+    npeers = 2;
+    randombytes(pair[0].secret, 32);
+    memcpy(pair[1].secret, pair[0].secret, 32);
     for (int i = 0; i < 2; i++) {
-        randombytes(members[i].key, 32);
+        randombytes(pair[i].key, 32);
         links[i].paths[0].deadline = links[i].paths[0].expires = INT64_MAX;
     }
     int a,b,c,d;
