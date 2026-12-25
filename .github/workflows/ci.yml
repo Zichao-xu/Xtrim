@@ -12,7 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, macos-latest]
+        # packages/mac.sh runs the Mac jobs of a release
+        runner: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-latest"]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -26,10 +27,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: ios, runner: macos-latest }
-          - { target: android, runner: ubuntu-latest }
-    runs-on: ${{ matrix.runner }}
+        target: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["android"]' || '["ios", "android"]') }}
+    runs-on: ${{ matrix.target == 'ios' && 'macos-latest' || 'ubuntu-latest' }}
     env:
       FLUTTER_SUPPRESS_ANALYTICS: 'true'
     defaults:

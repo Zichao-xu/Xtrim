@@ -1,0 +1,41 @@
+#!/bin/sh
+# Start a release on this Mac: test and build the macOS programs and the iOS app here, because GitHub's
+# Mac runners queue too long, put them in a draft and start the Release workflow for everything else.
+# Run on a clean checkout of main. FLUTTER names the pinned Flutter (see ci.yml) if it is not on PATH.
+set -eu
+cd "$(dirname "$0")/.."
+export PATH="${FLUTTER:+$FLUTTER/bin:}$PATH" repo=Zichao-xu/Xtrim
+version=$(sh packages/version.sh) tag=v$version
+git fetch -q origin main
+[ -z "$(git status --porcelain)" ] && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] ||
+    { echo "Not a clean checkout of main" >&2; exit 1; }
+grep -q "ref: $(git -C "$(dirname "$(command -v flutter)")" rev-parse HEAD) " .github/workflows/ci.yml ||
+    { echo "Not the Flutter that ci.yml pins" >&2; exit 1; }
+if gh release view "$tag" -R "$repo" >/dev/null 2>&1; then echo "$tag exists" >&2; exit 1; fi
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+
+make all test
+bash cli/test-client.sh build
+for arch in arm64 x86_64; do
+    sh mesh/native/darwin.sh $arch "$out/client-darwin-$(echo $arch | sed s/x86_64/amd64/)" "$version"
+done
+python3 mesh/native/interop.py "$out/client-darwin-arm64"
+[ "$(lipo -archs "$out/client-darwin-amd64")" = x86_64 ]
+
+xcrun swift branding/GenerateAppIcon.swift --check
+(
+    cd platforms/ios
+    flutter pub get --enforce-lockfile
+    dart analyze
+    flutter test --no-pub
+    clang -Wall -Werror -fobjc-arc -framework Foundation -framework NetworkExtension test/guard.m -o "$out/guard-test"
+    "$out/guard-test"
+    flutter build ios --release --no-codesign --no-pub
+    sh ios/export.sh
+    unzip -p "build/Xtrim-Mesh-$version.0.0.zip" > "$out/Xtrim-iOS.ipa"
+)
+unzip -tq "$out/Xtrim-iOS.ipa"
+gh release create "$tag" -R "$repo" "$out"/client-darwin-* "$out/Xtrim-iOS.ipa" --draft \
+    --target "$(git rev-parse HEAD)" --title "Xtrim $tag" --notes-file "docs/releases/$tag.md"
+gh workflow run release.yml -R "$repo" --ref main

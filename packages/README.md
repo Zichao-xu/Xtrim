@@ -31,8 +31,8 @@ On macOS and Windows, unpack the release ZIP and keep its files together. Direct
 Xtrim clients ship together, independently of Xtrim Pro, under one version and one `vN` tag.
 
 1. Raise the version in [pubspec.yaml](../platforms/ios/pubspec.yaml), write separate English and Chinese notes in `docs/releases/vN.md` and `docs/releases/vN.zh-CN.md` without a download table and push to `main`. Refresh the Flutter lockfile in app/ and run make test.
-2. Start [Release](../.github/workflows/release.yml). It runs every check, builds all platforms from that commit and collects them in a draft.
-3. Run `sh packages/publish.sh` on the Mac that holds the Android key. It signs and uploads the Android packages, generates the [download guide](scripts/downloads.py) from the final draft assets, publishes the release and starts [Package feeds](../.github/workflows/feeds.yml), which signs the six Linux and OpenWrt repositories, installs from them and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online.
+2. Run `sh packages/mac.sh` on the Mac. It tests and builds the macOS programs and the iOS app there, puts them in a draft and starts [Release](../.github/workflows/release.yml), which runs the other checks and adds the other platforms from the same commit.
+3. When Release succeeds, run `sh packages/publish.sh` on the Mac that holds the Android key. It signs and uploads the Android packages, generates the [download guide](scripts/downloads.py) from the final draft assets, publishes the release and starts [Package feeds](../.github/workflows/feeds.yml), which signs the six Linux and OpenWrt repositories, installs from them and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online.
 
 After publication, [README downloads](../.github/workflows/downloads.yml) refreshes both homepages and both release guides from the latest stable release. The Mac app link on the homepages always points to the latest Xtrim Pro release.
 
