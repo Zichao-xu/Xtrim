@@ -12,7 +12,7 @@
   </picture>
 </h1>
 
-[English](README.md)
+<p align="center" dir="ltr"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
 用 [AXIS](https://github.com/Zichao-xu/AXIS) 把设备连成私有网络，自由选择出口设备。
 
@@ -61,6 +61,8 @@
 | macOS 普通版 (Flutter + Xcode) | `sh app/build.sh` |
 
 v57 原生 Mac 应用已迁至 [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro)。普通版可用上面的命令在本地构建。
+
+## 文档
 
 [iPhone / iPad](platforms/ios/README.md) · [Android](platforms/ios/android/README.md) · [软件包](packages/README.zh-CN.md) · [命令行](docs/cli.md)
 

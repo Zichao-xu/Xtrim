@@ -12,7 +12,7 @@
   </picture>
 </h1>
 
-[简体中文](README.zh-CN.md)
+<p align="center" dir="ltr"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
 Connect your devices over a private network powered by [AXIS](https://github.com/Zichao-xu/AXIS). Choose which device routes your traffic.
 
@@ -61,6 +61,8 @@ Connect your devices over a private network powered by [AXIS](https://github.com
 | macOS app (Flutter + Xcode) | `sh app/build.sh` |
 
 The native Mac app from v57 now lives in [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro). Build the new Flutter app locally with the command above.
+
+## Documentation
 
 [iPhone / iPad](platforms/ios/README.md) · [Android](platforms/ios/android/README.md) · [Packages](packages/README.md) · [CLI](docs/cli.md)
 
