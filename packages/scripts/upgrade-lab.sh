@@ -32,7 +32,9 @@ if [[ $kind == @(deb|rpm|zst) ]]; then
         case $kind in
             deb) debian -i "$1" ;;
             rpm) rpm --dbpath "$db" -U --nodeps --force "$1" >"$db/log" 2>&1 ;;
-            zst) pacman --config "$db/pacman.conf" --dbpath "$db" -U --noconfirm "$1" >"$db/log" 2>&1 ;;
+            zst) # nfpm writes the install script for bash, which is /bin/sh on Arch
+                unshare --mount sh -c 'mount --bind /bin/bash /bin/sh; exec pacman --config "$1/pacman.conf" --dbpath "$1" -U --noconfirm "$2"' \
+                    sh "$db" "$1" >"$db/log" 2>&1 && ! grep "^error:" "$db/log" ;;
         esac || { cat "$db/log"; return 1; }
     }
     pid() { systemctl show -p MainPID --value xtrim.service; }
