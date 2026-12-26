@@ -11,11 +11,24 @@ if [[ $(uname -s) == Linux ]]; then
   engine=$(mktemp)
   printf '#!/bin/sh\nexec "%s" axis "$@"\n' "$client/xtrim" >"$engine"
   chmod 755 "$engine"
-  sudo python3 axis/core/tests/edit.py "$engine"
-  sudo python3 mesh/lab/three.py "$client/xtrim" --managed
-  sudo python3 mesh/lab/three.py "$client/xtrim" --exit
-  sudo python3 mesh/lab/three.py "$client/xtrim" --restart
-  sudo bash cli/traffic.sh "$client/xtrim"
+  # The labs mostly wait for real time. Each gets its own network, network names and control sockets, so they run side by side.
+  logs=$(mktemp -d) pids=()
+  lab() {
+    sudo unshare --mount --net sh -c 'for d in /run/netns /run/axis; do mkdir -p $d; mount -t tmpfs labs $d; done; ip link set lo up; exec "$@"' \
+      sh "$@" >"$logs/${#pids[@]}" 2>&1 &
+    pids+=($!)
+  }
+  lab python3 axis/core/tests/edit.py "$engine"
+  lab python3 mesh/lab/three.py "$client/xtrim" --managed
+  lab python3 mesh/lab/three.py "$client/xtrim" --exit
+  lab python3 mesh/lab/three.py "$client/xtrim" --restart
+  lab bash cli/traffic.sh "$client/xtrim"
+  failed=0
+  for i in "${!pids[@]}"; do
+    wait "${pids[$i]}" || failed=1
+    cat "$logs/$i"
+  done
+  [[ $failed == 0 ]]
 else
   sudo /usr/bin/python3 cli/smoke.py "$client/xtrim"
 fi
