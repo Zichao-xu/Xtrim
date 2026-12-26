@@ -22,7 +22,7 @@ else
   if [[ -n ${GITHUB_ACTIONS:-} ]]; then
     numbered=$(mktemp -d)/xtrim # a development build has no version to compare
     sh mesh/native/darwin.sh "$(uname -m)" "$numbered" 2
-    sudo /usr/bin/python3 cli/control_test.py "$numbered"
+    sudo DISPOSABLE_MAC=yes /usr/bin/python3 cli/control_test.py "$numbered" # sudo drops GITHUB_ACTIONS
   fi
 fi
 python3 cli/pairing_test.py "$client/xtrim"

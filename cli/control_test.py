@@ -11,7 +11,7 @@ import threading
 import time
 
 program, home = Path(sys.argv[1]).resolve(), Path("/Library/Xtrim/xtrim")
-if not os.environ.get("GITHUB_ACTIONS") and os.environ.get("DISPOSABLE_MAC") != "yes" or home.exists():
+if os.environ.get("DISPOSABLE_MAC") != "yes" or home.exists():
     sys.exit("Refusing to touch the Xtrim service of this Mac")
 assert sys.platform == "darwin" and os.getuid() == 0
 api = {}
