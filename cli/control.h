@@ -81,18 +81,18 @@ static int relay(char **v, const char *secret) {
 static int control(void) {
     static char line[256], secret[4096];
     char *v[4] = {self}, *next;
-    if (!administrator())
-        return error("use an administrator account");
-    if (!request_line(line, sizeof line) || !request_line(secret, sizeof secret))
-        return bad();
-    int n = 1, rc;
+    int whole = request_line(line, sizeof line) && request_line(secret, sizeof secret), n = 1, rc;
     for (char *s = strtok_r(line, " ", &next); s && n < 3; s = strtok_r(NULL, " ", &next))
         v[n++] = s;
     static const char *const plain[] = {"create", "join", "invite", "up", "down"}, *const named[] = {"exit", "revoke"};
     int allowed = n == 2 && eq(v[1], "state");
     for (int i = 0; i < 5; i++) allowed |= n == 2 && eq(v[1], plain[i]);
     for (int i = 0; i < 2; i++) allowed |= n == 3 && eq(v[1], named[i]) && *v[2] != '-';
-    if (!allowed)
+    if (!administrator()) // a refusal is a reply like any other
+        rc = error("use an administrator account");
+    else if (!whole)
+        rc = bad();
+    else if (!allowed)
         rc = error("unsupported request");
     else if (eq(v[1], "state"))
         rc = state();
