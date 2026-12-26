@@ -8,6 +8,7 @@
 #include <time.h>
 char **mesh_argv;
 uint16_t tunnel_port;
+enum { ALLOWANCE = 160 }; // two addresses, a subnet and the default route as text
 static const char *userspace; // why this network needs userspace: a reason name from core/tools/conf.h
 // The engine's userspace reason, or NULL for the kernel path (D016).
 static const char *user_reason(void) {
@@ -215,9 +216,9 @@ static int network_change(const char *operation, const char *cidr, int local) {
     pid_t child = fork();
     if (!child) {
         if (local)
-            execl("/sbin/ifconfig", "ifconfig", device, "inet", cidr,
+            execl("/sbin/ifconfig", "ifconfig", device, strchr(cidr, ':') ? "inet6" : "inet", cidr,
                   !strcmp(operation, "add") ? "alias" : "-alias", (char *)0);
-        else execl("/sbin/route", "route", "-n", operation, "-net", cidr, "-interface", device, (char *)0);
+        else execl("/sbin/route", "route", "-n", operation, strchr(cidr, ':') ? "-inet6" : "-inet", "-net", cidr, "-interface", device, (char *)0);
         _exit(127);
     }
     int status;
@@ -228,7 +229,7 @@ static int network_change(const char *operation, const char *cidr, int local) {
 #ifndef AXIS_PACKET_FLOW
 // "-" as endpoint: an installed pair keeps its key and paths, only its allowance changes.
 static void configure_peer(const Card *c, int index, const char *endpoint, int reset, const char *cidr) {
-    char msg[512], secret[65], allowed[64], *save;
+    char msg[512], secret[65], allowed[ALLOWANCE], *save;
     if (reset) {
         snprintf(msg, sizeof msg, "set=1\npublic_key=%s\nremove=true\n\n", c->key);
         CHECK(request(device, msg, NULL), "cannot retire old peer session");
@@ -254,16 +255,30 @@ static void change(const char *operation, const char *cidr, int local) {
 }
 static void add_route(const char *cidr) { change("add", cidr, 0); }
 
-// What a member may source and receive here: its own /32, its signed subnet and, for the exit
+// IPv6 between members is an addition: a system without it keeps the network and says so once.
+static int ip6_ready;
+static void member6(const char *operation, const Policy *p, int i, int local) {
+    char ip[INET6_ADDRSTRLEN], cidr[INET6_ADDRSTRLEN + 4];
+    if (!local && !ip6_ready) return;
+    member_ip6(p, i, ip);
+    snprintf(cidr, sizeof cidr, "%s/128", ip);
+    int ok = network_change(operation, cidr, local);
+    if (local) ip6_ready = ok;
+    if (!ok && !strcmp(operation, "add")) printf(local ? "No IPv6 between members: cannot set %s\n" : "Cannot route member %s\n", ip);
+}
+
+// What a member may source and receive here: its own two addresses, its signed subnet and, for the exit
 // this device selected, both IPv4 halves (longest match keeps every other owner, spec §7.6).
 static int exit_gateway = -1;
 static void allowance(const Policy *p, int i, char *out, size_t n) {
-    int k = snprintf(out, n, "%s/32", p->nodes[i].ip);
+    char ip6[INET6_ADDRSTRLEN];
+    member_ip6(p, i, ip6);
+    int k = snprintf(out, n, "%s/32,%s/128", p->nodes[i].ip, ip6);
     if (strcmp(p->info[i].subnet, "-")) k += snprintf(out + k, n - k, ",%s", p->info[i].subnet);
     if (i == exit_gateway) snprintf(out + k, n - k, ",0.0.0.0/1,128.0.0.0/1");
 }
 void enable_pair(int i, const char *endpoint, int reset) {
-    char allowed[64];
+    char allowed[ALLOWANCE];
     allowance(network, i, allowed, sizeof allowed);
     configure_peer(network->nodes + i, i, endpoint, reset, allowed);
 }
@@ -356,7 +371,7 @@ void apply_members(const Policy *old, int me, const Policy *next, int self) {
     extern void flow_refresh(void);
     flow_refresh();
 #endif
-    char host[24], before[64], after[64];
+    char host[24], before[ALLOWANCE], after[ALLOWANCE];
     int old_exit = exit_gateway;
     exit_gateway = exit_member(next, self, options.selected);
     if (options.selected && exit_gateway < 0) puts("Selected exit withdrawn: IPv4 beyond members stays blocked until reconnect");
@@ -364,6 +379,7 @@ void apply_members(const Policy *old, int me, const Policy *next, int self) {
         if (i == me) continue;
         int j = retained(old, i, next);
         if (j < 0 && pair_installed(i)) configure_peer(old->nodes + i, i, "-", 1, NULL);
+        if (j < 0) member6("delete", old, i, 0);
         if (j < 0 || strcmp(old->nodes[i].ip, next->nodes[j].ip)) {
             snprintf(host, sizeof host, "%s/32", old->nodes[i].ip);
             change("delete", host, 0);
@@ -381,6 +397,7 @@ void apply_members(const Policy *old, int me, const Policy *next, int self) {
         int i = retained(next, j, old);
         snprintf(host, sizeof host, "%s/32", next->nodes[j].ip);
         if (i < 0 || strcmp(old->nodes[i].ip, next->nodes[j].ip)) add_route(host);
+        if (i < 0) member6("add", next, j, 0);
         if (i < 0 || !pair_installed(i)) continue;
         // A retained pair keeps its key; only a changed signed allowance is rewritten.
         int saved = exit_gateway;
@@ -472,6 +489,7 @@ void routes(const Policy *p, int me, char *private_seed) {
     userspace = p->count - 1 > AXIS_KIF_PEERS ? "peer-limit" : NULL;
     start_tunnel(p->nodes + me, private_seed);
     axis_wipe(private_seed, 65);
+    member6("add", p, me, 1);
     node_init(); // bind the tunnel before allocating ephemeral per-peer bridge ports
     for (int i = 0; i < p->count; i++) {
         if (i == me) continue;
@@ -479,6 +497,7 @@ void routes(const Policy *p, int me, char *private_seed) {
         char host[24];
         snprintf(host, sizeof host, "%s/32", p->nodes[i].ip);
         add_route(host);
+        member6("add", p, i, 0);
     }
     subnet_routes(p, me);
     printf("Signed peer routes ready: %d members.\n", p->count);

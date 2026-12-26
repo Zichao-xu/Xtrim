@@ -3,8 +3,8 @@
 #include <netioapi.h>
 static HANDLE engine, engine_input;
 static NET_LUID adapter;
-static MIB_UNICASTIPADDRESS_ROW added_address;
-static MIB_IPFORWARD_ROW2 installed_routes[3*SLOTS + 2];
+static MIB_UNICASTIPADDRESS_ROW added_address[2]; // IPv4, IPv6
+static MIB_IPFORWARD_ROW2 installed_routes[4*SLOTS + 2];
 static size_t route_count;
 static BOOL WINAPI mesh_ctrl(DWORD type) {
     stopping = 1;
@@ -42,7 +42,8 @@ int win_service(int (*body)(void)) {
 static int alive(void) { return WaitForSingleObject(engine, 0) == WAIT_TIMEOUT; }
 static void cleanup(void) {
     while (route_count) DeleteIpForwardEntry2(&installed_routes[--route_count]);
-    if (added_address.InterfaceLuid.Value) DeleteUnicastIpAddressEntry(&added_address);
+    for (int i = 0; i < 2; i++)
+        if (added_address[i].InterfaceLuid.Value) DeleteUnicastIpAddressEntry(added_address + i);
     if (!engine) return;
     CloseHandle(engine_input);
     if (WaitForSingleObject(engine, 10000) == WAIT_TIMEOUT) TerminateProcess(engine, 1);
@@ -141,11 +142,12 @@ static int insert_route(MIB_IPFORWARD_ROW2 *r) {
     return 1;
 }
 static int network_change(const char *operation, const char *cidr, int local) {
-    char host[16];
+    char host[INET6_ADDRSTRLEN];
     unsigned bits;
-    SOCKADDR_INET ip = {.si_family = AF_INET};
-    CHECK(sscanf(cidr, "%15[0-9.]/%u", host, &bits) == 2 && bits <= 32 &&
-          inet_pton(AF_INET, host, &ip.Ipv4.sin_addr) == 1, "invalid IPv4 route");
+    int v6 = !!strchr(cidr, ':');
+    SOCKADDR_INET ip = {.si_family = v6 ? AF_INET6 : AF_INET};
+    CHECK(sscanf(cidr, "%45[0-9a-f.:]/%u", host, &bits) == 2 && bits <= (v6 ? 128 : 32) &&
+          inet_pton(ip.si_family, host, v6 ? (void *)&ip.Ipv6.sin6_addr : &ip.Ipv4.sin_addr) == 1, "invalid route");
     int add = !strcmp(operation, "add");
     if (local) {
         MIB_UNICASTIPADDRESS_ROW row;
@@ -153,22 +155,27 @@ static int network_change(const char *operation, const char *cidr, int local) {
         row.InterfaceLuid = adapter;
         row.Address = ip;
         row.OnLinkPrefixLength = bits;
+        if (v6 && add) { // nobody else on this link; a crash can leave the address on the driver's adapter
+            row.DadState = IpDadStatePreferred;
+            DeleteUnicastIpAddressEntry(&row);
+        }
         if (add ? CreateUnicastIpAddressEntry(&row) : DeleteUnicastIpAddressEntry(&row)) return 0;
-        if (add) { added_address = row; wait_address(host); }
+        if (add) added_address[v6] = row;
+        if (add && !v6) wait_address(host);
     } else if (add) {
         MIB_IPFORWARD_ROW2 row;
         InitializeIpForwardEntry(&row);
         row.InterfaceLuid = adapter;
         row.DestinationPrefix.Prefix = ip;
         row.DestinationPrefix.PrefixLength = bits;
-        row.NextHop.si_family = AF_INET;
+        row.NextHop.si_family = ip.si_family;
         row.Protocol = MIB_IPPROTO_NETMGMT;
         row.Metric = 0;
         return insert_route(&row);
     } else {
         for (size_t i = 0; i < route_count; i++) {
             MIB_IPFORWARD_ROW2 *r = installed_routes + i;
-            if (r->DestinationPrefix.Prefix.Ipv4.sin_addr.s_addr != ip.Ipv4.sin_addr.s_addr ||
+            if (memcmp(&r->DestinationPrefix.Prefix, &ip, sizeof ip) ||
                 r->DestinationPrefix.PrefixLength != bits) continue;
             int gone = !DeleteIpForwardEntry2(r);
             *r = installed_routes[--route_count];

@@ -26,7 +26,7 @@ case "$1" in
     sync) [ -f "$home/managed" ] || exit 0 ;;
     off) [ -f "$home/managed" ] || die 'no managed gateway' ;;
 esac
-# peers: ADDRESS self|peer NAME ROLE SUBNET ID
+# peers: ADDRESS self|peer NAME ROLE SUBNET ID IPV6
 self=''
 [ "$1" = off ] || self=$("$xtrim" mesh --home "$home" peers | awk '$2 == "self" {print $1, $4, $5}')
 [ "$1" = off ] || [ -n "$self" ] || die 'this router is not a signed member'
@@ -89,7 +89,8 @@ set firewall.axispq_dns.dest_port='42153'
 set firewall.axispq_dns.target='ACCEPT'
 RULES
     fi
-    # Cryptokey routing accepts only each signed member's /32 as a source.
+    # Cryptokey routing accepts only each signed member's own addresses as a source.
+    # The roles are IPv4: members have IPv6 addresses, which must not reach LAN or WAN.
     for zone in wan lan; do
         if [ "$zone" = wan ] && [ "$3" != exit ]; then continue; fi
         if [ "$zone" = lan ] && [ "$4" = - ]; then continue; fi
@@ -97,6 +98,7 @@ RULES
 set firewall.axispq_$zone=rule
 set firewall.axispq_$zone.src='axispq'
 set firewall.axispq_$zone.dest='$zone'
+set firewall.axispq_$zone.family='ipv4'
 set firewall.axispq_$zone.proto='all'
 set firewall.axispq_$zone.target='ACCEPT'
 RULES

@@ -2,7 +2,7 @@
 
 The iOS adapter runs native Mesh and AXIS inside a Network Extension packet
 tunnel provider. It handles one managed format 7 network and routes only
-signed IPv4 member addresses and the signed subnets behind them unless the
+member addresses and the signed subnets behind them unless the
 user selects an authorized
 [exit](../../mesh/native/MANAGED.md#exit-and-subnet-authorization).
 

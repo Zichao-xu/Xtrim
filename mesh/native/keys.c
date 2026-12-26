@@ -65,3 +65,14 @@ void credentials(const char *file, SigningKey *k, int create) {
     } else
         read_exact(file, k, sizeof *k, 1);
 }
+void member_ip6(const Policy *p, int i, char out[INET6_ADDRSTRLEN]) {
+    uint8_t network[32], a[16] = {0xfd};
+    axis_sha3(network, p->admin, sizeof p->admin);
+    memcpy(a + 1, network, 5);
+    for (int j = 0; j < 8; j++) {
+        unsigned v;
+        CHECK(sscanf(p->nodes[i].key + 2 * j, "%2x", &v) == 1, "invalid node ID");
+        a[8 + j] = (uint8_t)v;
+    }
+    CHECK(inet_ntop(AF_INET6, a, out, INET6_ADDRSTRLEN), "cannot format address");
+}

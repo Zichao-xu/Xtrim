@@ -8,13 +8,13 @@ enum { FLOW_BURST = 64 }; // Match the Mesh bridge.
 // RTT in ms. exit: its node ID if it may be chosen. subnet: its signed network or NULL, local
 // when this device is attached to an overlapping one and the platform must not route it.
 typedef struct {
-    const char *ip, *name, *exit, *subnet;
+    const char *ip, *ip6, *name, *exit, *subnet;
     int active, local;
 } FlowMember;
 // One provider process owns one Mesh home and one blocking call.
 typedef struct {
-    int fd; // one IPv4 datagram per read/write
-    int (*routes)(const char *local, const FlowMember *members, int count, const char *dns);
+    int fd; // one IP datagram per read/write
+    int (*routes)(const char *local, const char *local6, const FlowMember *members, int count, const char *dns);
     void (*status)(const char *local, const FlowMember *members, int count, uint64_t rx, uint64_t tx,
                    const char *selected, const char *version);
     const char *selected; // signed node ID, never a reusable address

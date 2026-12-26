@@ -35,9 +35,18 @@ for l in "rt axis0" "rt lan0" "rt wan0" "cli m0" "lanhost e0" "wanc w0"; do set 
 ip -n cli route add 192.168.0.0/16 via 10.77.0.1
 ip -n lanhost route add default via 192.168.1.1
 ip netns exec rt sysctl -qw net.ipv4.ip_forward=1
+# IPv6 on every side: members have addresses, the roles stay IPv4.
+ip netns exec rt sysctl -qw net.ipv6.conf.all.forwarding=1
+six() { ip -n $1 addr add $2/64 dev $3 nodad; }
+six rt fd77::1 axis0; six cli fd77::2 m0; six rt fd01::1 lan0; six lanhost fd01::10 e0; six rt 2001:db8::1 wan0; six wanc 2001:db8::9 w0
+# The tunnel has no neighbor discovery, which the zone would refuse on this stand-in.
+mac() { ip -n $1 -o link show $2 | sed 's/.*ether \([^ ]*\).*/\1/'; }
+ip -n cli neigh add fd77::1 lladdr "$(mac rt axis0)" dev m0; ip -n rt neigh add fd77::2 lladdr "$(mac cli m0)" dev axis0
+ip -n cli -6 route add default via fd77::1; ip -n lanhost -6 route add default via fd01::1; ip -n wanc -6 route add default via 2001:db8::1
 # Services: the router dashboard on every router address (like uhttpd), another router service, a LAN host.
 srv() { ip netns exec $1 python3 -m http.server --bind $2 $3 >/dev/null 2>&1 & echo $! >>/tmp/gwlab.pids; }
 srv rt 0.0.0.0 80; srv rt 0.0.0.0 8022; srv lanhost 192.168.1.10 80
+srv lanhost fd01::10 80; srv wanc 2001:db8::9 80; srv rt fd01::1 8022
 # OpenWrt userspace: chroot inside the router namespace (no procd, netifd or ubusd).
 mount -t proc proc "$R/proc"; mount -t tmpfs tmpfs "$R/tmp"; mount -t sysfs sysfs "$R/sys"
 mkdir -p "$R/tmp/run/ubus" "$R/tmp/lock" "$R/tmp/state"
@@ -49,13 +58,13 @@ in_rt "uci add_list firewall.@zone[0].device=lan0; uci add_list firewall.@zone[1
 # Stub the signed member list and the service: router 10.77.0.1, no exit role, subnet from a file.
 mkdir -p "$R/usr/lib/xtrim" "$R/etc/xtrim"
 cp "$GW" "$R/usr/lib/xtrim/gateway"; chmod 755 "$R/usr/lib/xtrim/gateway"
-printf '#!/bin/sh\necho "10.77.0.1 self rt - $(cat /etc/xtrim/subnet) id"\n' >"$R/usr/lib/xtrim/xtrim"
+printf '#!/bin/sh\necho "10.77.0.1 self rt $(cat /etc/xtrim/role) $(cat /etc/xtrim/subnet) id fd77::1"\n' >"$R/usr/lib/xtrim/xtrim"
 printf '#!/bin/sh\nexit 0\n' >"$R/etc/init.d/xtrim"
 chmod 755 "$R/usr/lib/xtrim/xtrim" "$R/etc/init.d/xtrim"
 echo signed >"$R/etc/xtrim/network"
 # A reload keeps the empty, unreferenced chains of a removed zone; they decide nothing.
 ruleset() { in_rt "nft -s list ruleset" | python3 -c 'import re,sys; print(re.sub(r"\tchain \S+ \{\n\t\}\n|(?m:^\n)", "", sys.stdin.read()))'; }
-role() { echo "$1" >"$R/etc/xtrim/subnet"; }
+role() { echo "$1" >"$R/etc/xtrim/subnet"; echo "${2:-peer}" >"$R/etc/xtrim/role"; }
 role 192.168.1.0/24
 ruleset >/tmp/gwlab.before
 in_rt "/usr/lib/xtrim/gateway on" >/tmp/gwlab.on || bad "gateway on"
@@ -72,6 +81,9 @@ expect() { # WANT NS SRC URL LABEL
 }
 closed() { # never open, whatever the subnet
     expect 7 cli 10.77.0.2 http://10.77.0.1/ "$1: router member address refused"
+    expect 7 cli fd77::2 "http://[fd01::10]/" "$1: LAN host over IPv6 refused"
+    expect 7 cli fd77::2 "http://[fd01::1]:8022/" "$1: router over IPv6 refused"
+    expect 7 cli fd77::2 "http://[2001:db8::9]/" "$1: WAN over IPv6 refused"
     expect 7 wanc - http://203.0.113.1/ "$1: WAN client -> router refused"
     expect 7 wanc - http://203.0.113.1:8022/ "$1: WAN client -> other router service refused"
 }
@@ -96,6 +108,10 @@ for u in 192.168.1.10 192.168.1.1 192.168.2.1; do
     expect 7 cli 10.77.0.2 http://$u/ "withdrawn: $u refused"
 done
 closed withdrawn
+echo "== the exit role is IPv4 too"
+role - exit
+in_rt "/usr/lib/xtrim/gateway sync" || bad "gateway sync"
+closed exit
 echo "== gateway off"
 role 192.168.1.0/24
 in_rt "/usr/lib/xtrim/gateway sync" || bad "gateway sync"

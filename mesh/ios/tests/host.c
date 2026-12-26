@@ -8,13 +8,15 @@
 #include <net/if.h>
 #include <linux/if_tun.h>
 #include <sys/ioctl.h>
-static int settings(const char *ip,const FlowMember *peers,int count,const char *dns) {
+static int settings(const char *ip,const char *ip6,const FlowMember *peers,int count,const char *dns) {
     printf("routes %s",ip);
     for (int i=0;i<count;i++) {
         printf(" %s",peers[i].ip);
         if (peers[i].subnet) printf(" %s=%s",peers[i].local?"local":"subnet",peers[i].subnet);
     }
-    printf(" dns=%s\n",dns?dns:"off");
+    printf(" dns=%s ip6=%s",dns?dns:"off",ip6);
+    for (int i=0;i<count;i++) printf(",%s",peers[i].ip6);
+    puts("");
     return 1;
 }
 static void snapshot(const char *ip,const FlowMember *peers,int count,uint64_t rx,uint64_t tx,

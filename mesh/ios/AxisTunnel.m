@@ -30,7 +30,7 @@ static NEIPv4Route *route(const char *cidr) {
     struct in_addr mask = {htonl(UINT32_MAX << (32 - bits))};
     return [[NEIPv4Route alloc] initWithDestinationAddress:part[0] subnetMask:@(inet_ntoa(mask))];
 }
-static int settings(const char *ip, const FlowMember *members, int count, const char *dns) {
+static int settings(const char *ip, const char *ip6, const FlowMember *members, int count, const char *dns) {
     @autoreleasepool {
         AxisTunnel *t = provider;
         if (!t || t.stopping) return 0;
@@ -38,9 +38,13 @@ static int settings(const char *ip, const FlowMember *members, int count, const 
             initWithTunnelRemoteAddress:@"127.0.0.1"];
         s.MTU = @(FLOW_MTU);
         s.IPv4Settings = [[NEIPv4Settings alloc] initWithAddresses:@[@(ip)] subnetMasks:@[@"255.255.255.255"]];
-        NSMutableArray *routes = [NSMutableArray array];
+        // Purity captures everything for an exit that carries IPv4 only: no IPv6 there, members included.
+        if (!t.protocolConfiguration.includeAllNetworks)
+            s.IPv6Settings = [[NEIPv6Settings alloc] initWithAddresses:@[@(ip6)] networkPrefixLengths:@[@128]];
+        NSMutableArray *routes = [NSMutableArray array], *routes6 = [NSMutableArray array];
         for (int i=0; i<count; i++) {
             [routes addObject:route(members[i].ip)];
+            [routes6 addObject:[[NEIPv6Route alloc] initWithDestinationAddress:@(members[i].ip6) networkPrefixLength:@128]];
             if (members[i].subnet && !members[i].local) [routes addObject:route(members[i].subnet)];
         }
         if (dns) {
@@ -49,6 +53,7 @@ static int settings(const char *ip, const FlowMember *members, int count, const 
             s.DNSSettings.matchDomains = @[@""];
         }
         s.IPv4Settings.includedRoutes = routes;
+        s.IPv6Settings.includedRoutes = routes6; // members only: other IPv6 stays local
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
         __block BOOL ok = NO;
         [t setTunnelNetworkSettings:s completionHandler:^(NSError *error) {

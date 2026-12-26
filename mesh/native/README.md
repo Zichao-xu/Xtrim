@@ -25,6 +25,14 @@ route across all members. Update the service and driver together.
 The administrator grants roles in the signed roster. Every member receives
 the change with the next roster update. A role alone routes nothing.
 
+**Addresses.** Every member has its signed IPv4 address and an IPv6 address
+that every device computes from the signed roster (`member_ip6`): `fd`, 40
+bits of the network's identity, a zero subnet, then the first 64 bits of the
+node ID. It stays the same for as long as the member keeps its identity, and
+`xtrim mesh peers` shows it. Programs before 63 drop IPv6 from newer members.
+A system without IPv6 keeps the network and says so once in its log. Both
+roles below are IPv4 only.
+
 ```sh
 xtrim mesh set-exit MEMBER_IP ENDPOINT_IPV4    # or off
 xtrim mesh set-subnet MEMBER_IP 192.168.1.0/24 # or off

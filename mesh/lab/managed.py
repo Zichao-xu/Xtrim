@@ -60,7 +60,8 @@ class Managed:
         assert data.endswith(b"errno=0\n\n")
         result = {}
         for block in data.decode().split("\npublic_key=")[1:]:
-            fields = dict(line.split("=", 1) for line in block.splitlines()[1:] if line)
+            # the first allowed_ip is the member's IPv4 address
+            fields = dict(line.split("=", 1) for line in reversed(block.splitlines()[1:]) if line)
             stamp = int(fields["last_handshake_time_sec"]), int(fields["last_handshake_time_nsec"])
             if stamp[0]:
                 result[fields["allowed_ip"].split("/")[0]] = stamp
@@ -157,6 +158,10 @@ with socket.socket(socket.AF_INET6 if ':' in sys.argv[2] else socket.AF_INET, so
         print("Admission", issuer, n, result.split("Invitation delivered over ")[1].splitlines()[0], flush=True)
         ips[n] = next(i["ip"] for i in members(n) if i["self"])
         wait(lambda: not ping(n, n, issuer))
+        six = {row["ip"]: row["ip6"] for row in members(n)}
+        assert six == {row["ip"]: row["ip6"] for row in members(issuer)}
+        for src, dst in ((n, issuer), (issuer, n)):
+            assert not ping(src, src, dst, {k: six[ip] for k, ip in ips.items() if ip in six}), "no IPv6 between members"
         processes[n] = proc
         return token.read_text().splitlines()[0]+"\n"
 

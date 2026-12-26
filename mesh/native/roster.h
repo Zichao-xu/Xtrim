@@ -106,12 +106,14 @@ static void roster(const Policy *p, const SigningKey *k, int json, const char *e
         const MemberInfo *m = p->info + i;
         int self = !strcmp(c->key, key) && !memcmp(&k->auth, &c->auth, sizeof k->auth);
         int exit_ok = !strcmp(m->role, "exit");
+        char ip6[INET6_ADDRSTRLEN];
+        member_ip6(p, i, ip6);
         if (json)
-            printf("%s{\"id\":\"%s\",\"ip\":\"%s\",\"name\":\"%s\",\"self\":%s,\"exit\":%s,\"subnet\":\"%s\",\"subnetLocal\":%s}",
-                   i ? "," : "", c->key, c->ip, m->name, self ? "true" : "false", exit_ok ? "true" : "false", m->subnet,
+            printf("%s{\"id\":\"%s\",\"ip\":\"%s\",\"ip6\":\"%s\",\"name\":\"%s\",\"self\":%s,\"exit\":%s,\"subnet\":\"%s\",\"subnetLocal\":%s}",
+                   i ? "," : "", c->key, c->ip, ip6, m->name, self ? "true" : "false", exit_ok ? "true" : "false", m->subnet,
                    local_subnet(m->subnet) ? "true" : "false");
         else
-            printf("%s  %s  %s  %s  %s  %s\n", c->ip, self ? "self" : "peer", m->name, m->role, m->subnet, c->key);
+            printf("%s  %s  %s  %s  %s  %s  %s\n", c->ip, self ? "self" : "peer", m->name, m->role, m->subnet, c->key, ip6);
     }
     if (json) puts("]}");
 }

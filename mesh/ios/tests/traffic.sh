@@ -51,9 +51,14 @@ configure() {
     set -- $(grep '^routes ' "$d/peer-b.log" | head -1)
     phone=$2
     host=$3
+    six=$(grep '^routes ' "$d/peer-b.log" | head -1 | sed 's/.* ip6=//')
+    phone6=${six%%,*}
+    host6=${six#*,}
     ip -n "$b" addr add "$phone/32" dev flow0
     ip -n "$b" link set flow0 mtu 1420 up
     ip -n "$b" route add "$host/32" dev flow0
+    ip -n "$b" addr add "$phone6/128" dev flow0
+    ip -n "$b" -6 route add "$host6/128" dev flow0
 }
 connect "$d/invitation"
 wait "$issuer"
@@ -63,6 +68,8 @@ traffic() {
     wait_for '^verified ' "$d/peer-b.log"
     ip netns exec "$b" ping -q -c 5 -i .2 -W 1 -s 1392 "$host" | grep ' 0% packet loss'
     ip netns exec "$a" ping -q -c 5 -i .2 -W 1 "$phone" | grep ' 0% packet loss'
+    ip netns exec "$b" ping -q -c 5 -i .2 -W 1 -s 1372 "$host6" | grep ' 0% packet loss'
+    ip netns exec "$a" ping -q -c 5 -i .2 -W 1 "$phone6" | grep ' 0% packet loss'
 }
 traffic
 wait_for '^hostname edge-one$' "$d/peer-b.log"
