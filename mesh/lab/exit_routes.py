@@ -72,6 +72,17 @@ def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
     cmd(*nft, "add", "table", "ip", "exit")
     cmd(*nft, "add", "chain", "ip", "exit", "post", "{ type nat hook postrouting priority srcnat; }")
     cmd(*nft, "add", "rule", "ip", "exit", "post", "oifname", "tow", "masquerade")
+    # The same over IPv6: W has a public address, members have unique local ones.
+    cmd("ip", "-n", ns["a"], "addr", "add", "2001:db8:5::1/64", "dev", "tow", "nodad")
+    cmd("ip", "-n", ns["w"], "addr", "add", "2001:db8:5::2/64", "dev", "wa", "nodad")
+    cmd("ip", "netns", "exec", ns["a"], "sysctl", "-qw", "net.ipv6.conf.all.forwarding=1")
+    cmd(*nft, "add", "table", "ip6", "exit")
+    cmd(*nft, "add", "chain", "ip6", "exit", "post", "{ type nat hook postrouting priority srcnat; }")
+    cmd(*nft, "add", "rule", "ip6", "exit", "post", "oifname", "tow", "masquerade")
+
+    def reach6(n):
+        return sp.run(["ip", "netns", "exec", ns[n], "ping", "-n", "-c1", "-W1", "2001:db8:5::2"],
+                      stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=3).returncode == 0
     try:
         # The exit answers DNS on its member address, as the OpenWrt gateway does on port 53.
         launch("a", "dns.log", sys.executable, "-c", r"""
@@ -175,9 +186,17 @@ while True:
         print("Exit on B: outside host through NAT, LAN through the subnet, outer path kept on the uplink",
               flush=True)
 
+        assert not reach6("b")  # this exit has not said that it carries IPv6
+        (root/"a"/"exit6").touch()
+        wait(lambda: "Routing IPv6 via the exit too." in log("b"))
+        assert "axis" in route("b", "2001:db8:5::2") and not ping("b", "b", "a")
+        wait(lambda: reach6("b"))
+        assert not reach6("c")  # C chose no exit
+        print("IPv6 through the exit once it offers it", flush=True)
+
         run("a", "set-exit", ips["a"], "off", data="fixture\n")
         wait(lambda: "Selected exit withdrawn" in log("b"))
-        wait(lambda: not reach("b", "198.51.100.2"))
+        wait(lambda: not reach("b", "198.51.100.2") and not reach6("b"))
         assert not ping("b", "b", "a") and reach("b", "192.168.77.2")
         run("a", "set-subnet", ips["a"], "off", data="fixture\n")
         wait(lambda: not reach("c", "192.168.77.2"))

@@ -73,4 +73,6 @@ void node_frame(Stream *, uint8_t *, size_t);
 void node_tick(void);
 void node_close(void);
 int tunnel_fd(int);
+// The exit this device selected said that it forwards IPv6 too (sync.h, kind 6).
+void exit_carries6(int i);
 void outgoing(int);

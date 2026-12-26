@@ -14,7 +14,8 @@ typedef struct {
 // One provider process owns one Mesh home and one blocking call.
 typedef struct {
     int fd; // one IP datagram per read/write
-    int (*routes)(const char *local, const char *local6, const FlowMember *members, int count, const char *dns);
+    // dns: the exit's resolver, or NULL without an exit. exit6: that exit carries IPv6 too.
+    int (*routes)(const char *local, const char *local6, const FlowMember *members, int count, const char *dns, int exit6);
     void (*status)(const char *local, const FlowMember *members, int count, uint64_t rx, uint64_t tx,
                    const char *selected, const char *version);
     const char *selected; // signed node ID, never a reusable address

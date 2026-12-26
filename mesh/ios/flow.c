@@ -12,7 +12,7 @@
 static PacketFlow io;
 static axis_device dev;
 static axis_aip allowed;
-static int udp_fd = -1, dirty;
+static int udp_fd = -1, dirty, exit6;
 static uint64_t received, reported;
 static axis_load gate;
 static atomic_int stopped, used;
@@ -48,6 +48,7 @@ void start_tunnel(const Card *self, const char *priv) {
     CHECK(udp_fd >= 0 && !bind(udp_fd, (void *)&addr, len) &&
           !getsockname(udp_fd, (void *)&addr, &len), "cannot bind local bridge");
     tunnel_port = addr.sin_port;
+    exit6 = 0;
     gate = (axis_load){.limit = handshake_capacity() / 2};
 }
 void routes(const Policy *p, int me, char *priv) {
@@ -85,6 +86,9 @@ void configure_peer(const Card *card, int index, const char *endpoint, int reset
 static int gateway(void) {
     return io.selected && strlen(io.selected)==64 ? exit_member(network,local_id,io.selected) : -1;
 }
+void exit_carries6(int i) {
+    if (!exit6 && i==gateway()) exit6=dirty=1;
+}
 // A member owns its two addresses and its signed subnet.
 static void allow(int i, axis_dpeer *peer) {
     char ip6[INET6_ADDRSTRLEN];
@@ -106,7 +110,7 @@ static void rebuild_allowed(void) {
         CHECK(member>=0 && member!=local_id, "invalid host route");
         allow(member,peer);
         if (member==exit_id)
-            CHECK(!axis_aip_add(&allowed,"0.0.0.0/0",peer),"invalid exit route");
+            CHECK(!axis_aip_add(&allowed,"0.0.0.0/0",peer) && (!exit6 || !axis_aip_add(&allowed,"::/0",peer)),"invalid exit route");
     }
 }
 static void transmit(const axis_endpoint *ep, const void *data, size_t n) {
@@ -304,7 +308,7 @@ static void report(void) {
         int id=gateway();
         // Keep the default route captured after revocation, without an AXIS next hop.
         const char *dns=id>=0 ? network->nodes[id].ip : io.selected ? self : NULL;
-        CHECK(inet_pton(AF_INET6,ip6[local_id],&local6)==1 && io.routes(self,ip6[local_id],list,n,dns),"route update failed");
+        CHECK(inet_pton(AF_INET6,ip6[local_id],&local6)==1 && io.routes(self,ip6[local_id],list,n,dns,exit6),"route update failed");
     }
     dirty=0;
     io.status(self,list,n,received,flow_sent,io.selected,AXIS_BUILD);

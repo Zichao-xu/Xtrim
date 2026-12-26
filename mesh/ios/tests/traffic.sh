@@ -51,7 +51,7 @@ configure() {
     set -- $(grep '^routes ' "$d/peer-b.log" | head -1)
     phone=$2
     host=$3
-    six=$(grep '^routes ' "$d/peer-b.log" | head -1 | sed 's/.* ip6=//')
+    six=$(grep '^routes ' "$d/peer-b.log" | head -1 | sed 's/.* ip6=//;s/ exit6$//')
     phone6=${six%%,*}
     host6=${six#*,}
     ip -n "$b" addr add "$phone/32" dev flow0
@@ -99,6 +99,11 @@ ip -n "$a" link set vx$$ up
 ip -n "$c" link set vy$$ up
 ip -n "$c" route add "$phone/32" via 198.51.100.1
 ip netns exec "$a" sysctl -qw net.ipv4.ip_forward=1
+ip -n "$a" addr add 2001:db8:5::1/64 dev vx$$ nodad
+ip -n "$c" addr add 2001:db8:5::2/64 dev vy$$ nodad
+ip -n "$c" -6 route add "$phone6/128" via 2001:db8:5::1
+ip netns exec "$a" sysctl -qw net.ipv6.conf.all.forwarding=1
+probe6() { ip netns exec "$b" ping -q -c 3 -i .2 -W 1 2001:db8:5::2; }
 probe() { ip netns exec "$b" ping -q -c 3 -i .2 -W 1 198.51.100.2; }
 # The signed subnet needs no exit. It is left alone while the phone is on that network.
 ip -n "$a" addr add 192.168.77.1/24 dev vx$$
@@ -136,6 +141,12 @@ ip -n "$b" route add "$subnet" dev flow0
 traffic
 probe | grep ' 0% packet loss'
 lan | grep ' 0% packet loss'
+ip -n "$b" -6 route add default dev flow0
+if probe6; then exit 1; fi # the exit has not said that it carries IPv6
+touch "$d/a/exit6"
+wait_for ' exit6$' "$d/peer-b.log"
+probe6 | grep ' 0% packet loss'
+echo 'IPv6 through the exit once it offers it passed'
 # Move off the private link. Only the signed exit address remains reachable.
 ip -n "$a" addr add 192.0.2.1/24 dev va$$
 ip -n "$b" addr add 192.0.2.2/24 dev vb$$
@@ -177,7 +188,7 @@ done
 probe | grep ' 0% packet loss'
 admin set-exit "$host" off
 wait_for "dns=$phone" "$d/peer-b.log"
-if probe; then exit 1; fi
+if probe || probe6; then exit 1; fi
 lan | grep ' 0% packet loss'
 admin set-subnet "$host" off
 for i in $(seq 1 50); do last subnet || break; sleep .1; done

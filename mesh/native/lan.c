@@ -267,15 +267,16 @@ static void member6(const char *operation, const Policy *p, int i, int local) {
     if (!ok && !strcmp(operation, "add")) printf(local ? "No IPv6 between members: cannot set %s\n" : "Cannot route member %s\n", ip);
 }
 
+#define PUBLIC6 "2000::/3" // RFC 4291 global unicast
 // What a member may source and receive here: its own two addresses, its signed subnet and, for the exit
-// this device selected, both IPv4 halves (longest match keeps every other owner, spec §7.6).
-static int exit_gateway = -1;
+// this device selected, both IPv4 halves and, if it carries IPv6, the public range (longest match keeps every other owner, spec §7.6).
+static int exit_gateway = -1, exit6;
 static void allowance(const Policy *p, int i, char *out, size_t n) {
     char ip6[INET6_ADDRSTRLEN];
     member_ip6(p, i, ip6);
     int k = snprintf(out, n, "%s/32,%s/128", p->nodes[i].ip, ip6);
     if (strcmp(p->info[i].subnet, "-")) k += snprintf(out + k, n - k, ",%s", p->info[i].subnet);
-    if (i == exit_gateway) snprintf(out + k, n - k, ",0.0.0.0/1,128.0.0.0/1");
+    if (i == exit_gateway) snprintf(out + k, n - k, ",0.0.0.0/1,128.0.0.0/1%s", exit6 ? "," PUBLIC6 : "");
 }
 void enable_pair(int i, const char *endpoint, int reset) {
     char allowed[ALLOWANCE];
@@ -374,7 +375,7 @@ void apply_members(const Policy *old, int me, const Policy *next, int self) {
     char host[24], before[ALLOWANCE], after[ALLOWANCE];
     int old_exit = exit_gateway;
     exit_gateway = exit_member(next, self, options.selected);
-    if (options.selected && exit_gateway < 0) puts("Selected exit withdrawn: IPv4 beyond members stays blocked until reconnect");
+    if (options.selected && exit_gateway < 0) puts("Selected exit withdrawn: traffic beyond members stays blocked until reconnect");
     for (int i = 0; i < old->count; i++) {
         if (i == me) continue;
         int j = retained(old, i, next);
@@ -445,38 +446,40 @@ void exit_dns(const char *address, const char *device);
 #elif defined(__linux__)
 #include "linux_exit.h"
 #endif
-// Outer route protection, once for every platform: with an exit selected, Mesh's own outer IPv4
+// Outer route protection, once for every platform: with an exit selected, Mesh's own outer
 // sockets stay on the uplink found before the default routes, wherever paths move later.
-static unsigned uplink;
-static char uplink_name[IFNAMSIZ];
+static struct { unsigned index; char name[IFNAMSIZ]; } uplink[FAMILIES];
 static void find_uplink(void) {
     Hints h;
     gather_hints(&h);
     struct ifaddrs *list;
     CHECK(!getifaddrs(&list), "cannot list interfaces");
     for (struct ifaddrs *it = list; it; it = it->ifa_next)
-        if (it->ifa_addr && it->ifa_addr->sa_family == AF_INET &&
-            !memcmp(&((struct sockaddr_in *)it->ifa_addr)->sin_addr, h.v4, 4)) {
+        for (int f = 0; f < FAMILIES; f++) {
+            if (!it->ifa_addr || it->ifa_addr->sa_family != family(f) ||
+                memcmp(ipbytes((Addr *)it->ifa_addr), f ? h.v6 : h.v4, f ? 16 : 4)) continue;
 #ifdef _WIN32
-            uplink = it->index;
+            uplink[f].index = it->index;
 #else
-            uplink = if_nametoindex(it->ifa_name);
+            uplink[f].index = if_nametoindex(it->ifa_name);
 #endif
-            snprintf(uplink_name, sizeof uplink_name, "%s", it->ifa_name);
+            snprintf(uplink[f].name, sizeof uplink[f].name, "%s", it->ifa_name);
         }
     freeifaddrs(list);
-    CHECK(uplink, "an exit needs an IPv4 uplink");
+    CHECK(uplink[0].index, "an exit needs an IPv4 uplink");
+    if (!uplink[1].index) uplink[1] = uplink[0]; // no public IPv6 here: never through the tunnel instead
 }
 void outer_socket(int fd, int f) {
-    if (fd < 0 || f || !options.selected) return;
-    if (!uplink) find_uplink();
+    if (fd < 0 || !options.selected) return;
+    if (!uplink[0].index) find_uplink();
 #ifdef _WIN32
-    DWORD index = htonl(uplink);
-    CHECK(!setsockopt(fd, IPPROTO_IP, IP_UNICAST_IF, (const char *)&index, sizeof index), "cannot keep the uplink");
+    DWORD index = f ? uplink[f].index : htonl(uplink[f].index);
+    CHECK(!setsockopt(fd, f ? IPPROTO_IPV6 : IPPROTO_IP, f ? IPV6_UNICAST_IF : IP_UNICAST_IF, (const char *)&index, sizeof index), "cannot keep the uplink");
 #elif defined(__APPLE__)
-    CHECK(!setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &uplink, sizeof uplink), "cannot keep the uplink");
+    unsigned index = uplink[f].index;
+    CHECK(!setsockopt(fd, f ? IPPROTO_IPV6 : IPPROTO_IP, f ? IPV6_BOUND_IF : IP_BOUND_IF, &index, sizeof index), "cannot keep the uplink");
 #else
-    CHECK(!setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, uplink_name, strlen(uplink_name) + 1), "cannot keep the uplink");
+    CHECK(!setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, uplink[f].name, strlen(uplink[f].name) + 1), "cannot keep the uplink");
 #endif
 }
 // Member host routes, then the signed subnets. The default routes wait
@@ -502,10 +505,20 @@ void routes(const Policy *p, int me, char *private_seed) {
     subnet_routes(p, me);
     printf("Signed peer routes ready: %d members.\n", p->count);
 }
+void exit_carries6(int i) {
+    if (exit6 || i != exit_gateway) return;
+    exit6 = 1;
+    enable_pair(i, "-", 0); // it said so through the tunnel, so the pair is installed
+}
 // The exit's default routes and DNS, once its pair answers a DNS query through the tunnel.
 // Non-blocking: Mesh forwards that query itself.
 static struct { int fd, tries, done; int64_t next; unsigned char q[17]; } dns = {.fd = -1};
 static void exit_tick(void) {
+    static int routed6;
+    if (dns.done && exit6 && ip6_ready && !routed6) {
+        routed6 = 1;
+        printf(network_change("add", PUBLIC6, 0) ? "Routing IPv6 via the exit too.\n" : "Cannot route IPv6; another route may own it\n");
+    }
     if (exit_gateway < 0 || dns.done || !has_pair(exit_gateway) || millis() < dns.next) return;
     const char *ip = network->nodes[exit_gateway].ip;
 #ifdef __APPLE__
@@ -530,7 +543,7 @@ static void exit_tick(void) {
         add_route("0.0.0.0/1");
 #endif
         add_route("128.0.0.0/1");
-        printf("Routing IPv4 and system DNS via %s. IPv6 stays local.\n", ip);
+        printf("Routing IPv4 and system DNS via %s. IPv6 stays local until the exit offers it.\n", ip);
         return;
     }
     if (dns.fd >= 0) socket_close(dns.fd);

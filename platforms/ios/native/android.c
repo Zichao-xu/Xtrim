@@ -16,7 +16,7 @@ static jstring text(const char *s) {
     return s ? (*e)->NewStringUTF(e, s) : NULL;
 }
 
-static int routes(const char *local, const char *local6, const FlowMember *members, int count, const char *dns) {
+static int routes(const char *local, const char *local6, const FlowMember *members, int count, const char *dns, int exit6) {
     JNIEnv *e = worker.env;
     if ((*e)->PushLocalFrame(e, count * 3 + 5) < 0) return 0;
     jclass string = (*e)->FindClass(e, "java/lang/String");
@@ -27,7 +27,7 @@ static int routes(const char *local, const char *local6, const FlowMember *membe
         if (!members[i].local) (*e)->SetObjectArrayElement(e, peers, 3 * i + 2, text(members[i].subnet));
     }
     int tun = peers ? (*e)->CallIntMethod(e, worker.service, worker.establish,
-                                         text(local), text(local6), peers, text(dns), FLOW_MTU) : -1;
+                                         text(local), text(local6), peers, text(dns), FLOW_MTU, (jboolean)exit6) : -1;
     (*e)->PopLocalFrame(e, NULL);
     if (tun < 0 || (*e)->ExceptionCheck(e)) return 0;
     // Keep the descriptor number polled by AXIS stable across roster updates.
@@ -58,7 +58,7 @@ JNIEXPORT void JNICALL Java_org_axisnetwork_xtrim_MeshService_runMesh(
     jclass cls = (*e)->GetObjectClass(e, self);
     worker.env = e;
     worker.service = self;
-    worker.establish = (*e)->GetMethodID(e, cls, "establish", "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;I)I");
+    worker.establish = (*e)->GetMethodID(e, cls, "establish", "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;IZ)I");
     worker.peer = (*e)->GetMethodID(e, cls, "peer", "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Z)V");
     worker.snapshot = (*e)->GetMethodID(e, cls, "snapshot", "(Ljava/lang/String;Ljava/lang/String;JJ)V");
     if ((*e)->ExceptionCheck(e)) return;

@@ -42,11 +42,11 @@ six rt fd77::1 axis0; six cli fd77::2 m0; six rt fd01::1 lan0; six lanhost fd01:
 # The tunnel has no neighbor discovery, which the zone would refuse on this stand-in.
 mac() { ip -n $1 -o link show $2 | sed 's/.*ether \([^ ]*\).*/\1/'; }
 ip -n cli neigh add fd77::1 lladdr "$(mac rt axis0)" dev m0; ip -n rt neigh add fd77::2 lladdr "$(mac cli m0)" dev axis0
-ip -n cli -6 route add default via fd77::1; ip -n lanhost -6 route add default via fd01::1; ip -n wanc -6 route add default via 2001:db8::1
+ip -n cli -6 route add default via fd77::1; ip -n lanhost -6 route add default via fd01::1
 # Services: the router dashboard on every router address (like uhttpd), another router service, a LAN host.
 srv() { ip netns exec $1 python3 -m http.server --bind $2 $3 >/dev/null 2>&1 & echo $! >>/tmp/gwlab.pids; }
 srv rt 0.0.0.0 80; srv rt 0.0.0.0 8022; srv lanhost 192.168.1.10 80
-srv lanhost fd01::10 80; srv wanc 2001:db8::9 80; srv rt fd01::1 8022
+srv lanhost fd01::10 80; ip -n wanc addr add 2001:db8:9::1/128 dev lo; srv wanc :: 80; srv rt fd01::1 8022
 # OpenWrt userspace: chroot inside the router namespace (no procd, netifd or ubusd).
 mount -t proc proc "$R/proc"; mount -t tmpfs tmpfs "$R/tmp"; mount -t sysfs sysfs "$R/sys"
 mkdir -p "$R/tmp/run/ubus" "$R/tmp/lock" "$R/tmp/state"
@@ -83,7 +83,7 @@ closed() { # never open, whatever the subnet
     expect 7 cli 10.77.0.2 http://10.77.0.1/ "$1: router member address refused"
     expect 7 cli fd77::2 "http://[fd01::10]/" "$1: LAN host over IPv6 refused"
     expect 7 cli fd77::2 "http://[fd01::1]:8022/" "$1: router over IPv6 refused"
-    expect 7 cli fd77::2 "http://[2001:db8::9]/" "$1: WAN over IPv6 refused"
+    [ -n "${wan6:-}" ] || expect 7 cli fd77::2 "http://[2001:db8::9]/" "$1: WAN over IPv6 refused"
     expect 7 wanc - http://203.0.113.1/ "$1: WAN client -> router refused"
     expect 7 wanc - http://203.0.113.1:8022/ "$1: WAN client -> other router service refused"
 }
@@ -108,10 +108,28 @@ for u in 192.168.1.10 192.168.1.1 192.168.2.1; do
     expect 7 cli 10.77.0.2 http://$u/ "withdrawn: $u refused"
 done
 closed withdrawn
-echo "== the exit role is IPv4 too"
+echo "== an exit without an IPv6 uplink is IPv4 only"
 role - exit
 in_rt "/usr/lib/xtrim/gateway sync" || bad "gateway sync"
 closed exit
+[ ! -e "$R/etc/xtrim/exit6" ] && ok "IPv6 is not offered" || bad "exit6 without an uplink"
+echo "== an IPv6 uplink for delegated sources only, as netifd installs it"
+ip -n rt -6 route add default from 2001:db8:1::/60 via 2001:db8::9 dev wan0
+in_rt "/usr/lib/xtrim/gateway uplink" || bad "gateway uplink"
+wan6=1
+expect 0 cli fd77::2 "http://[2001:db8:9::1]/" "exit6: internet over IPv6 (translated: that host has no route back)"
+closed exit6
+[ "$(cat "$R/etc/xtrim/exit6")" = "dev wan0 via 2001:db8::9" ] && ok "IPv6 is offered" || bad "exit6 file"
+echo "== the uplink flaps between two events"
+ip -n rt -6 route del default table 421
+in_rt "/usr/lib/xtrim/gateway uplink" || bad "gateway uplink"
+expect 0 cli fd77::2 "http://[2001:db8:9::1]/" "flap: internet over IPv6 again"
+echo "== the uplink goes away"
+ip -n rt -6 route del default from 2001:db8:1::/60 via 2001:db8::9 dev wan0
+in_rt "/usr/lib/xtrim/gateway uplink" || bad "gateway uplink"
+wan6=
+closed "uplink lost"
+[ ! -e "$R/etc/xtrim/exit6" ] && [ -z "$(ip -n rt -6 rule | grep axis0)$(ip -n rt -6 route show table 421 2>/dev/null)" ] && ok "offer and route withdrawn" || bad "IPv6 left behind"
 echo "== gateway off"
 role 192.168.1.0/24
 in_rt "/usr/lib/xtrim/gateway sync" || bad "gateway sync"

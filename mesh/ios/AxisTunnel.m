@@ -30,7 +30,7 @@ static NEIPv4Route *route(const char *cidr) {
     struct in_addr mask = {htonl(UINT32_MAX << (32 - bits))};
     return [[NEIPv4Route alloc] initWithDestinationAddress:part[0] subnetMask:@(inet_ntoa(mask))];
 }
-static int settings(const char *ip, const char *ip6, const FlowMember *members, int count, const char *dns) {
+static int settings(const char *ip, const char *ip6, const FlowMember *members, int count, const char *dns, int exit6) {
     @autoreleasepool {
         AxisTunnel *t = provider;
         if (!t || t.stopping) return 0;
@@ -38,8 +38,8 @@ static int settings(const char *ip, const char *ip6, const FlowMember *members, 
             initWithTunnelRemoteAddress:@"127.0.0.1"];
         s.MTU = @(FLOW_MTU);
         s.IPv4Settings = [[NEIPv4Settings alloc] initWithAddresses:@[@(ip)] subnetMasks:@[@"255.255.255.255"]];
-        // Purity captures everything for an exit that carries IPv4 only: no IPv6 there, members included.
-        if (!t.protocolConfiguration.includeAllNetworks)
+        // Purity captures everything: no IPv6 there, members included, until the exit carries it.
+        if (exit6 || !t.protocolConfiguration.includeAllNetworks)
             s.IPv6Settings = [[NEIPv6Settings alloc] initWithAddresses:@[@(ip6)] networkPrefixLengths:@[@128]];
         NSMutableArray *routes = [NSMutableArray array], *routes6 = [NSMutableArray array];
         for (int i=0; i<count; i++) {
@@ -49,11 +49,12 @@ static int settings(const char *ip, const char *ip6, const FlowMember *members, 
         }
         if (dns) {
             [routes addObject:NEIPv4Route.defaultRoute];
+            if (exit6) [routes6 addObject:NEIPv6Route.defaultRoute];
             s.DNSSettings = [[NEDNSSettings alloc] initWithServers:@[@(dns)]];
             s.DNSSettings.matchDomains = @[@""];
         }
         s.IPv4Settings.includedRoutes = routes;
-        s.IPv6Settings.includedRoutes = routes6; // members only: other IPv6 stays local
+        s.IPv6Settings.includedRoutes = routes6; // without IPv6 at the exit, other IPv6 stays local
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
         __block BOOL ok = NO;
         [t setTunnelNetworkSettings:s completionHandler:^(NSError *error) {
