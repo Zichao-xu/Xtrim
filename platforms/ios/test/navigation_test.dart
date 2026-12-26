@@ -14,12 +14,18 @@ void main() {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = size;
     addTearDown(t.view.reset);
+    var guard = false;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('xtrim/mesh'),
       (call) async {
+        if (call.method == 'guard') {
+          guard = call.arguments['enabled'];
+          return null;
+        }
         if (call.method != 'status') fail('Unexpected action: ${call.method}');
         return {
           'state': count > 0 ? 'up' : 'off',
+          'guard': guard,
           if (count > 0) 'ip': '192.0.2.1',
           'peers': [
             for (var i = 1; i <= count; ++i)
@@ -279,6 +285,7 @@ void main() {
       await key(t, LogicalKeyboardKey.select);
       await key(t, LogicalKeyboardKey.gameButtonA);
       expect(t.widget<Choice>(find.byType(Choice)).value, isTrue);
+      expect(focused(t, find.text('自动守护').last), isTrue);
       await key(t, LogicalKeyboardKey.arrowDown);
       expect(
         t.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
@@ -286,8 +293,7 @@ void main() {
       );
       await t.enterText(find.byType(TextField), 'Lab');
       await key(t, LogicalKeyboardKey.arrowUp);
-      await key(t, LogicalKeyboardKey.arrowUp);
-      expect(focused(t, find.text('保存')), isTrue);
+      expect(focused(t, find.text('自动守护').last), isTrue);
       await key(t, LogicalKeyboardKey.gameButtonB);
       await key(t, LogicalKeyboardKey.gameButtonB);
       expect(find.text('自动守护'), findsNothing);

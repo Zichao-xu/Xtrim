@@ -10,6 +10,12 @@ static NSArray<NEOnDemandRule *> *guardRules(NSArray<NSString *> *names) {
     return @[trusted, connect];
 }
 
+// Selecting another VPN disables this one but keeps its On Demand setting,
+// which acts again once this one is enabled. Never report that as off.
+static NSDictionary *guardState(BOOL enabled, BOOL onDemand, BOOL purity) {
+    return @{@"guard":@(onDemand), @"guardInactive":@(onDemand && !enabled && !purity)};
+}
+
 // Purity is a full-tunnel policy. Keep the previous Wi-Fi list inert until
 // the user explicitly returns to manual control.
 static BOOL purityRequested(NETunnelProviderProtocol *p) {

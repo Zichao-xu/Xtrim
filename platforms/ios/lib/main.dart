@@ -115,8 +115,18 @@ class _DashboardState extends State<Dashboard> {
   bool get running => state == 'up' || state == 'starting';
   bool get missingReport => state == 'up' && address.isEmpty;
   bool get online => state == 'up' && devices.any((d) => d.active);
+
+  /// Off by the user's own rule. Without a trusted Wi-Fi nothing asks for that.
+  bool get standby =>
+      state == 'off' &&
+      automatic &&
+      !purity &&
+      !guardInactive &&
+      trusted.isNotEmpty;
   String get label => purity && !strict
       ? '请检查设置'
+      : standby
+      ? '守护待命'
       : switch (state) {
           'up' =>
             missingReport
@@ -131,7 +141,7 @@ class _DashboardState extends State<Dashboard> {
           _ => '未连接',
         };
   String get hint {
-    if (guardInactive) return '自动守护未运行。请打开设置并重新保存，或关闭自动守护。';
+    if (guardInactive) return '自动守护未运行，可能已切换到其他 VPN。请在设置中关闭后重新开启。';
     if (purity && !strict) return '纯良设置未生效。请退出纯良模式，再从出口节点重新开启。';
     if (message.isNotEmpty) return message;
     if (purity) {
@@ -151,7 +161,8 @@ class _DashboardState extends State<Dashboard> {
     }
     if (state == 'up' && !online) return 'VPN 已启动，等待收到设备的认证数据。';
     if (online) return '仅网络成员地址通过 Xtrim。';
-    if (automatic) return '受信任的 Wi-Fi 下断开 VPN，其他网络自动连接。';
+    if (standby) return '受信任的 Wi-Fi 下不连 VPN，离开后自动连接。';
+    if (automatic) return '自动守护已开启，正在等待 VPN 连接。';
     return joined ? '连接后就能访问你的其他设备。' : '在已连接的设备上生成邀请，再粘贴到这里。';
   }
 
@@ -200,7 +211,7 @@ class _DashboardState extends State<Dashboard> {
   String failure(Object e) => switch (e is PlatformException ? e.code : '') {
     'androidPermission' => '未获 VPN 授权，请在系统提示中允许连接。',
     'wifiPermission' => '识别受信任 Wi-Fi 需要精确位置权限。也可清空名单，让所有网络都连接 VPN。',
-    'wifiLocation' => '请打开系统定位服务后再保存，或清空受信任名单。',
+    'wifiLocation' => '请打开系统定位服务后重试，或清空受信任名单。',
     'androidStart' => 'VPN 未能启动，请检查系统的 VPN 设置。',
     'guard' => '守护设置未保存，请检查系统 VPN 配置后重试。',
     'purity' => '请在设置中检查纯良状态，退出纯良模式后才能手动操作。',
@@ -458,51 +469,49 @@ class _DashboardState extends State<Dashboard> {
       }
       return;
     }
-    var enabled = automatic;
-    final names = [...trusted];
-    var input = '';
+    final input = TextEditingController();
     String? error;
-    final saved = await open<bool>(
+    await open<void>(
       (page) => StatefulBuilder(
         builder: (context, update) {
-          void save() async {
-            final next = [...names];
-            if (input.isNotEmpty) {
-              if (input.trim().isEmpty || utf8.encode(input).length > 32) {
-                update(() => error = '名称不能为空，最多 32 字节');
-                return;
-              }
-              if (next.contains(input)) {
-                update(() => error = '已添加这个 Wi-Fi');
-                return;
-              }
-              next.add(input);
-            }
-            if (busy || !mounted) return;
+          // Takes effect at once; what the page shows is what was accepted.
+          // Controls stay enabled meanwhile, or a remote would lose its place.
+          Future<bool> apply(bool enabled, List<String> names) async {
+            if (busy || !mounted) return false;
             generation++;
             setState(() => busy = true);
             update(() => error = null);
             try {
               await channel.invokeMethod<void>('guard', {
                 'enabled': enabled,
-                'trusted': next,
+                'trusted': names,
               });
-              if (!mounted) return;
+              if (!mounted) return false;
               setState(() {
                 automatic = enabled;
-                trusted = next;
+                trusted = names;
                 message = '';
               });
-              if (context.mounted && ModalRoute.of(context)!.isCurrent) {
-                Navigator.pop(context, true);
-              }
+              return true;
             } catch (e) {
               if (context.mounted) update(() => error = failure(e));
+              return false;
             } finally {
               if (mounted) {
                 setState(() => busy = false);
-                if (context.mounted) update(() {});
+                await refresh();
               }
+            }
+          }
+
+          Future<void> add() async {
+            final name = input.text;
+            if (name.trim().isEmpty || utf8.encode(name).length > 32) {
+              update(() => error = '名称不能为空，最多 32 字节');
+            } else if (trusted.contains(name)) {
+              update(() => error = '已添加这个 Wi-Fi');
+            } else if (await apply(automatic, [...trusted, name])) {
+              input.clear();
             }
           }
 
@@ -517,11 +526,7 @@ class _DashboardState extends State<Dashboard> {
                     : '请先在首页加入网络，再开启自动守护。'),
             warn: error != null,
             plate: joined
-                ? Plate(
-                    busy ? '保存中…' : '保存',
-                    icon: Icons.check_rounded,
-                    onTap: busy ? null : save,
-                  )
+                ? null
                 : Plate(
                     '返回首页',
                     icon: Icons.arrow_back_rounded,
@@ -533,21 +538,22 @@ class _DashboardState extends State<Dashboard> {
                 Choice(
                   '自动守护',
                   text: '纯良模式需在设备列表中点选在线出口开启。请先关闭自动守护。',
-                  value: enabled,
+                  value: automatic,
                   autofocus: true,
-                  onChanged: busy ? null : (v) => update(() => enabled = v),
+                  onChanged: (v) => apply(v, trusted),
                 ),
                 const SizedBox(height: 26),
                 const Heading('受信任的 Wi-Fi'),
-                for (final name in names)
+                for (final name in trusted)
                   Line(
                     name,
                     end: IconButton(
                       tooltip: '移除',
                       icon: const Icon(Icons.remove_circle_outline),
-                      onPressed: busy
-                          ? null
-                          : () => update(() => names.remove(name)),
+                      onPressed: () => apply(automatic, [
+                        for (final other in trusted)
+                          if (other != name) other,
+                      ]),
                     ),
                   ),
                 const Divider(height: 1, indent: Frame.indent),
@@ -559,17 +565,25 @@ class _DashboardState extends State<Dashboard> {
                     0,
                   ),
                   child: TextField(
-                    enabled: !busy,
-                    textInputAction: TextInputAction.next,
+                    controller: input,
+                    textInputAction: TextInputAction.done,
                     autocorrect: false,
                     enableSuggestions: false,
                     smartQuotesType: SmartQuotesType.disabled,
                     smartDashesType: SmartDashesType.disabled,
                     decoration: InputDecoration(
                       labelText: '添加 Wi-Fi 名称',
+                      // A remote stops at the field and adds with its keyboard.
+                      suffixIcon: ExcludeFocus(
+                        child: IconButton(
+                          tooltip: '添加',
+                          icon: const Icon(Icons.add_rounded),
+                          onPressed: add,
+                        ),
+                      ),
                       helperMaxLines: 4,
                       helperText: [
-                        if (enabled && names.isEmpty && input.isEmpty)
+                        if (automatic && trusted.isEmpty)
                           '列表为空，所有网络都会自动连接 VPN。',
                         '同名 Wi-Fi 也会被信任，请避免添加常见名称。',
                         if (Theme.of(context).platform ==
@@ -577,10 +591,8 @@ class _DashboardState extends State<Dashboard> {
                           'Android 需要精确位置权限才能识别 Wi-Fi 名称。无法识别时仍连接 VPN。',
                       ].join('\n'),
                     ),
-                    onChanged: (v) => update(() {
-                      input = v;
-                      error = null;
-                    }),
+                    onChanged: (_) => update(() => error = null),
+                    onSubmitted: (_) => add(),
                   ),
                 ),
               ],
@@ -589,10 +601,6 @@ class _DashboardState extends State<Dashboard> {
         },
       ),
     );
-    if (saved == true && mounted) {
-      if (fromSettings) Navigator.pop(context);
-      await refresh();
-    }
   }
 
   Future<void> choose() => open<void>(
@@ -750,7 +758,7 @@ class _DashboardState extends State<Dashboard> {
       : automatic
       ? guardInactive
             ? '检查守护设置'
-            : '自动守护中'
+            : '守护设置'
       : running
       ? '断开连接'
       : joined

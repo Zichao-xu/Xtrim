@@ -14,6 +14,11 @@ int main(void) {
         assert(!rules.lastObject.SSIDMatch);
         rules = guardRules(@[]);
         assert(rules.count == 1 && rules.firstObject.action == NEOnDemandRuleActionConnect);
+        // Another VPN took over: still saved, but not acting.
+        assert([guardState(NO, YES, NO) isEqual:(@{@"guard":@YES, @"guardInactive":@YES})]);
+        assert([guardState(YES, YES, NO) isEqual:(@{@"guard":@YES, @"guardInactive":@NO})]);
+        assert([guardState(YES, NO, NO) isEqual:(@{@"guard":@NO, @"guardInactive":@NO})]);
+        assert([guardState(NO, YES, YES)[@"guardInactive"] isEqual:@NO]);
         NETunnelProviderProtocol *p = [NETunnelProviderProtocol new];
         assert(!purityRequested(p));
         assert(!configurePurity(p, names, YES));
