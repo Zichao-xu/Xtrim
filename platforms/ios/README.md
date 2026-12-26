@@ -83,8 +83,8 @@ Verify IPv6 cannot bypass the exit. These checks are pending.
 
 ## Automatic VPN
 
-After joining, open **设置 → 自动守护**, enter a trusted Wi-Fi name and
-save with the switch on. The feature defaults to off. iOS evaluates
+After joining, open **设置 → 自动守护**, add trusted Wi-Fi names and
+turn the switch on. Each change applies at once. The feature defaults to off. iOS evaluates
 [VPN On Demand rules](https://developer.apple.com/documentation/networkextension/neondemandrule)
 in order. A listed Wi-Fi name disconnects the tunnel. All other networks
 request a connection using the saved exit choice. An empty list trusts

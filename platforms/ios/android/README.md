@@ -92,7 +92,7 @@ Both modes use the foreground VPN service and request restart after boot
 or update when VPN consent is still valid. Android system lockdown is not
 enabled. The app excludes its own transport. Boot, reconnection, a stopped
 service or loss of authorization can leave traffic outside the VPN. If a
-saved rule is inactive, reopen settings to restore it. Device-specific
+saved rule is inactive, turn automatic guard off and on to restore it. Device-specific
 background limits and location restrictions can affect automatic behavior.
 
 ## Preview coverage

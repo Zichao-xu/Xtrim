@@ -51,13 +51,14 @@ static FlutterError *failure(NSString *code) {
     NSMutableDictionary *base = [@{
         @"state":state, @"selected":protocol.providerConfiguration[@"selected"] ?: @"",
         @"saved":@([prefs boolForKey:@"joined"]),
-        @"guard":@(self.manager.enabled && self.manager.onDemandEnabled),
         @"purity":@(purityRequested(protocol)),
         @"strict":@(self.manager.enabled && self.manager.onDemandEnabled &&
                      purityConfigured(protocol, self.manager.onDemandRules)),
         @"trusted":protocol.providerConfiguration[@"pausedWiFi"] ?:
                     self.manager.onDemandRules.firstObject.SSIDMatch ?: @[]
     } mutableCopy];
+    [base addEntriesFromDictionary:guardState(self.manager.enabled, self.manager.onDemandEnabled,
+                                              purityRequested(protocol))];
     if (![state isEqual:@"up"]) return result(base);
     NSDictionary *config = protocol.providerConfiguration;
     if (!config[@"key"]) {
@@ -115,7 +116,7 @@ static FlutterError *failure(NSString *code) {
         }];
         return;
     }
-    if (manager.enabled && manager.onDemandEnabled) return result(failure(@"automatic"));
+    if (manager.onDemandEnabled) return result(failure(@"automatic"));
     if ([call.method isEqual:@"stop"]) {
         [self.manager.connection stopVPNTunnel];
         return result(nil);
