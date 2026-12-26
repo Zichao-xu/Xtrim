@@ -34,11 +34,12 @@ int main(void) {
     for (unsigned j = 0; j < samples; j++) {
         int i = j % KC_PEERS;
         uint32_t addr = kc_bswap32(0x0a000001 + i);
-        assert(kc_peer_of(&table, addr) == i);
         uint8_t buf[AXIS_OVERHEAD+64] = {0};
         buf[AXIS_HDR_LEN] = 0x45;
         buf[AXIS_HDR_LEN+3] = 64;
         memcpy(buf+AXIS_HDR_LEN+12, &addr, 4);
+        memcpy(buf+AXIS_HDR_LEN+16, &addr, 4);
+        assert(kc_peer_of(&table, buf+AXIS_HDR_LEN, 64) == i);
         axis_buf packet = {buf, 64, sizeof buf};
         assert(axis_seal_batch(remote+i, &packet, 1) == 1);
         kc_rx r = {.w = buf, .len = packet.len};
@@ -51,7 +52,7 @@ int main(void) {
         axis_keypair_wipe(remote+i);
     }
     kc_reset(&table);
-    assert(kc_peer_of(&table, kc_bswap32(0x0a000001)) == -1);
+    assert(kc_peer_of(&table, (uint8_t[20]){0x45, [16] = 10, [19] = 1}, 20) == -1);
     printf("%d remotes, %d delivered, %.1f ns/route+seal+open, %zu table+key bytes\n",
            KC_PEERS, samples, ns, sizeof table + KC_PEERS*kp_size(1));
 }

@@ -7,8 +7,8 @@ out=${1:-native/build/pq/packages}
 version=${2:-dev}
 mkdir -p "$out"
 grep -q '^#define AXIS_PROTOCOL_VERSION 247 ' "$axis/core/include/axis/dataplane.h" &&
-grep -q '^#define AXIS_KIF_VERSION 247 ' "$axis/platform/kernel/axis_kif.h" || {
-    echo 'Expected the AXIS E047 core (wire 247, KIF 247) in axis/: run axis.sh' >&2; exit 1;
+grep -q '^#define AXIS_KIF_VERSION 248 ' "$axis/platform/kernel/axis_kif.h" || {
+    echo 'Expected the AXIS E047 core (wire 247, KIF 248) in axis/: run axis.sh' >&2; exit 1;
 }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
