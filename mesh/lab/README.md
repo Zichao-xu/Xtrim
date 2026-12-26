@@ -183,8 +183,8 @@ From the repository root on a native POSIX host with the Core toolchain,
 run the following. Set PROVERIF to the local executable if needed.
 
 ```sh
-make -C core -f ../mesh/lab/offline.mk offline peer-scale
-make -C core -f ../mesh/lab/offline.mk offline-model PROVERIF=proverif
+make -C axis/core -f ../../mesh/lab/offline.mk offline peer-scale
+make -C axis/core -f ../../mesh/lab/offline.mk offline-model PROVERIF=proverif
 ```
 
 The first test uses generated fixture keys, synthetic availability and

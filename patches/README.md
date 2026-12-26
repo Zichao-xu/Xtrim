@@ -26,6 +26,8 @@ Checked in a Linux guest, userspace, with the phone harness of `mesh/ios/tests/t
 the file the engine has `AXIS_LINK=1` and pings pass both ways. That check predates the exchange above. With the
 exchange, `traffic.sh` passes with it on at both ends, at either end alone and at neither.
 
+It repairs IPv4 inside the tunnel. IPv6 inside goes as without it, on every data path.
+
 It costs about 14 MB for each peer with traffic, which may exceed an iPhone extension's limit with several peers.
 Lab, 100 Mbit/s and 120 ms round trip, TCP:
 
