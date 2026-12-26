@@ -1,7 +1,7 @@
 name: axis
 description: AXIS private network client
 publish_to: none
-version: 59.0.0+59
+version: 60.0.0+60
 environment:
   sdk: ^3.11.0
 dependencies:

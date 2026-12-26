@@ -2,7 +2,7 @@ name: Windows driver
 on:
   workflow_call:
   pull_request:
-    paths: [axis.sh, .github/workflows/driver.yml, .github/workflows/release.yml, cli/package.sh]
+    paths: [axis.sh, "patches/**", .github/workflows/driver.yml, .github/workflows/release.yml, cli/package.sh]
 permissions:
   contents: read
 jobs:
