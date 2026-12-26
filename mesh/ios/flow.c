@@ -54,6 +54,7 @@ void routes(const Policy *p, int me, char *priv) {
     start_tunnel(p->nodes + me, priv);
     axis_wipe(priv, 65);
     node_init();
+    subnet_routes(p, me);
     dirty = 1;
 }
 void outer_socket(int fd, int f) {} // the provider's sockets bypass its own tunnel routes
@@ -61,6 +62,8 @@ void outer_socket(int fd, int f) {} // the provider's sockets bypass its own tun
 static void rebuild_allowed(void);
 void configure_peer(const Card *card, int index, const char *endpoint, int reset, const char *cidr) {
     uint8_t key[32];
+    // "-" keeps the pair and its path: only the signed routes change, with the next report.
+    if (!strcmp(endpoint,"-") && !reset) { dirty = 1; return; }
     unhex(key, card->key);
     if (reset) {
         size_t i = 0;
@@ -82,19 +85,24 @@ void configure_peer(const Card *card, int index, const char *endpoint, int reset
 static int gateway(void) {
     return io.selected && strlen(io.selected)==64 ? exit_member(network,local_id,io.selected) : -1;
 }
+// A member owns its address and its signed subnet.
+static void allow(int i, axis_dpeer *peer) {
+    const char *subnet=network->info[i].subnet;
+    CHECK(!axis_aip_add(&allowed,network->nodes[i].ip,peer) &&
+          (!strcmp(subnet,"-") || !axis_aip_add(&allowed,subnet,peer)),"invalid member route");
+}
 static void rebuild_allowed(void) {
     axis_aip_free(&allowed);
     int exit_id=gateway();
     // Reserve even unpaired members. A default route must never own their addresses.
     if (exit_id>=0)
-        for (int i=0;i<network->count;i++)
-            CHECK(!axis_aip_add(&allowed,network->nodes[i].ip,NULL),"invalid member");
+        for (int i=0;i<network->count;i++) allow(i,NULL);
     for (size_t i=0; i<dev.npeers; i++) {
         axis_dpeer *peer = dev.peers+i;
         if (peer->removed) continue;
         int member = lookup(peer->hs.pub);
-        CHECK(member>=0 && member!=local_id &&
-              !axis_aip_add(&allowed,network->nodes[member].ip,peer), "invalid host route");
+        CHECK(member>=0 && member!=local_id, "invalid host route");
+        allow(member,peer);
         if (member==exit_id)
             CHECK(!axis_aip_add(&allowed,"0.0.0.0/0",peer),"invalid exit route");
     }
@@ -261,32 +269,36 @@ static void incoming_wire(uint8_t *buf,size_t n,axis_endpoint *from) {
 }
 
 static void report(void) {
-    const char *hosts[SLOTS], *names[SLOTS], *exits[SLOTS]={0};
-    int active[SLOTS]={0}, n=0;
+    FlowMember list[SLOTS]={0};
+    int n=0;
     uint64_t t=now_ns();
     const char *self=network->nodes[local_id].ip;
     for (int i=0;i<network->count;i++) {
         if (i==local_id) continue;
-        hosts[n]=network->nodes[i].ip;
-        names[n]=member_name(i);
-        if (!strcmp(network->info[i].role,"exit")) exits[n]=network->nodes[i].key;
+        FlowMember *m=list+n++;
+        m->ip=network->nodes[i].ip;
+        m->name=member_name(i);
+        if (!strcmp(network->info[i].role,"exit")) m->exit=network->nodes[i].key;
+        if (strcmp(network->info[i].subnet,"-")) {
+            m->subnet=network->info[i].subnet;
+            m->local=!subnet_routed(m->subnet);
+        }
         for (size_t j=0;j<dev.npeers;j++) {
             axis_dpeer *p=dev.peers+j;
             if (!p->removed && p->cur && p->last_rx_data_ns &&
                 t-p->last_rx_data_ns < PATH_LEASE_MS*1000000ULL && !memcmp(p->hs.pub,members[i].key,32))
-                active[n]=flow_latency(i);
+                m->active=flow_latency(i);
         }
-        n++;
     }
     if (dirty) {
         rebuild_allowed();
         int id=gateway();
         // Keep the default route captured after revocation, without an AXIS next hop.
         const char *dns=id>=0 ? network->nodes[id].ip : io.selected ? self : NULL;
-        CHECK(io.routes(self,hosts,n,dns),"route update failed");
+        CHECK(io.routes(self,list,n,dns),"route update failed");
     }
     dirty=0;
-    io.status(self,hosts,names,active,n,received,flow_sent,exits,io.selected,AXIS_BUILD);
+    io.status(self,list,n,received,flow_sent,io.selected,AXIS_BUILD);
     reported=t;
 }
 int running(void) {

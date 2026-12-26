@@ -93,6 +93,27 @@ ip -n "$c" link set vy$$ up
 ip -n "$c" route add "$phone/32" via 198.51.100.1
 ip netns exec "$a" sysctl -qw net.ipv4.ip_forward=1
 probe() { ip netns exec "$b" ping -q -c 3 -i .2 -W 1 198.51.100.2; }
+# The signed subnet needs no exit. It is left alone while the phone is on that network.
+ip -n "$a" addr add 192.168.77.1/24 dev vx$$
+ip -n "$c" addr add 192.168.77.2/24 dev vy$$
+subnet=192.168.77.0/24
+lan() { ip netns exec "$b" ping -q -c 3 -i .2 -W 1 -I "$phone" 192.168.77.2; }
+last() { grep '^routes ' "$d/peer-b.log" | tail -1 | grep -q " $1=$subnet"; }
+moved() { for i in $(seq 1 100); do if last "$1"; then return; fi; sleep .1; done; cat "$d/peer-b.log" >&2; exit 1; }
+ip -n "$b" route add "$subnet" dev flow0
+if lan; then exit 1; fi
+admin set-subnet "$host" "$subnet"
+moved subnet
+lan | grep ' 0% packet loss'
+if probe; then exit 1; fi
+ip -n "$b" link add home type dummy
+ip -n "$b" addr add 192.168.77.50/24 dev home
+ip -n "$b" link set home up
+moved local
+ip -n "$b" link del home
+moved subnet
+lan | grep ' 0% packet loss'
+echo 'subnet without an exit, home and away passed'
 ip -n "$b" route add default dev flow0
 if probe; then exit 1; fi
 admin set-exit "$host" 192.0.2.1
@@ -104,8 +125,10 @@ wait "$member" 2>/dev/null || :
 connect /dev/null
 wait_for "dns=$host" "$d/peer-b.log"
 ip -n "$b" route add default dev flow0
+ip -n "$b" route add "$subnet" dev flow0
 traffic
 probe | grep ' 0% packet loss'
+lan | grep ' 0% packet loss'
 # Move off the private link. Only the signed exit address remains reachable.
 ip -n "$a" addr add 192.0.2.1/24 dev va$$
 ip -n "$b" addr add 192.0.2.2/24 dev vb$$
@@ -148,6 +171,10 @@ probe | grep ' 0% packet loss'
 admin set-exit "$host" off
 wait_for "dns=$phone" "$d/peer-b.log"
 if probe; then exit 1; fi
+lan | grep ' 0% packet loss'
+admin set-subnet "$host" off
+for i in $(seq 1 50); do last subnet || break; sleep .1; done
+if last subnet || lan; then exit 1; fi
 traffic
 echo 'exit permission, opt-in, forwarding and live withdrawal passed'
 admin revoke "$phone" >/dev/null

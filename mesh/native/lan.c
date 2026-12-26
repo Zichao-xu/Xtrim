@@ -41,8 +41,11 @@ static int engine_reply(const char *reply, size_t n, const char *expected) {
 #ifdef AXIS_PACKET_FLOW
 #include <ifaddrs.h>
 void configure_peer(const Card *, int, const char *, int, const char *);
-static void network_change(const char *operation, const char *cidr, int local) {
-    // apply_members refreshes the entire provider configuration once.
+// The provider replaces its whole configuration on the next report.
+static int network_change(const char *operation, const char *cidr, int local) {
+    extern void flow_refresh(void);
+    flow_refresh();
+    return 1;
 }
 #elif defined(_WIN32)
 #include "win_control.h"
@@ -203,11 +206,11 @@ static void launch(const Card *self, const char *priv) {
     CHECK(found, "cannot start matching managed AXIS tunnel");
     printf("Started %s at %s/32\n", device, self->ip);
 }
-static void network_change(const char *operation, const char *cidr, int local) {
+static int network_change(const char *operation, const char *cidr, int local) {
 #ifdef __linux__
     int del = !strcmp(operation, "delete");
-    CHECK(!rt_set(local ? (del ? RTM_DELADDR : RTM_NEWADDR) : (del ? RTM_DELROUTE : RTM_NEWROUTE),
-                  if_nametoindex(device), cidr, NULL), "cannot change peer route");
+    return !rt_set(local ? (del ? RTM_DELADDR : RTM_NEWADDR) : (del ? RTM_DELROUTE : RTM_NEWROUTE),
+                   if_nametoindex(device), cidr, NULL);
 #else
     pid_t child = fork();
     if (!child) {
@@ -218,8 +221,7 @@ static void network_change(const char *operation, const char *cidr, int local) {
         _exit(127);
     }
     int status;
-    CHECK(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status),
-          "cannot change peer route");
+    return child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status);
 #endif
 }
 #endif
@@ -247,7 +249,10 @@ static void configure_peer(const Card *c, int index, const char *endpoint, int r
     axis_wipe(msg, sizeof msg);
 }
 #endif
-static void add_route(const char *cidr) { network_change("add", cidr, 0); }
+static void change(const char *operation, const char *cidr, int local) {
+    CHECK(network_change(operation, cidr, local), "cannot change peer route");
+}
+static void add_route(const char *cidr) { change("add", cidr, 0); }
 
 // What a member may source and receive here: its own /32, its signed subnet and, for the exit
 // this device selected, both IPv4 halves (longest match keeps every other owner, spec §7.6).
@@ -262,21 +267,79 @@ void enable_pair(int i, const char *endpoint, int reset) {
     allowance(network, i, allowed, sizeof allowed);
     configure_peer(network->nodes + i, i, endpoint, reset, allowed);
 }
-// A signed subnet gets an OS route unless it overlaps a network this device is attached to.
-int routed_subnet(const Policy *p, int me, int i) {
+// Whether a signed subnet overlaps a network this device is attached to.
+int local_subnet(const char *cidr) {
     uint32_t base, mask;
-    if (i == me || !private_subnet(p->info[i].subnet, &base, &mask)) return 0;
+    if (!private_subnet(cidr, &base, &mask)) return 0;
     struct ifaddrs *list;
     if (getifaddrs(&list)) return 0;
     int local = 0;
     for (struct ifaddrs *it = list; it; it = it->ifa_next) {
-        if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != AF_INET) continue;
+        if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != AF_INET ||
+            !(it->ifa_flags & IFF_RUNNING)) continue; // an unplugged port can keep its address
         uint32_t ip = ntohl(((struct sockaddr_in *)it->ifa_addr)->sin_addr.s_addr);
         uint32_t m = ntohl(((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr);
         if (m != UINT32_MAX && ((ip & mask) == base || (base & m) == (ip & m))) local = 1;
     }
     freeifaddrs(list);
-    return !local;
+    return local;
+}
+// Signed subnets never overlap, so the text names one route.
+typedef char Subnet[sizeof ((MemberInfo *)0)->subnet];
+static Subnet routed[SLOTS];
+static int listed(Subnet *list, const char *cidr) {
+    for (int i = 0; i < SLOTS; i++)
+        if (*list[i] && !strcmp(list[i], cidr)) return 1;
+    return 0;
+}
+int subnet_routed(const char *cidr) { return listed(routed, cidr); }
+// Installed as its two halves. A whole one would take the place of the LAN's own route when the
+// device comes home, and macOS then has none left once the tunnel's is withdrawn.
+static int subnet_change(const char *operation, const char *cidr) {
+    uint32_t base, mask;
+    if (!private_subnet(cidr, &base, &mask)) return 0;
+    if (mask == UINT32_MAX) return network_change(operation, cidr, 0);
+    char half[2][24];
+    int bits = atoi(strchr(cidr, '/') + 1) + 1;
+    for (int i = 0; i < 2; i++) {
+        struct in_addr ip;
+        ip.s_addr = htonl(base | (i ? 1u << (32 - bits) : 0));
+        snprintf(half[i], sizeof *half, "%s/%d", inet_ntoa(ip), bits);
+    }
+    int first = network_change(operation, half[0], 0), second = network_change(operation, half[1], 0);
+    if (first && second) return 1;
+    if (!strcmp(operation, "add") && first != second) network_change("delete", half[second], 0);
+    return 0;
+}
+// A signed subnet gets an OS route while it is not local here. Called with every roster and
+// notice, so it follows the device between networks. Another owner of the same route is no
+// reason to end the session: the subnet stays unrouted and is tried again.
+void subnet_routes(const Policy *p, int me) {
+    static int refused;
+    Subnet want[SLOTS] = {{0}};
+    for (int i = 0; i < p->count; i++)
+        if (i != me && strcmp(p->info[i].subnet, "-") && !local_subnet(p->info[i].subnet))
+            memcpy(want[i], p->info[i].subnet, sizeof *want);
+    for (int i = 0; i < SLOTS; i++) {
+        if (!*routed[i] || listed(want, routed[i])) continue;
+        subnet_change("delete", routed[i]);
+        printf("Signed subnet %s is no longer routed\n", routed[i]);
+        *routed[i] = 0;
+    }
+    int failed = 0;
+    for (int i = 0; i < SLOTS; i++) {
+        if (!*want[i] || subnet_routed(want[i])) continue;
+        if (!subnet_change("add", want[i])) {
+            if (!refused) printf("Cannot route signed subnet %s; another route may own it\n", want[i]);
+            failed = 1;
+            continue;
+        }
+        int slot = 0;
+        while (*routed[slot]) slot++;
+        memcpy(routed[slot], want[i], sizeof *want);
+        printf("Signed subnet %s routed\n", want[i]);
+    }
+    refused = failed;
 }
 int retained(const Policy *a, int i, const Policy *b) {
     for (int j = 0; j < b->count; j++)
@@ -303,26 +366,21 @@ void apply_members(const Policy *old, int me, const Policy *next, int self) {
         if (j < 0 && pair_installed(i)) configure_peer(old->nodes + i, i, "-", 1, NULL);
         if (j < 0 || strcmp(old->nodes[i].ip, next->nodes[j].ip)) {
             snprintf(host, sizeof host, "%s/32", old->nodes[i].ip);
-            network_change("delete", host, 0);
+            change("delete", host, 0);
         }
-        if (routed_subnet(old, me, i) && (j < 0 || strcmp(old->info[i].subnet, next->info[j].subnet)))
-            network_change("delete", old->info[i].subnet, 0);
     }
     if (strcmp(old->nodes[me].ip, next->nodes[self].ip)) {
         // Linux drops device routes when the last local address disappears.
         snprintf(host, sizeof host, "%s/32", next->nodes[self].ip);
-        network_change("add", host, 1);
+        change("add", host, 1);
         snprintf(host, sizeof host, "%s/32", old->nodes[me].ip);
-        network_change("delete", host, 1);
+        change("delete", host, 1);
     }
     for (int j = 0; j < next->count; j++) {
         if (j == self) continue;
         int i = retained(next, j, old);
         snprintf(host, sizeof host, "%s/32", next->nodes[j].ip);
         if (i < 0 || strcmp(old->nodes[i].ip, next->nodes[j].ip)) add_route(host);
-        if (routed_subnet(next, self, j) && (i < 0 || strcmp(old->info[i].subnet, next->info[j].subnet) ||
-                                             !routed_subnet(old, me, i)))
-            add_route(next->info[j].subnet);
         if (i < 0 || !pair_installed(i)) continue;
         // A retained pair keeps its key; only a changed signed allowance is rewritten.
         int saved = exit_gateway;
@@ -332,6 +390,7 @@ void apply_members(const Policy *old, int me, const Policy *next, int self) {
         allowance(next, j, after, sizeof after);
         if (strcmp(before, after)) configure_peer(next->nodes + j, j, "-", 0, after);
     }
+    subnet_routes(next, self);
 }
 
 #ifndef AXIS_PACKET_FLOW
@@ -403,7 +462,7 @@ void outer_socket(int fd, int f) {
     CHECK(!setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, uplink_name, strlen(uplink_name) + 1), "cannot keep the uplink");
 #endif
 }
-// Member host routes, then each signed subnet that is not local here. The default routes wait
+// Member host routes, then the signed subnets. The default routes wait
 // for the exit's first authenticated pair and its DNS answer (exit_tick).
 void routes(const Policy *p, int me, char *private_seed) {
     exit_gateway = exit_member(p, me, options.selected);
@@ -420,9 +479,8 @@ void routes(const Policy *p, int me, char *private_seed) {
         char host[24];
         snprintf(host, sizeof host, "%s/32", p->nodes[i].ip);
         add_route(host);
-        if (routed_subnet(p, me, i)) add_route(p->info[i].subnet);
-        else if (strcmp(p->info[i].subnet, "-")) printf("Signed subnet %s is local here; not routed\n", p->info[i].subnet);
     }
+    subnet_routes(p, me);
     printf("Signed peer routes ready: %d members.\n", p->count);
 }
 // The exit's default routes and DNS, once its pair answers a DNS query through the tunnel.

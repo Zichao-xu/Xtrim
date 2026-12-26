@@ -17,6 +17,10 @@ class Device {
   bool get self => member['self'] as bool;
   bool get canExit => member['exit'] as bool;
 
+  /// The network behind it, and whether this Mac is on that range itself.
+  String? get subnet => member['subnet'] == '-' ? null : member['subnet'] as String?;
+  bool get subnetLocal => member['subnetLocal'] == true;
+
   Map<String, dynamic>? get _path => (peer?['paths'] as List? ?? [])
       .cast<Map<String, dynamic>>()
       .where((p) => p['state'] == 'up')

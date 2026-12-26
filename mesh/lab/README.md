@@ -20,7 +20,9 @@ The exit case makes A the gateway, with an outside host behind NAT and a LAN
 host on its signed subnet. B reaches A only through a router and its default
 route, chooses A as its exit and must keep its outer Mesh path on the uplink
 once the exit's default routes capture A's outer address. C routes the subnet
-without an exit and cannot reach the outside host. Withdrawing the roles
+without an exit and cannot reach the outside host. C then joins that LAN,
+keeps an unplugged port with its address, and meets a foreign route in the
+subnet's place, all without a restart. Withdrawing the roles
 blocks outside traffic and unroutes the subnet while members stay reachable.
 A build without the uplink binding fails this case: B loses its path to A.
 

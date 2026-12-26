@@ -43,44 +43,31 @@ xtrim mesh set-subnet MEMBER_IP 192.168.1.0/24 # or off
   member and no other signed subnet. Every member accepts that member as the
   source of the subnet and routes it through the tunnel, unless the subnet
   overlaps a network the device is attached to (for example, at home on the
-  same LAN). No device opt-in is needed.
+  same LAN). Every platform, phones included, checks this again every two
+  seconds, so the route follows a device that leaves or comes home without
+  reconnecting. Away from home on a network with the same range, the local
+  network wins; `subnetLocal` in `xtrim mesh peers --json` and the apps say
+  so. The route is installed as two halves, which leaves the LAN's own route
+  in place. If another program owns such a route, the subnet stays unrouted
+  and Mesh tries again. No device opt-in is needed.
 
 The gateway forwards only after its owner enables it. On OpenWrt run
 `xtrim gateway on` once after `xtrim join`: it opens UDP 42421 on WAN and, for
 this router's signed roles, forwarding to WAN with exit DNS (the exit role)
-and forwarding to LAN (a signed subnet). The service re-applies the roles at
+and access to LAN and the router's address on it (a signed subnet). The service re-applies the roles at
 every start; `xtrim gateway off` removes the rules. LAN hosts need no route:
 the router owns the member addresses. Other systems configure forwarding,
 NAT and TCP/UDP DNS on the member address at port 53 themselves.
 
-**Services on the gateway.** Forwarding to LAN reaches the hosts behind the
-router, not the router itself. Its dashboard on the LAN address, SSH and
-other local services pass the input chain, which stays at reject for Mesh,
-so a member sees "connection refused" while LAN hosts answer. To open one
-service to one member, add a rule from the Mesh zone (`axispq`, or your own
-zone that holds `axis0`); other services and WAN stay rejected:
-
-```sh
-uci batch <<'EOF'
-set firewall.dashboard_alice=rule
-set firewall.dashboard_alice.name='Dashboard for Alice'
-set firewall.dashboard_alice.src='axispq'
-set firewall.dashboard_alice.src_ip='10.77.0.2'
-set firewall.dashboard_alice.dest_ip='192.168.1.1'
-set firewall.dashboard_alice.proto='tcp'
-set firewall.dashboard_alice.dest_port='80'
-set firewall.dashboard_alice.target='ACCEPT'
-EOF
-uci commit firewall && fw4 reload
-```
-
-`src_ip` is the member address, which the tunnel accepts only from that
-member. `xtrim gateway` leaves the rule alone, so service restarts keep it.
-`uci delete firewall.dashboard_alice && uci commit firewall && fw4 reload`
-restores the previous input policy. Delete it before `xtrim gateway off`;
-otherwise fw4 warns and skips it while the zone is gone, and the next `xtrim
-gateway on` brings it back. `packages/scripts/gateway-input-lab.sh` checks
-these steps with the real fw4 in a disposable Linux guest.
+**The gateway itself.** Its address on a signed subnet belongs to that
+subnet, so members also reach the router's own services there: dashboard,
+SSH and any other port, as a device on the LAN does. The rule names the
+signed subnet only. It follows roster changes at the next service start and
+goes away with the subnet or `xtrim gateway off`. The router's member
+address, its addresses on other networks and WAN stay rejected. Sign a
+subnet only where every member may use that LAN, and keep passwords on the
+router's services. `packages/scripts/gateway-input-lab.sh` checks this with
+the real fw4 in a disposable Linux guest.
 
 **Outer route protection.** While an exit is chosen, Mesh keeps its own outer
 IPv4 sockets on the uplink found before the default routes appear: path

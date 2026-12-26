@@ -69,6 +69,22 @@ void main() {
     return service;
   }
 
+  testWidgets('a device shows the network behind it', (tester) async {
+    final json = state();
+    final member = (json['network'] as Map)['members'][0] as Map<String, dynamic>;
+    member['subnet'] = '192.168.1.0/24';
+    member['subnetLocal'] = false;
+    for (final (local, value) in [(false, 'Reachable'), (true, 'Local')]) {
+      member['subnetLocal'] = local;
+      await show(tester, json, language: 'en');
+      await tester.tap(find.text('10.0.0.2').first);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(Line, 'Local network 192.168.1.0/24'), findsOneWidget);
+      expect(find.text(value), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   test('status joins members with this network\'s tunnel', () {
     final s = Status(state());
     expect(s.devices.map((d) => d.ip), ['10.0.0.1', '10.0.0.2']);

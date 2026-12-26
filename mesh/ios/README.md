@@ -2,7 +2,8 @@
 
 The iOS adapter runs native Mesh and AXIS inside a Network Extension packet
 tunnel provider. It handles one managed format 7 network and routes only
-signed IPv4 member addresses unless the user selects an authorized
+signed IPv4 member addresses and the signed subnets behind them unless the
+user selects an authorized
 [exit](../../mesh/native/MANAGED.md#exit-and-subnet-authorization).
 
 - `flow.c`, `flow.h` and `inner.h` connect the Mesh poll loop to one packet interface.
@@ -40,6 +41,6 @@ sh mesh/ios/tests/traffic.sh "$PWD/mesh/native/build/pq/aarch64-linux-musl/xtrim
 ```
 
 TUN substitutes for the Apple packet interface. The test covers invalid
-input, admission, bidirectional traffic, restart and recovery, exit
-forwarding, handover, packet feedback, offline accounting, exit withdrawal
+input, admission, bidirectional traffic, restart and recovery, a gateway
+subnet at home and away, exit forwarding, handover, packet feedback, offline accounting, exit withdrawal
 and revocation.

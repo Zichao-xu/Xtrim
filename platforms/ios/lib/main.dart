@@ -79,6 +79,10 @@ typedef Device = ({
   bool active,
   int? latency,
   String? exitId,
+
+  /// The network behind it, and whether this device is on that range itself.
+  String? subnet,
+  bool subnetLocal,
 });
 
 class Dashboard extends StatefulWidget {
@@ -262,6 +266,8 @@ class _DashboardState extends State<Dashboard> {
               active: p['active'] == true,
               exitId: p['exitId'] as String?,
               latency: p['rtt'] as int?,
+              subnet: p['subnet'] as String?,
+              subnetLocal: p['subnetLocal'] == true,
             ),
         ];
         if (!connected || !devices.any((d) => d.ip == inspected)) {
@@ -684,7 +690,25 @@ class _DashboardState extends State<Dashboard> {
       );
   }
 
-  List<Line> deviceLines(Device d, void Function(String) act) {
+  List<Line> deviceLines(Device d, void Function(String) act) => [
+    if (d.subnet != null)
+      Line(
+        '局域网 ${d.subnet}',
+        text: d.subnetLocal
+            ? '当前网络也用这个网段，因此直接走本地网络。如果不在家，请换用蜂窝等其他网络再访问。'
+            : d.active
+            ? '可直接输入这个网段里设备的局域网 IP 访问。'
+            : '这台设备上线后，可直接输入局域网 IP 访问。',
+        value: d.subnetLocal
+            ? '走本地'
+            : d.active
+            ? '可访问'
+            : '离线',
+      ),
+    ...exitLines(d, act),
+  ];
+
+  List<Line> exitLines(Device d, void Function(String) act) {
     if (d.exitId == null || managed) return const [];
     final current = d.exitId == selected;
     return [
