@@ -1,0 +1,46 @@
+name: Windows driver
+on:
+  workflow_call:
+  pull_request:
+    paths: [axis.sh, .github/workflows/driver.yml, .github/workflows/release.yml, cli/package.sh]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      matrix:
+        include:
+          - { platform: x64, arch: amd64 }
+          - { platform: ARM64, arch: arm64 } # ARM64 assembly by the runner's LLVM clang (axis.vcxproj)
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh axis.sh
+        shell: bash
+      - uses: microsoft/setup-msbuild@v2
+      - name: NASM
+        shell: pwsh
+        run: |
+          choco install nasm -y --no-progress | Out-Null
+          "C:\Program Files\NASM" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: WDK present
+        shell: pwsh
+        run: Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Include" | Select-Object -ExpandProperty Name; Test-Path "C:\Program Files (x86)\Windows Kits\10\build"
+      - name: Build
+        working-directory: axis
+        run: msbuild platform\windows\kmod\axis.vcxproj /p:Configuration=Release /p:Platform=${{ matrix.platform }} /m /v:minimal
+      - name: INF check (the WDK's MSBuild InfVerif step cannot load its x86 DLL on this runner)
+        shell: pwsh
+        run: |
+          Set-Location axis
+          $iv = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Tools" -Recurse -Filter infverif.exe | Where-Object FullName -like "*\x64\*" | Select-Object -Last 1
+          & $iv.FullName /w /v platform\windows\kmod\${{ matrix.platform }}\Release\axis\axis.inf
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: driver-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            axis/platform/windows/kmod/${{ matrix.platform }}/Release/axis/axis.sys
+            axis/platform/windows/kmod/${{ matrix.platform }}/Release/axis/axis.inf
+            axis/platform/windows/kmod/${{ matrix.platform }}/Release/axis/axis.cat

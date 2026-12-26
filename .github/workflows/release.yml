@@ -15,7 +15,12 @@ jobs:
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
 
+  drivers:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/driver.yml
+
   programs:
+    needs: drivers
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
@@ -34,12 +39,15 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nasm
       - run: sh axis.sh
       - run: sh mesh/package.sh native/build/pq/packages "$(sh packages/version.sh)"
-      - name: Bundle the program with the published Windows drivers
+      - uses: actions/download-artifact@v4
+        with: { name: driver-amd64, path: out/drivers/amd64 }
+      - uses: actions/download-artifact@v4
+        with: { name: driver-arm64, path: out/drivers/arm64 }
+      - name: Bundle the program with matching Windows drivers
         working-directory: out
         run: |
-          sh ../packages/scripts/engine.sh
           bash ../cli/package.sh "$(sh ../packages/version.sh)"
-          rm axis-* client-darwin-*
+          rm -r drivers client-darwin-*
           sha256sum xtrim-*.zip > SHA256SUMS
       - name: Test the Linux bundle
         run: |
@@ -67,8 +75,9 @@ jobs:
         with: { name: programs, path: out }
       - run: |
           tag=v$(sh packages/version.sh)
-          gh release download "$tag" -D out -p Xtrim-iOS.ipa
+          gh release download "$tag" -D out -p Xtrim-iOS.ipa -p axis-kext-darwin-arm64.zip
+          unzip -tq out/axis-kext-darwin-arm64.zip
           (cd out && sha256sum * > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .)
-          rm out/Xtrim-iOS.ipa
+          rm out/Xtrim-iOS.ipa out/axis-kext-darwin-arm64.zip
           gh release upload "$tag" out/*
           for arch in arm64 amd64; do gh release delete-asset "$tag" "client-darwin-$arch" --yes; done

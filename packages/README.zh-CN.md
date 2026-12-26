@@ -4,6 +4,8 @@
 
 每个平台的压缩包都包含 `xtrim`，AXIS 引擎在其中。Linux 和 OpenWrt 也提供系统软件包。
 
+引擎、Windows 驱动和 Pro 使用的 Apple 芯片内核扩展均从 [axis.sh](../axis.sh) 指定的同一份源码编译。请配套使用同一版 Xtrim 的命令行程序和扩展。
+
 ## 安装
 
 每台设备只需配置一次。请先检查脚本，安装 wget 和 CA 证书后以 root 身份运行。

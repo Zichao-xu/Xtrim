@@ -16,6 +16,8 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
 make all test
+make -C axis/platform/macos/kext clean package check
+cp axis/platform/macos/kext/build/axis-kext-darwin-arm64.zip "$out/"
 bash cli/test-client.sh build
 for arch in arm64 x86_64; do
     sh mesh/native/darwin.sh $arch "$out/client-darwin-$(echo $arch | sed s/x86_64/amd64/)" "$version"
@@ -36,6 +38,6 @@ xcrun swift branding/GenerateAppIcon.swift --check
     unzip -p "build/Xtrim-Mesh-$version.0.0.zip" > "$out/Xtrim-iOS.ipa"
 )
 unzip -tq "$out/Xtrim-iOS.ipa"
-gh release create "$tag" -R "$repo" "$out"/client-darwin-* "$out/Xtrim-iOS.ipa" --draft \
+gh release create "$tag" -R "$repo" "$out"/client-darwin-* "$out/Xtrim-iOS.ipa" "$out/axis-kext-darwin-arm64.zip" --draft \
     --target "$(git rev-parse HEAD)" --title "Xtrim $tag" --notes-file "docs/releases/$tag.md"
 gh workflow run release.yml -R "$repo" --ref main

@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 core=../../axis/core
 out=build/pq/windows-$1
 mkdir -p "$out"
+version=${2:-dev}
 case "$1" in
     amd64) cpu=x86_64
  \
@@ -17,7 +18,6 @@ case "$1" in
        set -- "$core"/arch/aarch64/*-win64.S "$core/src/pq_asm.S" ;;
     *) exit 2 ;;
 esac
-version=${2:-dev}
 . ./program.sh
 zig cc -target "$cpu-windows-gnu" -O2 -s -Wall -Wno-pointer-sign -Werror=implicit-function-declaration \
     -D_WIN32_WINNT=0x0a00 \
