@@ -2,7 +2,7 @@
 # Put the pinned AXIS core in axis/. AXIS_REPO names another repository, such as a local checkout.
 set -eu
 cd "$(dirname "$0")"
-rev=0f0f631aec4ae1509466bf4e933571052526ab4e # the v60 to v62 core with the Windows endpoint fix, AXIS branch xtrim-63
+rev=6a698df79bf6296ab82b459b9b326062351198a2
 patch=$PWD/patches/axis-loss-link.patch # experimental loss repair, off by default: patches/README.md
 applied() { git -C axis apply --check -R "$patch" 2>/dev/null; }
 if [ "$(git -C axis rev-parse HEAD 2>/dev/null)" != "$rev" ]; then

@@ -25,6 +25,13 @@ route across all members. Update the service and driver together.
 The administrator grants roles in the signed roster. Every member receives
 the change with the next roster update. A role alone routes nothing.
 
+**Addresses.** Every member has its signed IPv4 address and an IPv6 address
+that every device computes from the signed roster (`member_ip6`): `fd`, 40
+bits of the network's identity, a zero subnet, then the first 64 bits of the
+node ID. It stays the same for as long as the member keeps its identity, and
+`xtrim mesh peers` shows it. Programs before 64 drop IPv6 from newer members.
+A system without IPv6 keeps the network and says so once in its log.
+
 ```sh
 xtrim mesh set-exit MEMBER_IP ENDPOINT_IPV4    # or off
 xtrim mesh set-subnet MEMBER_IP 192.168.1.0/24 # or off
@@ -34,10 +41,14 @@ xtrim mesh set-subnet MEMBER_IP 192.168.1.0/24 # or off
   service restarts and applies it. The choice stays in the device's private
   home; a roster cannot set it. Only a signed exit can be chosen, never the
   device itself. IPv4 beyond the members and system DNS then go through the
-  exit; IPv6 stays local. The default routes appear after the exit's
-  authenticated pair answers a DNS query through the tunnel. If the
-  administrator withdraws the role, IPv4 beyond the members stays blocked
-  until the device clears or changes its exit.
+  exit. The default routes appear after the exit's authenticated pair answers
+  a DNS query through the tunnel. IPv6 beyond the members follows once the
+  exit says that it forwards it, and stays local until then (blocked on
+  phones in a protected session). An exit says so while the file `exit6` is
+  in its home; `xtrim gateway` on OpenWrt keeps that file and translates the
+  members' addresses. If the administrator withdraws the role, or the exit
+  loses IPv6, that traffic stays blocked until the device clears or changes
+  its exit.
 - **Subnet.** A signed subnet is a private IPv4 network behind one member,
   inside one RFC 1918 block, written as its base address, overlapping no
   member and no other signed subnet. Every member accepts that member as the

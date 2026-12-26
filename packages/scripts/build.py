@@ -112,7 +112,8 @@ def main():
             router = Path(tmp) / (cpu + "-router")
             shutil.copytree(tree, router, symlinks=True)
             for script, path in (("xtrim.init", "etc/init.d/xtrim"),
-                                 ("gateway", "usr/lib/xtrim/gateway")):
+                                 ("gateway", "usr/lib/xtrim/gateway"),
+                                 ("hotplug", "etc/hotplug.d/iface/90-xtrim")):
                 dest = router / path
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / "openwrt" / script, dest)
