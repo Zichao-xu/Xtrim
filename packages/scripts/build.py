@@ -13,6 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "xtrim"
+POSTINST = str(ROOT / "postinst")
 ARCH = {"arm64": ("aarch64_cortex-a53", 183), "amd64": ("x86_64", 62)}
 FORMATS = ["deb", "rpm", "archlinux", "apk", "ipk"]  # no runtime dependencies (D017)
 NOTICES = ["AXIS", "BoringSSL", "OpenSSL", "mldsa-native", "mlkem-native", "musl", "libjuice", "miniupnpc"]
@@ -63,9 +64,8 @@ def package(cpu, tree, out, version, router=False):
     cfg = dict(name=NAME, arch=cpu, platform="linux", version=version, release="1",
                maintainer="Xtrim Packages <86253726+Zichao-xu@users.noreply.github.com>",
                description="Connects your devices over AXIS", license="MIT",
-               contents=contents, section="net", priority="optional", ipk=dict(arch=arch))
-    if router:
-        cfg["scripts"] = dict(postinstall=str(ROOT / "openwrt/postinst"))
+               contents=contents, section="net", priority="optional", ipk=dict(arch=arch),
+               scripts=dict(postinstall=POSTINST), archlinux=dict(scripts=dict(postupgrade=POSTINST)))
     config = tree.parent / "config.json"
     dest = out / "openwrt" if router else out
     dest.mkdir(exist_ok=True)
@@ -83,7 +83,7 @@ def package(cpu, tree, out, version, router=False):
     args = [arg for k, v in info.items() for arg in ("--info", f"{k}:{v}")]
     apk = os.getenv("APK", "apk")
     subprocess.run([apk, "mkpkg", "--compat", "3.0.0", "--files", tree,
-                    "--script", f"post-upgrade:{ROOT / 'openwrt/postinst'}",
+                    "--script", f"post-upgrade:{POSTINST}",
                     "--output", target, *args], check=True)
 
 

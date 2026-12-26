@@ -1,0 +1,10 @@
+#!/bin/sh
+# Every package runs this after an install or upgrade: a running service moves to the new program.
+# A stopped service stays stopped.
+[ -z "${IPKG_INSTROOT:-}" ] || exit 0
+if [ -x /etc/init.d/xtrim ]; then
+    # procd replaces the process only when the program file changed (see xtrim.init)
+    ! /etc/init.d/xtrim running || /etc/init.d/xtrim start
+elif [ -d /run/systemd/system ]; then
+    systemctl try-restart xtrim.service || : # no such unit before create or join
+fi

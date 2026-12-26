@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/../openwrt"
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-sed -e "s|/etc/xtrim|$d|g;s|/etc/init.d/xtrim|$d/service|g" postinst >"$d/post"
+sed -e "s|/etc/xtrim|$d|g;s|/etc/init.d/xtrim|$d/service|g" ../postinst >"$d/post"
 cat >"$d/service" <<'MOCK'
 #!/bin/sh
 case "$1" in
@@ -15,9 +15,6 @@ esac
 MOCK
 chmod +x "$d/service"
 touch "$d/running"
-sh "$d/post"
-test ! -f "$d/refreshed"
-touch "$d/managed"
 IPKG_INSTROOT=/staging sh "$d/post"
 test ! -f "$d/refreshed"
 rm "$d/running"
@@ -33,9 +30,10 @@ procd_open_instance() { :; }
 procd_set_param() { echo "$*" >>"$d/params"; }
 procd_close_instance() { :; }
 gateway_mock() { test "$1" = sync && echo sync >>"$d/sync"; }
-echo test >"$d/network"
+echo test >"$d/network"; touch "$d/managed"
 start_service
 test "$(cat "$d/sync")" = sync
+grep -qx "file /usr/lib/xtrim/xtrim" "$d/params" # without it procd keeps the old program after an upgrade
 # Exercise actual gateway configuration against an isolated fake firewall.
 sed -e "s|/etc/xtrim|$d|g;s|/usr/lib/xtrim/xtrim|$d/mesh|g;s|/etc/config/firewall|$d/firewall|g;s|/etc/init.d/xtrim|$d/service|g" gateway >"$d/gateway"
 touch "$d/firewall"
