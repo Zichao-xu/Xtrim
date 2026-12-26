@@ -249,6 +249,20 @@ static int child(char **v, char *out, size_t cap, int merge, int input) {
 #endif
 }
 static int run(char **v) { return child(v, NULL, 0, 0, -1); }
+#ifdef __APPLE__
+static int loaded(char *unit) {
+    static char quiet[1 << 16];
+    return !child(args("launchctl", "print", unit), quiet, sizeof quiet, 1, -1);
+}
+// bootout returns while the service is still stopping, and a start in that time is lost: wait for the
+// end. launchd kills a service that takes longer than 20 s (ExitTimeOut).
+static int unload(char *unit) {
+    if (loaded(unit) && run(args("launchctl", "bootout", unit)))
+        return 1;
+    for (int i = 0; i < 250 && loaded(unit); i++) usleep(100000);
+    return loaded(unit) ? error("the service did not stop") : 0;
+}
+#endif
 static int foreground(char **v) {
 #ifdef _WIN32
     return run(v);
@@ -338,11 +352,9 @@ static int service(char *cmd, char *name) {
         return eq(name, "xtrim") ? run(args("tail", "-n", "80", "/var/log/xtrim.log"))
                                 : run(args("/usr/bin/log", "show", "--last", "10m", "--predicate", "process == \"xtrim\""));
     if (eq(name, "xtrim")) { // launchd restarts a stopped service, so down unloads it until up or the next boot
-        char quiet[1 << 16];
-        int loaded = !child(args("launchctl", "print", unit), quiet, sizeof quiet, 1, -1);
         if (eq(cmd, "down"))
-            return loaded ? run(args("launchctl", "bootout", unit)) : 0;
-        if (!loaded)
+            return unload(unit);
+        if (!loaded(unit))
             return run(args("launchctl", "bootstrap", "system", SERVICE));
     }
     if (eq(cmd, "down"))
@@ -401,9 +413,7 @@ static int install_service(void) {
     if (!f || fputs(text, f) < 0 || fclose(f) || chmod(file, 0644))
         return error("cannot write the service definition");
 #ifdef __APPLE__
-    char quiet[4096]; // replace a previous definition; a missing one is not an error
-    child(args("launchctl", "bootout", "system/xtrim"), quiet, sizeof quiet, 1, -1);
-    return run(args("launchctl", "bootstrap", "system", (char *)file));
+    return unload("system/xtrim") || run(args("launchctl", "bootstrap", "system", (char *)file));
 #else
     return run(args("systemctl", "daemon-reload")) || run(args("systemctl", "enable", "xtrim.service")) ||
            run(args("systemctl", "restart", "xtrim.service"));

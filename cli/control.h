@@ -37,13 +37,12 @@ static int request_line(char *s, size_t cap) {
     return 0;
 }
 static int state(void) {
-    static char members[1 << 20], quiet[1 << 16];
+    static char members[1 << 20];
     int null = open("/dev/null", O_WRONLY); // the reply is the object alone, without diagnostics
     if (null >= 0)
         dup2(null, 2);
     int member = !child(args(self, "mesh", "peers", "--json"), members, sizeof members, 0, -1);
-    int running = !child(args("launchctl", "print", "system/xtrim"), quiet, sizeof quiet, 1, -1);
-    printf("{\"api\":%d,\"version\":\"%s\",\"running\":%s,\"network\":%s,\"tunnels\":", API, VERSION, running ? "true" : "false",
+    printf("{\"api\":%d,\"version\":\"%s\",\"running\":%s,\"network\":%s,\"tunnels\":", API, VERSION, loaded("system/xtrim") ? "true" : "false",
            member ? trim(members) : "null");
     report("status", "", NULL, 1);
     puts("}");
@@ -135,11 +134,9 @@ static int install_control(void) {
                     "<key>SockPathMode</key><integer>438</integer></dict></dict>\n</dict></plist>\n", f) < 0 ||
         fclose(f) || chmod(file, 0644))
         return error("cannot write the service definition");
-    child(args("launchctl", "bootout", "system/xtrim.control"), quiet, sizeof quiet, 1, -1);
-    if (run(args("launchctl", "bootstrap", "system", (char *)file)))
+    if (unload("system/xtrim.control") || run(args("launchctl", "bootstrap", "system", (char *)file)))
         return error("cannot start the app's service");
     // An update also moves the running network to the new program.
-    return access(SERVICE, F_OK) || child(args("launchctl", "print", "system/xtrim"), quiet, sizeof quiet, 1, -1)
-               ? 0 : service("restart", "xtrim");
+    return access(SERVICE, F_OK) || !loaded("system/xtrim") ? 0 : service("restart", "xtrim");
 }
 #endif
