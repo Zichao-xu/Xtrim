@@ -24,6 +24,6 @@ wget -O /tmp/xtrim-setup.sh https://zichao-xu.github.io/Xtrim/setup.sh && sh /tm
 | Alpine Linux | x86_64, aarch64 | `apk add xtrim` |
 | OpenWrt | x86_64, aarch64_cortex-a53 | `opkg install xtrim` 或 `apk add xtrim` |
 
-后续用系统包管理器更新。软件包无运行时依赖，需要 TUN 支持。数据保存在 `/var/lib/xtrim`，OpenWrt 使用 `/etc/xtrim`，另含 procd 服务和 `xtrim gateway`。
+后续用系统包管理器更新，正在运行的服务会自动重启。软件包无运行时依赖，需要 TUN 支持。数据保存在 `/var/lib/xtrim`，OpenWrt 使用 `/etc/xtrim`，另含 procd 服务和 `xtrim gateway`。
 
 macOS 和 Windows 用户请解压 ZIP，并将文件放在同一目录。直接下载的压缩包未签名，请对照 `SHA256SUMS` 校验。

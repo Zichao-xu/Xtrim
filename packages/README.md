@@ -22,7 +22,7 @@ It checks the public key, adds the repository and refreshes the index.
 | Alpine Linux | x86_64, aarch64 | `apk add xtrim` |
 | OpenWrt | x86_64, aarch64_cortex-a53 | `opkg install xtrim` or `apk add xtrim` |
 
-Later updates come through the same package manager. The packages have no runtime dependencies and need TUN. State lives in `/var/lib/xtrim`, on OpenWrt in `/etc/xtrim`. The OpenWrt package adds a procd service and `xtrim gateway`.
+Later updates come through the same package manager and restart a running service. The packages have no runtime dependencies and need TUN. State lives in `/var/lib/xtrim`, on OpenWrt in `/etc/xtrim`. The OpenWrt package adds a procd service and `xtrim gateway`.
 
 On macOS and Windows, unpack the release ZIP and keep its files together. Direct downloads are unsigned, check them against `SHA256SUMS`.
 

@@ -23,9 +23,13 @@ curl --retry 3 -fsSL "https://github.com/goreleaser/nfpm/releases/download/v2.45
 echo "$nfpm_sha  $work/nfpm.tgz" | sha256sum -c -
 tar -xzf "$work/nfpm.tgz" -C "$work/bin" nfpm
 sudo apt-get update -qq
-sudo apt-get install -y --no-install-recommends libarchive-tools
+sudo apt-get install -y --no-install-recommends libarchive-tools rpm pacman-package-manager
 sudo env NFPM="$work/bin/nfpm" APK="$work/bin/apk" python3 "$src/build.py" "$work/input" --tag "$version" --out "$work/out"
 sudo env APK="$work/bin/apk" bash "$src/check.sh" "$work/input" "$work/out"
+# An upgrade must replace the running program. The OpenWrt packages need a rootfs: see upgrade-lab.sh.
+for f in "$work/out/"xtrim*{"$(dpkg --print-architecture)".deb,"$arch".rpm,"$arch".pkg.tar.zst}; do
+    sudo bash "$src/upgrade-lab.sh" "$f" "$f"
+done
 
 # GitHub assets share a flat namespace. Keep Alpine and OpenWrt APKs distinct.
 mkdir native
