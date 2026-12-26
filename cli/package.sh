@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Bundle xtrim for each platform, on Windows with the driver AXIS published.
-# Run where packages/scripts/engine.sh put the drivers and the macOS job its client-darwin programs.
+# Run beside client-darwin-* and the drivers/ directory from this build.
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
 out=$PWD
@@ -13,20 +12,21 @@ for os in darwin linux windows; do
   for arch in amd64 arm64; do
     name=xtrim-$os-$arch
     dir=$stage/$name
+    mkdir "$dir"
     ext=
     if [[ "$os" == windows ]]; then
       ext=.exe
       sh "$src/../mesh/native/windows.sh" "$arch" "$version"
-      unzip -q "axis-$os-$arch.zip" -d "$stage"
-      mv "$stage/axis-$os-$arch" "$dir"
-      rm "$dir/axis.exe" # inside xtrim.exe
+      sdk="$src/../axis/core/build/sdk/wintun"
+      cp "$sdk/bin/$arch/wintun.dll" "drivers/$arch"/axis.{sys,inf,cat} "$dir/"
+      cp "$sdk/LICENSE.txt" "$dir/LICENSE-Wintun.txt"
+      cp "$src/../axis/platform/windows/kmod/"{install,uninstall}.ps1 "$dir/"
+      cp "$src/../mesh/native/README.md" "$dir/README.md"
       install -m 755 "$src/../mesh/native/build/pq/windows-$arch/xtrim.exe" "$dir/xtrim.exe"
       cp -R "$src/../mesh/native/notices" "$src/../mesh/native/NOTICE" "$dir/"
       for file in wintun.dll LICENSE-Wintun.txt axis.sys axis.inf axis.cat install.ps1 uninstall.ps1 README.md; do
         test -s "$dir/$file"
       done
-    else
-      mkdir "$dir"
     fi
     if [[ "$os" == darwin ]]; then
       install -m 755 "client-darwin-$arch" "$dir/xtrim"

@@ -26,7 +26,7 @@ once after `xtrim join` ([exits and gateway subnets](../mesh/native/README.md#ex
 Run `xtrim mesh` for usage and see the [Mesh guide](../mesh/native/README.md).
 The dashboard menu verifies a signed network, connects Mesh in the
 foreground and chooses this device's exit. On Windows keep `wintun.dll`
-next to `xtrim.exe`.
+next to `xtrim.exe`. The bundled Windows driver is test-signed and requires test mode, which reduces system protection. Use it only on test machines.
 
 ## Build from source
 

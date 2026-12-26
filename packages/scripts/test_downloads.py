@@ -64,6 +64,11 @@ class Downloads(unittest.TestCase):
                            input=json.dumps(release), text=True, cwd=tmp, check=True)
             self.assertEqual(list(Path(tmp).iterdir()), [])
 
+    def test_pro_driver(self):
+        name = "axis-kext-darwin-arm64.zip"
+        for zh in (False, True):
+            self.assertEqual(downloads("v57", self.assets + [name], zh).count(name), 1)
+
     def test_next(self):
         names = [n.replace("57.0.0", "58.0.0") for n in self.assets if not n.endswith(".dmg")]
         result = render("v58", names, "# Xtrim v58\n\nChanges")

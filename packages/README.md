@@ -40,13 +40,8 @@ If a package is missing or has no download label, publication stops with the dra
 
 The v58 tag is reserved for the Mac transition. Use v59 or higher for the next cross-platform release. Mac v57 checks this repository for updates. Mac v58 checks [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro). Keep the [transition DMG](https://github.com/Zichao-xu/Xtrim/releases/download/v58/Xtrim-macOS.dmg) available to users who missed v58 and reserve its filename for the native client.
 
-To move to a newer AXIS, change `rev` and its tag in `axis.sh` and the checksum in [engine.sh](scripts/engine.sh).
+Pin a tested AXIS commit in [axis.sh](../axis.sh). Xtrim builds its engine, Windows drivers and the optional Apple Silicon extension for Pro from that commit. No AXIS tag or release is required. Always pair the extension with the command line program from the same Xtrim release.
 
 ## Signing keys
 
 [keys.sh](keys.sh) created the keys, stored the private halves as secrets of the `github-pages` environment, which only `main` can use, and kept a copy in `~/.local/share/xtrim-keys`. Back that folder up. The public halves in [feeds](feeds) are what devices receive. The publisher checks every signature against them, so a wrong key stops the release.
-
-## Not switched yet
-
-- **WinGet:** `scripts/winget.py` and the open submission still describe the AXIS client.
-- **Engine updates:** none of its own. The engine is part of `xtrim` and moves with it.
