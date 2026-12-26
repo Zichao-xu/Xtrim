@@ -4,7 +4,7 @@
 
 - **关系：** Xtrim 之于 AXIS，相当于 Tailscale 之于 WireGuard。AXIS 提供协议、引擎和内核态、用户态两条数据通道；Xtrim 提供使用者需要的其余一切：组网、终端程序、各平台 App、后台服务和驱动的安装、软件包与更新。
 - **组成：** Xtrim 分为二进制和 App。二进制负责组网、连接、后台服务和更新，可以单独用在服务器和路由器上；App 只是它的界面，不另写一套逻辑。手机系统不允许 App 另带后台程序，因此把同一份代码编进 App。
-- **取用方式：** Xtrim 编译时带入最新发布的 AXIS，版本记在 `axis.sh`，发布时检查。升级的单位是整个 `xtrim`（2026-12-25）。
+- **取用方式：** `axis.sh` 固定经过验证的 AXIS 源码提交。引擎、Windows 驱动和供 Pro 使用的 Mac 内核扩展从同一提交编译，随 Xtrim 交付。
 - **命名：** 原来的 `axis` 客户端现在是 `xtrim`，组网也在其中（`xtrim mesh`，2026-12-25 由 `xtrim-mesh` 并入）；AXIS 的引擎 `axis-tun` 现在是 `axis`，也编在 `xtrim` 里（`xtrim axis`）。只有这一个文件。
 - **Mac：** 原生 Mac 版独立维护于 [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro)，只修严重问题。新的 Mac 版用 Flutter 开发，默认走用户态；内核驱动只放在 Pro。
 - **发版：** 普通版各平台一起发，Pro 独立发版。普通版共用一个版本号、一个发布页，步骤见 [packages](../packages/README.md)。
@@ -22,7 +22,7 @@
 | `app/` | 新的 Mac 版 App；主题、造型和标识直接引用手机 App 的代码，`sh app/build.sh` 构建 |
 | `mesh/connect/` | 找到对方并保持通路：探测外部地址、端口映射、打洞、ICE。只认识交给它的对端，不知道成员和名册，接口在 `connect.h` |
 | `mesh/` 其余部分 | 成员、地址、角色、签名名册、中继流、路由和出口；依赖 Connect，反过来不行。`mesh/ios` 供手机 App 编入 |
-| `packages/` | Linux 和 OpenWrt 安装包、软件源、WinGet |
+| `packages/` | Linux 和 OpenWrt 安装包、软件源 |
 | `platforms/` | 手机、平板和电视 App |
 
 ## 界面分工
@@ -40,5 +40,5 @@
 
 ## 还没做
 
-- **WinGet：** `packages/scripts/winget.py` 仍是 AXIS 的旧地址和旧文件名。只更新引擎的旧机制已删除（2026-12-25），升级单位是整个 `xtrim`。
+- **WinGet：** 已移除旧 AXIS 客户端的提交脚本，Xtrim 暂未接入。
 - **新的 Mac 版：** 只在本机构建，还没有签名和公开发布；添加设备要复制邀请码，设备名称只保存在本机。

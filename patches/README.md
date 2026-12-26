@@ -5,8 +5,10 @@
 ## axis-loss-link.patch
 
 Experimental loss repair (AXIS experiment E061, [issue 19](https://github.com/Zichao-xu/AXIS/issues/19)): coded
-repairs, resending and pacing below TCP. **Off by default**, and both ends must turn it on: an end without it
-drops the other's traffic.
+repairs, resending and pacing below TCP. **Off by default.** It works between two ends that both have it on. An end
+with it on says so once a second while it has traffic for a peer, and sends as usual until that peer answers, so one
+end may turn it on first and peers without it keep working. If a peer falls silent for 5 seconds it is sent to as
+usual again.
 
 One algorithm, `platform/kernel/klink.c`, serves every data path:
 
@@ -21,8 +23,8 @@ One algorithm, `platform/kernel/klink.c`, serves every data path:
 On Linux and macOS an empty file `link` in the mesh home (`/var/lib/xtrim`, `/etc/xtrim` on a router) sets
 `AXIS_LINK=1` for the engine at its next start, for services that pass no environment. Remove the file to turn it off.
 Checked in a Linux guest, userspace, with the phone harness of `mesh/ios/tests/traffic.sh` set to `AXIS_LINK=1`: with
-the file the engine has `AXIS_LINK=1` and pings pass both ways; without it the engine has none and every ping is lost.
-With the file and the phone off, the phone never verifies. The router home differs only in `mesh_home()`.
+the file the engine has `AXIS_LINK=1` and pings pass both ways. That check predates the exchange above. The router
+home differs only in `mesh_home()`.
 
 It costs about 14 MB for each peer with traffic, which may exceed an iPhone extension's limit with several peers.
 Lab, 100 Mbit/s and 120 ms round trip, TCP:
@@ -40,6 +42,10 @@ came in bursts the kernel path never sees. Same guest, fresh engines each run, 1
 20 to 77 Mbit/s (29 runs, median 67), without it in a test build 66 to 76 (10 runs, median 74), the kernel path 69 to
 76 (10 runs, median 72). On a clean path userspace with UDP GSO lost 3 to 5 small packets a run, without it none (4
 runs each). Real paths lose single packets, so "On" at 5% in userspace is without UDP GSO; the other cells are with it.
+With the exchange, Linux kernel, 100 Mbit/s, 80 ms round trip, 5% loss: 76 to 81 Mbit/s (3 runs each way), 75 to 83
+without the exchange, 0.6 to 0.8 with one end or neither on. Clean: 90 to 92 on and off. An arm64 OpenWrt exit with it
+on kept serving two members without it.
+
 On a real path the kernel version gained 3 to 5 times, unevenly, and small packets did not reliably improve.
 
 To change it, edit `axis/`, then write the difference from the pinned revision back to the patch.

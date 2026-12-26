@@ -17,39 +17,39 @@
 Connect your devices over a private network powered by [AXIS](https://github.com/Zichao-xu/AXIS). Choose which device routes your traffic.
 
 <!-- downloads -->
-[**v57** · Release notes](https://github.com/Zichao-xu/Xtrim/releases/tag/v57)
+[**v59** · Release notes](https://github.com/Zichao-xu/Xtrim/releases/tag/v59)
 
 ## Apps
 
-- Android 9+ (64-bit) · **[Universal (recommended)](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-Android.apk)** · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-Android-arm64.apk) · [x86_64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-Android-x86_64.apk)
-- iPhone / iPad (iOS 15+) · [IPA](https://github.com/Zichao-xu/Xtrim/releases/download/v57/Xtrim-iOS.ipa) · Self-signing required
+- Android 9+ (64-bit) · **[Universal (recommended)](https://github.com/Zichao-xu/Xtrim/releases/download/v59/Xtrim-Android.apk)** · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/Xtrim-Android-arm64.apk) · [x86_64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/Xtrim-Android-x86_64.apk)
+- iPhone / iPad (iOS 15+) · [IPA](https://github.com/Zichao-xu/Xtrim/releases/download/v59/Xtrim-iOS.ipa) · Self-signing required
 - macOS 14+ · Xtrim Pro · [Apple Silicon](https://github.com/Zichao-xu/Xtrim-Pro/releases/latest/download/Xtrim-macOS.dmg)
 
 ## Binaries
 
 **Command line (ZIP)**
 
-- Windows · [x64 (Intel / AMD)](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim-windows-amd64.zip) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim-windows-arm64.zip)
-- macOS · [Intel](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim-darwin-amd64.zip) · [Apple Silicon](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim-darwin-arm64.zip)
+- Windows · [x64 (Intel / AMD)](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim-windows-amd64.zip) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim-windows-arm64.zip)
+- macOS · [Intel](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim-darwin-amd64.zip) · [Apple Silicon](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim-darwin-arm64.zip)
 
 **Linux**
 
-- Debian / Ubuntu (DEB) · [x64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim_57.0.0-1_amd64.deb) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim_57.0.0-1_arm64.deb)
-- Fedora / RHEL (RPM) · [x64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim-57.0.0-1.x86_64.rpm) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim-57.0.0-1.aarch64.rpm)
-- Arch Linux (Pacman) · [x64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim-57.0.0-1-x86_64.pkg.tar.zst) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim-57.0.0-1-aarch64.pkg.tar.zst)
-- Alpine Linux (APK) · [x64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim_57.0.0-r1_x86_64.apk) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim_57.0.0-r1_aarch64.apk)
-- Portable (ZIP) · [x64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim-linux-amd64.zip) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/xtrim-linux-arm64.zip)
+- Debian / Ubuntu (DEB) · [x64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim_59.0.0-1_amd64.deb) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim_59.0.0-1_arm64.deb)
+- Fedora / RHEL (RPM) · [x64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim-59.0.0-1.x86_64.rpm) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim-59.0.0-1.aarch64.rpm)
+- Arch Linux (Pacman) · [x64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim-59.0.0-1-x86_64.pkg.tar.zst) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim-59.0.0-1-aarch64.pkg.tar.zst)
+- Alpine Linux (APK) · [x64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim_59.0.0-r1_x86_64.apk) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim_59.0.0-r1_aarch64.apk)
+- Portable (ZIP) · [x64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim-linux-amd64.zip) · [ARM64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/xtrim-linux-arm64.zip)
 
 **OpenWrt**
 
-- IPK (opkg) · [x86_64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/openwrt-xtrim_57.0.0-1_x86_64.ipk) · [aarch64_cortex-a53](https://github.com/Zichao-xu/Xtrim/releases/download/v57/openwrt-xtrim_57.0.0-1_aarch64_cortex-a53.ipk)
-- APK · [x86_64](https://github.com/Zichao-xu/Xtrim/releases/download/v57/openwrt-xtrim-57.0.0-r1_x86_64.apk) · [aarch64_cortex-a53](https://github.com/Zichao-xu/Xtrim/releases/download/v57/openwrt-xtrim-57.0.0-r1_aarch64_cortex-a53.apk)
+- IPK (opkg) · [x86_64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/openwrt-xtrim_59.0.0-1_x86_64.ipk) · [aarch64_cortex-a53](https://github.com/Zichao-xu/Xtrim/releases/download/v59/openwrt-xtrim_59.0.0-1_aarch64_cortex-a53.ipk)
+- APK · [x86_64](https://github.com/Zichao-xu/Xtrim/releases/download/v59/openwrt-xtrim-59.0.0-r1_x86_64.apk) · [aarch64_cortex-a53](https://github.com/Zichao-xu/Xtrim/releases/download/v59/openwrt-xtrim-59.0.0-r1_aarch64_cortex-a53.apk)
 
 [Linux & OpenWrt repositories](https://zichao-xu.github.io/Xtrim/)
 
 ## Checksums
 
-[Xtrim v57](https://github.com/Zichao-xu/Xtrim/releases/download/v57/SHA256SUMS) · [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro/releases/latest/download/SHA256SUMS)
+[Xtrim v59](https://github.com/Zichao-xu/Xtrim/releases/download/v59/SHA256SUMS) · [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro/releases/latest/download/SHA256SUMS)
 <!-- /downloads -->
 
 ## Build

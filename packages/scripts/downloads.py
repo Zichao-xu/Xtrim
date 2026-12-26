@@ -41,6 +41,10 @@ def downloads(tag, names, zh=False, home=False):
         sums = sums.replace("[SHA256SUMS]", f"[Xtrim {tag}]") + f" · [Xtrim Pro]({PRO}/SHA256SUMS)"
     elif "Xtrim-macOS.dmg" in remaining:
         mac = "- macOS 14+ · Xtrim Pro · " + link(label("Apple Silicon", "Apple 芯片"), "Xtrim-macOS.dmg") + "\n"
+    kext = "axis-kext-darwin-arm64.zip"
+    driver = ""
+    if kext in remaining:
+        driver = "\n- Xtrim Pro · " + link(label("Optional Apple Silicon kernel extension", "Apple 芯片可选内核扩展"), kext)
     guide = f"""## {label("Apps", "应用下载")}
 
 - Android 9+ ({label("64-bit", "64 位")}) · **{link(label("Universal (recommended)", "通用版（推荐）"), "Xtrim-Android.apk")}** · {link("ARM64", "Xtrim-Android-arm64.apk")} · {link("x86_64", "Xtrim-Android-x86_64.apk")}
@@ -51,7 +55,7 @@ def downloads(tag, names, zh=False, home=False):
 **{label("Command line", "命令行")} (ZIP)**
 
 - Windows · {pair("xtrim-windows-{}.zip", ("x64 (Intel / AMD)", "ARM64"))}
-- macOS · {pair("xtrim-darwin-{}.zip", ("Intel", label("Apple Silicon", "Apple 芯片")))}
+- macOS · {pair("xtrim-darwin-{}.zip", ("Intel", label("Apple Silicon", "Apple 芯片")))}{driver}
 
 **Linux**
 

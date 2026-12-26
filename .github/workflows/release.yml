@@ -1,4 +1,4 @@
-# Builds one release for every platform as a draft: started by hand on main, version from packages/version.sh.
+# Completes the draft that packages/mac.sh made with the macOS and iOS builds, and is started by it.
 # packages/publish.sh then signs the Android packages and publishes it.
 name: Release
 
@@ -11,43 +11,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  checks: # every test, and the iOS and Android packages
+  checks: # every test outside the Mac, and the Android packages
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
 
-  client-darwin:
+  drivers:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: sh axis.sh
-      - run: |
-          for arch in arm64 x86_64; do
-            sh mesh/native/darwin.sh $arch "$PWD/client-darwin-${arch/x86_64/amd64}" "$(sh packages/version.sh)"
-          done
-          python3 mesh/native/interop.py client-darwin-arm64
-          [ "$(lipo -archs client-darwin-amd64)" = x86_64 ]
-      - uses: actions/upload-artifact@v4
-        with: { name: client-darwin, path: client-darwin-* }
+    uses: ./.github/workflows/driver.yml
 
   programs:
-    needs: client-darwin
+    needs: drivers
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write # to read a draft
     steps:
       - uses: actions/checkout@v4
       - uses: mlugg/setup-zig@v2
         with: { version: 0.15.2 }
-      - uses: actions/download-artifact@v4
-        with: { name: client-darwin, path: out }
+      - name: Take the macOS programs from the draft of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=v$(sh packages/version.sh)
+          [ "$(gh release view "$tag" --json isDraft,targetCommitish -q '"\(.isDraft) \(.targetCommitish)"')" = "true $GITHUB_SHA" ]
+          gh release download "$tag" -D out -p 'client-darwin-*'
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nasm
       - run: sh axis.sh
       - run: sh mesh/package.sh native/build/pq/packages "$(sh packages/version.sh)"
-      - name: Bundle the program with the published Windows drivers
+      - uses: actions/download-artifact@v4
+        with: { name: driver-amd64, path: out/drivers/amd64 }
+      - uses: actions/download-artifact@v4
+        with: { name: driver-arm64, path: out/drivers/arm64 }
+      - name: Bundle the program with matching Windows drivers
         working-directory: out
         run: |
-          sh ../packages/scripts/engine.sh
           bash ../cli/package.sh "$(sh ../packages/version.sh)"
-          rm axis-* client-darwin-*
+          rm -r drivers client-darwin-*
           sha256sum xtrim-*.zip > SHA256SUMS
       - name: Test the Linux bundle
         run: |
@@ -73,15 +73,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: programs, path: out }
-      - uses: actions/download-artifact@v4
-        with: { name: ios, path: ios }
       - run: |
           tag=v$(sh packages/version.sh)
-          if git ls-remote --exit-code origin "refs/tags/$tag"; then
-            echo "$tag is already released" >&2
-            exit 1
-          fi
-          unzip -p ios/*.zip > out/Xtrim-iOS.ipa
-          unzip -tq out/Xtrim-iOS.ipa
+          gh release download "$tag" -D out -p Xtrim-iOS.ipa -p axis-kext-darwin-arm64.zip
+          unzip -tq out/axis-kext-darwin-arm64.zip
           (cd out && sha256sum * > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .)
-          gh release create "$tag" out/* --draft --target "$GITHUB_SHA" --title "Xtrim $tag" --notes-file "docs/releases/$tag.md"
+          rm out/Xtrim-iOS.ipa out/axis-kext-darwin-arm64.zip
+          gh release upload "$tag" out/*
+          for arch in arm64 amd64; do gh release delete-asset "$tag" "client-darwin-$arch" --yes; done

@@ -31,8 +31,8 @@ On macOS and Windows, unpack the release ZIP and keep its files together. Direct
 Xtrim clients ship together, independently of Xtrim Pro, under one version and one `vN` tag.
 
 1. Raise the version in [pubspec.yaml](../platforms/ios/pubspec.yaml), write separate English and Chinese notes in `docs/releases/vN.md` and `docs/releases/vN.zh-CN.md` without a download table and push to `main`. Refresh the Flutter lockfile in app/ and run make test.
-2. Start [Release](../.github/workflows/release.yml). It runs every check, builds all platforms from that commit and collects them in a draft.
-3. Run `sh packages/publish.sh` on the Mac that holds the Android key. It signs and uploads the Android packages, generates the [download guide](scripts/downloads.py) from the final draft assets, publishes the release and starts [Package feeds](../.github/workflows/feeds.yml), which signs the six Linux and OpenWrt repositories, installs from them and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online.
+2. Run `sh packages/mac.sh` on the Mac. It tests and builds the macOS programs and the iOS app there, puts them in a draft and starts [Release](../.github/workflows/release.yml), which runs the other checks and adds the other platforms from the same commit.
+3. When Release succeeds, run `sh packages/publish.sh` on the Mac that holds the Android key. It signs and uploads the Android packages, generates the [download guide](scripts/downloads.py) from the final draft assets, publishes the release and starts [Package feeds](../.github/workflows/feeds.yml), which signs the six Linux and OpenWrt repositories, installs from them and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online.
 
 After publication, [README downloads](../.github/workflows/downloads.yml) refreshes both homepages and both release guides from the latest stable release. The Mac app link on the homepages always points to the latest Xtrim Pro release.
 
@@ -40,13 +40,8 @@ If a package is missing or has no download label, publication stops with the dra
 
 The v58 tag is reserved for the Mac transition. Use v59 or higher for the next cross-platform release. Mac v57 checks this repository for updates. Mac v58 checks [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro). Keep the [transition DMG](https://github.com/Zichao-xu/Xtrim/releases/download/v58/Xtrim-macOS.dmg) available to users who missed v58 and reserve its filename for the native client.
 
-To move to a newer AXIS, change `rev` and its tag in `axis.sh` and the checksum in [engine.sh](scripts/engine.sh).
+Pin a tested AXIS commit in [axis.sh](../axis.sh). Xtrim builds its engine, Windows drivers and the optional Apple Silicon extension for Pro from that commit. No AXIS tag or release is required. Always pair the extension with the command line program from the same Xtrim release.
 
 ## Signing keys
 
 [keys.sh](keys.sh) created the keys, stored the private halves as secrets of the `github-pages` environment, which only `main` can use, and kept a copy in `~/.local/share/xtrim-keys`. Back that folder up. The public halves in [feeds](feeds) are what devices receive. The publisher checks every signature against them, so a wrong key stops the release.
-
-## Not switched yet
-
-- **WinGet:** `scripts/winget.py` and the open submission still describe the AXIS client.
-- **Engine updates:** none of its own. The engine is part of `xtrim` and moves with it.

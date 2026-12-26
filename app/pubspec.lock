@@ -15,7 +15,7 @@ packages:
       path: "../platforms/ios"
       relative: true
     source: path
-    version: "57.0.0+57"
+    version: "59.0.0+59"
   boolean_selector:
     dependency: transitive
     description:

@@ -142,7 +142,9 @@ static void outgoing_ip(uint8_t *buf, size_t n) {
     if (!kp) return;
     if (ul_on() && ul_takes(buf+AXIS_HDR_LEN,n)) {
         kl *l = ul_get(links+(peer-dev.peers),peer->hs.pub);
-        if (l) {
+        int ready = l ? kl_ready(l,now_ns()) : 0;
+        if (ready<0) link_run(peer);
+        if (ready>0) {
             axis_keypair_put(kp);
             kl_put(l,now_ns(),buf+AXIS_HDR_LEN,n); // refused: the queue is full
             link_run(peer);

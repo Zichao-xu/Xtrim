@@ -2,7 +2,7 @@
 # Put the pinned AXIS core in axis/. AXIS_REPO names another repository, such as a local checkout.
 set -eu
 cd "$(dirname "$0")"
-rev=90f1f9b5e19f68baf9274de6813114e2eb2b6b00 # v30
+rev=030e63a25b1e728a8a2968adb4483771b25e83f7
 patch=$PWD/patches/axis-loss-link.patch # experimental loss repair, off by default: patches/README.md
 applied() { git -C axis apply --check -R "$patch" 2>/dev/null; }
 if [ "$(git -C axis rev-parse HEAD 2>/dev/null)" != "$rev" ]; then
