@@ -153,6 +153,7 @@ int roster_poll(void) {
             sync_send(i, options.invitations ? 'I' : options.share ? 'S' : 'V', version(b.p.version), 0);
             if (options.redeem) sync_send(i, ready ? 'G' : 'E', version(b.p.version), 0);
         }
+        subnet_routes(&b.p, current); // the device may have moved to another network
         sync_state.notify = t + NOTICE_MS;
     }
     if (t >= sync_state.expires) sync_state.peer = -1;

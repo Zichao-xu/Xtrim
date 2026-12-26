@@ -132,6 +132,34 @@ while True:
         assert "axis" in route("c", "192.168.77.2") and not reach("c", "198.51.100.2")
         print("Signed subnet routed on C without an exit; outside stays unreachable", flush=True)
 
+        # C comes home and leaves again, without a restart. An unplugged port keeps its address.
+        def local(n):
+            rows = json.loads(run(n, "peers", "--json"))["members"]
+            return next(r["subnetLocal"] for r in rows if r["ip"] == ips["a"])
+        assert not local("c") and local("a")
+        cmd("ip", "-n", ns["c"], "link", "add", "home", "type", "veth", "peer", "plug")
+        cmd("ip", "-n", ns["c"], "addr", "add", "192.168.77.50/24", "dev", "home")
+        cmd("ip", "-n", ns["c"], "link", "set", "plug", "up")
+        cmd("ip", "-n", ns["c"], "link", "set", "home", "up")
+        wait(lambda: "192.168.77.0/24 is no longer routed" in log("c"))
+        assert "dev home" in route("c", "192.168.77.2") and local("c") and not ping("c", "c", "a")
+        cmd("ip", "-n", ns["c"], "link", "set", "plug", "down")
+        wait(lambda: reach("c", "192.168.77.2"))
+        assert "axis" in route("c", "192.168.77.2") and not local("c")
+        # Another program owns the second half: the session goes on and the subnet is tried again.
+        cmd("ip", "-n", ns["c"], "link", "set", "plug", "up")
+        wait(lambda: log("c").count("no longer routed") == 2)
+        cmd("ip", "-n", ns["c"], "route", "add", "192.168.77.128/25", "dev", "lo")
+        cmd("ip", "-n", ns["c"], "link", "del", "home")
+        wait(lambda: "Cannot route signed subnet 192.168.77.0/24" in log("c"))
+        time.sleep(5)
+        assert log("c").count("Cannot route") == 1 and not ping("c", "c", "a")
+        assert "axis" not in cmd("ip", "-n", ns["c"], "route", "show", "192.168.77.0/25")
+        cmd("ip", "-n", ns["c"], "route", "del", "192.168.77.128/25", "dev", "lo")
+        wait(lambda: reach("c", "192.168.77.2"))
+        print("Subnet route followed C home, away and past an unplugged port; a foreign route did not end the session",
+              flush=True)
+
         run("b", "exit", ips["a"])
         stop(b)
         b = tunnel("b", "connect")

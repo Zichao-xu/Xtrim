@@ -23,18 +23,26 @@ static __weak AxisTunnel *provider;
 static NSError *tunnelError(void) {
     return [NSError errorWithDomain:@"Xtrim" code:1 userInfo:nil];
 }
-static int settings(const char *ip, const char **hosts, int count, const char *dns) {
+// "address/bits", or a host address
+static NEIPv4Route *route(const char *cidr) {
+    NSArray *part = [@(cidr) componentsSeparatedByString:@"/"];
+    int bits = part.count > 1 ? [part[1] intValue] : 32;
+    struct in_addr mask = {htonl(UINT32_MAX << (32 - bits))};
+    return [[NEIPv4Route alloc] initWithDestinationAddress:part[0] subnetMask:@(inet_ntoa(mask))];
+}
+static int settings(const char *ip, const FlowMember *members, int count, const char *dns) {
     @autoreleasepool {
         AxisTunnel *t = provider;
         if (!t || t.stopping) return 0;
-        NSString *mask = @"255.255.255.255";
         NEPacketTunnelNetworkSettings *s = [[NEPacketTunnelNetworkSettings alloc]
             initWithTunnelRemoteAddress:@"127.0.0.1"];
         s.MTU = @(FLOW_MTU);
-        s.IPv4Settings = [[NEIPv4Settings alloc] initWithAddresses:@[@(ip)] subnetMasks:@[mask]];
+        s.IPv4Settings = [[NEIPv4Settings alloc] initWithAddresses:@[@(ip)] subnetMasks:@[@"255.255.255.255"]];
         NSMutableArray *routes = [NSMutableArray array];
-        for (int i=0; i<count; i++)
-            [routes addObject:[[NEIPv4Route alloc] initWithDestinationAddress:@(hosts[i]) subnetMask:mask]];
+        for (int i=0; i<count; i++) {
+            [routes addObject:route(members[i].ip)];
+            if (members[i].subnet && !members[i].local) [routes addObject:route(members[i].subnet)];
+        }
         if (dns) {
             [routes addObject:NEIPv4Route.defaultRoute];
             s.DNSSettings = [[NEDNSSettings alloc] initWithServers:@[@(dns)]];
@@ -59,17 +67,18 @@ static int settings(const char *ip, const char **hosts, int count, const char *d
     }
 }
 
-static void report(const char *ip, const char **hosts, const char **names,
-                   const int *active, int count, uint64_t rx, uint64_t tx,
-                   const char **exits, const char *selected, const char *version) {
+static void report(const char *ip, const FlowMember *members, int count, uint64_t rx, uint64_t tx,
+                   const char *selected, const char *version) {
     @autoreleasepool {
         NSMutableArray *peers = [NSMutableArray array];
         for (int i=0;i<count;i++) {
-            NSString *name = [NSString stringWithUTF8String:names[i]];
-            NSMutableDictionary *peer = [@{@"ip":@(hosts[i]), @"name":name ?: @"",
-                                            @"active":active[i] ? @YES : @NO} mutableCopy];
-            if (exits[i]) peer[@"exitId"] = @(exits[i]);
-            if (active[i] > 0) peer[@"rtt"] = @(active[i]);
+            FlowMember m = members[i];
+            NSString *name = [NSString stringWithUTF8String:m.name];
+            NSMutableDictionary *peer = [@{@"ip":@(m.ip), @"name":name ?: @"",
+                                            @"active":m.active ? @YES : @NO} mutableCopy];
+            if (m.exit) peer[@"exitId"] = @(m.exit);
+            if (m.active > 0) peer[@"rtt"] = @(m.active);
+            if (m.subnet) peer[@"subnet"] = @(m.subnet), peer[@"subnetLocal"] = m.local ? @YES : @NO;
             [peers addObject:peer];
         }
         NSDictionary *status = @{@"state":@"up", @"saved":@YES, @"ip":@(ip), @"peers":peers,

@@ -4,7 +4,7 @@
 static HANDLE engine, engine_input;
 static NET_LUID adapter;
 static MIB_UNICASTIPADDRESS_ROW added_address;
-static MIB_IPFORWARD_ROW2 installed_routes[2*SLOTS + 2];
+static MIB_IPFORWARD_ROW2 installed_routes[3*SLOTS + 2];
 static size_t route_count;
 static BOOL WINAPI mesh_ctrl(DWORD type) {
     stopping = 1;
@@ -135,12 +135,12 @@ static void launch(const Card *self, const char *priv) {
     snprintf(device, sizeof device, "%lu", index);
     printf("Started %s at %s/32\n", device, self->ip);
 }
-static void insert_route(MIB_IPFORWARD_ROW2 *r) {
-    CHECK(route_count < sizeof installed_routes / sizeof *installed_routes &&
-          !CreateIpForwardEntry2(r), "cannot reserve peer route");
+static int insert_route(MIB_IPFORWARD_ROW2 *r) {
+    if (route_count == sizeof installed_routes / sizeof *installed_routes || CreateIpForwardEntry2(r)) return 0;
     installed_routes[route_count++] = *r;
+    return 1;
 }
-static void network_change(const char *operation, const char *cidr, int local) {
+static int network_change(const char *operation, const char *cidr, int local) {
     char host[16];
     unsigned bits;
     SOCKADDR_INET ip = {.si_family = AF_INET};
@@ -153,7 +153,7 @@ static void network_change(const char *operation, const char *cidr, int local) {
         row.InterfaceLuid = adapter;
         row.Address = ip;
         row.OnLinkPrefixLength = bits;
-        CHECK(!(add ? CreateUnicastIpAddressEntry(&row) : DeleteUnicastIpAddressEntry(&row)), "cannot change member IP");
+        if (add ? CreateUnicastIpAddressEntry(&row) : DeleteUnicastIpAddressEntry(&row)) return 0;
         if (add) { added_address = row; wait_address(host); }
     } else if (add) {
         MIB_IPFORWARD_ROW2 row;
@@ -164,18 +164,19 @@ static void network_change(const char *operation, const char *cidr, int local) {
         row.NextHop.si_family = AF_INET;
         row.Protocol = MIB_IPPROTO_NETMGMT;
         row.Metric = 0;
-        insert_route(&row);
+        return insert_route(&row);
     } else {
         for (size_t i = 0; i < route_count; i++) {
             MIB_IPFORWARD_ROW2 *r = installed_routes + i;
             if (r->DestinationPrefix.Prefix.Ipv4.sin_addr.s_addr != ip.Ipv4.sin_addr.s_addr ||
                 r->DestinationPrefix.PrefixLength != bits) continue;
-            CHECK(!DeleteIpForwardEntry2(r), "cannot remove peer route");
+            int gone = !DeleteIpForwardEntry2(r);
             *r = installed_routes[--route_count];
-            return;
+            return gone;
         }
-        CHECK(0, "missing peer route");
+        return 0;
     }
+    return 1;
 }
 static int system_tool(const char *name, const char *const args[]) {
     char path[MAX_PATH];

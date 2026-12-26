@@ -16,13 +16,15 @@ static jstring text(const char *s) {
     return s ? (*e)->NewStringUTF(e, s) : NULL;
 }
 
-static int routes(const char *local, const char **hosts, int count, const char *dns) {
+static int routes(const char *local, const FlowMember *members, int count, const char *dns) {
     JNIEnv *e = worker.env;
-    if ((*e)->PushLocalFrame(e, count + 4) < 0) return 0;
+    if ((*e)->PushLocalFrame(e, count * 2 + 4) < 0) return 0;
     jclass string = (*e)->FindClass(e, "java/lang/String");
-    jobjectArray peers = (*e)->NewObjectArray(e, count, string, NULL);
-    for (int i = 0; peers && i < count; i++)
-        (*e)->SetObjectArrayElement(e, peers, i, text(hosts[i]));
+    jobjectArray peers = (*e)->NewObjectArray(e, count * 2, string, NULL);
+    for (int i = 0; peers && i < count; i++) {
+        (*e)->SetObjectArrayElement(e, peers, 2 * i, text(members[i].ip));
+        if (!members[i].local) (*e)->SetObjectArrayElement(e, peers, 2 * i + 1, text(members[i].subnet));
+    }
     int tun = peers ? (*e)->CallIntMethod(e, worker.service, worker.establish,
                                          text(local), peers, text(dns), FLOW_MTU) : -1;
     (*e)->PopLocalFrame(e, NULL);
@@ -33,14 +35,14 @@ static int routes(const char *local, const char **hosts, int count, const char *
     return ok;
 }
 
-static void report(const char *local, const char **hosts, const char **names,
-                   const int *active, int count, uint64_t rx, uint64_t tx,
-                   const char **exits, const char *selected, const char *version) {
+static void report(const char *local, const FlowMember *members, int count, uint64_t rx, uint64_t tx,
+                   const char *selected, const char *version) {
     JNIEnv *e = worker.env;
-    if ((*e)->PushLocalFrame(e, count * 3 + 2) < 0) { flow_stop(); return; }
+    if ((*e)->PushLocalFrame(e, count * 4 + 2) < 0) { flow_stop(); return; }
     for (int i = 0; i < count; i++) {
-        (*e)->CallVoidMethod(e, worker.service, worker.peer,
-                             text(hosts[i]), text(names[i]), active[i], text(exits[i]));
+        const FlowMember *m = members + i;
+        (*e)->CallVoidMethod(e, worker.service, worker.peer, text(m->ip), text(m->name), m->active,
+                             text(m->exit), text(m->subnet), (jboolean)m->local);
         if ((*e)->ExceptionCheck(e)) break;
     }
     if (!(*e)->ExceptionCheck(e))
@@ -56,7 +58,7 @@ JNIEXPORT void JNICALL Java_org_axisnetwork_xtrim_MeshService_runMesh(
     worker.env = e;
     worker.service = self;
     worker.establish = (*e)->GetMethodID(e, cls, "establish", "(Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;I)I");
-    worker.peer = (*e)->GetMethodID(e, cls, "peer", "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)V");
+    worker.peer = (*e)->GetMethodID(e, cls, "peer", "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Z)V");
     worker.snapshot = (*e)->GetMethodID(e, cls, "snapshot", "(Ljava/lang/String;Ljava/lang/String;JJ)V");
     if ((*e)->ExceptionCheck(e)) return;
     const char *path = (*e)->GetStringUTFChars(e, home, NULL);

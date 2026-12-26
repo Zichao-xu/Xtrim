@@ -1,6 +1,7 @@
 #!/bin/sh
 # Open this router for its signed roles only: the exit role forwards to WAN
-# with exit DNS, a signed subnet forwards to LAN. Leave other zones intact.
+# with exit DNS, a signed subnet opens all its addresses, this router's own
+# included. Leave other zones intact.
 set -eu
 umask 077
 home=/etc/xtrim
@@ -14,7 +15,7 @@ esac
 [ -z "$(uci changes firewall)" ] || die 'pending firewall changes'
 command -v fw4 >/dev/null || die 'requires OpenWrt fw4'
 # Own only named sections created by this command.
-sections='axispq_in axispq_zone axispq_lan axispq_wan axispq_dns axispq_dns_local'
+sections='axispq_in axispq_zone axispq_lan axispq_self axispq_wan axispq_dns axispq_dns_local'
 for key in $sections; do
     if uci -q get "firewall.$key" >/dev/null; then
         [ -f "$home/managed" ] || die "reserved section in use: $key"
@@ -100,6 +101,16 @@ set firewall.axispq_$zone.proto='all'
 set firewall.axispq_$zone.target='ACCEPT'
 RULES
     done
+    # The router's address in the subnet passes INPUT, not FORWARD.
+    [ "$4" = - ] || uci batch <<RULES || return 1
+set firewall.axispq_self=rule
+set firewall.axispq_self.name='Xtrim subnet on this router'
+set firewall.axispq_self.src='axispq'
+set firewall.axispq_self.family='ipv4'
+set firewall.axispq_self.dest_ip='$4'
+set firewall.axispq_self.proto='all'
+set firewall.axispq_self.target='ACCEPT'
+RULES
 }
 if ! configure "$@" || ! fw4 check >&2 || ! uci commit firewall >&2 || ! fw4 reload >&2; then
     rollback
@@ -112,6 +123,6 @@ case "$1" in
         "$service" restart >&2 || die 'cannot restart the Xtrim service'
         echo "Gateway on for signed role $3, subnet $4"
         [ "$4" = - ] ||
-            echo "Members reach the hosts on $4. Services on this router itself follow its input policy." ;;
+            echo "Members reach every address on $4, this router included." ;;
     off) rm -f "$home/managed" ;;
 esac

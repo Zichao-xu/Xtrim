@@ -577,6 +577,20 @@ class _NetworkPageState extends State<NetworkPage> {
             on: !service.busy && (used || d.online),
             onTap: () => _exit(s, d),
           ),
+        if (d.subnet != null)
+          Line(
+            t('局域网 ${d.subnet}', 'Local network ${d.subnet}'),
+            text: d.subnetLocal
+                ? t('当前网络也用这个网段，因此直接走本地网络。如果不在家，请换用其他网络再访问。', 'The current network uses the same range, so traffic stays local. If you are away from home, switch to another network.')
+                : d.online
+                ? t('可直接输入这个网段里设备的局域网 IP 访问。', 'Reach devices there by their local IP address.')
+                : t('这台设备上线后，可直接输入局域网 IP 访问。', 'Once this device is online, reach devices there by their local IP address.'),
+            value: d.subnetLocal
+                ? t('走本地', 'Local')
+                : d.online
+                ? t('可访问', 'Reachable')
+                : t('离线', 'Offline'),
+          ),
         if (d.peer != null) ...[
           Line(t('已接收', 'Received'), value: _size(d.received)),
           Line(t('已发送', 'Sent'), value: _size(d.sent)),

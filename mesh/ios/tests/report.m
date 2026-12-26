@@ -30,11 +30,11 @@ int main(void) {
     @autoreleasepool {
         Receiver *receiver = [Receiver new];
         provider = (id)receiver;
-        const char *hosts[] = {"192.0.2.2","192.0.2.3","192.0.2.4"};
-        const char *names[] = {"direct","authenticated","inactive"};
-        int active[] = {4,-1,0};
-        const char *exits[] = {"test-id",NULL,NULL};
-        report("192.0.2.1",hosts,names,active,3,1024,512,exits,exits[0],"test");
+        FlowMember members[] = {
+            {.ip="192.0.2.2", .name="direct", .active=4, .exit="test-id", .subnet="192.168.1.0/24"},
+            {.ip="192.0.2.3", .name="authenticated", .active=-1, .subnet="172.16.0.0/12", .local=1},
+            {.ip="192.0.2.4", .name="inactive"}};
+        report("192.0.2.1",members,3,1024,512,members[0].exit,"test");
         NSDictionary *s = [NSJSONSerialization JSONObjectWithData:receiver.snapshot options:0 error:NULL];
         NSArray *p = s[@"peers"];
         assert(p.count == 3);
@@ -45,6 +45,13 @@ int main(void) {
         assert([p[0][@"active"] boolValue] && [p[0][@"rtt"] intValue] == 4);
         assert([p[1][@"active"] boolValue] && !p[1][@"rtt"]);
         assert(![p[2][@"active"] boolValue] && !p[2][@"rtt"]);
+        assert([p[0][@"subnet"] isEqual:@"192.168.1.0/24"] && ![p[0][@"subnetLocal"] boolValue]);
+        assert([p[1][@"subnetLocal"] boolValue] && !p[2][@"subnet"] && !p[2][@"subnetLocal"]);
+        const char *cidr[] = {"192.0.2.2","192.168.1.0/24","172.16.0.0/12","10.0.0.0/8"};
+        NSArray *masks = @[@"255.255.255.255",@"255.255.255.0",@"255.240.0.0",@"255.0.0.0"];
+        for (int i=0;i<4;i++) assert([route(cidr[i]).destinationSubnetMask isEqual:masks[i]]);
+        assert([route(cidr[1]).destinationAddress isEqual:@"192.168.1.0"]);
+        puts("Provider routes: hosts and subnets passed");
         puts("Provider JSON: direct, authenticated and inactive flags passed");
     }
 }

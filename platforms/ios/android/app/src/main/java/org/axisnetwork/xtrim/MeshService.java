@@ -203,14 +203,18 @@ public final class MeshService extends VpnService {
     }
 
     // The C worker polls the detached TUN directly. Xtrim's transport must stay outside its own routes.
-    private int establish(String local, String[] peers, String dns, int mtu) {
+    private int establish(String local, String[] routes, String dns, int mtu) {
         try {
             if (protectedSession && (dns == null || pinned.isEmpty())) return -1;
             Builder vpn = new Builder().setSession("Xtrim").setMtu(mtu).addAddress(local, 32)
                 .addDisallowedApplication(getPackageName());
             // Android blocks an unconfigured address family unless explicitly allowed.
             if (!protectedSession) vpn.allowFamily(OsConstants.AF_INET6);
-            for (String ip : peers) vpn.addRoute(ip, 32);
+            for (String route : routes) {
+                if (route == null) continue;
+                String[] part = route.split("/");
+                vpn.addRoute(part[0], part.length > 1 ? Integer.parseInt(part[1]) : 32);
+            }
             if (dns != null) vpn.addRoute("0.0.0.0", 0).addDnsServer(dns);
             try (ParcelFileDescriptor tun = vpn.establish()) {
                 return tun == null ? -1 : tun.detachFd();
@@ -221,13 +225,17 @@ public final class MeshService extends VpnService {
     }
 
     private List<Map<String, Object>> peers = new ArrayList<>();
-    private void peer(String ip, String name, int latency, String exit) {
+    private void peer(String ip, String name, int latency, String exit, String subnet, boolean local) {
         Map<String, Object> item = new HashMap<>();
         item.put("ip", ip);
         item.put("name", name);
         item.put("active", latency != 0);
         if (latency > 0) item.put("rtt", latency);
         if (exit != null) item.put("exitId", exit);
+        if (subnet != null) {
+            item.put("subnet", subnet);
+            item.put("subnetLocal", local);
+        }
         peers.add(item);
     }
 

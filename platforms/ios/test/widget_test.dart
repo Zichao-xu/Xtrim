@@ -287,6 +287,58 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a device shows the network behind it and whether it applies', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    var active = true, local = false;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('xtrim/mesh'),
+      (call) async => {
+        'state': 'up',
+        'saved': true,
+        'ip': '192.0.2.1',
+        'peers': [
+          {
+            'name': 'Gateway',
+            'ip': '192.0.2.2',
+            'active': active,
+            'subnet': '192.168.1.0/24',
+            'subnetLocal': local,
+          },
+          {'name': 'Phone', 'ip': '192.0.2.3', 'active': true},
+        ],
+      },
+    );
+    await tester.pumpWidget(const XtrimApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Phone'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('局域网'), findsNothing);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    Future<void> shows(String value, String text) async {
+      await tester.tap(find.text('Gateway'));
+      await tester.pumpAndSettle();
+      final line = find.widgetWithText(Line, '局域网 192.168.1.0/24');
+      expect(tester.widget<Line>(line).value, value);
+      expect(tester.widget<Line>(line).text, contains(text));
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+    }
+
+    await shows('可访问', '局域网 IP 访问');
+    local = true;
+    await tester.pump(const Duration(seconds: 1));
+    await shows('走本地', '如果不在家');
+    local = active = false;
+    await tester.pump(const Duration(seconds: 1));
+    await shows('离线', '上线后');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'VPN without a report never implies zero members or an offline peer',
     (tester) async {

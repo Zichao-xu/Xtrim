@@ -2,6 +2,7 @@
 #include <iphlpapi.h>
 #include <netioapi.h>
 #define IFNAMSIZ (IF_MAX_STRING_SIZE + 1)
+#define IFF_RUNNING 0x40 // the list below holds only working adapters
 struct ifaddrs {
     struct ifaddrs *ifa_next;
     struct sockaddr *ifa_addr, *ifa_netmask;
@@ -30,7 +31,7 @@ static inline int getifaddrs(struct ifaddrs **list) {
             if (!it) { free(a); freeifaddrs(*list); return -1; }
             it->ifa_next = *list;
             *list = it;
-            it->ifa_flags = IFF_UP;
+            it->ifa_flags = IFF_UP | IFF_RUNNING;
             it->index = p->IfIndex;
             it->ifa_addr = (struct sockaddr *)&it->addr;
             it->ifa_netmask = (struct sockaddr *)&it->mask;
