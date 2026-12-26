@@ -110,12 +110,12 @@ void main() {
     await server.close();
   });
 
-  test('the state is read exactly as the program prints it', () async {
+  test('the state is read in any field order, below messages and with unknown fields', () async {
     final path = '${Directory.systemTemp.createTempSync('xt').path}/s';
     final server = await ServerSocket.bind(InternetAddress(path, type: InternetAddressType.unix), 0);
     server.listen(
       (c) => c.listen((_) {
-        c.write('Xtrim: cannot read membership\n{"version":"dev","running":false,"network":null,"tunnels":[]\n}\nexit 0\n');
+        c.write('Xtrim: cannot read {membership}\n{oops\n{"tunnels":[]\n,"network":null,"later":1,"running":false,"version":"62"}\nexit 0\n');
         c.close();
       }),
     );
@@ -123,8 +123,23 @@ void main() {
     await service.refresh();
     expect(service.installed, true);
     expect(service.status!.joined, false);
+    expect(service.unknown, false);
     await server.close();
   });
+
+  test('only newer programs are offered', () {
+    expect([for (final (a, b) in [('62', '61'), ('62', '62'), ('61', '62'), ('dev', '62'), ('62', null)]) isNewer(a, b)],
+        [true, false, false, false, false]);
+  });
+
+  for (final language in ['zh', 'en']) {
+    testWidgets('newer programs than this app knows leave the network alone ($language)', (tester) async {
+      await show(tester, state()..['api'] = 2, language: language);
+      expect(find.byType(OldAppPage), findsOneWidget);
+      expect(find.byType(InstallPage), findsNothing);
+      expect(tester.takeException(), null);
+    });
+  }
 
   for (final language in ['zh', 'en']) {
     testWidgets('every page fits the smallest window ($language)', (tester) async {
