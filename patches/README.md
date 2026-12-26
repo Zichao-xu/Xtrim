@@ -17,14 +17,14 @@ One algorithm, `platform/kernel/klink.c`, serves every data path:
 | Linux kernel | `platform/linux/kmod/link.c`, needs the driver built from this tree | `AXIS_LINK=1`, set by the engine in `/sys/module/axis/parameters/link` |
 | Linux and macOS userspace | `core/tools/axis.c` through `core/tools/ulink.h` | `AXIS_LINK=1` in the environment of `xtrim` |
 | iPhone and Android | `mesh/ios/flow.c` through `ulink.h` | `AXIS_LINK=1` in the process; the apps have no setting |
-| macOS kernel | `platform/macos/kext/link.c`, needs the driver built from this tree; compiled and simulated, never loaded | `AXIS_LINK=1`; with an older driver the engine says so and uses userspace |
+| macOS kernel | `platform/macos/kext/link.c`, needs the driver built from this tree; run on one Mac | `AXIS_LINK=1`; with an older driver the engine says so and uses userspace |
 | Windows kernel | Not bound: needs a new signed driver; `AXIS_LINK` has no effect | |
 
 On Linux and macOS an empty file `link` in the mesh home (`/var/lib/xtrim`, `/etc/xtrim` on a router) sets
 `AXIS_LINK=1` for the engine at its next start, for services that pass no environment. Remove the file to turn it off.
 Checked in a Linux guest, userspace, with the phone harness of `mesh/ios/tests/traffic.sh` set to `AXIS_LINK=1`: with
-the file the engine has `AXIS_LINK=1` and pings pass both ways. That check predates the exchange above. The router
-home differs only in `mesh_home()`.
+the file the engine has `AXIS_LINK=1` and pings pass both ways. That check predates the exchange above. With the
+exchange, `traffic.sh` passes with it on at both ends, at either end alone and at neither.
 
 It costs about 14 MB for each peer with traffic, which may exceed an iPhone extension's limit with several peers.
 Lab, 100 Mbit/s and 120 ms round trip, TCP:
@@ -46,6 +46,19 @@ With the exchange, Linux kernel, 100 Mbit/s, 80 ms round trip, 5% loss: 76 to 81
 without the exchange, 0.6 to 0.8 with one end or neither on. Clean: 90 to 92 on and off. An arm64 OpenWrt exit with it
 on kept serving two members without it.
 
-On a real path the kernel version gained 3 to 5 times, unevenly, and small packets did not reliably improve.
+Real path, macOS kernel driver to an arm64 OpenWrt exit, both kernel paths, about 20 ms round trip, TCP in Mbit/s, 4 runs
+each except where noted. The path itself lost nothing, so loss was added on the Mac, 2% each way:
+
+| | Off | On |
+|---|---:|---:|
+| 2% loss, download, CUBIC sender | 3.6 to 4.3 | 74 to 85 |
+| 2% loss, download, BBR sender | 84 to 100 | 66 to 85 |
+| 2% loss, upload | 4.0 to 5.3 | 35 to 43 |
+| Clean, download (2 runs off) | 110, 133 | 80 to 87 |
+| Clean, upload (2 runs off) | 51, 53 | 34 to 49 |
+
+On a clean path it costs about a quarter of the speed, and a BBR sender gains nothing at 2%. Turn it on only for a path
+that loses packets. Loss that a real path makes by itself, such as weak Wi-Fi or cellular, has not been measured with
+this version. An earlier kernel version gained 3 to 5 times there, unevenly, and small packets did not reliably improve.
 
 To change it, edit `axis/`, then write the difference from the pinned revision back to the patch.

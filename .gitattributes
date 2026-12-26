@@ -1,0 +1,2 @@
+# axis.sh applies these byte for byte, also on Windows
+*.patch -text
