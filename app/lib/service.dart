@@ -49,6 +49,9 @@ class Status {
 
   Map<String, dynamic>? get _network => json['network'] as Map<String, dynamic>?;
   String get version => json['version'] as String;
+
+  /// The contract the programs speak; the ones before it had no number and speak the first.
+  int get api => json['api'] as int? ?? 1;
   bool get running => json['running'] as bool;
   bool get joined => _network != null;
   String get network => _network?['network'] as String? ?? '';
@@ -77,6 +80,23 @@ class Status {
     ];
     return [...list.where((d) => d.self), ...list.where((d) => !d.self)];
   }
+}
+
+/// The object of a reply. Programs before api 1 may print messages above it.
+Map<String, dynamic>? readObject(String text) {
+  for (final start in RegExp(r'^\{', multiLine: true).allMatches(text)) {
+    try {
+      return jsonDecode(text.substring(start.start)) as Map<String, dynamic>;
+    } on FormatException {
+      continue;
+    }
+  }
+  return null;
+}
+
+bool isNewer(String? bundled, String? installed) {
+  final (a, b) = (int.tryParse(bundled ?? ''), int.tryParse(installed ?? ''));
+  return a != null && b != null && a > b;
 }
 
 /// A finished command: its exit code and everything it printed.
@@ -120,7 +140,11 @@ class Service extends ChangeNotifier {
   ({double down, double up})? rate;
   ({DateTime at, int received, int sent})? _sample;
 
-  bool get outdated => status != null && _bundled != null && _bundled != status!.version;
+  /// Whether this app brings newer programs. Another app may have installed newer ones than these.
+  bool get outdated => isNewer(_bundled, status?.version);
+
+  /// Whether the programs speak a contract this app does not know.
+  bool get unknown => (status?.api ?? 1) > 1;
 
   Future<void> start() async {
     computer = await host.invokeMethod<String>('computer') ?? computer;
@@ -187,9 +211,9 @@ class Service extends ChangeNotifier {
   Future<void> refresh() async {
     try {
       final text = (await (await open('state')).result).text;
-      final at = text.indexOf('{"version"'); // messages of the program may come first
-      if (at >= 0) status = Status(jsonDecode(text.substring(at)) as Map<String, dynamic>);
-      installed = at >= 0;
+      final json = readObject(text);
+      if (json != null) status = Status(json);
+      installed = json != null;
       _measure();
     } on SocketException {
       installed = false;

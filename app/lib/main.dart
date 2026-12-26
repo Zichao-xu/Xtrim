@@ -77,7 +77,7 @@ class _HomeState extends State<Home> {
   void _changed() {
     setState(() {});
     final s = service.status;
-    final ready = service.installed && (s?.joined ?? false);
+    final ready = service.installed && !service.unknown && (s?.joined ?? false);
     service.menu({
       'on': ready && s!.connected,
       'title': ready ? stateText(s!) : t('Xtrim 还没有设置', 'Xtrim is not set up'),
@@ -95,7 +95,7 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     final s = service.status;
-    final ready = service.loaded && service.installed;
+    final ready = service.loaded && service.installed && !service.unknown;
     final joined = ready && s!.joined;
     final target = service.target;
     final on = joined && s.connected && target == null;
@@ -109,6 +109,8 @@ class _HomeState extends State<Home> {
         ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
         : !service.installed
         ? InstallPage(service: service)
+        : service.unknown
+        ? const OldAppPage()
         : !joined
         ? StartPage(service: service)
         : NetworkPage(service: service);
@@ -237,6 +239,19 @@ class InstallPage extends StatelessWidget {
     lead: Lead(t('连接你的设备', 'Connect your devices')),
     note: t('安装后台服务，让这台 Mac 保持连接。\n安装时，Mac 会请你输入登录密码。', 'Install the background service to stay connected.\nYour Mac will ask for your login password.'),
     plate: Step(t('安装', 'Install'), run: () => attempt(context, service.install())),
+  );
+}
+
+/// Another app brought newer programs than this app can talk to. The network keeps running.
+class OldAppPage extends StatelessWidget {
+  const OldAppPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Frame(
+    shot: Shot.alone,
+    bar: const Place('Xtrim'),
+    lead: Lead(t('请更新 Xtrim', 'Update Xtrim')),
+    note: t('后台服务比这个 App 新。网络连接不受影响。', 'The background service is newer than this app. Your connection is not affected.'),
   );
 }
 

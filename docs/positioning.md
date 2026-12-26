@@ -8,6 +8,7 @@
 - **命名：** 原来的 `axis` 客户端现在是 `xtrim`，组网也在其中（`xtrim mesh`，2026-12-25 由 `xtrim-mesh` 并入）；AXIS 的引擎 `axis-tun` 现在是 `axis`，也编在 `xtrim` 里（`xtrim axis`）。只有这一个文件。
 - **Mac：** 原生 Mac 版独立维护于 [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro)，只修严重问题。新的 Mac 版用 Flutter 开发，默认走用户态；内核驱动只放在 Pro。
 - **发版：** 普通版各平台一起发，Pro 独立发版。普通版共用一个版本号、一个发布页，步骤见 [packages](../packages/README.md)。
+- **共用一个服务：** Mac 上只有一个后台服务，命令行和各个 App 都操作它，约定见 [Control API](control-api.md)。
 - **不做迁移：** 拆分后，现有设备重新组网一次，不留兼容代码。
 - **不变的标识：** 手机 App 和现有 Mac 版的系统标识，以及组网协议内部的标记。
 

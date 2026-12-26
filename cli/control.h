@@ -1,5 +1,6 @@
 // The app's way in. The app runs as an ordinary user and the engine as root, so launchd listens on
 // SOCKET and starts "xtrim control" for each connection, with the connection as stdin and stdout.
+// docs/control-api.md is the contract. Raise API only for a change that breaks existing clients.
 // A request is two lines, a command and its secret (a passphrase, a ticket or nothing). The reply is
 // the command's own output and a last line "exit N". Hanging up stops the command.
 #ifdef __APPLE__
@@ -8,6 +9,7 @@
 #include <pwd.h>
 #define SOCKET "/var/run/xtrim.sock"
 #define HOME "/Library/Xtrim"
+#define API 1
 
 // Administrators may already become root; nobody else may use the socket.
 static int administrator(void) {
@@ -36,9 +38,12 @@ static int request_line(char *s, size_t cap) {
 }
 static int state(void) {
     static char members[1 << 20], quiet[1 << 16];
+    int null = open("/dev/null", O_WRONLY); // the reply is the object alone, without diagnostics
+    if (null >= 0)
+        dup2(null, 2);
     int member = !child(args(self, "mesh", "peers", "--json"), members, sizeof members, 0, -1);
     int running = !child(args("launchctl", "print", "system/xtrim"), quiet, sizeof quiet, 1, -1);
-    printf("{\"version\":\"%s\",\"running\":%s,\"network\":%s,\"tunnels\":", VERSION, running ? "true" : "false",
+    printf("{\"api\":%d,\"version\":\"%s\",\"running\":%s,\"network\":%s,\"tunnels\":", API, VERSION, running ? "true" : "false",
            member ? trim(members) : "null");
     report("status", "", NULL, 1);
     puts("}");
@@ -88,7 +93,7 @@ static int control(void) {
     for (int i = 0; i < 5; i++) allowed |= n == 2 && eq(v[1], plain[i]);
     for (int i = 0; i < 2; i++) allowed |= n == 3 && eq(v[1], named[i]) && *v[2] != '-';
     if (!allowed)
-        rc = bad();
+        rc = error("unsupported request");
     else if (eq(v[1], "state"))
         rc = state();
     else if (eq(v[1], "revoke"))
@@ -111,6 +116,11 @@ static int install_control(void) {
     if (lstat(HOME, &st) || !S_ISDIR(st.st_mode) || st.st_uid || st.st_mode & 022 ||
         chmod(HOME, 0755)) // everyone may run it, whatever the caller's umask
         return error(HOME " must belong to root only");
+    // Several apps may bring this program. An older one must not replace a newer one.
+    char *const installed[] = {HOME "/xtrim", "version", NULL};
+    if (!access(*installed, X_OK) && !child((char **)installed, quiet, sizeof quiet, 0, -1) &&
+        !strncmp(quiet, "Xtrim ", 6) && atoi(VERSION) && atoi(quiet + 6) > atoi(VERSION))
+        return error("a newer Xtrim is already installed in " HOME);
     // rename keeps a running program intact
     if (run(args("/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "755", self, HOME "/xtrim.new")) ||
         rename(HOME "/xtrim.new", HOME "/xtrim"))

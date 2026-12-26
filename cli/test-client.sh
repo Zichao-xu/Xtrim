@@ -18,6 +18,12 @@ if [[ $(uname -s) == Linux ]]; then
   sudo bash cli/traffic.sh "$client/xtrim"
 else
   sudo /usr/bin/python3 cli/smoke.py "$client/xtrim"
+  # Installs the background service, so only on a disposable machine.
+  if [[ -n ${GITHUB_ACTIONS:-} ]]; then
+    numbered=$(mktemp -d)/xtrim # a development build has no version to compare
+    sh mesh/native/darwin.sh "$(uname -m)" "$numbered" 2
+    sudo /usr/bin/python3 cli/control_test.py "$numbered"
+  fi
 fi
 python3 cli/pairing_test.py "$client/xtrim"
 sudo /usr/bin/python3 cli/actions_test.py "$client/xtrim"
