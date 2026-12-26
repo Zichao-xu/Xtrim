@@ -19,4 +19,5 @@ test: axis
 	sh cli/test.sh
 	python3 mesh/tests/reasons.py
 	python3 -B packages/scripts/test_downloads.py
+	python3 -B packages/scripts/test_publish.py
 	cd mesh && python3 -m unittest discover -s tests

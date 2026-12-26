@@ -1,5 +1,5 @@
 # Completes the draft that packages/mac.sh made with the macOS and iOS builds, and is started by it.
-# packages/publish.sh then signs the Android packages and publishes it.
+# When it succeeds, that script continues with packages/publish.sh.
 name: Release
 
 on: workflow_dispatch
@@ -79,5 +79,7 @@ jobs:
           unzip -tq out/axis-kext-darwin-arm64.zip
           (cd out && sha256sum * > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .)
           rm out/Xtrim-iOS.ipa out/axis-kext-darwin-arm64.zip
-          gh release upload "$tag" out/*
-          for arch in arm64 amd64; do gh release delete-asset "$tag" "client-darwin-$arch" --yes; done
+          gh release upload "$tag" out/* --clobber # a rerun replaces what an interrupted one left
+          for f in $(gh release view "$tag" --json assets -q '.assets[].name' | grep '^client-darwin-'); do
+              gh release delete-asset "$tag" "$f" --yes
+          done

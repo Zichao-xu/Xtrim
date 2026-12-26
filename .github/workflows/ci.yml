@@ -3,9 +3,15 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**"]
   pull_request:
     branches: [main]
+    paths-ignore: ["docs/**"]
   workflow_call: # by the release, which ships the phone packages built here
+
+concurrency: # a newer push to a pull request replaces its running checks; other runs never cancel each other
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   xtrim: # the programs: client, Mesh and the pinned AXIS engine
@@ -21,6 +27,7 @@ jobs:
         with: { version: 0.15.2 }
       - run: make all test
       - run: bash cli/test-client.sh build
+        if: github.event_name != 'workflow_dispatch' # a release tests the bundle it ships instead
 
   mobile:
     name: ${{ matrix.target }}-build

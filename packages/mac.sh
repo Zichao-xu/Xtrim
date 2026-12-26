@@ -1,6 +1,7 @@
 #!/bin/sh
-# Start a release on this Mac: test and build the macOS programs and the iOS app here, because GitHub's
-# Mac runners queue too long, put them in a draft and start the Release workflow for everything else.
+# Release every platform from this Mac: test and build the macOS programs and the iOS app here, because GitHub's
+# Mac runners queue too long, put them in a draft, start the Release workflow for everything else and, when
+# it succeeds, sign and publish. Any failure stops before publication and leaves the draft.
 # Run on a clean checkout of main. FLUTTER names the pinned Flutter (see ci.yml) if it is not on PATH.
 set -eu
 cd "$(dirname "$0")/.."
@@ -40,4 +41,8 @@ xcrun swift branding/GenerateAppIcon.swift --check
 unzip -tq "$out/Xtrim-iOS.ipa"
 gh release create "$tag" -R "$repo" "$out"/client-darwin-* "$out/Xtrim-iOS.ipa" "$out/axis-kext-darwin-arm64.zip" --draft \
     --target "$(git rev-parse HEAD)" --title "Xtrim $tag" --notes-file "docs/releases/$tag.md"
-gh workflow run release.yml -R "$repo" --ref main
+url=$(gh workflow run release.yml -R "$repo" --ref main | grep /actions/runs/) run=${url##*/}
+echo "Waiting for $url"
+gh run watch "$run" -R "$repo" --exit-status --interval 20 >/dev/null || {
+    echo "Release failed. Nothing is public. Rerun its failed jobs, then: sh packages/publish.sh $run" >&2; exit 1; }
+sh packages/publish.sh "$run"

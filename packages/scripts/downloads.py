@@ -36,15 +36,10 @@ def downloads(tag, names, zh=False, home=False):
     mac = ""
     sums = link("SHA256SUMS", "SHA256SUMS")
     if home:  # The native Mac app is released by Xtrim Pro. Homepages always link its latest build.
-        remaining.discard("Xtrim-macOS.dmg")
         mac = f"- macOS 14+ · Xtrim Pro · [{label('Apple Silicon', 'Apple 芯片')}]({PRO}/Xtrim-macOS.dmg)\n"
         sums = sums.replace("[SHA256SUMS]", f"[Xtrim {tag}]") + f" · [Xtrim Pro]({PRO}/SHA256SUMS)"
-    elif "Xtrim-macOS.dmg" in remaining:
-        mac = "- macOS 14+ · Xtrim Pro · " + link(label("Apple Silicon", "Apple 芯片"), "Xtrim-macOS.dmg") + "\n"
-    kext = "axis-kext-darwin-arm64.zip"
-    driver = ""
-    if kext in remaining:
-        driver = "\n- Xtrim Pro · " + link(label("Optional Apple Silicon kernel extension", "Apple 芯片可选内核扩展"), kext)
+    driver = "\n- Xtrim Pro · " + link(label("Optional Apple Silicon kernel extension", "Apple 芯片可选内核扩展"),
+                                       "axis-kext-darwin-arm64.zip")
     guide = f"""## {label("Apps", "应用下载")}
 
 - Android 9+ ({label("64-bit", "64 位")}) · **{link(label("Universal (recommended)", "通用版（推荐）"), "Xtrim-Android.apk")}** · {link("ARM64", "Xtrim-Android-arm64.apk")} · {link("x86_64", "Xtrim-Android-x86_64.apk")}
@@ -110,10 +105,6 @@ if __name__ == "__main__":
         sys.exit("Incomplete release upload")
     tag, names = release["tagName"], [a["name"] for a in assets]
     if sys.argv[1:] == ["--readme"]:
-        # The legacy Mac updater requires a stable v58 in this repository.
-        # Its two files must not replace the cross-platform v57 download list.
-        if tag == "v58" and set(names) == {"Xtrim-macOS.dmg", "SHA256SUMS"}:
-            sys.exit(0)
         for zh, suffix in [(False, ""), (True, ".zh-CN")]:
             path = Path(f"README{suffix}.md")
             path.write_text(readme(path.read_text(), tag, names, zh))

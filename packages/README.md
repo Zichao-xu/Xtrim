@@ -31,10 +31,17 @@ On macOS and Windows, unpack the release ZIP and keep its files together. Direct
 Xtrim clients ship together, independently of Xtrim Pro, under one version and one `vN` tag.
 
 1. Raise the version in [pubspec.yaml](../platforms/ios/pubspec.yaml), write separate English and Chinese notes in `docs/releases/vN.md` and `docs/releases/vN.zh-CN.md` without a download table and push to `main`. Refresh the Flutter lockfile in app/ and run make test.
-2. Run `sh packages/mac.sh` on the Mac. It tests and builds the macOS programs and the iOS app there, puts them in a draft and starts [Release](../.github/workflows/release.yml), which runs the other checks and adds the other platforms from the same commit.
-3. When Release succeeds, run `sh packages/publish.sh` on the Mac that holds the Android key. It signs and uploads the Android packages, generates the [download guide](scripts/downloads.py) from the final draft assets, publishes the release and starts [Package feeds](../.github/workflows/feeds.yml), which signs the six Linux and OpenWrt repositories, installs from them and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online.
+2. Run `sh packages/mac.sh` on the Mac that holds the Android key. It tests and builds the macOS programs and the iOS app there, puts them in a draft, starts [Release](../.github/workflows/release.yml), which runs the other checks and adds the other platforms from the same commit, and waits for it.
+3. When Release succeeds, it continues with [publish.sh](publish.sh), which signs and uploads the Android packages, generates the [download guide](scripts/downloads.py) from the final draft assets, publishes the release and starts [Package feeds](../.github/workflows/feeds.yml), which signs the six Linux and OpenWrt repositories, installs from them and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online.
 
 After publication, [README downloads](../.github/workflows/downloads.yml) refreshes both homepages and both release guides from the latest stable release. The Mac app link on the homepages always points to the latest Xtrim Pro release.
+
+Nothing is public until `publish.sh` finishes. After a failure:
+
+- **On the Mac, after the draft exists:** delete the draft, then run `mac.sh` again.
+- **In Release:** rerun its failed jobs, then run `sh packages/publish.sh RUN`. It refuses a draft of another commit.
+- **While signing or uploading:** run `publish.sh` again. It replaces the Android packages.
+- **In Package feeds:** the release is public and the previous repositories stay online. Run `gh workflow run feeds.yml -f version=N`.
 
 If a package is missing or has no download label, publication stops with the draft intact. Update the guide when changing package formats or OS requirements.
 
