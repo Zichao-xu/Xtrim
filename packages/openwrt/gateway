@@ -110,6 +110,8 @@ case "$1" in
     on)
         touch "$home/managed"
         "$service" restart >&2 || die 'cannot restart the Xtrim service'
-        echo "Gateway on for signed role $3, subnet $4" ;;
+        echo "Gateway on for signed role $3, subnet $4"
+        [ "$4" = - ] ||
+            echo "Members reach the hosts on $4. Services on this router itself follow its input policy." ;;
     off) rm -f "$home/managed" ;;
 esac

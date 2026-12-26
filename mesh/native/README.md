@@ -53,6 +53,35 @@ every start; `xtrim gateway off` removes the rules. LAN hosts need no route:
 the router owns the member addresses. Other systems configure forwarding,
 NAT and TCP/UDP DNS on the member address at port 53 themselves.
 
+**Services on the gateway.** Forwarding to LAN reaches the hosts behind the
+router, not the router itself. Its dashboard on the LAN address, SSH and
+other local services pass the input chain, which stays at reject for Mesh,
+so a member sees "connection refused" while LAN hosts answer. To open one
+service to one member, add a rule from the Mesh zone (`axispq`, or your own
+zone that holds `axis0`); other services and WAN stay rejected:
+
+```sh
+uci batch <<'EOF'
+set firewall.dashboard_alice=rule
+set firewall.dashboard_alice.name='Dashboard for Alice'
+set firewall.dashboard_alice.src='axispq'
+set firewall.dashboard_alice.src_ip='10.77.0.2'
+set firewall.dashboard_alice.dest_ip='192.168.1.1'
+set firewall.dashboard_alice.proto='tcp'
+set firewall.dashboard_alice.dest_port='80'
+set firewall.dashboard_alice.target='ACCEPT'
+EOF
+uci commit firewall && fw4 reload
+```
+
+`src_ip` is the member address, which the tunnel accepts only from that
+member. `xtrim gateway` leaves the rule alone, so service restarts keep it.
+`uci delete firewall.dashboard_alice && uci commit firewall && fw4 reload`
+restores the previous input policy. Delete it before `xtrim gateway off`;
+otherwise fw4 warns and skips it while the zone is gone, and the next `xtrim
+gateway on` brings it back. `packages/scripts/gateway-input-lab.sh` checks
+these steps with the real fw4 in a disposable Linux guest.
+
 **Outer route protection.** While an exit is chosen, Mesh keeps its own outer
 IPv4 sockets on the uplink found before the default routes appear: path
 probes, member relay streams, TCP candidates and MQTT address exchange never
