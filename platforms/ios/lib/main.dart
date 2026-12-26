@@ -19,27 +19,34 @@ class XtrimApp extends StatelessWidget {
   const XtrimApp({super.key, this.tv = false});
   final bool tv;
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: plainLook,
-    builder: (context, plain, _) => MaterialApp(
-      title: 'Xtrim',
-      debugShowCheckedModeBanner: false,
-      locale: const Locale('zh', 'CN'),
-      supportedLocales: const [Locale('zh', 'CN')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: appearance(Brightness.light, plain: plain),
-      darkTheme: appearance(Brightness.dark, plain: plain),
-      builder: (_, child) => NavigationControls(
-        tv: tv,
-        child: Stage(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [child!, const _Island()],
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([plainLook, background]),
+    builder: (context, _) {
+      final plain = plainLook.value;
+      final drawing = plain ? Background.original : background.value;
+      return MaterialApp(
+        title: 'Xtrim',
+        debugShowCheckedModeBanner: false,
+        locale: const Locale('zh', 'CN'),
+        supportedLocales: const [Locale('zh', 'CN')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        themeMode: drawing == Background.accord
+            ? ThemeMode.light
+            : ThemeMode.system,
+        theme: appearance(Brightness.light, plain: plain, drawing: drawing),
+        darkTheme: appearance(Brightness.dark, plain: plain, drawing: drawing),
+        builder: (_, child) => NavigationControls(
+          tv: tv,
+          child: Stage(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [child!, const _Island()],
+            ),
           ),
         ),
-      ),
-      home: Dashboard(tv: tv),
-    ),
+        home: Dashboard(tv: tv),
+      );
+    },
   );
 }
 
@@ -404,6 +411,7 @@ class _DashboardState extends State<Dashboard> {
     (page) => Frame(
       shot: joined ? Shot.far : Shot.alone,
       bar: Place(joined ? network : 'Xtrim', back: true),
+      scene: Scene.settings,
       lead: const Lead('设置'),
       plate: Plate(
         purity ? '纯良模式' : '自动守护',
@@ -419,6 +427,34 @@ class _DashboardState extends State<Dashboard> {
         if (joined)
           Line('网络信息', icon: Icons.arrow_forward_rounded, onTap: choose),
         const LookChoice('简洁外观'),
+        if (!page.look.plain)
+          Line(
+            '背景',
+            value: page.look.background.label,
+            icon: Icons.arrow_forward_rounded,
+            onTap: () => open<void>(
+              (context) => Frame(
+                shot: Shot.far,
+                scene: Scene.settings,
+                bar: const Place('设置', back: true),
+                lead: const Lead('背景'),
+                rows: [
+                  for (final choice in Background.values)
+                    Line(
+                      choice.label,
+                      autofocus: choice == context.look.background,
+                      icon: choice == context.look.background
+                          ? Icons.check_rounded
+                          : null,
+                      onTap: () {
+                        chooseBackground(choice);
+                        Navigator.pop(context);
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
         if (core.isNotEmpty)
           Line('AXIS 核心', value: core.replaceFirst('-dirty', '（本地构建）')),
       ],
@@ -524,6 +560,7 @@ class _DashboardState extends State<Dashboard> {
           return Frame(
             shot: joined ? Shot.far : Shot.alone,
             bar: Place(joined ? network : 'Xtrim', back: true),
+            scene: Scene.guard,
             lead: const Lead('守护设置'),
             note:
                 error ??
@@ -613,6 +650,7 @@ class _DashboardState extends State<Dashboard> {
     (page) => Frame(
       shot: Shot.far,
       bar: const Place(network, back: true),
+      scene: Scene.network,
       lead: address.isEmpty ? Lead(label) : Lead(address, label: '本机地址'),
       note: hint,
       plate: address.isEmpty
@@ -925,6 +963,17 @@ class _DashboardState extends State<Dashboard> {
     Stage.of(context)?.show(
       on: connected,
       busy: state == 'starting' || state == 'stopping',
+      activity: state == 'starting'
+          ? Activity.starting
+          : !joined
+          ? Activity.alone
+          : state != 'up'
+          ? (standby ? Activity.home : Activity.off)
+          : !connected || !online
+          ? Activity.waiting
+          : level(up) > level(down)
+          ? Activity.send
+          : Activity.up,
       down: down,
       up: up,
     );

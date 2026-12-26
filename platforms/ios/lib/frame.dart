@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'look.dart';
+import 'motion.dart' show Reflection;
 import 'stage.dart';
 
 /// The one arrangement of every page, on every device. From top to bottom:
@@ -15,6 +16,7 @@ class Frame extends StatelessWidget {
   const Frame({
     super.key,
     required this.shot,
+    this.scene = Scene.dashboard,
     required this.bar,
     this.tools,
     this.lead,
@@ -27,6 +29,7 @@ class Frame extends StatelessWidget {
     this.heading,
   });
   final Shot shot;
+  final Scene scene;
 
   /// The bar, and what ends it on the right.
   final Widget bar;
@@ -62,6 +65,9 @@ class Frame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = ModalRoute.isCurrentOf(context) ?? true;
+    final drawing = current && context.look.background != Background.original
+        ? Stage.of(context)?.drawing
+        : null;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LayoutBuilder(
@@ -86,6 +92,27 @@ class Frame extends StatelessWidget {
               ),
             );
           }
+          if (drawing != null) {
+            if (drawing.scene != scene) drawing.clear();
+            drawing
+              ..scene = scene
+              ..barBottom = safe.top + _bar
+              ..hasRows = rows.isNotEmpty;
+            drawing.changed?.call();
+          }
+          Widget anchor(bool first, Widget child) => Builder(
+            builder: (context) {
+              if (drawing != null) {
+                if (first) {
+                  drawing.title = context;
+                } else {
+                  drawing.end = context;
+                }
+                drawing.changed?.call();
+              }
+              return child;
+            },
+          );
           Widget strip(List<Widget> children) => SizedBox(
             height: _bar,
             child: Row(children: children),
@@ -103,36 +130,43 @@ class Frame extends StatelessWidget {
                       left: indent,
                       right: edge(context),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ?lead,
-                        if (note.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 520),
-                              child: Text(
-                                note,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  height: 1.5,
-                                  color: warn
-                                      ? Theme.of(context).colorScheme.error
-                                      : context.muted,
+                    child: anchor(
+                      true,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ?lead,
+                          if (note.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 520,
+                                ),
+                                child: Text(
+                                  note,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    height: 1.5,
+                                    color: warn
+                                        ? Theme.of(context).colorScheme.error
+                                        : context.muted,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        if (field != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 520),
-                              child: field,
+                          if (field != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 520,
+                                ),
+                                child: field,
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -142,10 +176,12 @@ class Frame extends StatelessWidget {
                   padding: const EdgeInsets.only(left: indent, top: _gap),
                   child: plate,
                 ),
-              const SizedBox(height: 26),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: rows,
+              anchor(
+                false,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [const SizedBox(height: 26), ...rows],
+                ),
               ),
             ],
           );
@@ -337,13 +373,30 @@ class Lead extends StatelessWidget {
       final largest = unit.isEmpty
           ? 56.0
           : math.min(104.0, MediaQuery.sizeOf(context).height * .19);
-      return _figure(
+      final figure = _figure(
         context,
         (box.maxWidth / em).clamp(28.0, largest),
         text,
         label: label,
         unit: unit,
         lines: 2,
+      );
+      final light = Stage.of(context)?.drawing.light;
+      if (light == null ||
+          context.look.background != Background.accord ||
+          !TickerMode.valuesOf(context).enabled) {
+        return figure;
+      }
+      return RepaintBoundary(
+        child: ValueListenableBuilder(
+          valueListenable: light,
+          child: figure,
+          builder: (context, p, child) => ShaderMask(
+            shaderCallback: (r) => Reflection.heading(p, r),
+            blendMode: BlendMode.srcIn,
+            child: child,
+          ),
+        ),
       );
     },
   );
@@ -435,7 +488,26 @@ class Plate extends StatelessWidget {
   Widget build(BuildContext context) {
     final plain = context.look.plain;
     final edge = Frame.edge(context);
+    final drawing = Stage.of(context)?.drawing;
     final style = ButtonStyle(
+      backgroundBuilder:
+          quiet ||
+              busy ||
+              onTap == null ||
+              drawing == null ||
+              context.look.background == Background.original ||
+              !TickerMode.valuesOf(context).enabled
+          ? null
+          : (ctx, states, child) => RepaintBoundary(
+              child: CustomPaint(
+                painter: Reflection(
+                  drawing.light,
+                  context.look.background == Background.accord,
+                  Theme.of(context).brightness == Brightness.dark,
+                ),
+                child: child,
+              ),
+            ),
       minimumSize: const WidgetStatePropertyAll(Size(double.infinity, 60)),
       padding: WidgetStatePropertyAll(
         EdgeInsets.fromLTRB(18, 10, plain ? 18 : edge, 10),
@@ -495,6 +567,9 @@ class Plate extends StatelessWidget {
       padding: EdgeInsets.only(right: plain ? edge : 0),
       // One kind of button, so it keeps the focus when it turns quiet.
       child: FilledButton(
+        clipBehavior: style.backgroundBuilder == null
+            ? Clip.none
+            : Clip.antiAlias,
         // Pages that share the node share the button: a new one would not
         // know that it already has the focus, and would stay dark.
         key: focusNode == null ? null : GlobalObjectKey(focusNode!),

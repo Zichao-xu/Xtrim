@@ -23,6 +23,12 @@ static FlutterError *failure(NSString *code) {
     [[FlutterMethodChannel methodChannelWithName:@"xtrim/look" binaryMessenger:registrar.messenger]
         setMethodCallHandler:^(FlutterMethodCall *call, FlutterResult result) {
         NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+        if ([call.method isEqual:@"background"]) {
+            if ([@[@"original", @"register", @"accord"] containsObject:call.arguments])
+                [prefs setObject:call.arguments forKey:@"background"];
+            return result([prefs stringForKey:@"background"] ?: @"original");
+        }
+        if (![call.method isEqual:@"plain"]) return result(FlutterMethodNotImplemented);
         if ([call.arguments isKindOfClass:NSNumber.class])
             [prefs setBool:[call.arguments boolValue] forKey:@"plainLook"];
         result(@([prefs boolForKey:@"plainLook"]));

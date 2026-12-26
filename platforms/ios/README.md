@@ -18,6 +18,33 @@ Build 0.1.9 (10) displayed live peer hostnames on an iPhone. Paired
 members share system hostnames inside the tunnel. Names are labels only.
 Long-running background and cellular performance need further testing.
 
+## Local background trials
+
+On iOS and Android, **设置 → 背景** chooses 原版 (default), 折返 or 风与界面.
+简洁外观 hides the background and keeps the previous choice for when it
+is turned off. The setting stays on this device. 折返 follows system
+brightness. 风与界面 keeps the light mint palette.
+
+Both drawings run from the bundled files in `assets/motion/`. The overlay
+and navigation are the live Flutter pages. The renderer receives page state,
+available space, accessibility and lifecycle flags, and two rate levels from
+0 to 8. It receives no addresses, names, Wi-Fi identifiers or traffic content.
+Each renderer combines layout changes with the next animation frame, targeting
+60 frames per second. It sends pressure changes to visible title and action
+surfaces without a polling timer. Reduce Motion freezes the drawing. Leaving
+the app suspends it.
+
+Check both choices, the original and the plain look with `flutter test`.
+For a clean iOS simulator, target `test/motion_flow.dart` in the debug build
+and launch with `-joined YES`. The smoke test navigates settings, guard,
+network information and home using each live renderer. It does not start
+a tunnel. Use the default `lib/main.dart` entry point for delivery.
+
+For frame pacing, record **Animation Hitches** on the same physical phone
+and dashboard state before and after a change. Compare successive display
+times for the WebKit GPU surface, including the 95th percentile and longest
+interval. Flutter can skip frames when a reflection stays still.
+
 ## Larger windows and controllers
 
 Join with an invitation or reconnect with the saved identity. Once connected,

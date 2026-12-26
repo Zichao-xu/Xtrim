@@ -26,9 +26,17 @@ public final class MainActivity extends FlutterActivity {
 
     @Override public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        Background.register(engine);
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "xtrim/look")
             .setMethodCallHandler((call, reply) -> {
                 android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+                if (call.method.equals("background")) {
+                    if ("original".equals(call.arguments) || Background.supports(call.arguments))
+                        prefs.edit().putString("background", (String) call.arguments).apply();
+                    String name = prefs.getString("background", "original");
+                    reply.success(Background.supports(name) ? name : "original");
+                    return;
+                }
                 if (call.arguments instanceof Boolean)
                     prefs.edit().putBoolean("plainLook", (Boolean) call.arguments).apply();
                 reply.success(prefs.getBoolean("plainLook", false));

@@ -1,0 +1,713 @@
+<!doctype html>
+<html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>
+html, body, canvas { margin: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none }
+canvas { display: block }
+</style>
+<canvas aria-hidden="true"></canvas>
+<script>
+'use strict';
+// Source plate in 393 × 852 logical points. All geometry is resolved at draw time.
+const W=393,H=852, R=Math.PI/180;
+const mix=(a,b,t)=>a+(b-a)*t;
+const clamp=x=>Math.max(0,Math.min(1,x));
+const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
+function paper(n,dark){
+ const r=Math.round(dark?16+226*n:241-214*n);
+ const g=Math.round(dark?17+225*n:242-215*n);
+ const b=dark?Math.round(20+223*n):g+2;
+ return 'rgb('+r+','+g+','+b+')';
+}
+const standby=`                ///////
+               ///////
+              ///////
+             ///////
+            ///////
+           ///////
+///////////   ///////////////
+//////////      /////////////
+/////////      //////////////
+        ///////
+       ///////
+      ///////
+     ///////
+    ///////
+   ///////`;
+const online=`                ///////
+               ///////
+              ///////
+             ///////
+            /////// ____
+           ///////
+///////////   ///////////////
+//////////      /////////////
+/////////      //////////////
+        ///////
+       ///////
+      ///////
+     ///////
+    ///////
+   ///////`;
+// A beam is launched with a position and a velocity. No glyph follows a
+// predefined curve. Gravity, torque and impulse are integrated at 90 Hz.
+class Flight {
+ constructor(seed){
+  this.random=randomSource(seed);this.pool=[];this.clock=0;
+  this.beat=0;this.bow=0;this.acc=0;this.waves=[];this.path=0;
+  this.ax=0;this.ay=0;this.az=0;this.ra=0;this.rb=0;this.rc=0;
+  this.next=0;
+  this.release=0;this.velocity=0;this.until=0;this.levels=[0,0];this.reach=[0,0];
+ }
+ // Rates are the same eight steps as the dashboard, already quantized by Flutter.
+ // Crossing a step excites a single burst. Repeated updates cannot keep it open.
+ change(page,down,up,animate){
+   const changed=down!==this.levels[0]||up!==this.levels[1];
+   this.levels=[down,up];
+   if(!animate)this.reach=[down/8,up/8];
+   if(!animate||!paired(page)||!(down+up)){
+     this.preparing=0;
+     this.until=0;this.release=0;this.velocity=0;
+     this.pool.length=0;this.waves.length=0;
+   }else if(changed&&!this.preparing&&!this.pool.length&&this.clock>=this.until){
+     this.preparing=1;this.start=this.clock;
+     this.path=.16;this.bow=1;
+     this.done=0;
+     this.wake(18,-2,1160,page==='up'?1:-1);
+   }
+ }
+ // Build only the requested burst. Later steps have more live particles,
+ // so divide by cumulative work, keeping the final trail at 90 Hz.
+ prepare(page){
+   const now=this.clock;
+   this.clock=this.start;
+   const end=[0,32,47,58,68][this.preparing];
+   for(let i=this.done;i<end;i++)this.advance('home',true,.12,i<35?1/15:1/90);
+   this.start=this.clock;this.clock=now;
+   this.done=end;
+   if(end===68){
+     this.preparing=0;
+     this.next=now+.78;this.until=now+1.18;
+     this.wake(12,12,830,page==='send'?-1:1);
+     return true;
+   }
+   this.preparing++;
+   return false;
+ }
+ gauss(){const r=this.random;return (r()+r()+r()+r()-2)*1.53}
+ emit(arm,flow=1){
+   const r=this.random,ga=()=>this.gauss();
+   const theta=arm?-Math.PI*3/8:-Math.PI/12;
+   const a=Math.cos(theta)*flow,b=Math.sin(theta)*flow;
+   const offset=this.bow;
+   const lens=arm?this.ay:this.ax;
+   const lane=r()<.78;
+   const finger=Math.floor(r()*6)/5-.5;
+   const spread=lane?.14*ga()+finger:ga()*1.05;
+   const z=(lane?ga()*7+finger*65:ga()*68)+this.az*39,dist=361+(lane?4:16)*ga();
+   const impact=offset*(66+22*this.ax)+lens*29+ga()*(lane?2.2:13)+finger*22;
+   const scale=r(),w=scale<.78?.38+r()*.7:scale<.953?1.6+r()*1.8:6+r()*12;
+   const speed=(lane?180+12*r():149+112*r())*(1+this.path*.73);
+   const radius=impact+spread*60+this.ax*28, lateral=(impact-radius)/dist;
+   const p={x:-dist*a-radius*b,y:-dist*b+radius*a,z,
+    u:(a-b*lateral)*speed,v:(b+a*lateral)*speed,s:(-.49*z+ga()*(lane?3:13))*speed/dist,
+    arm,turn:offset,age:0,max:4.4,hit:false,size:w,mass:lane?.87+finger*.33:.4+scale*1.16,
+    spin:ga(),angle:ga()*.3,phase:r(),glint:r(),prev:new Float32Array(96),idx:0,num:0,flash:0,split:false};
+   this.pool.push(p)
+ }
+ wake(x,y,k,d=1){
+   this.waves.push({x,y,k,age:0,d});
+ }
+ burst(p,n){
+   const r=this.random;
+   for(let i=0;i<n;i++){
+    const a=r()*Math.PI*2,spread=135+r()*210;
+    this.pool.push({...p,u:p.u*.23+spread*Math.cos(a),v:p.v*.23+spread*Math.sin(a),
+     x:p.x,y:p.y,s:100+400*r(),mass:.18+.56*r(),age:0,max:.23+r()*.91,split:true,hit:true,
+     size:r()<.15?7+11*r():.4+r()*1.5,spin:r()*6-3,glint:r(),flash:1,idx:0,num:0,prev:new Float32Array(96)});
+   }
+ }
+ advance(page,ambient,pressure,h=1/90){
+   const r=this.random;this.clock+=h;
+   if(this.clock>=this.next){
+    this.next=this.clock+.52+1.34*r();this.ra=r()*2-1;this.rb=r()*2-1;this.rc=r()*2-1;
+   }
+   this.ax+=h*(this.ra-this.ax)*2.3;
+   this.ay+=h*(this.rb-this.ay)*1.96;
+   this.az+=h*(this.rc-this.az)*1.87;
+   this.path+=((paired(page)?.91:.16)-this.path)*h*4.25;
+   this.beat*=.967;
+   if(ambient){
+    this.acc+=h*(385+40*this.path+50*pressure+64*this.beat);
+    while(this.acc>=1){
+      this.acc--;
+      const total=this.levels[0]+this.levels[1];
+      const arm=r()<this.levels[0]/total;
+      this.emit(arm,arm?1:-1);
+    }
+   }
+   for(const wave of this.waves)wave.age+=h;
+   while(this.waves.length&&this.waves[0].age>.85)this.waves.shift();
+   const ps=this.pool;
+   const gravity=3350000+this.path*1520000+pressure*530000;
+   const n=ps.length;
+   for(let j=0;j<n;j++){
+    const p=ps[j];p.age+=h;
+    const {x,y,z,mass}=p;
+    const radius=x*x+y*y+.4*z*z;
+    const d=Math.sqrt(radius+39*39);
+    const pull=gravity/(d*d*d);
+    const spin=(0.24+.24*this.ay)*p.turn+(this.path-.5)*.33;
+    let fx=pull*(-x-y*spin),fy=pull*(-y+x*spin);
+    let fz=pull*(-.82*z+this.az*21);
+    const fall=12000/(12000+radius);
+    const fluct=this.clock*1.4;
+    // Rotational flow around an unsteady centre, with depth-dependent drag.
+    fx+=fall*(36*Math.cos(y*.048+fluct)-71*Math.sin(z*.024+fluct));
+    fy+=fall*(44*Math.sin(x*.027-fluct)+81*Math.cos(z*.045-fluct));
+    for(const w of this.waves){
+      const dx=x-w.x,dy=y-w.y;
+      const dist=Math.sqrt(dx*dx+dy*dy+z*z*.08+36);
+      const dd=(dist-510*w.age)/45;
+      if(Math.abs(dd)>3)continue;
+      const q=w.k*Math.exp(-dd*dd)*(1-w.age/.85)/(dist*mass);
+      fx+=q*(dx*.51-dy*.85*w.d);fy+=q*(dy*.51+dx*.85*w.d);
+      fz+=q*(z*.52+39);
+      p.flash=Math.min(1,p.flash+q*.012);
+    }
+    if(!p.hit&&d<79){
+      p.hit=true;p.flash=.49+this.path*.5;
+      p.s+=p.phase<.10?163:23*(p.glint-.5);
+      if(p.phase<.014+this.path*.01)this.burst(p,1+Math.floor(r()*3));
+    }
+    const k=h/Math.sqrt(mass);
+    p.u+=fx*k;p.v+=fy*k;p.s+=fz*k;
+    p.flash*=.96;
+    p.angle+=h*(p.spin*.42+spin*fall*4.7);
+    p.prev[p.idx++]=x;p.prev[p.idx++]=y;p.prev[p.idx++]=z;
+    if(p.idx>=96)p.idx=0;p.num=Math.min(p.num+1,32);
+    p.x+=p.u*h;p.y+=p.v*h;p.z+=p.s*h;
+   }
+   let m=0;
+   for(const p of ps)if(p.age<p.max&&p.z<337&&Math.abs(p.x)<508&&Math.abs(p.y)<533)ps[m++]=p;
+   ps.length=m;
+ }
+}
+function evolve(l,h){
+ const b=l.web;
+ for(let i=0;i<2;i++)b.reach[i]+=(b.levels[i]/8-b.reach[i])*h*8;
+ if(b.preparing)return;
+ const excited=paired(l.page)&&b.clock<b.until;
+ if(!excited&&!b.pool.length){b.clock+=h;return}
+ const k=excited?75:36;
+ b.velocity+=h*((Number(excited)-b.release)*k-1.92*Math.sqrt(k)*b.velocity);
+ b.release=clamp(b.release+h*b.velocity);
+ if(l.step%2)return;
+ const load=Math.tanh(l.nodes.reduce((a,x)=>a+Math.abs(x),0)*.123);
+ b.advance(l.page,excited,load);
+ if(b.pool.length&&!excited&&!b.landing)hitch(l,true);
+ if(!excited&&b.release<.002){b.pool.length=0;b.waves.length=0;b.release=0;b.velocity=0;for(const o of l.bodies)o.tether=null}
+}
+// Pick carriers at the two phase boundaries. Stable object references keep
+// glyphs attached to the very same moving point until the hand-off finishes.
+function hitch(l,landing){
+ const particles=l.web.pool;
+ const taken=new Set();
+ for(const o of l.bodies){
+   const u=o.i-10.5+(o.j<6?1:0),v=o.j-5.5;
+   const x=(u*17.2-34)*.61,y=((v*stepY-u*tilt)*17.2-9)*.55;
+   let best=Infinity,pick;
+   for(let i=o.key%4;i<particles.length;i+=4){
+     const pt=particles[i];
+     if(pt.split||pt.age+.55>pt.max||taken.has(pt)||pt.arm!==o.right)continue;
+     const scale=390/(390-pt.z);
+     const dx=pt.x*scale-x,dy=pt.y*scale-y;
+     const score=dx*dx+dy*dy+pt.z*pt.z*.095+Math.abs(pt.s)*4;
+     if(score<best){best=score;pick=pt}
+   }
+   if(pick)taken.add(pick);
+   o.tether=pick;
+ }
+ l.web.landing=landing;
+}
+function ignition(c,p,dark){
+ const [x,y,w,edge]=p.view;
+ c.save();
+ const scaleXY=w/16.5,zoom=w/17.2;
+ if(w<=0){c.restore();return}
+ c.translate(x+34*zoom,y+9*zoom);c.scale(scaleXY,scaleXY);
+ // Multiplication by neutral ink is equivalent to laying down black at
+ // the complementary opacity. Avoid reading the canvas for each stroke.
+ if(dark)c.globalCompositeOperation='lighter';
+ c.fillStyle=c.strokeStyle=dark?'rgb(219,219,220)':'black';
+ const opacity=dark?1:1-27/255;
+ const chars=[],trails=new Map();
+ const energy=smooth((p.web.release-.19)/.65);
+ const apertureY=(y+9*zoom-edge)/scaleXY;
+ const left=-(x+34*zoom)/scaleXY,right=left+state.width/scaleXY;
+ const bottom=(state.height-y-9*zoom)/scaleXY;
+ for(const b of p.web.pool){
+   if(!b.num)continue;
+   const scale=390/(390-b.z),a=b.x*scale,d=b.y*scale;
+   const aperture=d+apertureY;
+   const exposed=smooth((aperture-4)/70);
+   if(exposed===0)continue;
+   if(Math.abs(a)>435||Math.abs(d)>535)continue;
+   const fade=clamp(Math.min(1,b.age*4,(b.max-b.age)*3.1,(337-b.z)/120));
+   const hot=b.flash,depth=clamp(1.24-Math.abs(b.z)/200);
+   const gain=1.36*energy*fade*(.14+.54*b.glint+hot*.28)*(.48+.52*depth);
+   const size=b.size*scale;
+   const large=b.size>5;
+
+   const length=Math.round((b.split?9:b.glint<.38?8:b.glint<.8?17:31)*(.62+.5*p.web.reach[b.arm?0:1]));
+   const alpha=gain*(large?.095:b.size<1.2?.29:.22)*exposed*opacity;
+   if(b.size>2.6&&a>left-size*2&&a<right+size*2&&d<bottom+size*2)
+     chars.push({a,d,b,alpha:exposed*clamp(gain*(large?1.4:.74))*opacity,size:large?size*1.46:size*1.96});
+   // Group by optical weight. Clip only segments wholly beyond one
+   // screen edge, including trails whose head has left the viewport.
+   const width=(large?.9:b.size*(b.arm?.91:.48))*scale;
+   const weight=Math.max(1,Math.round(width*6)),density=Math.round(alpha*32*width*6/weight);
+   if(!density)continue;
+   const key=weight*64+density;
+   let line,pen=false,px=a,py=d;
+   for(let i=0;i<Math.min(length,b.num);i+=2){
+    const index=(b.idx+93-i*3)%96,s=390/(390-b.prev[index+2]);
+    const tx=b.prev[index]*s,ty=b.prev[index+1]*s;
+    if(ty+apertureY<(1-exposed)*18+3+b.glint*14)break;
+    if(Math.max(px,tx)<left-width||Math.min(px,tx)>right+width||Math.min(py,ty)>bottom+width)pen=false;
+    else {
+      if(!line){
+       line=trails.get(key);
+       if(!line)trails.set(key,line=new Path2D());
+      }
+      if(!pen)line.moveTo(px,py);
+      line.lineTo(tx,ty);pen=true;
+    }
+    px=tx;py=ty;
+   }
+ }
+ for(const [key,line] of trails){
+   c.lineWidth=Math.floor(key/64)/6;
+   c.globalAlpha=(key%64)/32;
+   c.stroke(line);
+ }
+ c.textAlign='center';c.textBaseline='middle';c.font='bold 30px Menlo, monospace';
+ for(const {a,d,b,alpha,size} of chars){
+   c.save();c.translate(a,d);
+   const theta=Math.atan2(b.v,b.u);
+   const phi=theta>1.57?theta-Math.PI:theta< -1.57?theta+Math.PI:theta;
+   c.rotate(.14*b.angle+.57*phi);
+   c.scale(size/30,size/30);c.globalAlpha=alpha;
+   const q=b.flash>.3?(b.phase>.5?'*':'/'):':--++//:XX=#'[Math.floor(b.phase*12)];
+   c.fillText(q,0,0);c.restore()
+ }
+ c.restore();
+}
+// The same objects survive all pages. Coordinates i,j in the source are
+// stable particle IDs. All forces are integrated in units of one type cell.
+const rest=standby.split('\n'), black=online.split('\n');
+const screens=['alone','off','home','starting','waiting','up','send'];
+const isState=name=>screens.includes(name);
+const paired=name=>name==='up'||name==='send';
+const shots={
+ home:[177,628,21.6,452.68],off:[177,628,21.6,452.68],
+ alone:[177,628,21.6,452.68],starting:[177,628,21.6,452.68],
+ up:[158,751,17.2,648],send:[158,751,17.2,648],waiting:[144,686,15.1,596],
+ guard:[150,773,15.2,712],settings:[166,743,17.4,639],network:[183,617,21.6,394]
+};
+function profile(page){
+ const active=paired(page)||page==='waiting';
+ const [x,y,w,edge]=shots[page],{start,room}=viewport(state);
+ const zoom=Math.min(state.width/W,room/(H-edge));
+ // Fit the destination in native points before starting the camera springs.
+ // The crop moves immediately to keep incoming labels clear.
+ return [
+   state.width/2+(x-W/2)*zoom,
+   start+room/2+(y-(H+edge)/2)*zoom,
+   w*zoom,start,+(page!=='alone'),active||page==='starting'?1:0,+active
+ ];
+}
+function randomSource(seed){
+ let x=seed>>>0;
+ return ()=>{x=(Math.imul(x,1664525)+1013904223)>>>0;return x/4294967296}
+}
+function typeBodies(r){
+ const list=[],byID=new Map();
+ for(const [j,row] of rest.entries())for(let i=0;i<Math.max(row.length,black[j].length);i++){
+   const glyph=row[i]||' ',active=black[j][i]||' ';
+   if(active===' '&&glyph===' ')continue;
+   const right=j<6||j<9&&i>12;
+   const arm=j<6||j>=9;
+   const bend=arm?i+j-(right?16:17):j-6;
+   const mark=glyph===' '&&active==='_';
+   const dir=right?1:-1,across=right?bend:arm?6-bend:2-bend;
+   const dist=arm?(right?5-j:j-9)*1.72+.47*across:
+                     (right?i-14:10-i)+.66*across;
+   const pos=clamp((11+dir*(1.1+dist*.92))/22)*21.9999;
+   const key=j*64+i;
+   const cell={i,j,glyph,active,right,arm,bend,dir,pos,mark,key,links:[],
+     weight:.53+.9*r(),curl:r()*2-1,grain:r(),dx:0,dy:0,vx:0,vy:0,angle:0,va:0,heat:0};
+   // Neighbours that share an edge bind more strongly than diagonal pairs.
+   for(const [other,k] of [[-1,1],[-64,.58],[-63,1]]){
+     const n=byID.get(key+other);
+     if(n&&n.right===right&&!mark&&!n.mark){n.links.push([cell,k]);cell.links.push([n,k])}
+   }
+   byID.set(key,cell);list.push(cell);
+ }
+ return list;
+}
+class Live{
+ constructor(seed,page){
+  this.r=randomSource(seed);this.step=0;this.time=0;this.page=page;
+  this.view=profile(page);this.goal=this.view.slice();
+  this.event={start:-3,origin:this.view.slice()};
+  this.nodes=new Float64Array(23);this.speed=new Float64Array(23);
+  this.next=.54;this.side=1;this.keys=[];this.bodies=typeBodies(this.r);
+  this.gusts=[];this.viewVel=new Float64Array(3);this.web=new Flight(Math.floor(this.r()*4294967295));
+ }
+ push(strength=1,where=16,span=.32){
+  const pos=Math.max(0,Math.min(22,where));
+  this.keys.push({at:this.time,strength,pos,span});
+ }
+ // A vortex imparts velocity, not a target trajectory. Body mass, its
+ // neighbours and the recovery springs determine the result thereafter.
+ gust(x,y,k,radius=5){
+  this.gusts.push({x,y,k,radius,t:this.time});
+ }
+ set(to,pop=false){
+  if(to===this.page)return;
+  this.event={start:this.time,origin:this.view.slice()};
+  this.page=to;this.goal=profile(to);this.view[3]=this.goal[3];
+
+  this.web.beat=1;
+  // Navigation changes the support and injects shear. Never clear the integrator.
+  this.side=to==='send'?-1:1;
+  const release=pop||to==='home';
+  this.gust(release?-1.7:4.4,release?2:0,(release?-1:1)*(paired(to)?.85:.45),7.5);
+  this.push((paired(to)?.88:.42),this.side>0?15:7,.34);
+  if(!isState(to)||release||to==='up')this.push(.36,this.side>0?6:16,.19);
+  this.next=this.time+(to==='home'?1.19:to==='starting'?.65:paired(to)?.8:1.45);
+ }
+ tick(){
+  const h=1/180;this.time=++this.step/180;
+  const e=this.event,t=this.time-e.start;
+
+  for(let i=0;i<3;i++){
+    const q=this.goal[i]-this.view[i],z=this.viewVel[i];
+    this.viewVel[i]+=h*(180*q-25*z);
+    this.view[i]+=this.viewVel[i]*h;
+  }
+
+  for(let i=4;i<7;i++)this.view[i]=mix(e.origin[i],this.goal[i],smooth((t-.035)/.54));
+  if(this.time>=this.next){
+    const page=this.page,busy=page==='starting',flow=paired(page),idle=page==='home';
+    const sign=page==='alone'||busy||page==='waiting'?1:this.side;
+    const origin=11+sign*((flow?7:2.1)+3.3*this.r());
+    const strength=(busy?1.12:flow?1.12:idle?.76:.46)*(.73+.5*this.r());
+    if(busy)this.push(strength*.47,origin,.24+.2*this.r());
+    if(idle)this.push(.21+this.r()*.095,13+this.r()*2,.30);
+    if(!idle&&!busy&&isState(page))this.push(.16+this.r()*.06,origin,.31);
+    this.next=this.time+(busy?.63:flow?.92:idle?1.72:2.44)+this.r()*(flow?.45:1.48);
+    if(!flow&&!busy)this.side*=-1;
+  }
+  const x=this.nodes,v=this.speed,linked=+paired(this.page);
+  while(this.keys.length&&this.time-this.keys[0].at>.6)this.keys.shift();
+  for(let i=0;i<x.length;i++){
+    const a=i===11?linked:1;
+    const d=(i?x[i-1]-x[i]:0)+(i+1<x.length?x[i+1]-x[i]:0);
+    let push=0;
+    for(const k of this.keys){
+      const tau=(this.time-k.at)/k.span,r=Math.abs(i-k.pos);
+      if(tau<1&&r<2.2)push+=k.strength*130*Math.sin(Math.PI*tau)*(1-r/2.2);
+    }
+    v[i]+=h*(a*(push+d*316)-(i===11?86-72*linked:14)*x[i]-v[i]*4.72);
+  }
+  for(let i=0;i<x.length;i++)x[i]+=h*v[i];
+  while(this.gusts.length&&this.time-this.gusts[0].t>.42)this.gusts.shift();
+  for(const o of this.bodies){
+   const m=Math.floor(o.pos),b=o.pos-m;
+   const amp=mix(x[m],x[m+1],b),dv=mix(v[m],v[m+1],b);
+   const grad=x[m+1]-x[m];
+   const side=o.dir;
+   // Local curl, falloff and the drag of the neighbouring pieces of type.
+   let fx=7*dv*side+68*grad+amp*o.curl*29,fy=amp*o.curl*21-2.9*dv;
+   let pulse=0;
+   for(const g of this.gusts){
+    const tau=(this.time-g.t)/.42;
+    const rx=(o.i-10.5-g.x+o.dx)/g.radius;
+    const ry=((o.j-5.5-g.y)+o.dy)*1.67/g.radius;
+    const power=g.k*Math.sin(Math.PI*tau)*Math.exp(-2.1*(rx*rx+ry*ry));
+    pulse+=power;
+    fx+=power*(145*ry+82*o.curl+36);
+    fy+=power*(-108*rx+37*o.curl);
+   }
+   for(const [q,k] of o.links){
+     fx+=k*37*(q.dx-o.dx);fy+=k*37*(q.dy-o.dy);
+   }
+   const heat=clamp(.76*Math.abs(amp)+.045*Math.abs(dv)+.7*Math.abs(pulse)+.1*Math.hypot(o.dx,o.dy));
+   o.heat+=(heat-o.heat)*(heat>o.heat?.12:.044);
+   const hinge=o.arm?1:o.j===6&&o.i>=14&&o.i<=16?.31:.87;
+   const drag=10+o.grain*4;
+   o.vx+=h*((fx*hinge-86*o.dx)/o.weight-drag*o.vx);
+   o.vy+=h*((fy*hinge-92*o.dy)/o.weight-drag*o.vy);
+   o.va+=h*(hinge*(pulse*o.curl*108+grad*75+o.curl*dv*5)-o.angle*84-o.va*10);
+  }
+  evolve(this,h);
+  for(const o of this.bodies){o.dx+=o.vx*h;o.dy+=o.vy*h;o.angle+=o.va*h}
+ }
+ frame(t){
+  if(this.web.preparing&&this.web.prepare(this.page))hitch(this,false);
+  while(this.step<Math.round(t*180))this.tick();
+
+ }
+}
+function letters(p){
+ const glyphs=[];
+ for(const o of p.bodies){
+  const {i,j,arm,bend,heat,grain,right}=o;
+  const part=p.view[right?5:6],owner=p.view[4];
+  const alive=right?1:owner;
+  let char=part>.69?o.active:o.glyph;
+  if(alive<.02||char===' ')continue;
+
+  const rate=clamp(.95*heat+.12*Math.min(2,Math.hypot(o.vx,o.vy))+.08*Math.abs(o.angle));
+  // Long strokes carry the load. The inside edge can break into punctuation.
+  const edge=arm?bend===0||bend===6:bend!==1;
+
+  if(!o.mark){
+   if(!edge&&rate>.80+grain*.12)char=grain>.48?':':'.';
+   else if(!edge&&rate>.59+grain*.11)char=arm?'|':'-';
+   else if(rate>.25+grain*.06)char=(arm?bend===3:bend===1)?'_':'/';
+  }
+  glyphs.push({o,char,i,j,part,right,weight:alive});
+ }
+ return glyphs;
+}
+// Each / advances one place to the left between its cap and its baseline.
+// At maximum weight its bearings touch. No shape mask or underlying plate.
+const tilt=Math.tan(15*R),stepY=1/Math.tan(22.5*R)-tilt;
+function typecase(c,p,dark){
+ const [x,y,w]=p.view;
+ const ink=n=>paper(clamp(n),dark);
+ const grid=letters(p);
+ c.save();
+   // Apply the glyph's motion before the projection. Adjacent heavy slashes
+   // are accumulated in one vector path, so the baseline cannot show seams.
+   c.translate(x,y);
+   const paths=new Map();
+   const getPath=tone=>{
+     if(!paths.has(tone))paths.set(tone,new Path2D());
+     return paths.get(tone);
+   };
+   for(const {o,char,i,j,part,right,weight} of grid){
+     let {dx,dy,angle,mark,bend,arm,heat}=o;
+     const inner=arm?(bend===2||bend===3):bend===1;
+     const dep=p.web.release;
+     const delay=.225*clamp(Math.abs(o.pos-11)/10)+.055*o.grain;
+     const slip=smooth((dep-.012-delay)/.70);
+     if(slip>.999)continue;
+     const r=p.web.reach[right?0:1];
+     if(mark&&p.view[6]>.4)continue;
+     const inMeter=p.view[6];
+     const col=i+j-17+(j<6&&!mark?1:0),row=j-6;
+     const extent=right?4.47+r*2.86:5.14+r*5.6;
+     const cutAt=(u,v)=>{
+       if(mark||inMeter<.00001)return [u,v];
+       const f=smooth(inMeter);
+       // Trim the actual cell along the two logo axes. The lengths are
+       // independent and both stop short when the current rates are zero.
+       const lo=right?-11:-extent,hi=right?7+extent:9;
+       const lower=right?(-1.56-.037*r):-8,upper=right?9:4.32+r*1.26;
+       return [mix(u,Math.max(lo-col,Math.min(hi-col,u)),f),
+               mix(v,Math.max(lower-row,Math.min(upper-row,v)),f)];
+     };
+     const pulse=smooth((heat-.033)/.27);
+     const h=clamp((inner?.45:0)*pulse+slip*1.32);
+     const base=right?.119+.096*part:.069+.096*part;
+     const accent=(arm?(bend===0||bend===6):bend===0||bend===2);
+     const value=mark?.43:base+h*.29;
+     const shape=getPath(ink(weight*value));
+     const x0=i-10.5+(j<6&&!mark?1:0),y0=j-5.5;
+     const k=smooth(heat/.32)*(inner?.41:.004);
+     const mx=x0+1.24*k*dx,my=y0+.79*k*dy;
+     let ang=.74*k*angle;
+     let sx=mx*w,sy=(my*stepY-tilt*mx)*w;
+     if(o.tether&&slip>.001){
+       const pt=o.tether;
+       const scale=390/Math.max(120,390-pt.z)*w/16.5;
+       const arc=Math.sin(Math.PI*slip);
+       const zoom=w/17.2;
+       sx=mix(sx,34*zoom+pt.x*scale,slip)-arc*pt.u*.071*zoom;
+       sy=mix(sy,9*zoom+pt.y*scale,slip)-arc*pt.v*.071*zoom;
+       const delta=Math.atan2(pt.v,pt.u)+Math.PI*3/8;
+       ang+=Math.atan2(Math.sin(delta*2),Math.cos(delta*2))*.5*slip;
+     }
+     const cs=Math.cos(ang),sn=Math.sin(ang);
+     const point=(u,v)=>{
+       const q=cutAt(u,v);
+       const a=(q[0]-.5)*(1-slip),b=(q[1]-.5)*(1-slip);
+       const l=a-b,r=-tilt*l+stepY*b;
+       return [sx+(l*cs-r*sn)*w,sy+(r*cs+l*sn)*w]
+     };
+     function rect(l,t,r,z){
+       shape.moveTo(...point(l,t));shape.lineTo(...point(r,t));
+       shape.lineTo(...point(r,z));shape.lineTo(...point(l,z));shape.closePath()
+     }
+     function stroke(u1,v1,u2,v2,thickness){
+       const [ax,ay]=point(u1,v1),[bx,by]=point(u2,v2);
+       const len=Math.hypot(bx-ax,by-ay);if(len<.01)return;
+       const m=thickness*w/(2*len);
+       const tx=(by-ay)*m,ty=(ax-bx)*m;
+       shape.moveTo(ax+tx,ay+ty);shape.lineTo(bx+tx,by+ty);
+       shape.lineTo(bx-tx,by-ty);shape.lineTo(ax-tx,ay-ty);shape.closePath();
+     }
+     if(char==='/'||!mark&&!inner){
+       const d=.34*h,t=.047*h;
+       rect(d,t,1-d,1-t);
+       if(accent&&part<1){
+         const nib=getPath(ink(mix(.32,base,part)*weight));
+         const a=arm?(bend===0?0:.94):0,b=arm?0:(bend===0?0:.976);
+         const r=arm?a+.06:1,z=arm?1:b+.024;
+         nib.moveTo(...point(a,b));nib.lineTo(...point(r,b));nib.lineTo(...point(r,z));nib.lineTo(...point(a,z));nib.closePath()
+       }
+     }
+     if(!inner&&!mark)continue;
+     if(char==='|')stroke(.16,.16,.84,.84,.24);
+     if(char==='_')rect(0,mark?.65:.73,1,1);
+     if(char==='-')rect(.02,.4,.98,.59);
+     if(char==='.'||char===':'){
+       rect(.51,.68,.86,.829);
+       if(char===':')rect(.14,.215,.49,.364)
+     }
+   }
+   for(const [tone,shape] of paths){c.fillStyle=tone;c.fill(shape)}
+ c.restore();
+}
+// The native page owns layout and navigation. Keep a uniform scale so type
+// bearings and trajectories remain aligned on short phones and tablets.
+const canvas=document.querySelector('canvas');
+const ctx=canvas.getContext('2d',{alpha:false});
+const seed=Math.floor(Math.random()*4294967296);
+let state,live,raf=0,previous=0,deadline=0,elapsed=0,failed=false,redraw=true;
+function viewport(s){
+ const {width,height,bottom,top,barBottom=128}=s;
+ const below=height-bottom;
+ const above=Math.min(height,top)-barBottom-24;
+ const lift=below<Math.min(100,width*.23)&&above>below;
+ const start=lift?barBottom+12:bottom,end=lift?top-12:height;
+ return {start,room:Math.max(0,end-start)};
+}
+let reflected;
+function reflectPressure(){
+ if(!state.light||state.still||!window.reflect){reflected=null;return}
+ const nodes=live.nodes;
+ // Ignore the diminishing tail of a spring after the ink has settled.
+ if(!reflected||nodes.some((v,i)=>Math.abs(v-reflected[i])>=1/1024)){
+   reflected=Array.from(nodes);
+   window.reflect(reflected);
+ }
+}
+function render(){
+ const {width,height,dark,top}=state;
+ const {start,room}=viewport(state);
+ // Bound the backing store independently of the logical layout.
+ const ratio=Math.min(window.devicePixelRatio||1,2.5,Math.sqrt(2150000/(width*height)));
+ const w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio));
+ if(redraw){
+  if(canvas.width!==w||canvas.height!==h){
+   canvas.width=w;canvas.height=h;
+  }
+  ctx.setTransform(w/width,0,0,h/height,0,0);
+  ctx.fillStyle=paper(0,dark);
+  ctx.fillRect(0,0,width,height);
+  ctx.fillStyle=paper(.10,dark);ctx.beginPath();
+  for(let x=18;x<width;x+=36)for(let y=18;y<Math.min(top,start)-1;y+=36){
+   ctx.moveTo(x+.79,y);ctx.arc(x,y,.78,0,2*Math.PI)
+  }
+  ctx.fill();
+  redraw=false;
+ }else{
+  ctx.fillStyle=paper(0,dark);
+  ctx.fillRect(0,start,width,room);
+ }
+ reflectPressure();
+ if(room<48)return;
+ ctx.save();
+ ctx.beginPath();ctx.rect(0,start+1,width,room-1);ctx.clip();
+ typecase(ctx,live,dark);
+ if(live.web.release>.19)ignition(ctx,live,dark);
+ ctx.restore();
+}
+function running(){
+ return state&&!failed&&!state.paused&&!document.hidden&&!state.still&&viewport(state).room>=48;
+}
+function tick(now){
+ raf=0;
+ if(!running())return;
+ const dt=previous?now-previous:0;
+ // Keep the 60 Hz phase across rounded 60/120 Hz display timestamps.
+ const interval=1000/60;
+ if(!previous||now>=deadline-interval/4){
+  deadline=(previous?Math.max(deadline,now-interval/2):now)+interval;
+  previous=now;
+  // Never replay missed time after a suspended WebView or a slow frame.
+  elapsed+=Math.min(.05,Math.max(0,dt*.001));
+  try{live.frame(elapsed);render()}catch(error){failed=true;return}
+ }
+ // Subpages have no idle pulse. Once the spring settles, sleep until
+ // the app changes the view. The dashboard keeps its local pressure alive.
+ if(isState(live.page)||live.time-live.event.start<2.6)raf=requestAnimationFrame(tick);
+ else previous=0;
+}
+function schedule(){
+ if(!running()){
+   if(raf)cancelAnimationFrame(raf);
+   raf=0;previous=0;
+ }else if(!raf){
+   raf=requestAnimationFrame(tick);
+ }
+}
+window.xtrim=s=>{
+ if(!ctx||failed||!s||!Object.prototype.hasOwnProperty.call(shots,s.page)||
+      !(s.width>0&&s.height>0&&Number.isFinite(s.top)&&Number.isFinite(s.bottom)))return false;
+ try{
+   const previousState=state;
+   state=s;
+   if(!live||s.still){
+     live=new Live(seed,s.page);
+     elapsed=0;
+   }
+   const moved=live.page!==s.page;
+   if(moved)live.set(s.page,!isState(live.page)&&isState(s.page));
+   else if(previousState){
+     const destination=profile(s.page);
+     for(let i=0;i<4;i++)if(live.goal[i]!==destination[i]){
+       live.view[i]=live.goal[i]=destination[i];
+       if(i<3)live.viewVel[i]=0;
+     }
+   }
+   // Hidden, unpaired and zero-rate pages may never imply transmission.
+   // Re-entering an already connected page establishes a fresh baseline.
+   const resume=!previousState||previousState.still||previousState.paused||viewport(previousState).room<48;
+   const animate=running()&&!resume&&isState(previousState.page);
+   const step=n=>Number.isInteger(n)?Math.max(0,Math.min(8,n)):0;
+   live.web.change(s.page,paired(s.page)?step(s.down):0,paired(s.page)?step(s.up):0,animate);
+   redraw=redraw||resume||['width','height','top','bottom','barBottom','dark'].some(k=>previousState[k]!==s[k]);
+   if(!s.paused&&(resume||!running()))render();
+   schedule();
+   return true;
+ }catch(error){
+   failed=true;schedule();return false;
+ }
+};
+addEventListener('resize',()=>{
+ redraw=true;
+ if(state&&!failed&&!state.paused){
+  if(running())schedule();else render();
+ }
+});
+document.addEventListener('visibilitychange',schedule);
+</script>
+</html>

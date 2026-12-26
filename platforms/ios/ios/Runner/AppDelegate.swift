@@ -20,6 +20,8 @@ import GameController
       if let controller = event.object as? GCController { Self.bind(controller, to: input) }
     }
     for controller in GCController.controllers() { Self.bind(controller, to: input) }
+    let registrar = engineBridge.applicationRegistrar
+    registrar.register(MotionFactory(registrar.messenger()), withId: "xtrim/background")
     AxisRegister(engineBridge.pluginRegistry.registrar(forPlugin: "AxisBridge")!)
   }
 

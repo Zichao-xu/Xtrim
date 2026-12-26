@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,7 +11,8 @@ import 'package:flutter/services.dart';
 /// Colour is for trouble only. The plain one has round corners and dots, and
 /// green for what works.
 class Look extends ThemeExtension<Look> {
-  const Look(this.plain);
+  const Look(this.plain, this.background);
+  final Background background;
   final bool plain;
 
   OutlinedBorder _corner(double cut, double round) => plain
@@ -35,11 +37,34 @@ class Look extends ThemeExtension<Look> {
 
 /// Whether this device uses the plain look. The host remembers it.
 final plainLook = ValueNotifier(false);
+
+enum Background {
+  original('原版'),
+  register('折返'),
+  accord('风与界面');
+
+  const Background(this.label);
+  final String label;
+}
+
+final background = ValueNotifier(Background.original);
 const _host = MethodChannel('xtrim/look');
+
+Future<void> chooseBackground(Background choice) async {
+  background.value = choice;
+  await _host.invokeMethod<void>('background', choice.name);
+}
 
 Future<void> loadLook() async {
   try {
     plainLook.value = await _host.invokeMethod<bool>('plain') ?? false;
+    if (defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.android) {
+      final name = await _host.invokeMethod<Object>('background');
+      background.value =
+          Background.values.where((b) => b.name == name).firstOrNull ??
+          Background.original;
+    }
   } on MissingPluginException {
     // Only tests have no host.
   }
@@ -50,22 +75,35 @@ Future<void> chooseLook(bool plain) async {
   _host.invokeMethod<void>('plain', plain).ignore();
 }
 
-ThemeData appearance(Brightness brightness, {bool plain = false}) {
-  final look = Look(plain);
+ThemeData appearance(
+  Brightness brightness, {
+  bool plain = false,
+  Background drawing = Background.original,
+}) {
+  final look = Look(plain, plain ? Background.original : drawing);
+  final green = look.background == Background.accord;
   final dark = brightness == Brightness.dark;
-  final ink = dark ? const Color(0xfff2f2f3) : const Color(0xff1b1b1d);
-  final page = switch ((plain, dark)) {
-    (false, true) => const Color(0xff101114),
-    (false, false) => const Color(0xfff1f2f4),
-    (true, true) => const Color(0xff18181a),
-    (true, false) => const Color(0xfff5f5f7),
-  };
+  final ink = green
+      ? const Color(0xff102e2b)
+      : dark
+      ? const Color(0xfff2f2f3)
+      : const Color(0xff1b1b1d);
+  final page = green
+      ? const Color(0xffedf2eb)
+      : switch ((plain, dark)) {
+          (false, true) => const Color(0xff101114),
+          (false, false) => const Color(0xfff1f2f4),
+          (true, true) => const Color(0xff18181a),
+          (true, false) => const Color(0xfff5f5f7),
+        };
   final surface = !dark
       ? Colors.white
       : plain
       ? const Color(0xff242427)
       : const Color(0xff1c1d21);
-  final live = !plain
+  final live = green
+      ? const Color(0xff195749)
+      : !plain
       ? ink
       : dark
       ? const Color(0xff34c065)
@@ -79,7 +117,7 @@ ThemeData appearance(Brightness brightness, {bool plain = false}) {
       seedColor: ink,
       brightness: brightness,
       primary: ink,
-      onPrimary: page,
+      onPrimary: green ? const Color(0xfffcfff5) : page,
       secondary: live,
       error: dark ? const Color(0xffff6b5c) : const Color(0xffc73329),
       surface: surface,

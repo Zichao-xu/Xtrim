@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'look.dart';
+import 'motion.dart';
+
+export 'motion.dart' show Scene, Activity;
 
 /// Where the camera stands. Every page shows the same drawing from its own
 /// place; offsets are in radii of the dial as it is at [home].
@@ -49,6 +52,7 @@ class Stage extends StatefulWidget {
 class StageState extends State<Stage> with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_tick);
   final _frame = _Frame();
+  final drawing = Drawing();
   late final List<double> _speed = List.filled(_frame.values.length, 0);
   Duration _last = Duration.zero;
   Offset _lean = Offset.zero;
@@ -96,7 +100,18 @@ class StageState extends State<Stage> with SingleTickerProviderStateMixin {
   }
 
   /// What is connected, and the rates in KB/s.
-  void show({required bool on, required bool busy, double? down, double? up}) {
+  void show({
+    required bool on,
+    required bool busy,
+    double? down,
+    double? up,
+    Activity activity = Activity.off,
+  }) {
+    drawing
+      ..activity = activity
+      ..down = level(down)
+      ..up = level(up);
+    drawing.changed?.call();
     final stepped = level(down) != level(_down) || level(up) != level(_up);
     if (on && stepped && !_still && _frame.flow == 0) _frame.flow = 1;
     final same = on == _on && busy == _busy && !stepped;
@@ -111,7 +126,11 @@ class StageState extends State<Stage> with SingleTickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // The plain look has no stage, so nothing needs to move.
-    _still = MediaQuery.disableAnimationsOf(context) || context.look.plain;
+    _still =
+        MediaQuery.disableAnimationsOf(context) ||
+        context.look.plain ||
+        context.look.background != Background.original;
+    if (context.look.background == Background.original) drawing.clear();
     if (_still) {
       _ticker.stop();
       _frame.age = 9;
@@ -123,6 +142,7 @@ class StageState extends State<Stage> with SingleTickerProviderStateMixin {
   void dispose() {
     _ticker.dispose();
     _frame.dispose();
+    drawing.light.dispose();
     super.dispose();
   }
 
@@ -194,7 +214,13 @@ class StageState extends State<Stage> with SingleTickerProviderStateMixin {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (!context.look.plain)
+            if (context.look.background != Background.original)
+              Motion(
+                drawing,
+                context.look.background,
+                key: ValueKey(context.look.background),
+              )
+            else if (!context.look.plain)
               IgnorePointer(
                 child: RepaintBoundary(
                   child: CustomPaint(
@@ -207,7 +233,13 @@ class StageState extends State<Stage> with SingleTickerProviderStateMixin {
                   ),
                 ),
               ),
-            widget.child,
+            NotificationListener<ScrollNotification>(
+              onNotification: (_) {
+                drawing.changed?.call();
+                return false;
+              },
+              child: widget.child,
+            ),
           ],
         ),
       ),

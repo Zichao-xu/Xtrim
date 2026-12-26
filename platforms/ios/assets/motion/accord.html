@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>
+html, body, canvas { display:block; width:100%; height:100%; overflow:hidden; margin:0; background:#edf2eb; pointer-events:none }
+</style>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas>
+<script>
+'use strict';
+
+// Flutter owns layout and input. No controls, data or navigation live here.
+const canvas = document.querySelector('canvas');
+const gl = canvas.getContext('webgl2', {alpha:false, depth:true, antialias:true});
+let engine, state, pending = 0, previous = 0, failed = false;
+const DT = 1/60, AIR_STEPS = 2, AIR_DT = AIR_STEPS * DT;
+let elapsed = 0, nextFrame = 0;
+function stop() {
+  cancelAnimationFrame(pending);
+  pending = previous = nextFrame = 0;
+}
+let reflected;
+function draw() {
+  engine.draw(elapsed);
+  if (!state.light || state.still || !window.reflect) {
+    reflected = null;
+    return;
+  }
+  // Do not wake Flutter for a subpixel shift. The title moves at most
+  // 54 logical points per unit of the wind field.
+  const p = engine.light();
+  if (!reflected || p.some((value,i) => i!==1 && Math.abs(value-reflected[i]) >= 1/256)) {
+    reflected = p;
+    window.reflect(p);
+  }
+}
+function frame(ms) {
+  // Keep the display phase across slightly early/late callbacks. A slow
+  // frame advances at most one air step, never a queue of missed frames.
+  const period = DT * 1000;
+  if (!nextFrame) {
+    previous = ms;
+    nextFrame = ms + period;
+  } else if (ms + 2 >= nextFrame) {
+    elapsed += Math.min(AIR_DT, (ms - previous) * .001);
+    previous = ms;
+    nextFrame += period;
+    if (nextFrame <= ms + 2) nextFrame = ms + period;
+    draw();
+  }
+  pending = requestAnimationFrame(frame);
+}
+function update() {
+  if (!gl || gl.isContextLost() || failed) return false;
+  if (!state) return true;
+  if (state.paused || document.hidden || !(state.width>0 && state.height>0)) {
+    stop();
+    return true;
+  }
+  try {
+    if (!engine) engine = renderer(gl);
+    const page = state.page;
+    const stopName = ['guard','settings','network'].includes(page) ? page : 'home';
+    engine.aim(stopName, elapsed, state.still);
+    if (state.still) stop();
+    // While running, combine all page and layout updates in the next frame.
+    if (!pending) {
+      draw();
+      if (!state.still) pending = requestAnimationFrame(frame);
+    }
+    return true;
+  } catch (error) {
+    failed = true;
+    stop();
+    return false;
+  }
+}
+window.xtrim = incoming => {
+  state = incoming;
+  return update();
+};
+window.addEventListener('resize', update);
+document.addEventListener('visibilitychange', update);
+canvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  stop();
+  engine = null;
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  failed = false;
+  elapsed = 0;
+  update();
+});
+
+function renderer(g) {
+
+// Uniform 3-D Eulerian volume in the same space as the membranes.
+// Velocities in phone widths / second. Air is subcycled at 30 Hz.
+// Collocated semi-Lagrangian transport, approximate pressure projection,
+// open boundaries, and momentum exchange with the two immersed surfaces.
+// Same physical domain, with the incoming stream resolved in phone widths.
+const NX=19,NY=26,NZ=13,SL=NX*NY,NC=SL*NZ,DX=.16;
+const CX=(NX-1)*.5,CY=6,CZ=(NZ-1)*.5;
+function noiseStream(seed){
+ let x=(Math.round(seed*1e6)^0xa9c7389d)>>>0;
+ return ()=>{x=(x+0x9e3779b9)|0;let u=Math.imul(x^(x>>>16),0x21f0aaad);u=Math.imul(u^(u>>>15),0x735a2d97);return ((u^(u>>>15))>>>0)/4294967296;}
+}
+class Weather {
+ constructor(r,period){
+  this.r=r;this.period=period;this.next=0;this.a=2*r()-1;this.b=2*r()-1;
+ }
+ at(t){
+  while(t>=this.next){
+   this.start=this.next;this.next+=this.period*(.6+this.r()*.8);
+   this.a=this.b;this.b=2*this.r()-1;
+  }
+  let f=(t-this.start)/(this.next-this.start);
+  return (this.a+(this.b-this.a)*(f*f*f*(10+f*(6*f-15))));
+ }
+}
+function interp(a,i,s,t,u) {
+ const lo=(1-t)*(a[i]+s*(a[i+1]-a[i]))+t*(a[i+NX]+s*(a[i+NX+1]-a[i+NX]));
+ i+=SL;
+ return lo+u*((1-t)*(a[i]+s*(a[i+1]-a[i]))+t*(a[i+NX]+s*(a[i+NX+1]-a[i+NX]))-lo);
+}
+function bounded(p,top){return Math.max(.0001,Math.min(top-1.0001,p))}
+class Air {
+ constructor(seed){
+  const r=noiseStream(seed);
+  this.channels=[3.35,1.66,2.98,1.63,1.23,1.11,1.94,1.41,.79,1.72,2.04,1.07].map(v=>new Weather(r,v));
+  this.c=new Float64Array(this.channels.length);
+  this.f=Array.from({length:3},()=>new Float32Array(NC));
+  this.b=Array.from({length:3},()=>new Float32Array(NC));
+  this.reaction=Array.from({length:4},()=>new Float32Array(NC));
+  this.div=new Float32Array(NC);this.p=new Float32Array(NC);this.q=new Float32Array(NC);
+  this.time=0;
+ }
+ advance(pageSpeed) {
+  const dt=AIR_DT, c=this.c,t=this.time;
+  for(let i=0;i<c.length;i++)c[i]=this.channels[i].at(t);
+  this.time+=dt;
+  const drive=1;
+  // Vary the wind entering the domain, never a target shape or a patch of fabric.
+  const magnitude=drive*(.871+.427*c[0]+.28*c[1]);
+  const wx=magnitude*(.73+.47*c[3]),wy=magnitude*(.17+.67*c[2]),wz=magnitude*(-.35+1.12*c[4]+.37*c[11]);
+  const [a,b,d]=this.f,[A,B,D]=this.b,[rx,ry,rz,mass]=this.reaction;
+  const damp=Math.exp(-dt*.16),fac=dt/DX;
+  for(let i=0;i<NC;i++){
+    if(mass[i]>0){
+      const k=.48/(1+mass[i]*.74);
+      a[i]-=rx[i]*k;b[i]-=ry[i]*k;d[i]-=rz[i]*k;
+      rx[i]=ry[i]=rz[i]=mass[i]=0;
+    }
+  }
+
+  for(let z=0;z<NZ;z++){
+    const Z=z/(NZ-1)-.5;
+    for(let y=0;y<NY;y++){
+      const Y=(y-CY)*DX;
+      // Broad, uneven inlet profile. Cross-section shear rolls into eddies.
+      const side=Y-.19*c[5]-.31, gust=bell(side/.44),h=Y-.31*c[10]-1.79;
+      const streak=bell((side-.37+.31*c[2])/.19);
+      const su=wx*(.84+.36*gust+.29*c[8]*streak+.23*bell(h/.6))+.14*drive*c[5]*Z;
+      const sv=wy+drive*((.56*c[6]-1.58*Z)*gust+.26*streak*c[7]+.2*c[3]*h);
+      const front=.77-.14*c[5]+.31*Y;
+      const sw=wz+drive*(1.03*c[7]*gust+1.27*c[9]*streak+.68*c[10]*bell(h/.54)+1.32*side*gust);
+      for(let x=0,i=z*SL+y*NX;x<NX;x++,i++){
+        const X=bounded(x-fac*a[i],NX),Yp=bounded(y-fac*b[i],NY),Zp=bounded(z-fac*d[i],NZ);
+        const ix=X|0,iy=Yp|0,iz=Zp|0,j=ix+iy*NX+iz*SL;
+        const s=X-ix,v=Yp-iy,l=Zp-iz;
+        let ux=damp*interp(a,j,s,v,l),uy=damp*interp(b,j,s,v,l),uz=damp*interp(d,j,s,v,l);
+        let rate=(x<3?.38*(3-x)/3:y<2?.185:((z<2&&sw>0)||(z>NZ-3&&sw<0))?.202:.012);
+        ux+=(su-ux)*rate;uy+=(sv-uy)*rate;const er=((x-CX)*DX-front*c[6])/.31;
+        const eddy=(1.03*c[2]-.84*c[9])*drive/(1+er*er);
+        uz+=(sw+eddy-uz)*rate;
+        // Air displaced by the moving page. Momentum remains after it stops.
+        if(pageSpeed!==0){
+          const jet=dt*pageSpeed*.88/(1+3.4*Z*Z);
+          ux-=jet;
+          uy-=jet*(.45-Y*.35);uz+=jet*(Z+.35*side);
+        }
+        A[i]=ux;B[i]=uy;D[i]=uz;
+      }
+    }
+  }
+  let P=this.p,Q=this.q;const F=this.div;
+  for(let z=1;z<NZ-1;z++)for(let y=1;y<NY-1;y++){
+   for(let i=z*SL+y*NX+1,last=i+NX-2;i<last;i++){
+    F[i]=(A[i+1]-A[i-1]+B[i+NX]-B[i-NX]+D[i+SL]-D[i-SL])*.5;
+   }
+  }
+  for(let j=0;j<5;j++){
+   for(let z=1;z<NZ-1;z++)for(let y=1;y<NY-1;y++){
+    for(let i=z*SL+y*NX+1,last=i+NX-2;i<last;i++)
+      Q[i]=(P[i+1]+P[i-1]+P[i+NX]+P[i-NX]+P[i+SL]+P[i-SL]-F[i])/6;
+   }
+   const tmp=Q;Q=P;P=tmp;
+  }
+  this.p=P;this.q=Q;
+  for(let z=1;z<NZ-1;z++)for(let y=1;y<NY-1;y++){
+   for(let i=z*SL+y*NX+1,last=i+NX-2;i<last;i++){
+    A[i]-=.5*(P[i+1]-P[i-1]);B[i]-=.5*(P[i+NX]-P[i-NX]);D[i]-=.5*(P[i+SL]-P[i-SL]);
+
+   }
+  }
+
+  const tmp=this.f;this.f=this.b;this.b=tmp;
+ }
+ deposit(fx,fy,fz,area){
+  const [rx,ry,rz,mass]=this.reaction;
+  for(let i=0;i<8;i++){
+   const cell=this.cell+(i&1)+((i&2)?NX:0)+((i&4)?SL:0);
+   const v=area*((i&1)?this.ux:1-this.ux)*((i&2)?this.uy:1-this.uy)*((i&4)?this.uz:1-this.uz);
+   rx[cell]+=fx*v;ry[cell]+=fy*v;rz[cell]+=fz*v;mass[cell]+=v;
+  }
+ }
+ sample(x,y,z,target,p){
+   const a=bounded(x/DX+CX,NX),b=bounded(y/DX+CY,NY),c=bounded(z/DX+CZ,NZ);
+   const i=a|0,j=b|0,k=c|0,n=i+NX*j+SL*k;
+   for(let l=0;l<3;l++)target[p+l]=interp(this.f[l],n,a-i,b-j,c-k);
+   this.cell=n;this.ux=a-i;this.uy=b-j;this.uz=c-k;
+ }
+}
+// Surface in phone-width units. Each corner is anchored on a hidden arc.
+// Motion is integrated forward from rest in identical 1/60 s steps.
+const U=48,V=14,cols=U+1,rows=V+1,COUNT=cols*rows;
+const bell=x=>Math.exp(-x*x);
+function smooth(value) { const x=Math.min(1,Math.max(0,value));return x*x*(3-2*x); }
+
+function initial(u,v,side){
+ const d=2.31-3.32*u;
+ const b=bell((u-.532)/.206);
+ const a=d-1.97*(1-v)-.712*(1-v)*(1-v);
+ const rad=.156+.862*v;
+ let z=.128*Math.sin(3.13*v-.99)+v*(.142*Math.sin(10*u-1.49)+.069*Math.sin(18*u-.91)+b*(.173*Math.sin(36*u+.34)+.058*Math.cos(56*u+.56)));
+ let x=-.612+.778*rad*Math.cos(a)+.802*z, y=-.045+.795*rad*Math.sin(a)+.729*z;
+ if(side){
+  z=.24*Math.sin(4.62*v-1.63)+v*(.181*Math.sin(7*u+.93)+.086*Math.sin(14*u+.21)+.055*Math.sin(21*u-.5));
+  x=.681-.75*rad*Math.cos(d+.91*(1-v))+.45*z;
+  y=2.374-.803*rad*Math.sin(d+.91*(1-v))+.36*z;
+ }
+ return [x,y,z];
+}
+class Tissue{
+ constructor(side){
+   this.side=side;
+   const n=COUNT*3;
+   this.angle=new Float64Array(rows);
+   this.angularVelocity=new Float64Array(rows);
+   this.prevAngle=new Float64Array(rows);
+   this.height=new Float64Array(COUNT);
+   this.speed=new Float64Array(COUNT);
+   this.old=new Float64Array(COUNT);
+   this.rest=new Float64Array(n);this.weight=new Float64Array(COUNT);
+   this.load=new Float64Array(COUNT);
+   const bars=[],bend=[];
+   for(let j=0;j<=V;j++)for(let i=0;i<=U;i++){
+     const k=i+j*cols,v=j/V;
+     this.rest.set(initial(i/U,v,side),k*3);this.weight[k]=smooth((v-.075)*2.76);
+   }
+   this.x=this.rest.slice();this.last=this.rest.slice();
+   this.surface=this.rest.slice();this.before=this.rest.slice();
+   this.airVelocity=new Float64Array(n);this.force=new Float64Array(n);
+   this.torque=new Float64Array(rows);
+
+   const link=(k,l,type,elastic)=>{
+    const r=this.rest;
+    const len=Math.hypot(r[3*k]-r[3*l],r[3*k+1]-r[3*l+1],r[3*k+2]-r[3*l+2]);
+    const w=this.weight[k]+this.weight[l];
+    if(w)bars.push(k*3,l*3,len,type,this.weight[k]*elastic/w,this.weight[l]*elastic/w)
+   };
+   for(let j=0;j<=V;j++)for(let i=0;i<=U;i++){
+     const k=i+j*cols;
+     if(i<U)link(k,k+1,1,.95);
+     if(j<V)link(k,k+cols,.07,.94);
+     if(i<U&&j<V){link(k,k+1+cols,.41,.32);link(k+1,k+cols,.41,.32)}
+     if(i>0&&i<U)bend.push(k*3,3,.18);
+     if(j>0&&j<V)bend.push(k*3,cols*3,.15);
+   }
+   const radii=[];
+   for(let h=0;h<bend.length;h+=3){
+     const k=bend[h],d=bend[h+1],r=this.rest;
+     let L=0,R=0,C=0;
+     for(let i=k;i<k+3;i++){let a=r[i-d]-r[i],b=r[i+d]-r[i];L+=a*a;R+=b*b;C+=a*b}
+     radii.push(Math.sqrt(Math.max(0,2+2*C/Math.sqrt(L*R))));
+   }
+   this.radii=new Float64Array(radii);
+   this.bars=new Float64Array(bars);this.bend=new Float64Array(bend);
+   this.lengths=new Float64Array(bars.length/6);
+ }
+ // Project the current material state into the airflow volume. Use the
+ // actual deformed shape to sample air and find relative pressure.
+ project(dst,offset,stride,alpha,lens){
+   const {side,x,last,height,old,angle,prevAngle}=this;
+   const tx=side ? .45:.802,ty=side ? .36:.729,bx=side ? .681:-.612,by=side?2.374:-.045;
+   const sx=side?-.75:.778,sy=side?-.803:.795;
+   for(let j=0;j<=V;j++){
+    const angleNow=prevAngle[j]+alpha*(angle[j]-prevAngle[j]);
+    const s=Math.sin(angleNow),c=Math.cos(angleNow);
+    for(let i=j*cols;i<j*cols+cols;i++){
+     const k=offset+stride*i,p=i*3,H=old[i]+alpha*(height[i]-old[i]);
+     const X=last[p]+alpha*(x[p]-last[p])+tx*H;
+     const Y=last[p+1]+alpha*(x[p+1]-last[p+1])+ty*H;
+     const z=last[p+2]+alpha*(x[p+2]-last[p+2])+H;
+     const ux=(X-z*tx-bx)/sx,uy=(Y-z*ty-by)/sy;
+     dst[k]=bx+(c*ux-s*uy)*sx+z*tx;
+     let y=by+(s*ux+c*uy)*sy+z*ty;
+     if(lens){
+       if(!side&&y>.59)y=.59+.369*Math.tanh((y-.59)/.369);
+       if(side&&y<1.84)y=1.84-.332*Math.tanh((1.84-y)/.332);
+     }
+     dst[k+1]=y;dst[k+2]=z;
+    }
+   }
+ }
+ pressure(air){
+   const {side,before,surface:x,airVelocity:wind,force:f,torque}=this;
+   before.set(x);this.project(x,0,3,1,false);
+   torque.fill(0);
+   const hx=side ? .681:-.612,hy=side?2.374:-.045;
+
+   for(let j=0;j<=V;j++)for(let i=0;i<=U;i++){
+    const k=j*cols+i,p=3*k;
+    const ia=i?p-3:p,ib=i<U?p+3:p,ja=j?p-3*cols:p,jb=j<V?p+3*cols:p;
+    const ax=x[ib]-x[ia],ay=x[ib+1]-x[ia+1],az=x[ib+2]-x[ia+2];
+    const bx=x[jb]-x[ja],by=x[jb+1]-x[ja+1],bz=x[jb+2]-x[ja+2];
+    let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;
+    const area=Math.sqrt(nx*nx+ny*ny+nz*nz+1e-16);
+    nx/=area;ny/=area;nz/=area;
+    air.sample(x[p],x[p+1],x[p+2],wind,p);
+    const vx=wind[p]-.34*(x[p]-before[p])/AIR_DT;
+    const vy=wind[p+1]-.34*(x[p+1]-before[p+1])/AIR_DT;
+    const vz=wind[p+2]-.34*(x[p+2]-before[p+2])/AIR_DT;
+    const vn=nx*vx+ny*vy+nz*vz;
+    // Implicit drag evaluated against the predicted normal velocity.
+    // The effective inverse mass is highest at the thin edge.
+    const eff=1.5*(j/V)**2*(side ? .35:1.);
+    const rel=2*vn/(1+Math.sqrt(1+4*eff*Math.abs(vn)));
+    const dyn=rel*Math.abs(rel)/(1+.51*rel*rel);
+    const drag=.013*Math.min(1.6,Math.sqrt(vx*vx+vy*vy+vz*vz));
+    const fx=nx*dyn+vx*drag,fy=ny*dyn+vy*drag,fz=nz*dyn+vz*drag;
+    const block=Math.min(1,area/(4*DX*DX));
+    // Impart the opposite impulse to the surrounding air. Downstream
+    // folds experience the wake rather than a copy of the incident wind.
+    air.deposit(fx,fy,fz,block);
+    const blend=.41;
+    f[p]+=blend*(fx-f[p]);f[p+1]+=blend*(fy-f[p+1]);f[p+2]+=blend*(fz-f[p+2]);
+
+    torque[j]+=((x[p]-hx)*f[p+1]-(x[p+1]-hy)*f[p])/cols;
+   }
+ }
+ step(loadPoint){
+   const {x,last,weight,rest,load,side,bars,bend,lengths}=this;
+   const {height,speed,old,force,torque,angle,prevAngle,angularVelocity}=this;
+   if(!this.flow)this.flow=new Float64Array(3*COUNT);
+   const flow=this.flow;
+   for(let k=0;k<force.length;k++){
+      const i=(k/3|0)%cols,j=k/(cols*3)|0;
+      const mean=(force[i?k-3:k]+force[i<U?k+3:k]+force[j?k-cols*3:k]+force[j<V?k+cols*3:k])*.25;
+      flow[k]+=(.3*force[k]+.7*mean-flow[k])*.324;
+   }
+   const dt2=DT*DT;
+   old.set(height);prevAngle.set(angle);
+   if(!this.dv)this.dv=new Float64Array(COUNT);
+   const dv=this.dv;dv.set(speed);
+   for(let j=2;j<=V;j++){
+     const a=prevAngle[j],v=j/V;
+     const lap=prevAngle[j-1]-2*a+(j<V?prevAngle[j+1]:a);
+     const drive=torque[j]*(side?14:28)*v+loadPoint*(side?-1.55:2.54)*v*v;
+     angularVelocity[j]=(angularVelocity[j]+DT*(drive+169*lap-5.2*a-17*a*a*a))*Math.exp(-DT*2.6);
+     angle[j]=a+DT*angularVelocity[j];
+   }
+   for(let j=2;j<=V;j++)for(let i=0;i<=U;i++){
+     const k=i+j*cols,m=k*3,w=weight[k],v=j/V,s=v*v;
+     const q=old[k],left=i?old[k-1]:q,right=i<U?old[k+1]:q;
+     const lapU=right+left-2*q,lapV=(j<V?old[k+cols]:q)+old[k-cols]-2*q;
+     const fx=flow[m],fy=flow[m+1],fz=flow[m+2];
+     const strength=Math.sqrt(fx*fx+fy*fy+fz*fz);
+     // Peripheral strain follows aerodynamic load. Nothing prescribes an opening.
+     load[k]+=(Math.min(.22,strength*.47)*s*s-load[k])*DT*2.15;
+     const lift=side ? .45*fx+.36*fy+fz:.802*fx+.729*fy+fz;
+     const mass=1.84-.96*v+.44*Math.cos((i/U)*6.3-.26);
+     // The base carries more mass, the thin lip bends with the wind.
+     const fringe=bell((v-.833)/.194);
+     const u=i/U;
+     const taper=side?1:.66+.77*bell((u-.539)/.105);
+     const press=(side?15:31)*s*taper*lift*(.46+1.24*fringe);
+     const viscous=5.1*((i?dv[k-1]:dv[k])+(i<U?dv[k+1]:dv[k])+dv[k-cols]+(j<V?dv[k+cols]:dv[k])-4*dv[k]);
+     const acc=press+viscous+63*lapU+47*lapV-(5.5+12*(1-v))*q-42*q*q*q;
+     speed[k]=(speed[k]+DT*w*acc/mass)*Math.exp(-DT*3.05);
+     height[k]=q+DT*speed[k];
+     for(let a=0;a<3;a++){
+       const p=m+a;
+       const forceHere=(rest[p]-x[p])*(8+13*(1-v))+(side?5:23)*s*force[p]/mass;
+       const prev=x[p];x[p]=prev+(prev-last[p])*.954+dt2*forceHere*w;last[p]=prev;
+     }
+   }
+   for(let a=0,h=0;a<bars.length;a+=6,h++){
+     lengths[h]=bars[a+2]*(1.+bars[a+3]*.5*(load[bars[a]/3]+load[bars[a+1]/3]));
+   }
+   for(let it=0;it<2;it++){
+     for(let a=it%2?bars.length-6:0; a>=0&&a<bars.length;a+=it%2?-6:6){
+       const i=bars[a],j=bars[a+1];
+       const dx=x[j]-x[i],dy=x[j+1]-x[i+1],dz=x[j+2]-x[i+2];
+       const gap=1.-lengths[a/6]/Math.sqrt(dx*dx+dy*dy+dz*dz+1e-18);
+       const f=gap*bars[a+4],g=gap*bars[a+5];
+       x[i]+=dx*f;x[i+1]+=dy*f;x[i+2]+=dz*f;
+       x[j]-=dx*g;x[j+1]-=dy*g;x[j+2]-=dz*g;
+     }
+     for(let h=0;h<bend.length;h+=3){
+       const k=bend[h],d=bend[h+1],e=bend[h+2];
+       const i=k-d,j=k+d;
+       let ax=x[i]-x[k],ay=x[i+1]-x[k+1],az=x[i+2]-x[k+2];
+       let bx=x[j]-x[k],by=x[j+1]-x[k+1],bz=x[j+2]-x[k+2];
+       const L=1/Math.sqrt(ax*ax+ay*ay+az*az+1e-14),R=1/Math.sqrt(bx*bx+by*by+bz*bz+1e-14);
+       ax*=L;ay*=L;az*=L;bx*=R;by*=R;bz*=R;
+       const cosine=ax*bx+ay*by+az*bz;
+       const s=Math.sqrt(Math.max(1e-10,2+2*cosine));
+       const a=(bx-ax*cosine)*L,b=(by-ay*cosine)*L,c=(bz-az*cosine)*L;
+       const r=(ax-bx*cosine)*R,t=(ay-by*cosine)*R,u=(az-bz*cosine)*R;
+       const wl=weight[i/3],wr=weight[j/3],wc=weight[k/3];
+       const denom=wl*(a*a+b*b+c*c)+wr*(r*r+t*t+u*u)+wc*((a+r)**2+(b+t)**2+(c+u)**2);
+       const h0=this.radii[h/3], lambda=e*(s-h0)*s/(denom+.0003);
+       x[i]-=a*wl*lambda;x[i+1]-=b*wl*lambda;x[i+2]-=c*wl*lambda;
+       x[j]-=r*wr*lambda;x[j+1]-=t*wr*lambda;x[j+2]-=u*wr*lambda;
+       x[k]+=(a+r)*wc*lambda;x[k+1]+=(b+t)*wc*lambda;x[k+2]+=(c+u)*wc*lambda;
+     }
+     // A comb of compliant guides anchors the two tangent axes and allows
+     // relaxed displacement in the transverse direction of the fabric.
+     const tx=side ? .45:0.802,ty=side ? .36:0.729,inv=1/(1+tx*tx+ty*ty);
+     for(let k=0;k<COUNT;k++){
+       const p=k*3;
+       const dx=x[p]-rest[p],dy=x[p+1]-rest[p+1],dz=x[p+2]-rest[p+2];
+       const v=(dx*tx+dy*ty+dz)*inv,w=.093;
+       x[p]+=(tx*v-dx)*w;x[p+1]+=(ty*v-dy)*w;x[p+2]+=(v-dz)*w;
+     }
+   }
+ }
+}
+
+// Staging is separate from wind. Each change in viewing angle follows a
+// critically damped mount. Residual motion from earlier routes carries over.
+const mounts=[
+ // yaw, pitch, roll, x, y, highest allowed point
+ [[-.255,.093,-.095,.143,-.042,.97],[.346,.622,.126,.165,-.192,.333],[.075,.345,.17,.116,-.169,.55],[-.538,-.12,-.068,.13,-.047,1.12]],
+ [[-.525,-.34,-.616,.148,2.275,0],[-.836,-.312,-.79,.127,2.231,0],[-.37,-.07,-.188,.136,2.136,0],[-.672,-.31,-.53,.162,2.255,0]]
+];
+
+
+// Stabilized views of the same two surfaces. The simulation stays in phone
+// widths and the projections sit in opposite corners even in landscape.
+const aspect=852/393;
+const names=['home','guard','settings','network'];
+let destination=-1, start=0, from, width, height, scale, top, bottom, bar;
+// Include the measured clearance in the destination before travelling.
+// Release the old margin only after the outgoing text has faded.
+function pose(side,index) {
+  const p=mounts[side][index].slice();
+  p[5]=side ? Math.min(-1.514,(top-12)/scale-aspect)
+            : Math.min(p[5],(height-bottom-12)/scale);
+  return p;
+}
+const impulses=[0,1,.63,-.48];
+function aim(page,t,still) {
+  const next=names.indexOf(page);
+  if (next===destination && !still) return;
+  if (destination<0 || still) {
+    layout();
+    from=[pose(0,next),pose(1,next)];
+    life.cue=impulses[next];
+    life.speed=0;
+  } else {
+    from=[stage(t,0),stage(t,1)];
+  }
+  destination=next;
+  start=t;
+}
+function stage(t,side) {
+  const src=from[side], dst=pose(side,destination);
+  const tight=src[5]>dst[5];
+  return dst.map((value,j)=>{
+    const w=j===5&&tight?54:side?9.4:j===4&&tight?23:j===5?11:10.8;
+    const x=w*Math.max(0,t-start-(j===5 && !tight ? .123 : 0));
+    return value+(1+x)*Math.exp(-x)*(src[j]-value);
+  });
+}
+function layout() {
+  ({width,height,top,bottom,barBottom:bar}=state);
+  scale=Math.min(width,height*.72);
+}
+
+function compose(dst,t){
+ for(let side=0;side<2;side++){
+  const [a,b,c,dx,dy,clearance]=stage(t,side),start=side*COUNT*4,end=start+COUNT*4;
+  const sa=Math.sin(a),ca=Math.cos(a),sb=Math.sin(b),cb=Math.cos(b),sc=Math.sin(c),cc=Math.cos(c);
+  let reach=-9;
+  for(let p=start;p<end;p+=4){
+   const x=dst[p],y=dst[p+1]-side*2.1,z=dst[p+2];
+   const nx=x*ca+z*sa,nz=z*ca-x*sa,ny=y*cb-nz*sb;
+   dst[p]=nx*cc-ny*sc+dx;
+   dst[p+1]=ny*cc+nx*sc+dy;
+   dst[p+2]=y*sb+nz*cb;
+   reach=Math.max(reach,side?-dst[p+1]:dst[p+1]);
+  }
+  // Move the whole sheet out of frame at the text margin; no y-axis scaling.
+
+  const shift=Math.max(0,reach-clearance)+.03*Math.log1p(Math.exp(-Math.abs(reach-clearance)/.03));
+  for(let p=start;p<end;p+=4)dst[p+1]+=side?shift:-shift;
+ }
+}
+
+// One continuous solution across pages. Starting with a light draft avoids
+// advancing the entire airflow volume for several seconds on the first frame.
+const life = {
+  tick:0, speed:0, cue:0,
+  air:new Air(Math.random()*1000),
+  parts:[new Tissue(0),new Tissue(1)]
+};
+life.air.f[0].fill(.62);
+life.air.f[2].fill(-.09);
+const mapdata=new Float32Array(COUNT*2*4);
+function updateMesh(t) {
+  const sample=t/DT, n=Math.floor(sample)+1;
+  const {air,parts}=life;
+  while(life.tick<n) {
+    const target=impulses[destination];
+    life.speed+=DT*(90*(target-life.cue)-17*life.speed);
+    life.cue+=DT*life.speed;
+    if(life.tick%AIR_STEPS===0) {
+      air.advance(life.speed);
+      for(const part of parts) part.pressure(air);
+    }
+    for(const part of parts) part.step(life.cue);
+    life.tick++;
+  }
+  for(let i=0;i<2;i++) parts[i].project(mapdata,i*4*COUNT,4,sample-(life.tick-1),true);
+  compose(mapdata,t);
+}
+
+function reflectedLight(){
+ let reach=0;
+ for(let i=0;i<COUNT*4;i+=4)if(Math.abs(mapdata[i])<.55)reach=Math.max(reach,mapdata[i+1]);
+ // Relative twist, integrated pressure and motion of the mount move the
+ // reflection even when the type and its touch targets are stationary.
+ const arc=life.parts[0],far=life.parts[1];
+ const twist=arc.angle[V],roll=far.angle[V];
+ const contact=arc.height[cols*V+20];
+ const field=Math.tanh(3.8*twist+4.6*contact+2.8*roll);
+ const slope=Math.tanh((mapdata[(cols*V+20)*4+2]-mapdata[(cols*V+12)*4+2])*3+twist);
+ const travel=Math.tanh(life.speed*.55);
+ return [field,reach,slope,travel];
+}
+
+const h=`#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 viewport;
+uniform float scale,barY,T,B;
+const vec3 light=vec3(-.5446,.7624,.349);
+const vec3 ex=vec3(.8137,.5812,0.);
+vec3 viewLight(vec3 p){
+ p-=vec3(0.,1.04,.0);
+ return vec3(dot(p,ex),dot(p,cross(light,ex)),-dot(p,light))*.49;
+}
+`;
+const geom=`
+layout(location=0) in vec2 uv;
+out vec3 P,N;
+out vec2 U;
+
+uniform highp sampler2D body;
+uniform int halfId;
+vec4 basis(float u){
+ float v=1.-u;
+ return vec4(v*v*v,4.-6.*u*u+3.*u*u*u,4.-6.*v*v+3.*v*v*v,u*u*u)/6.;
+}
+vec4 slope(float u){
+ float v=1.-u;
+ return vec4(-v*v,-4.*u+3.*u*u,4.*v-3.*v*v,u*u)*.5;
+}
+void main(){
+ U=uv;
+ vec2 p=uv*vec2(48.,14.);
+ ivec2 b=ivec2(floor(p))-1;
+ vec2 f=fract(p);
+ vec4 wu=basis(f.x),wv=basis(f.y),du=slope(f.x),dv=slope(f.y);
+ P=vec3(0.);
+ vec3 tu=vec3(0.),tv=vec3(0.);
+ for(int j=0;j<4;j++){
+  for(int i=0;i<4;i++){
+    ivec2 ix=clamp(b+ivec2(i,j),ivec2(0),ivec2(48,14));
+    ix.y+=halfId*15;
+    vec4 point=texelFetch(body,ix,0); vec3 a=point.xyz;
+    P+=a*wu[i]*wv[j];
+    tu+=a*du[i]*wv[j];
+    tv+=a*wu[i]*dv[j];
+  }
+ }
+ N=normalize(cross(tu,tv));
+ #ifdef FOR_LIGHT
+ gl_Position=vec4(viewLight(P),1.);
+ #else
+ vec2 corner=vec2(float(halfId)*2.-1.);
+ vec2 local=P.xy-vec2(.5*corner.x,float(halfId)*(852./393.));
+ gl_Position=vec4(corner+local*2.*scale/viewport,-P.z*.64,1.);
+ #endif
+}`;
+const color=`
+in vec3 P,N;
+in vec2 U;
+
+uniform highp sampler2DShadow depthMap;
+out vec4 O;
+float grain();
+// Correct receiver slope in light-space before sampling the penumbra.
+float shadow(vec3 p,float r,vec3 n){
+ float inc=dot(n,light);
+ vec2 slope=vec2(dot(n,ex),dot(n,cross(light,ex)))*inc/(inc*inc+.028);
+
+ vec3 uv=viewLight(p)*.5+.5;
+ uv.z-=.0012+.0041*(1.-abs(inc));
+ float s=.0;
+ float th=6.283*grain(); vec2 a=vec2(cos(th),sin(th));
+ for(int i=0;i<12;i++){
+  float d=sqrt((float(i)+.5)/12.);
+  vec2 xy=a*d*r;s+=texture(depthMap,vec3(uv.xy+xy,uv.z+dot(slope,xy)*.87));
+  a=mat2(-.73737,.67549,-.67549,-.73737)*a;
+ }
+ return s/12.;
+}
+float grain(){return fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;}
+void main(){
+ vec3 n=normalize(N); if(n.z<0.)n=-n;
+ float d=dot(n,light), edge=1.-n.z;
+ vec3 r=reflect(vec3(0.,0.,-1.),n);
+ float s=shadow(P,.008,n)*.57+shadow(P,.028,n)*.43;
+ float direct=max(d,0.)*.72+.245*abs(d);
+ float val=.012+.142*P.z+.22*U.y+.157*n.y+.166*n.z+.56*direct*(s*.84+.12)+.187*s;
+ vec3 shade=vec3(.073,.253,.268);
+ vec3 body=vec3(.419,.704,.637);
+ vec3 high=vec3(.954,.971,.894);
+ vec3 c=mix(shade,body,smoothstep(-.01,.72,val));
+ c=mix(c,high,smoothstep(.46,1.12,val));
+ c=mix(c,vec3(1.,.911,.478),smoothstep(.69,1.06,U.y)*(.12+1.45*max(0.,-d))*s);
+ float fresnel=.035+.75*pow(max(0.,edge),3.);
+ float sheen=smoothstep(.37,.95,r.y)+.59*pow(max(dot(r,light),0.),17.);
+ float rim=smoothstep(.984,1.,U.y);
+ c=mix(c,vec3(1.,.99,.9),clamp((.19+fresnel)*sheen*(.32+.68*s)+.11*rim+.41*pow(rim,4.)+.22*fresnel,0.,1.));
+
+ float sheen2=exp(-pow(abs(dot(n,normalize(vec3(.86,-.23,.3)))+.12)*3.3,2.));
+ c+=vec3(.065,.071,.048)*sheen2*(.47+.53*s);
+ c+=vec3(.056,.038,.014)*exp(-pow(abs(n.x+.47*n.y)*6.,2.))*s;
+ c=mix(c,vec3(.85,.924,.833),.54*smoothstep(1.07,1.48,P.y));
+ // The moving upper edge may pass under the navigation controls.
+ float nav=smoothstep(barY-18.,barY+8.,gl_FragCoord.y);
+ c=mix(c,vec3(.85,.924,.833),nav*max(0.,.76-c.g)*1.6);
+ O=vec4(c+grain()*.013,1.);
+}
+`;
+
+function program(v,f){
+ let p=g.createProgram();
+ for(let [t,b] of [[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){
+  let s=g.createShader(t);g.shaderSource(s,h+b);g.compileShader(s);
+  if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));
+  g.attachShader(p,s);g.deleteShader(s);
+ }
+ g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));
+ p.uniforms={};
+ for (const key of ['T','B','viewport','scale','barY','body','halfId'])
+   p.uniforms[key]=g.getUniformLocation(p,key);
+ return p;
+}
+const obj=program(geom,color), sun=program('#define FOR_LIGHT\n'+geom,'void main(){}');
+
+const bg=program(`void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(2.*p-1.,.98,1.);}`,
+`out vec4 O;
+void main(){vec2 p=gl_FragCoord.xy/viewport*vec2(1.,852./393.);float n=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+vec2 b=p-vec2(1.076,.7+.15*(T-.52));
+b.x+=.34*b.y;
+float bounce=exp(-dot(b,b*vec2(2.28,1.03)));
+vec3 paper=mix(vec3(.979,.969,.928),vec3(.753,.861,.813),bounce);
+// Indirect light cast by the rolling lip, feathered on the rear wall.
+float turn=.21*(T-.51)+.175*(B-.06);
+float z=p.y-1.07;
+float j=p.x-.94+.52*z-.58*z*z+turn;
+float penumbra=.13+.20*abs(z);
+float mint=exp(-pow(abs(j+.035)/(.41+penumbra),2.));
+float spill=smoothstep(-.75,.24,z)*(1.-smoothstep(.51,1.23,z));
+paper=mix(paper,vec3(.563,.76,.702),.405*spill*mint);
+paper+=vec3(.117,.096,.069)*exp(-pow(abs(j+.27)/penumbra,2.))*spill;
+paper+=vec3(.031,.029,.0)*exp(-pow(abs(p.x-.28*p.y+.16)*3.6,2.));
+paper+=vec3(.039,.034,.004)*exp(-pow(abs(j-.06)*3.5,2.))*spill;
+
+
+O=vec4(paper+.011*n,1.);}`);
+
+const nu=U*3,nv=V*3,pts=[],idx=[];
+for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
+ pts.push(i/nu,j/nv);
+ let a=j*(nu+1)+i,b=a+nu+1;
+ if(i<nu&&j<nv)idx.push(a,b,a+1,b,b+1,a+1);
+}
+function buf(target,data){g.bindBuffer(target,g.createBuffer());g.bufferData(target,data,g.STATIC_DRAW)}
+buf(g.ARRAY_BUFFER,new Float32Array(pts));g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);buf(g.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx));
+let map=g.createTexture(),D=768;
+g.bindTexture(g.TEXTURE_2D,map);g.texStorage2D(g.TEXTURE_2D,1,g.DEPTH_COMPONENT24,D,D);
+for(let [i,j] of [[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE],[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_MAG_FILTER,g.LINEAR],[g.TEXTURE_COMPARE_MODE,g.COMPARE_REF_TO_TEXTURE],[g.TEXTURE_COMPARE_FUNC,g.LEQUAL]])g.texParameteri(g.TEXTURE_2D,i,j);
+let f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.TEXTURE_2D,map,0);g.drawBuffers([g.NONE]);g.readBuffer(g.NONE);
+if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE) throw Error('Depth map');
+const skin=g.createTexture();
+g.activeTexture(g.TEXTURE1);g.bindTexture(g.TEXTURE_2D,skin);
+g.texStorage2D(g.TEXTURE_2D,1,g.RGBA32F,cols,rows*2);
+g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);
+g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
+g.activeTexture(g.TEXTURE0);
+function both(prog){
+ g.uniform1i(prog.uniforms.body,1);
+ const un=prog.uniforms.halfId;
+ for(let i=0;i<2;i++){g.uniform1i(un,i);g.drawElements(g.TRIANGLES,idx.length,g.UNSIGNED_SHORT,0)}
+}
+
+
+// Limit fill rate on high-DPI panels while keeping the physical solver intact.
+function pixelRatio(){
+  return Math.min(window.devicePixelRatio || 1, 1.5, 1278 / Math.max(state.width,state.height));
+}
+function draw(t) {
+  layout();
+  const resolution=pixelRatio();
+  const w=Math.max(1,Math.round(width*resolution)),h=Math.max(1,Math.round(height*resolution));
+  if(canvas.width!==w || canvas.height!==h) { canvas.width=w; canvas.height=h; }
+  updateMesh(t);
+  g.activeTexture(g.TEXTURE1);
+  g.texSubImage2D(g.TEXTURE_2D,0,0,0,cols,rows*2,g.RGBA,g.FLOAT,mapdata);
+  g.activeTexture(g.TEXTURE0);
+  function use(program) {
+    g.useProgram(program);
+    const u=program.uniforms;
+    g.uniform2f(u.viewport,w,h);
+    g.uniform1f(u.scale,scale*resolution);
+    g.uniform1f(u.barY,h-(bar||0)*resolution);
+    g.uniform1f(u.T,mapdata[(12*cols+23)*4+1]);
+    g.uniform1f(u.B,mapdata[(COUNT+12*cols+28)*4]);
+  }
+  g.enable(g.DEPTH_TEST);
+  g.bindFramebuffer(g.FRAMEBUFFER,f);
+  g.viewport(0,0,D,D);
+  g.clear(g.DEPTH_BUFFER_BIT);
+  use(sun);
+  both(sun);
+  g.bindFramebuffer(g.FRAMEBUFFER,null);
+  g.viewport(0,0,w,h);
+  g.clear(g.DEPTH_BUFFER_BIT);
+  use(bg);
+  g.drawArrays(g.TRIANGLES,0,3);
+  use(obj);
+  both(obj);
+}
+return {aim,draw,light:reflectedLight};
+}
+</script>
+</body>
+</html>
