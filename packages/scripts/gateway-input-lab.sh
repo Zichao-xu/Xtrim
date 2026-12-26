@@ -51,7 +51,8 @@ printf '#!/bin/sh\necho "10.77.0.1 self rt - 192.168.1.0/24 id"\n' >"$R/usr/lib/
 printf '#!/bin/sh\nexit 0\n' >"$R/etc/init.d/xtrim"
 chmod 755 "$R/usr/lib/xtrim/xtrim" "$R/etc/init.d/xtrim"
 echo signed >"$R/etc/xtrim/network"
-in_rt "/usr/lib/xtrim/gateway on" || bad "gateway on"
+in_rt "/usr/lib/xtrim/gateway on" >/tmp/gwlab.on || bad "gateway on"
+if grep -q 'Services on this router itself' /tmp/gwlab.on; then ok "gateway on tells hosts from the router"; else bad "gateway on message"; fi
 # curl exit: 0 reached, 7 refused (REJECT answers with a reset), 28 timeout
 probe() { # NS SRC URL -> exit code
     if [ "$2" = - ]; then ip netns exec $1 curl -s -m 3 -o /dev/null "$3"
@@ -70,7 +71,7 @@ matrix_default() {
     expect 7 wanc - http://203.0.113.1/ "$1: WAN client -> router dashboard refused"
 }
 echo "== default policy after xtrim gateway on"
-in_rt "nft list ruleset" >/tmp/gwlab.before
+in_rt "nft -s list ruleset" >/tmp/gwlab.before
 matrix_default default
 echo "== documented exception: dashboard for one member"
 in_rt "uci batch <<'EOF'
@@ -96,7 +97,7 @@ expect 0 cli 10.77.0.2 http://192.168.1.1/ "after sync: authorized member -> das
 expect 7 cli 10.77.0.3 http://192.168.1.1/ "after sync: other member -> dashboard refused"
 echo "== remove the exception"
 in_rt "uci delete firewall.dashboard_alice && uci commit firewall && fw4 reload" || bad "remove exception"
-in_rt "nft list ruleset" >/tmp/gwlab.after
+in_rt "nft -s list ruleset" >/tmp/gwlab.after
 if cmp -s /tmp/gwlab.before /tmp/gwlab.after; then ok "ruleset identical to before the exception"; else bad "ruleset differs"; diff /tmp/gwlab.before /tmp/gwlab.after | head -20; fi
 matrix_default removed
 echo "== gateway off with an exception still present"
