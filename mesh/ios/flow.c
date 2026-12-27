@@ -12,7 +12,7 @@
 static PacketFlow io;
 static axis_device dev;
 static axis_aip allowed;
-static int udp_fd = -1, dirty;
+static int udp_fd = -1, dirty, exit6;
 static uint64_t received, reported;
 static axis_load gate;
 static atomic_int stopped, used;
@@ -48,6 +48,7 @@ void start_tunnel(const Card *self, const char *priv) {
     CHECK(udp_fd >= 0 && !bind(udp_fd, (void *)&addr, len) &&
           !getsockname(udp_fd, (void *)&addr, &len), "cannot bind local bridge");
     tunnel_port = addr.sin_port;
+    exit6 = 0;
     gate = (axis_load){.limit = handshake_capacity() / 2};
 }
 void routes(const Policy *p, int me, char *priv) {
@@ -85,10 +86,15 @@ void configure_peer(const Card *card, int index, const char *endpoint, int reset
 static int gateway(void) {
     return io.selected && strlen(io.selected)==64 ? exit_member(network,local_id,io.selected) : -1;
 }
-// A member owns its address and its signed subnet.
+void exit_carries6(int i) {
+    if (!exit6 && i==gateway()) exit6=dirty=1;
+}
+// A member owns its two addresses and its signed subnet.
 static void allow(int i, axis_dpeer *peer) {
+    char ip6[INET6_ADDRSTRLEN];
+    member_ip6(network,i,ip6);
     const char *subnet=network->info[i].subnet;
-    CHECK(!axis_aip_add(&allowed,network->nodes[i].ip,peer) &&
+    CHECK(!axis_aip_add(&allowed,network->nodes[i].ip,peer) && !axis_aip_add(&allowed,ip6,peer) &&
           (!strcmp(subnet,"-") || !axis_aip_add(&allowed,subnet,peer)),"invalid member route");
 }
 static void rebuild_allowed(void) {
@@ -104,7 +110,7 @@ static void rebuild_allowed(void) {
         CHECK(member>=0 && member!=local_id, "invalid host route");
         allow(member,peer);
         if (member==exit_id)
-            CHECK(!axis_aip_add(&allowed,"0.0.0.0/0",peer),"invalid exit route");
+            CHECK(!axis_aip_add(&allowed,"0.0.0.0/0",peer) && (!exit6 || !axis_aip_add(&allowed,"::/0",peer)),"invalid exit route");
     }
 }
 static void transmit(const axis_endpoint *ep, const void *data, size_t n) {
@@ -167,6 +173,7 @@ static void outgoing_ip(uint8_t *buf, size_t n) {
     axis_keypair_put(kp);
 }
 
+static struct in6_addr local6;
 static uint32_t local_ip(void) { return inet_addr(network->nodes[local_id].ip); }
 static void put16(uint8_t *p, uint16_t v) { v=htons(v); memcpy(p,&v,2); }
 static uint16_t get16(const uint8_t *p) { uint16_t v; memcpy(&v,p,2); return ntohs(v); }
@@ -208,7 +215,9 @@ static int is_notice(const uint8_t *ip,size_t n) {
 }
 static void incoming_ip(uint8_t *ip,size_t n) {
     uint32_t dst=local_ip();
-    if (n<20 || ip[0]>>4!=4 || get16(ip+2)!=n || memcmp(ip+16,&dst,4)) return;
+    if (n>=40 && ip[0]>>4==6) {
+        if (get16(ip+4)!=n-40 || memcmp(ip+24,&local6,16)) return;
+    } else if (n<20 || ip[0]>>4!=4 || get16(ip+2)!=n || memcmp(ip+16,&dst,4)) return;
     if (is_notice(ip,n)) {
         notice_ip=ip;
         roster_receive();
@@ -270,6 +279,8 @@ static void incoming_wire(uint8_t *buf,size_t n,axis_endpoint *from) {
 
 static void report(void) {
     FlowMember list[SLOTS]={0};
+    char ip6[SLOTS][INET6_ADDRSTRLEN];
+    member_ip6(network,local_id,ip6[local_id]);
     int n=0;
     uint64_t t=now_ns();
     const char *self=network->nodes[local_id].ip;
@@ -277,6 +288,8 @@ static void report(void) {
         if (i==local_id) continue;
         FlowMember *m=list+n++;
         m->ip=network->nodes[i].ip;
+        member_ip6(network,i,ip6[i]);
+        m->ip6=ip6[i];
         m->name=member_name(i);
         if (!strcmp(network->info[i].role,"exit")) m->exit=network->nodes[i].key;
         if (strcmp(network->info[i].subnet,"-")) {
@@ -295,7 +308,7 @@ static void report(void) {
         int id=gateway();
         // Keep the default route captured after revocation, without an AXIS next hop.
         const char *dns=id>=0 ? network->nodes[id].ip : io.selected ? self : NULL;
-        CHECK(io.routes(self,list,n,dns),"route update failed");
+        CHECK(inet_pton(AF_INET6,ip6[local_id],&local6)==1 && io.routes(self,ip6[local_id],list,n,dns,exit6),"route update failed");
     }
     dirty=0;
     io.status(self,list,n,received,flow_sent,io.selected,AXIS_BUILD);

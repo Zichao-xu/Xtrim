@@ -11,7 +11,35 @@ void flow_stop(void) { abort(); }
 @implementation Receiver
 @end
 
+// Records what the provider hands to the system.
+@interface Flow : NSObject
+@property NSMutableArray *families;
+@end
+@implementation Flow
+- (BOOL)writePackets:(NSArray<NSData *> *)packets withProtocols:(NSArray<NSNumber *> *)protocols {
+    [self.families addObjectsFromArray:protocols];
+    return YES;
+}
+@end
+
 int main(void) {
+    @autoreleasepool {
+        uint8_t v4[20] = {0x45}, v6[40] = {0x60}, buffer[FLOW_MTU];
+        Flow *flow = [Flow new];
+        flow.families = [NSMutableArray array];
+        deliver((id)flow,v4,sizeof v4);
+        deliver((id)flow,v6,sizeof v6);
+        assert([flow.families isEqual:(@[@(AF_INET),@(AF_INET6)])]);
+        int ends[2];
+        assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, ends));
+        forward(ends[0],@[[NSData dataWithBytes:v4 length:sizeof v4],[NSData dataWithBytes:v6 length:sizeof v6],
+                          [NSMutableData dataWithLength:FLOW_MTU + 1]]);
+        assert(recv(ends[1],buffer,sizeof buffer,MSG_DONTWAIT) == sizeof v4);
+        assert(recv(ends[1],buffer,sizeof buffer,MSG_DONTWAIT) == sizeof v6);
+        assert(recv(ends[1],buffer,sizeof buffer,MSG_DONTWAIT) < 0);
+        close(ends[0]); close(ends[1]);
+        puts("IPv4 and IPv6 in both directions passed");
+    }
     // Exercise Darwin's datagram accounting with both readers paused.
     int pair[2], space = FLOW_BURST * (FLOW_MTU + sizeof(struct sockaddr));
     assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, pair));

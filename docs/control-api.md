@@ -36,7 +36,7 @@ Anything else fails with `unsupported request`. Text before the last line is for
 ```json
 {"api": 1, "version": "62", "running": true,
  "network": {"format": 7, "network": "…", "admin": true, "exit": "",
-             "members": [{"id": "…", "ip": "10.0.0.1", "name": "…", "self": true, "exit": false, "subnet": "-"}]},
+             "members": [{"id": "…", "ip": "10.0.0.1", "ip6": "fd…", "name": "…", "self": true, "exit": false, "subnet": "-"}]},
  "tunnels": [{"addresses": ["10.0.0.1/32"], "peers": []}]}
 ```
 

@@ -34,6 +34,7 @@ xcrun swift branding/GenerateAppIcon.swift --check
     flutter test --no-pub
     clang -Wall -Werror -fobjc-arc -framework Foundation -framework NetworkExtension test/guard.m -o "$out/guard-test"
     "$out/guard-test"
+    sh ../../mesh/ios/tests/provider.sh
     flutter build ios --release --no-codesign --no-pub
     sh ios/export.sh
     unzip -p "build/Xtrim-Mesh-$version.0.0.zip" > "$out/Xtrim-iOS.ipa"

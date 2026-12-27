@@ -203,19 +203,23 @@ public final class MeshService extends VpnService {
     }
 
     // The C worker polls the detached TUN directly. Xtrim's transport must stay outside its own routes.
-    private int establish(String local, String[] routes, String dns, int mtu) {
+    private int establish(String local, String local6, String[] routes, String dns, int mtu, boolean exit6) {
         try {
             if (protectedSession && (dns == null || pinned.isEmpty())) return -1;
             Builder vpn = new Builder().setSession("Xtrim").setMtu(mtu).addAddress(local, 32)
                 .addDisallowedApplication(getPackageName());
-            // Android blocks an unconfigured address family unless explicitly allowed.
-            if (!protectedSession) vpn.allowFamily(OsConstants.AF_INET6);
+            // Android blocks an address family without an address here. In a protected session that keeps
+            // IPv6 from passing by an exit that carries IPv4 only.
+            boolean ipv6 = exit6 || !protectedSession;
+            if (ipv6) vpn.addAddress(local6, 128).allowFamily(OsConstants.AF_INET6);
             for (String route : routes) {
-                if (route == null) continue;
+                boolean v6 = route != null && route.indexOf(':') >= 0;
+                if (route == null || v6 && !ipv6) continue;
                 String[] part = route.split("/");
-                vpn.addRoute(part[0], part.length > 1 ? Integer.parseInt(part[1]) : 32);
+                vpn.addRoute(part[0], part.length > 1 ? Integer.parseInt(part[1]) : v6 ? 128 : 32);
             }
             if (dns != null) vpn.addRoute("0.0.0.0", 0).addDnsServer(dns);
+            if (dns != null && exit6) vpn.addRoute("::", 0);
             try (ParcelFileDescriptor tun = vpn.establish()) {
                 return tun == null ? -1 : tun.detachFd();
             }

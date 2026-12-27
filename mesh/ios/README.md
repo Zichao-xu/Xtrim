@@ -2,7 +2,7 @@
 
 The iOS adapter runs native Mesh and AXIS inside a Network Extension packet
 tunnel provider. It handles one managed format 7 network and routes only
-signed IPv4 member addresses and the signed subnets behind them unless the
+member addresses and the signed subnets behind them unless the
 user selects an authorized
 [exit](../../mesh/native/MANAGED.md#exit-and-subnet-authorization).
 
@@ -19,15 +19,10 @@ directory with the AXIS revision in [axis.sh](../../axis.sh).
 
 ## Test
 
-Run the status transport and provider serialization tests on macOS from the
-repository root.
+Run the provider tests on macOS. CI and the release run them too.
 
 ```sh
-out=$(mktemp -d)
-clang -Wall -Wextra -Werror -fobjc-arc -framework Foundation mesh/ios/tests/status.m -o "$out/status-test"
-"$out/status-test"
-clang -Os -Werror -fobjc-arc -Imesh/ios -framework Foundation -framework NetworkExtension mesh/ios/tests/report.m -o "$out/report-test"
-"$out/report-test"
+sh mesh/ios/tests/provider.sh
 ```
 
 For the traffic test, build the Linux arm64 CLI with

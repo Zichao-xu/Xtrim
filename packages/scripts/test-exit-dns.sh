@@ -37,7 +37,7 @@ grep -qx "file /usr/lib/xtrim/xtrim" "$d/params" # without it procd keeps the ol
 # Exercise actual gateway configuration against an isolated fake firewall.
 sed -e "s|/etc/xtrim|$d|g;s|/usr/lib/xtrim/xtrim|$d/mesh|g;s|/etc/config/firewall|$d/firewall|g;s|/etc/init.d/xtrim|$d/service|g" gateway >"$d/gateway"
 touch "$d/firewall"
-printf '#!/bin/sh\necho "192.0.2.2 self member-1 $role $subnet 00"\n' >"$d/mesh"
+printf '#!/bin/sh\necho "192.0.2.2 self member-1 $role $subnet 00 fd77::1"\n' >"$d/mesh"
 chmod +x "$d/mesh"
 uci() {
     case "$1" in
@@ -47,8 +47,9 @@ uci() {
     esac
 }
 fw4() { :; }
+ip() { [ "$*" != "-6 rule del iif axis0 lookup 421" ] && [ "$*" != "-6 route show default" ] || { [ "$2" = route ] && echo "$uplink_is"; }; }
 run() ( set -- "$1"; . "$d/gateway" )
-export role subnet
+export role subnet uplink_is=
 role=peer subnet=-
 rm -f "$d/managed"
 run sync
@@ -64,6 +65,18 @@ run sync
 grep -q "axispq_dns_local.src_dip='192.0.2.2'" "$d/config"
 grep -q "axispq_wan.dest='wan'" "$d/config"
 grep -q "axispq_lan.dest='lan'" "$d/config"
+grep -q "axispq_wan.family='ipv4'" "$d/config" && ! grep -q axispq_nat6 "$d/config" && test ! -e "$d/exit6"
+: >"$d/config"
+uplink_is='default from 2001:db8::/60 via fe80::1 dev wan proto static metric 512'
+run uplink
+grep -q "axispq_wan.family='any'" "$d/config"
+grep -q "axispq_lan.family='ipv4'" "$d/config"
+grep -q "axispq_nat6.src_ip='fd77::1/64'" "$d/config"
+test "$(cat "$d/exit6")" = 'dev wan via fe80::1'
+: >"$d/config"
+run uplink # nothing changed
+test ! -s "$d/config"
+run sync
 port=$(sed -n 's/.*ExitDNSPort = \([0-9]*\).*/\1/p' ../../mesh/native/exit_dns.c)
 test -n "$port"
 grep -q "dest_port='$port'" gateway
@@ -71,5 +84,5 @@ grep -q -- "--interface=axis0 --except-interface=lo --bind-dynamic --port=$port 
 grep -Fq "axispq_dns_local.src_dport='53'" gateway
 grep -Fq "axispq_dns_local.dest_port='$port'" gateway
 run off
-test ! -f "$d/managed"
+test ! -f "$d/managed" && test ! -f "$d/exit6"
 echo "OpenWrt lifecycle and gateway roles passed"

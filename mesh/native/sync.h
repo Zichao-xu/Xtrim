@@ -151,6 +151,8 @@ int roster_poll(void) {
         for (int i = 0; i < b.p.count; i++) {
             if (i == current) continue;
             sync_send(i, options.invitations ? 'I' : options.share ? 'S' : 'V', version(b.p.version), 0);
+            // An exit whose gateway forwards IPv6 has the file exit6 in its home. Older members ignore the kind.
+            if (!strcmp(b.p.info[current].role, "exit") && !access("exit6", F_OK)) sync_send(i, '6', version(b.p.version), 0);
             if (options.redeem) sync_send(i, ready ? 'G' : 'E', version(b.p.version), 0);
         }
         subnet_routes(&b.p, current); // the device may have moved to another network
@@ -193,6 +195,7 @@ void roster_receive(void) {
             }
             n = HEADER;
         }
+        if (s.kind == '6' && n == HEADER) exit_carries6(i);
         if (rev == ours) {
             if (s.kind == 'E' && n == HEADER) note_offer(i);
             if (s.kind == 'G' && n == HEADER+sizeof(Ready) && pledged(&b.p) && designated(&b.p) == i &&

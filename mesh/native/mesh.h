@@ -92,6 +92,9 @@ typedef struct {
 extern Options options;
 extern uint16_t tunnel_port;
 extern char **mesh_argv;
+// A member's IPv6 address follows from signed facts, so every device computes the same one:
+// fd, 40 bits of the network's identity, a zero subnet, then the first 64 bits of the node ID.
+void member_ip6(const Policy *, int, char out[INET6_ADDRSTRLEN]);
 int dns_probe(const char *, const char *, int, unsigned char[17]);
 int dns_answered(int, const unsigned char[17]);
 int running(void);

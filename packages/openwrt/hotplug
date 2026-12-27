@@ -1,0 +1,3 @@
+#!/bin/sh
+# netifd runs this for every interface event: keep IPv6 for the exit on the current uplink.
+exec /usr/lib/xtrim/gateway uplink
