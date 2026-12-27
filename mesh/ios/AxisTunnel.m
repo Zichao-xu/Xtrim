@@ -23,6 +23,14 @@ static __weak AxisTunnel *provider;
 static NSError *tunnelError(void) {
     return [NSError errorWithDomain:@"Xtrim" code:1 userInfo:nil];
 }
+// Both directions carry IPv4 and IPv6. The system trusts the family given here, not the packet.
+static void deliver(NEPacketTunnelFlow *flow, const uint8_t *data, size_t n) {
+    [flow writePackets:@[[NSData dataWithBytes:data length:n]] withProtocols:@[@(data[0]>>4 == 6 ? AF_INET6 : AF_INET)]];
+}
+static void forward(int channel, NSArray<NSData *> *packets) {
+    for (NSData *data in packets)
+        if (data.length <= FLOW_MTU) send(channel,data.bytes,data.length,0);
+}
 // "address/bits", or a host address
 static NEIPv4Route *route(const char *cidr) {
     NSArray *part = [@(cidr) componentsSeparatedByString:@"/"];
@@ -104,11 +112,7 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
         if (!t || t.stopping) return;
         dispatch_async(queue, ^{
             if (t.stopping || t.packets != queue) return;
-            for (NSUInteger i=0;i<packets.count;i++) {
-                NSData *data = packets[i];
-                if (families[i].intValue == AF_INET && data.length <= FLOW_MTU)
-                    send(t.channel,data.bytes,data.length,0);
-            }
+            forward(t.channel,packets);
             [t readPackets];
         });
     }];
@@ -149,7 +153,7 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
         for (int i=0;i<FLOW_BURST;i++) {
             ssize_t n = recv(fd,data,sizeof data,0);
             if (n<=0) break;
-            [weak.packetFlow writePackets:@[[NSData dataWithBytes:data length:n]] withProtocols:@[@(AF_INET)]];
+            deliver(weak.packetFlow,data,n);
         }
     });
     dispatch_source_set_cancel_handler(self.reader, ^{ close(fd); });
