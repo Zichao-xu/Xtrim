@@ -28,8 +28,8 @@ static void send_udp(int f, Addr *a, const void *b, size_t n) { (void)f; (void)a
 static void report(void) {}
 C
     sed -n '/^typedef struct {$/,/^static int64_t next;/p; /^static int64_t next;/q' ../connect/stun.c
-    sed -n '/^int valid_address(/,/^}/p; /^int private_v4(/,/^}/p; /^int public_ipv4(/,/^}/p' ../connect/net.c
-    sed -n '/^static int preset_address(/,/^}/p; /^static int select_service(/,/^}/p' ../connect/stun.c
+    sed -n '/^int valid_address(/,/^}/p; /^static int synthetic_v4(/,/^}/p; /^int private_v4(/,/^}/p; /^int public_ipv4(/,/^}/p' ../connect/net.c
+    sed -n '/^static int select_service(/,/^}/p' ../connect/stun.c
     sed -n '/^static void add_observer/,/^}/p' ../connect/stun.c
     echo 'static Addr discovery[4]; static int nservers;'
     sed -n '/^static void binding_request/,/^}/p; /^void stun_tick/,/^}/p; /^static void load_observers/,/^}/p' ../connect/stun.c

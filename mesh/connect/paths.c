@@ -159,10 +159,10 @@ void connect_suggest(int i, int f, const uint8_t *endpoint, int mapped) {
     if (!f) links[i].paths[0].mapped = mapped;
 }
 // Hints need not be contiguous. A repeated address is not another path.
-// Leave reachability checks and the rotation order to try_hints.
+// A discarded alternate must not keep resetting the retry backoff.
 static int another_hint(const Peer *peer, const uint8_t *current) {
     for (int j = 0; j < ALTERNATES; j++)
-        if (peer->v4[j][0] && memcmp(peer->v4[j], current, 4)) return 1;
+        if (memcmp(peer->v4[j], current, 4) && usable_v4(peer->v4[j])) return 1;
     return 0;
 }
 // Submit the hints to the path race. Never send probes to off-link

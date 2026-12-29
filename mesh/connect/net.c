@@ -53,6 +53,11 @@ int valid_address(const Addr *a) {
     return !IN6_IS_ADDR_UNSPECIFIED(v) && !IN6_IS_ADDR_LOOPBACK(v) && !IN6_IS_ADDR_MULTICAST(v) &&
            !IN6_IS_ADDR_LINKLOCAL(v) && !IN6_IS_ADDR_V4MAPPED(v);
 }
+// Proxy DNS and virtual interfaces can use the benchmark range. Never
+// export it as a member address, or dial it from an older signed roster.
+static int synthetic_v4(uint32_t h) {
+    return (h & 0xfffe0000u) == 0xc6120000u;
+}
 // Ask the OS for the source it would use. UDP connect here sends no
 // packet. Documentation prefixes keep discovery independent of servers.
 void gather_hints(Hints *out) {
@@ -66,8 +71,9 @@ void gather_hints(Hints *out) {
         if (fd < 0) continue;
         socklen_t n = addrsize(f);
         if (!connect(fd, &a.sa, n) && !getsockname(fd, &a.sa, &n) && valid_address(&a)) {
-            if (!f) memcpy(out->v4, ipbytes(&a), 4);
-            else if (!ipv4_only() && (ipbytes(&a)[0] & 0xe0) == 0x20) memcpy(out->v6, ipbytes(&a), 16);
+            if (!f) {
+                if (!synthetic_v4(ntohl(a.v4.sin_addr.s_addr))) memcpy(out->v4, ipbytes(&a), 4);
+            } else if (!ipv4_only() && (ipbytes(&a)[0] & 0xe0) == 0x20) memcpy(out->v6, ipbytes(&a), 16);
         }
         socket_close(fd);
     }
@@ -81,7 +87,7 @@ void gather_hints(Hints *out) {
         if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
             !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
         Addr a = {.v4 = *(struct sockaddr_in *)it->ifa_addr};
-        if (!valid_address(&a)) continue;
+        if (!valid_address(&a) || synthetic_v4(ntohl(a.v4.sin_addr.s_addr))) continue;
         memcpy(out->v4, ipbytes(&a), 4);
         count++;
     }
@@ -95,7 +101,7 @@ int usable_v4(const uint8_t raw[4]) {
     uint32_t ip;
     memcpy(&ip, raw, 4);
     uint32_t h = ntohl(ip);
-    if (!h) return 0;
+    if (!h || synthetic_v4(h)) return 0;
     if (!private_v4(h))
         return 1;
     struct ifaddrs *list;
@@ -119,8 +125,7 @@ void gather_alternates(const uint8_t known[4], uint8_t (*out)[4], unsigned cap) 
         if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
             !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
         Addr a = {.v4 = *(struct sockaddr_in *)it->ifa_addr};
-        if (!valid_address(&a) || private_v4(ntohl(a.v4.sin_addr.s_addr)) ||
-            !memcmp(ipbytes(&a), known, 4)) continue;
+        if (!public_ipv4(&a) || !memcmp(ipbytes(&a), known, 4)) continue;
         memcpy(out[count++], ipbytes(&a), 4);
         if (count == cap) break;
     }
@@ -128,5 +133,5 @@ void gather_alternates(const uint8_t known[4], uint8_t (*out)[4], unsigned cap) 
 }
 int public_ipv4(Addr *a) {
     return a->sa.sa_family == AF_INET && valid_address(a) && ipbytes(a)[0] &&
-           !private_v4(ntohl(a->v4.sin_addr.s_addr));
+           !private_v4(ntohl(a->v4.sin_addr.s_addr)) && !synthetic_v4(ntohl(a->v4.sin_addr.s_addr));
 }
