@@ -18,7 +18,7 @@ invitations = ("invite-nat", "invite-remap", "invite-hints")
 leases = ("pcp", "pmp", "upnp", "igd1", "auto", "nested", "recovery")
 modes = invitations + leases + (
     "v6", "dual", "routed", "tcp", "reflexive", "remap", "member", "reverse", "rekey", "rekey-nat",
-    "diagnostics", "idle", "roam", "hairpin", "ice", "multi", "turn",
+    "diagnostics", "idle", "roam", "hairpin", "ice", "multi", "turn", "readdress",
 )
 if not __debug__ or not (len(sys.argv) == 2 or
                          len(sys.argv) == 3 and sys.argv[2] in ["--"+m for m in modes]):
@@ -158,6 +158,11 @@ with ExitStack() as stack:
     if mode in invitations:
         from invite_nat import exercise
         exercise(app, root, inside, launch, stop, wait, remap, mode == "invite-hints")
+        sys.exit(0)
+
+    if mode == "readdress":
+        from readdress import exercise
+        exercise(app, root, inside, launch, stop, wait, ip, nft)
         sys.exit(0)
 
     from managed import Managed

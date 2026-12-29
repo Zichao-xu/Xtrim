@@ -320,9 +320,16 @@ static void load_observers(void) {
     next = 0;
     for (int i = 0; i < nservers && (size_t)count < sizeof observers / sizeof *observers; i++) add_observer(discovery[i]);
 }
+// The address of our own uplink, so no NAT stands in front of it.
+static int untranslated(const uint8_t ip[4]) {
+    Hints own;
+    gather_hints(&own);
+    return !memcmp(own.v4, ip, 4);
+}
 static int consensus(int fd, uint8_t endpoint[6], int report_result) {
-    // Policy routing can produce two consistent answers for different
-    // exits. Only break a cross-IP tie on a unique port-preserving hint.
+    // Policy routing can produce two consistent answers for different exits,
+    // and a proxy on this device a second port on the same one. Only break a
+    // tie on a unique port-preserving hint: across IPs, or on our own address.
     Addr local = {0};
     socklen_t len = sizeof local;
     int bound = getsockname(fd, &local.sa, &len) ? 0 : ntohs(*port(&local));
@@ -349,7 +356,7 @@ static int consensus(int fd, uint8_t endpoint[6], int report_result) {
     if (report_result) fprintf(stderr, "Invitation STUN: %d/%d usable, %s\n", found, count,
             changed ? "mapping differs" : found > 1 ? "matching observations" :
             found ? "single observation" : "no public candidate");
-    if (split && preserved == 1) {
+    if (changed && preserved == 1 && (split || untranslated(preferred + 2))) {
         memcpy(endpoint, preferred, 6);
         if (report_result) fprintf(stderr, "Multiple exits, testing port-preserving candidate\n");
         return 1;
@@ -386,11 +393,9 @@ int invite_mapping(int fd, uint8_t endpoint[6]) {
 
 
 // After a network change, restart the encrypted address exchange while a peer stays unreachable.
+// Both ends must listen at once, so leave no pause longer than the caller's lease.
 void signal_retry(void) {
-    static int64_t last;
-    if (started_pair != 1 || signal_active() || !nservers || !nbrokers || now < last + 60000) return;
-    last = now;
-    stun_reset();
+    if (started_pair == 1 && !signal_active() && nservers && nbrokers) stun_reset();
 }
 void signal_paths(void) {
     if (npeers < 2 || udp[0] < 0) return;
@@ -419,7 +424,10 @@ void signal_paths(void) {
     // Wait for all configured observers or the final STUN timeout.
     int complete = configured > 0;
     for (int i = 0; i < configured; i++) complete &= observers[i].received;
-    int ready = (complete || (!attempt && next)) && consensus(udp[0], msg.mapped, 0);
+    int ready = complete || (!attempt && next);
+    // Without an endpoint of our own, still answer: the peer's hint counts
+    // only after it echoes our challenge, and its address may suffice for both.
+    if (ready) consensus(udp[0], msg.mapped, 0);
     for (int i = 0; i < channels; i++) {
         Channel *c = &channel[i];
         if (!channel_tick(c, ready ? &msg : NULL, &other)) continue;

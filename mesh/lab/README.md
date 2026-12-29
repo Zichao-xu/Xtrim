@@ -91,7 +91,7 @@ harness runs the Mesh commands behind `xtrim create`, `invite` and `join`
 
 ```sh
 python3 lab/wan.py "$app"
-for mode in v6 dual routed tcp reflexive remap member reverse rekey rekey-nat diagnostics idle roam hairpin ice multi turn; do
+for mode in v6 dual routed tcp reflexive remap member reverse rekey rekey-nat diagnostics idle roam hairpin ice multi turn readdress; do
     python3 lab/wan.py "$app" "--$mode" || exit 1
 done
 ```

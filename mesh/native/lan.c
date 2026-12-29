@@ -558,10 +558,10 @@ static void exit_tick(void) {
         add_route("0.0.0.0/1");
 #endif
         add_route("128.0.0.0/1");
+        printf("Routing IPv4 and system DNS via %s. IPv6 stays local.\n", ip);
 #ifdef __APPLE__
         if (mesh_control_fd >= 0) os_log(OS_LOG_DEFAULT, "Xtrim Mesh exit: DNS answered, IPv4 routes installed");
 #endif
-        printf("Routing IPv4 and system DNS via %s. IPv6 stays local.\n", ip);
         return;
     }
     if (dns.fd >= 0) socket_close(dns.fd);
