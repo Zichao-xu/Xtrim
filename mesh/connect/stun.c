@@ -65,6 +65,19 @@ static Name names[NAMES];
 static int nnames, settled;
 static int64_t usable; // when both kinds were first known
 static pthread_mutex_t resolved = PTHREAD_MUTEX_INITIALIZER;
+// A proxy can synthesize 198.18.0.0/15 for DNS names. Those addresses
+// cannot reach a public discovery service on a physical uplink.
+static int preset_address(Addr *a) {
+    return public_ipv4(a) && (ntohl(a->v4.sin_addr.s_addr) & 0xfffe0000u) != 0xc6120000u;
+}
+static int select_service(const struct addrinfo *res, int preset, Addr *out) {
+    for (; res; res = res->ai_next) {
+        out->v4 = *(const struct sockaddr_in *)res->ai_addr;
+        if (!preset) return valid_address(out);
+        if (preset_address(out)) return 1;
+    }
+    return 0;
+}
 static void *resolver(void *arg) {
     Name *n = arg;
     for (;;) {
@@ -72,10 +85,9 @@ static void *resolver(void *arg) {
         Addr a = {0};
         int found = !getaddrinfo(n->host, NULL, &hint, &res);
         if (found) {
-            a.v4 = *(struct sockaddr_in *)res->ai_addr;
+            found = select_service(res, n->preset, &a);
             freeaddrinfo(res);
-            *port(&a) = htons(n->port);
-            found = valid_address(&a) && (!n->preset || public_ipv4(&a));
+            if (found) *port(&a) = htons(n->port);
         }
         pthread_mutex_lock(&resolved);
         if (found) n->addr = a;
@@ -96,7 +108,7 @@ static void add_names(const char *list, int broker, int cap, int preset) {
         list += len;
         if (*list) list++;
         if (parse_service(e->host, &e->addr)) {
-            if (preset && !public_ipv4(&e->addr)) continue;
+            if (preset && !preset_address(&e->addr)) continue;
             e->state = FOUND;
         } else {
             char *sep = strrchr(e->host, ':');
@@ -152,7 +164,7 @@ void discovery_init(int wait, int presets) {
     const char *off = presets ? NULL : "";
     add_names(stun ? stun : off ? off : "stun.cloudflare.com:3478,stun.l.google.com:19302,"
                                         "stun.miwifi.com:3478,stun.chat.bilibili.com:3478", 0, 4, !stun && !off);
-    add_names(mqtt ? mqtt : off ? off : "test.mosquitto.org:1883,broker.emqx.io:1883", 1, PROVIDERS, !mqtt && !off);
+    add_names(mqtt ? mqtt : off ? off : CONNECT_DEFAULT_BROKERS, 1, PROVIDERS, !mqtt && !off);
     for (int i = 0; i < nnames; i++) {
         pthread_t t;
         if (names[i].state == FOUND) continue;

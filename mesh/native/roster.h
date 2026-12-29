@@ -115,5 +115,14 @@ static void roster(const Policy *p, const SigningKey *k, int json, const char *e
         else
             printf("%s  %s  %s  %s  %s  %s\n", c->ip, self ? "self" : "peer", m->name, m->role, m->subnet, c->key);
     }
-    if (json) puts("]}");
+    if (json) {
+#if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)
+        // The engine's peer endpoint is a loopback bridge. Report the
+        // actual Mesh transport separately, never an arbitrary peer list.
+        printf("],\"udp_port\":%d,\"discovery_tcp\":\"%s\"}\n", HUB_PORT,
+               access("no-internet", F_OK) && !getenv("AXIS_HINT_MQTT") ? CONNECT_DEFAULT_BROKERS : "");
+#else
+        puts("]}");
+#endif
+    }
 }

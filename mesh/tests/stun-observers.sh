@@ -9,12 +9,14 @@ trap 'rm -rf "$tmp"' EXIT
 {
     cat <<'C'
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #define CHECK(ok, why) do { if (!(ok)) { puts(why); exit(1); } } while (0)
-typedef union { struct sockaddr sa; struct sockaddr_in v4; } Addr;
+typedef union { struct sockaddr sa; struct sockaddr_in v4; struct sockaddr_in6 v6; } Addr;
+static uint8_t *ipbytes(Addr *a) { return (uint8_t *)&a->v4.sin_addr; }
 static int npeers = 6, self, sent, empty;
 static int64_t now = 1;
 static int equal(Addr *a, Addr *b) { return !memcmp(a, b, sizeof *a); }
@@ -26,11 +28,25 @@ static void send_udp(int f, Addr *a, const void *b, size_t n) { (void)f; (void)a
 static void report(void) {}
 C
     sed -n '/^typedef struct {$/,/^static int64_t next;/p; /^static int64_t next;/q' ../connect/stun.c
+    sed -n '/^int valid_address(/,/^}/p; /^int private_v4(/,/^}/p; /^int public_ipv4(/,/^}/p' ../connect/net.c
+    sed -n '/^static int preset_address(/,/^}/p; /^static int select_service(/,/^}/p' ../connect/stun.c
     sed -n '/^static void add_observer/,/^}/p' ../connect/stun.c
     echo 'static Addr discovery[4]; static int nservers;'
     sed -n '/^static void binding_request/,/^}/p; /^void stun_tick/,/^}/p; /^static void load_observers/,/^}/p' ../connect/stun.c
     cat <<'C'
 int main(void) {
+    Addr fake = address(0xc6120000), lan = address(0x0a000001), real = address(0xc0000201), selected = {0};
+    struct addrinfo last = {.ai_addr = &real.sa};
+    struct addrinfo middle = {.ai_addr = &lan.sa, .ai_next = &last};
+    struct addrinfo first = {.ai_addr = &fake.sa, .ai_next = &middle};
+    CHECK(select_service(&first, 1, &selected) && equal(&selected, &real), "skip fake and private answers for public discovery");
+    CHECK(select_service(&first, 0, &selected) && equal(&selected, &fake), "preserve explicit address choice");
+    CHECK(select_service(&middle, 0, &selected) && equal(&selected, &lan), "allow explicit LAN services");
+    middle.ai_next = NULL;
+    fake = address(0xc613ffff);
+    CHECK(!select_service(&first, 1, &selected), "no usable public answer");
+    fake = address(0xc6140000);
+    CHECK(select_service(&first, 1, &selected) && equal(&selected, &fake), "outside the proxy range");
     stun_tick();
     CHECK(count == 4 && observers[3].peer, "members fill the free places");
     for (nservers = 0; nservers < 4; nservers++) discovery[nservers] = address(1 + nservers);

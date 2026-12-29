@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 NERV Systems Lab
 // SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 #pragma once
+
+// Shared by discovery and the installed client's transport description.
+#define CONNECT_DEFAULT_BROKERS "test.mosquitto.org:1883,broker.emqx.io:1883"
 // Sockets, addresses and the small helpers that Connect and its program share.
 #include <axis/auth.h>
 #include <axis/aead.h>

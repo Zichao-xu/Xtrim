@@ -342,6 +342,10 @@ void node_open(int self) {
     memcpy(host.instance, instance, 16);
     for (int i = 0; i < network->count; i++) introduce(i, network);
     connect_open(&host, members, network->count, self);
+#if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)
+    if (mesh_control_fd >= 0 && options.selected)
+        CHECK(udp[0] >= 0, "cannot bind the Mesh uplink");
+#endif
 }
 
 #ifdef AXIS_PACKET_FLOW

@@ -63,6 +63,7 @@ A managed session never installs a startup job. When it becomes ready, Xtrim mov
 ```
 
 - `network` is `null` before `create` or `join`. Its `exit` is the chosen member's address or id, empty for none.
+- Mac v66 adds `network.udp_port` for the local Mesh UDP socket and `network.discovery_tcp` for preset rendezvous hosts and ports. An empty list disables those TCP exceptions. These fields describe the outer transport. AXIS peer endpoints may be local bridges. Scope any permission to a live session and its physical uplink.
 - `running` describes only the ordinary loaded job. A tunnel must also carry the local address for that job to be connected.
 - `session_active` covers a managed session, including startup and teardown. Other clients should leave the connection alone and refresh. The ordinary job can be stopped throughout.
 - If the service cannot list interfaces, the reply ends in a nonzero exit code without a state object. Mark the state unavailable and refresh before issuing commands. An empty list on a successful read means no tunnels were found.
