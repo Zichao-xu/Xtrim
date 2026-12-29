@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 NERV Systems Lab
 // SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 // Two peers and Connect, nothing else: no directory, member or role.
-#include "connect.h"
+#include "paths.h"
 #include <ifaddrs.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
@@ -17,7 +17,16 @@ ssize_t sendto(int, const void *, size_t, int, const struct sockaddr *, socklen_
 ssize_t recvfrom(int, void *, size_t, int, struct sockaddr *, socklen_t *);
 static uint16_t ports[2];
 static const char *ends[] = {"192.0.2.1", "192.0.2.2"};
+static int simulating, attempts;
+static int64_t first_alternate;
 ssize_t wire_send(int fd, const void *b, size_t n, int flags, const struct sockaddr *to, socklen_t len) {
+    if (simulating) {
+        const struct sockaddr_in *a = (const struct sockaddr_in *)to;
+        CHECK(a && a->sin_family == AF_INET, "unexpected simulated destination");
+        if (a->sin_addr.s_addr == inet_addr(ends[1]) && !first_alternate) first_alternate = now;
+        attempts++;
+        return n;
+    }
     struct sockaddr_in a;
     for (int i = 0; i < 2 && to && to->sa_family == AF_INET; i++) {
         memcpy(&a, to, sizeof a);
@@ -35,7 +44,7 @@ ssize_t wire_receive(int fd, void *b, size_t n, int flags, struct sockaddr *from
             a->sin_addr.s_addr = inet_addr(ends[i]);
     return r;
 }
-static int received, relay;
+static int received, relay_fd;
 static void receive(int peer, const uint8_t *data, size_t n) {
     received += n == 4 && data[0] == 1 && data[1] == 'p' && data[2] == peer;
 }
@@ -44,7 +53,7 @@ static void carry(int peer, const void *data, size_t n) {
     uint8_t b[1100];
     memcpy(b, data, n);
     memcpy(b, outer, 4); // what a relay adds
-    send(relay, b, n, 0);
+    send(relay_fd, b, n, 0);
 }
 static uint16_t free_port(void) {
     Addr a = {.v4.sin_family = AF_INET};
@@ -79,12 +88,12 @@ static int run(const Peer *peers, const char *net, int self, int direct) {
         }
         // Keep answering while the other end finishes.
         if (!done && sent >= 5 && received >= 5) done = now + 1500;
-        struct pollfd p[] = {{udp[0], POLLIN, 0}, {udp[1], POLLIN, 0}, {relay, POLLIN, 0}};
+        struct pollfd p[] = {{udp[0], POLLIN, 0}, {udp[1], POLLIN, 0}, {relay_fd, POLLIN, 0}};
         if (poll(p, 3, 20) <= 0) continue;
         now = millis();
         for (int f = 0; f < 2; f++) if (p[f].revents & POLLIN) connect_read(f);
         uint8_t b[1100];
-        ssize_t n = p[2].revents & POLLIN ? recv(relay, b, sizeof b, 0) : 0;
+        ssize_t n = p[2].revents & POLLIN ? recv(relay_fd, b, sizeof b, 0) : 0;
         if (n > 0) connect_signal(other, b, n);
     }
     int ok = done && (connect_rtt(other) >= 0) == direct;
@@ -92,7 +101,42 @@ static int run(const Peer *peers, const char *net, int self, int direct) {
     if (!ok) fprintf(stderr, "peer %d, %s: sent %d, received %d\n", self, direct ? "hints" : "signals", sent, received);
     return ok;
 }
-int main(void) {
+// Advance the real path scheduler without a socket or any received packets.
+// The final slot is reserved by Mesh for the signed endpoint, even when all
+// the member's ordinary alternates are absent.
+static int64_t first_retry(int slot, const char *alternate) {
+    ConnectHost h = {0};
+    Peer list[2] = {0};
+    list[1].port = 1;
+    inet_pton(AF_INET, ends[0], list[1].v4[0]);
+    if (alternate) inet_pton(AF_INET, alternate, list[1].v4[slot]);
+    host = &h;
+    simulating = 1;
+    first_alternate = attempts = 0;
+    udp[0] = 0;
+    connect_peers(list, 2, 0, NULL);
+    for (now = 1; now < PATH_LEASE_MS / 2; now += RETRY_MS) connect_tick();
+    udp[0] = -1;
+    connect_close();
+    simulating = 0;
+    return first_alternate ? first_alternate - 1 : 0;
+}
+static void test_hints(void) {
+    first_retry(0, NULL);
+    int single = attempts;
+    first_retry(1, ends[0]);
+    CHECK(single && attempts == single, "duplicate hint reset the backoff");
+    int64_t normal = first_retry(1, ends[1]);
+    CHECK(normal, "next hint must not wait for lease expiration");
+    for (int i = 2; i < ALTERNATES; i++)
+        CHECK(first_retry(i, ends[1]) == normal, "sparse hint skipped during recovery");
+    printf("Connect: %d alternate positions first tried at %lld ms, duplicate preserves backoff\n",
+           ALTERNATES - 1, (long long)normal);
+}
+
+int main(int argc, char **argv) {
+    test_hints();
+    if (argc > 1) return argc != 2 || strcmp(argv[1], "--hints-only") != 0;
     // ICE uses real sockets. A tunnel address would not carry packets back to this host.
     char net[INET_ADDRSTRLEN + 3] = "";
     struct ifaddrs *list, *it;
@@ -116,7 +160,7 @@ int main(void) {
             pid_t pid = child[2 * direct + self] = fork();
             CHECK(pid >= 0, "cannot fork");
             if (pid) continue;
-            relay = pair[self];
+            relay_fd = pair[self];
             Peer peers[2] = {{.key = {1}, .inner = "10.255.255.1"}, {.key = {2}, .inner = "10.255.255.2"}};
             for (int i = 0; i < 2; i++) {
                 memset(peers[i].secret, i == self ? 0 : 9, 32);

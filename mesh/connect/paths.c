@@ -158,6 +158,13 @@ void connect_suggest(int i, int f, const uint8_t *endpoint, int mapped) {
     advertise(i, f, endpoint);
     if (!f) links[i].paths[0].mapped = mapped;
 }
+// Hints need not be contiguous. A repeated address is not another path.
+// Leave reachability checks and the rotation order to try_hints.
+static int another_hint(const Peer *peer, const uint8_t *current) {
+    for (int j = 0; j < ALTERNATES; j++)
+        if (peer->v4[j][0] && memcmp(peer->v4[j], current, 4)) return 1;
+    return 0;
+}
 // Submit the hints to the path race. Never send probes to off-link
 // private IPv4 addresses. Success requires a fresh pair proof.
 static void try_hints(int i) {
@@ -273,7 +280,7 @@ void connect_tick(void) {
             // A departed LAN cannot recover by probing its private address.
             // Reuse the hints without waiting for the entire lease.
             int departed = now >= v4->probe && !usable_v4(ipbytes(&v4->endpoint));
-            if (departed || (peers[i].v4[1][0] && v4->misses >= 10)) {
+            if (departed || (v4->misses >= 10 && another_hint(&peers[i], ipbytes(&v4->endpoint)))) {
                 v4->expires = 0;
                 try_hints(i);
             }
