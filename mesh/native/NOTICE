@@ -1,8 +1,13 @@
-Xtrim native PQ preview
+Xtrim native components
+Copyright 2026 Xtrim contributors
+AGPL-3.0-only for new Xtrim code from v65. See LICENSE and LICENSING.md.
+Free corresponding source: https://github.com/Zichao-xu/Xtrim/releases
+Choose your installed release and download Xtrim-Source.tar.gz.
 
-The executable links the AXIS core and managed tunnel tool. See notices/
-for AXIS (MIT), mldsa-native, mlkem-native, musl and AES assembly
-source licenses. The OpenSSL and BoringSSL notices cover assembly used
+The executable includes the AXIS version pinned in axis.sh and the
+Xtrim loss-repair changes in patches/axis-loss-link.patch. See the MIT
+notice for that AXIS revision, the Mesh notice and the licenses for
+mldsa-native, mlkem-native, musl (Linux builds) and AES assembly. The OpenSSL and BoringSSL notices cover assembly used
 by AXIS. No libssl, libcrypto, OpenSSH or TLS runtime is linked.
 
 libjuice (MPL-2.0) and miniupnpc (BSD-3-Clause) are linked as unmodified

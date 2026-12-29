@@ -66,7 +66,7 @@
 #define args(...) ((char *[]){__VA_ARGS__, NULL})
 static char self[4096];
 int axis_main(int argc, char **argv); // engine.c
-int mesh_main(int argc, char **argv); // mesh/native/main.c, with the full xtrim mesh command line
+#include "../mesh/native/client.h"
 static int error(const char *msg) {
     fprintf(stderr, "Xtrim: %s\n", msg);
     return 1;
@@ -324,6 +324,14 @@ static int endpoint(const char *s, char *host, char *service) {
 #ifndef SERVICE
 #define SERVICE "/Library/LaunchDaemons/xtrim.plist"
 #endif
+#ifdef __APPLE__
+#ifndef HOME
+#define HOME "/Library/Xtrim"
+#endif
+#define PARKED HOME "/xtrim.plist"
+static int reserve_ordinary(void);
+static int resume_startup(void);
+#endif
 static int service(char *cmd, char *name) {
     if (!name_ok(name) || strlen(name) > 240)
         return bad();
@@ -352,10 +360,11 @@ static int service(char *cmd, char *name) {
         return eq(name, "xtrim") ? run(args("tail", "-n", "80", "/var/log/xtrim.log"))
                                 : run(args("/usr/bin/log", "show", "--last", "10m", "--predicate", "process == \"xtrim\""));
     if (eq(name, "xtrim")) { // launchd restarts a stopped service, so down unloads it until up or the next boot
+        if (reserve_ordinary()) return 1;
         if (eq(cmd, "down"))
             return unload(unit);
         if (!loaded(unit))
-            return run(args("launchctl", "bootstrap", "system", SERVICE));
+            return resume_startup() || run(args("launchctl", "bootstrap", "system", SERVICE));
     }
     if (eq(cmd, "down"))
         return run(args("launchctl", "kill", "SIGTERM", unit));
@@ -467,6 +476,8 @@ static int cli(int n, char **v) {
             memcpy(a + 1, v - 1, (n + 2) * sizeof *a);
             return foreground(a);
         }
+        // Lock before writes. Service-only commands lock in service(), after flag parsing.
+        if ((eq(*v, "exit") || eq(*v, "create") || eq(*v, "join")) && reserve_ordinary()) return 1;
 #endif
         if (eq(*v, "create") || eq(*v, "invite") || eq(*v, "join"))
             return onboard(n, v);

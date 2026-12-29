@@ -1,10 +1,10 @@
 #!/bin/sh
-# Run from a clean Mesh checkout with Zig.
+# Package the Linux client for both supported architectures.
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/../mesh"
 axis=$(cd ../axis && pwd)
-out=${1:-native/build/pq/packages}
-version=${2:-dev}
+out=../build/packages
+version=${1:-dev}
 mkdir -p "$out"
 grep -q '^#define AXIS_PROTOCOL_VERSION 247 ' "$axis/core/include/axis/dataplane.h" &&
 grep -q '^#define AXIS_KIF_VERSION 247 ' "$axis/platform/kernel/axis_kif.h" || {
@@ -13,30 +13,24 @@ grep -q '^#define AXIS_KIF_VERSION 247 ' "$axis/platform/kernel/axis_kif.h" || {
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 p="$tmp/xtrim"
-mkdir -p "$p/notices"
-cp LICENSE "$p/notices/AXIS"
-for name in mlkem-native mldsa-native; do cp "$axis/third_party/$name/LICENSE" "$p/notices/$name"; done
+sh ../packages/notices.sh "$p"
 ziglib=$(zig env | awk -F'"' '/lib_dir/{print $2;exit}')
 cp "$ziglib/libc/musl/COPYRIGHT" "$p/notices/musl"
-cp "$axis/core/arch/licenses/"* "$p/notices/"
 export COPYFILE_DISABLE=1
 mkdir "$p/source"
 cp native/NOTICE "$p/source/"
 # The full source includes Core, drivers and pinned dependency manifests.
 rev=${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo main)}
 printf '\nSource checkout (local edits may differ): https://github.com/Zichao-xu/Xtrim/tree/%s\n' "$rev" >>"$p/source/NOTICE"
-cp native/notices/* "$p/notices/"
 cp native/README.md native/MANAGED.md "$p/"
 for pair in aarch64:arm64 x86_64:amd64; do
-    target="${pair%:*}-linux-musl"
     cpu=${pair#*:}
-    native/build.sh "$target" "$version"
-    cp "native/build/pq/$target/xtrim" "$p/xtrim"
+    sh ../cli/build.sh linux "${pair%:*}" "$p/xtrim" "$version"
     chmod 755 "$p/xtrim"
     archive="$out/xtrim-linux-$cpu.tar.gz"
     tar -czf "$archive" -C "$tmp" xtrim
     if [ "$(wc -c < "$archive")" -gt 500000 ]; then
-        echo "Mesh archive exceeds 500 kB on $cpu" >&2
+        echo "Xtrim archive exceeds 500 kB on $cpu" >&2
         exit 1
     fi
 done

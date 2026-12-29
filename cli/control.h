@@ -7,9 +7,100 @@
 #include <grp.h>
 #include <poll.h>
 #include <pwd.h>
+#include <sys/kern_control.h>
+#include <sys/sys_domain.h>
 #define SOCKET "/var/run/xtrim.sock"
-#define HOME "/Library/Xtrim"
+#ifndef CONTROL_LOCK
+#define CONTROL_LOCK "/var/run/xtrim.control.lock"
+#endif
 #define API 1
+
+// Byte 0 covers a managed connection, byte 1 a change to the saved exit.
+// A normal service transition needs both. The native Mesh home lock still
+// admits exactly one engine. The kernel releases both locks on process exit.
+enum operation { ORDINARY, SESSION, SELECT_EXIT };
+static int reserve_control(enum operation op) {
+    int fd = open(CONTROL_LOCK, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    struct flock lk = {.l_type = F_WRLCK, .l_whence = SEEK_SET,
+                       .l_start = op == SELECT_EXIT, .l_len = op != ORDINARY};
+    if (fd < 0) return 0;
+    if (!fcntl(fd, F_SETLK, &lk)) return 1; // one CLI action per process
+    close(fd);
+    return 0;
+}
+static int session_active(void) {
+    int fd = open(CONTROL_LOCK, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return errno == ENOENT ? 0 : -1;
+    struct flock lk = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_len = 1};
+    int active = fcntl(fd, F_GETLK, &lk) ? -1 : lk.l_type == F_WRLCK && lk.l_len == 1;
+    close(fd);
+    return active;
+}
+static int reserve_ordinary(void) {
+    return reserve_control(ORDINARY) ? 0 : error("another Xtrim operation owns this network");
+}
+
+// Only the ordinary service should start at boot. Preserve a stopped job
+// outside LaunchDaemons until the next explicit ordinary up or restart.
+// Return 1 for a move, 0 for no job and -1 for a conflict or I/O error.
+static int move_startup(const char *from, const char *to) {
+    struct stat st;
+    if (lstat(from, &st)) return errno == ENOENT ? 0 : -1;
+    if (!S_ISREG(st.st_mode) || renamex_np(from, to, RENAME_EXCL)) return -1;
+    return 1;
+}
+static int resume_startup(void) { return move_startup(PARKED, SERVICE) < 0; }
+
+static int session_socket = -1, session_result = 1;
+static void finish_session(void) {
+    // Registered before Mesh, so its DNS, routes and engine are gone first.
+    dprintf(session_socket, "exit %d\n", session_result);
+}
+static int kernel_loaded(void) {
+    int fd = socket(PF_SYSTEM, SOCK_DGRAM, SYSPROTO_CONTROL);
+    if (fd < 0) return 0;
+    struct ctl_info info = {.ctl_name = "org.axis.kif"};
+    int ok = !ioctl(fd, CTLIOCGINFO, &info) && info.ctl_id;
+    close(fd);
+    return ok;
+}
+static int mesh_prepare_kernel(void) {
+    if (kernel_loaded() ||
+        (!run(args("/usr/bin/kmutil", "load", "-p", "/Library/Extensions/axis.kext")) && kernel_loaded()))
+        return 0;
+    session_result = 3;
+    return 1;
+}
+static int mesh_session_ready(int fd, const char *device) {
+    int moved = move_startup(SERVICE, PARKED);
+    if (moved < 0) return 1;
+    if (dprintf(fd, "ready %s\n", device) >= 0) return 0;
+    if (moved) resume_startup();
+    return 1;
+}
+static int member_id(const char *s) {
+    return strlen(s) == 64 && hexstr(s) && strspn(s, "0") != 64;
+}
+static int managed_request(int n, char **v) {
+    return n == 4 && (eq(v[1], "session") || eq(v[1], "select")) &&
+           member_id(v[2]) && (eq(v[3], "off") || member_id(v[3]));
+}
+static int managed(char **v) {
+    int live = eq(v[1], "session");
+    if (!reserve_control(live ? SESSION : SELECT_EXIT) || loaded("system/xtrim")) return 2;
+    // Keep the socket out of the engine and its helpers. A normal return,
+    // a failure in Mesh and client cancellation all unwind through exit().
+    session_socket = fcntl(0, F_DUPFD_CLOEXEC, 3);
+    int null = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (session_socket < 0 || null < 0 || atexit(finish_session)) return 1;
+    signal(SIGPIPE, SIG_IGN);
+    for (int i = 0; i <= 2; i++)
+        if (dup2(null, i) < 0) exit(1);
+    if (null > 2) close(null);
+    const MeshHost host = {session_socket, mesh_prepare_kernel, mesh_session_ready};
+    session_result = mesh_control(self, live ? &host : NULL, v[2], v[3]);
+    exit(session_result);
+}
 
 // Administrators may already become root; nobody else may use the socket.
 static int administrator(void) {
@@ -36,17 +127,27 @@ static int request_line(char *s, size_t cap) {
         }
     return 0;
 }
+static int state_reply(const Snapshot *s, const char *network, int running, int active) {
+    // Unknown ownership or failed discovery cannot be presented as idle.
+    if (!s || !*network || active < 0)
+        return 1;
+    printf("{\"api\":%d,\"version\":\"%s\",\"mesh_session\":1,\"session_active\":%s,"
+           "\"running\":%s,\"network\":%s,\"tunnels\":", API, VERSION, active ? "true" : "false",
+           running ? "true" : "false", network);
+    json_tunnels(s, NULL); // API 1 reports individual failures in tunnels[].error.
+    puts("}");
+    return ferror(stdout) != 0;
+}
 static int state(void) {
     static char members[1 << 20];
     int null = open("/dev/null", O_WRONLY); // the reply is the object alone, without diagnostics
     if (null >= 0)
         dup2(null, 2);
     int member = !child(args(self, "mesh", "peers", "--json"), members, sizeof members, 0, -1);
-    printf("{\"api\":%d,\"version\":\"%s\",\"running\":%s,\"network\":%s,\"tunnels\":", API, VERSION, loaded("system/xtrim") ? "true" : "false",
-           member ? trim(members) : "null");
-    report("status", "", NULL, 1);
-    puts("}");
-    return 0;
+    Snapshot s = {0};
+    int rc = state_reply(snapshot(&s, "") ? NULL : &s, member ? trim(members) : "null", loaded("system/xtrim"), session_active());
+    release_snapshot(&s);
+    return rc;
 }
 static int relay(char **v, const char *secret) {
     int in[2], rc;
@@ -79,9 +180,9 @@ static int relay(char **v, const char *secret) {
 }
 static int control(void) {
     static char line[256], secret[4096];
-    char *v[4] = {self}, *next;
+    char *v[6] = {self}, *next;
     int whole = request_line(line, sizeof line) && request_line(secret, sizeof secret), n = 1, rc;
-    for (char *s = strtok_r(line, " ", &next); s && n < 3; s = strtok_r(NULL, " ", &next))
+    for (char *s = strtok_r(line, " ", &next); s && n < 5; s = strtok_r(NULL, " ", &next))
         v[n++] = s;
     static const char *const plain[] = {"create", "join", "invite", "up", "down"}, *const named[] = {"exit", "revoke"};
     int allowed = n == 2 && eq(v[1], "state");
@@ -91,7 +192,11 @@ static int control(void) {
         rc = error("use an administrator account");
     else if (!whole)
         rc = bad();
-    else if (!allowed)
+    else if (managed_request(n, v) && !*secret) {
+        uid_t uid;
+        gid_t gid;
+        rc = !getpeereid(0, &uid, &gid) && !uid ? managed(v) : 1;
+    } else if (!allowed)
         rc = error("unsupported request");
     else if (eq(v[1], "state"))
         rc = state();
@@ -107,6 +212,7 @@ static int control(void) {
 static int install_control(void) {
     if (geteuid())
         return error("run as root, for example with sudo");
+    if (reserve_ordinary()) return 1;
     const char *file = "/Library/LaunchDaemons/xtrim.control.plist";
     char quiet[4096];
     if (mkdir(HOME, 0755) && errno != EEXIST)

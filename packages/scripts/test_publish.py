@@ -14,6 +14,7 @@ VERSION = subprocess.check_output(["sh", ROOT / "packages/version.sh"], text=Tru
 CERT = re.search(r"cert=(\w+)", (ROOT / "packages/publish.sh").read_text())[1]
 NAMES = [n.replace("62.0.0", VERSION + ".0.0") for n in re.findall(
     r"/releases/download/v62/([^)]*)\)", (ROOT / "docs/releases/v62.md").read_text()) if n != "SHA256SUMS"]
+NAMES.append("Xtrim-Source.tar.gz")
 PHONE = ["app-release", "app-arm64-v8a-release", "app-x86_64-release"]
 
 GH = r'''

@@ -18,10 +18,15 @@ trap 'rm -rf "$out"' EXIT
 
 make all test
 make -C axis/platform/macos/kext clean package check
-cp axis/platform/macos/kext/build/axis-kext-darwin-arm64.zip "$out/"
+# Preserve the license shipped by the exact AXIS revision built here.
+driver=axis/platform/macos/kext/build/axis-kext-darwin-arm64
+cp axis/LICENSE "$driver/LICENSE"
+cp -R axis/core/arch/licenses "$driver/notices"
+ditto -c -k --keepParent "$driver" "$out/axis-kext-darwin-arm64.zip"
+unzip -tq "$out/axis-kext-darwin-arm64.zip"
 bash cli/test-client.sh build
 for arch in arm64 x86_64; do
-    sh mesh/native/darwin.sh $arch "$out/client-darwin-$(echo $arch | sed s/x86_64/amd64/)" "$version"
+    sh cli/build.sh darwin $arch "$out/client-darwin-$(echo $arch | sed s/x86_64/amd64/)" "$version"
 done
 python3 mesh/native/interop.py "$out/client-darwin-arm64"
 [ "$(lipo -archs "$out/client-darwin-amd64")" = x86_64 ]
@@ -34,7 +39,7 @@ xcrun swift branding/GenerateAppIcon.swift --check
     flutter test --no-pub
     clang -Wall -Werror -fobjc-arc -framework Foundation -framework NetworkExtension test/guard.m -o "$out/guard-test"
     "$out/guard-test"
-    flutter build ios --release --no-codesign --no-pub
+    flutter build ios --release --no-codesign --no-pub --dart-define=XTRIM_RELEASE="$version"
     sh ios/export.sh
     unzip -p "build/Xtrim-Mesh-$version.0.0.zip" > "$out/Xtrim-iOS.ipa"
 )

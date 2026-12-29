@@ -1,7 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:axis/frame.dart';
+import 'package:xtrim_ui/frame.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -127,6 +128,143 @@ void main() {
     await server.close();
   });
 
+  test('a failed interface never shadows a healthy tunnel', () {
+    final json = state();
+    final tunnels = json['tunnels'] as List;
+    final good = tunnels.last as Map<String, Object>;
+    tunnels.insert(0, {...good, 'error': 'unreadable', 'peers': []});
+    tunnels.insert(0, <String, Object>{'error': 'missing addresses'});
+    expect(Status(json).devices.last.online, isTrue);
+    tunnels.removeLast();
+    expect(Status(json).connected, isFalse);
+    expect(Status(json).devices.last.online, isFalse);
+    expect(readStatus(Result(0, jsonEncode(json))), isNull);
+    final malformed = state();
+    (malformed['tunnels'] as List).last['peers'] = ['broken'];
+    expect(readStatus(Result(0, jsonEncode(malformed))), isNull);
+  });
+
+  test('a missing socket is distinct from an interrupted reply', () async {
+    final dir = Directory.systemTemp.createTempSync('xt');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final service = Service(socket: '${dir.path}/missing');
+    await service.refresh();
+    expect(service.installed, isFalse);
+    expect(service.unavailable, isFalse);
+  });
+
+  test('polling lets a stalled state time out before the next request', () async {
+    final dir = Directory.systemTemp.createTempSync('xt');
+    final path = '${dir.path}/s';
+    final server = await ServerSocket.bind(InternetAddress(path, type: InternetAddressType.unix), 0);
+    final service = Service(socket: path);
+    addTearDown(() async {
+      service.dispose();
+      await server.close();
+      dir.deleteSync(recursive: true);
+    });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      host, (call) async => call.method == 'programs' ? dir.path : null,
+    );
+    var requests = 0;
+    server.listen((c) => c.listen((_) {
+      if (++requests != 1) return; // Keep the second request open.
+      c.write('${jsonEncode(state())}\nexit 0\n');
+      c.close();
+    }, onDone: c.destroy));
+    await service.start();
+    expect(service.status?.connected, isTrue);
+    final changed = Completer<void>();
+    service.addListener(() => changed.complete());
+    await changed.future.timeout(const Duration(seconds: 10));
+    expect(requests, 2);
+    expect(service.unavailable, isTrue);
+  });
+
+  test('incomplete state clears stale readings without offering installation', () async {
+    final dir = Directory.systemTemp.createTempSync('xt');
+    final path = '${dir.path}/s';
+    final server = await ServerSocket.bind(InternetAddress(path, type: InternetAddressType.unix), 0);
+    addTearDown(() async {
+      await server.close();
+      dir.deleteSync(recursive: true);
+    });
+    final good = jsonEncode(state()..['api'] = 1);
+    var reply = '$good\nexit 0\n';
+    server.listen((c) => c.listen((bytes) {
+      expect(utf8.decode(bytes), 'state\n\n');
+      c.write(reply);
+      c.close();
+    }));
+    final service = Service(socket: path);
+    await service.refresh();
+    expect(service.status?.connected, isTrue);
+    for (reply in [
+      '$good\n', '$good\nexit 1\n', '{broken\nexit 0\n', '{}\nexit 0\n',
+      'bad prefix\n$good\nexit 0\n', '{"api":1,"version":"62","running":false,"tunnels":[]}\nexit 0\n',
+      '${jsonEncode(state(running: false)..['session_active'] = 'false')}\nexit 0\n',
+    ]) {
+      await service.refresh();
+      expect(service.loaded, isTrue);
+      expect(service.installed, isTrue);
+      expect(service.status, isNull);
+      expect(service.rate, isNull);
+    }
+    expect((await service.act('up')).ok, isFalse);
+    reply = '{"api":2}\nexit 0\n';
+    await service.refresh();
+    expect(service.unknown, isTrue);
+    expect((await service.toggle()).ok, isFalse);
+    reply = '$good\nexit 0\n';
+    await service.refresh();
+    expect(service.status?.connected, isTrue);
+    expect(service.rate, isNull);
+  });
+
+  for (final language in ['zh', 'en']) {
+    for (final (owner, json) in [
+      ('a session before its tunnel appears', state(running: false)..['session_active'] = true),
+      ('a matching tunnel on an older service', state()..['running'] = false),
+    ]) {
+      testWidgets('$owner blocks another controller ($language)', (tester) async {
+        final service = await show(tester, json, language: language);
+        expect(service.managedElsewhere, isTrue);
+        expect(find.text(language == 'zh' ? '连接由其他程序管理' : 'Managed by another app'), findsOneWidget);
+        expect(find.text(language == 'zh' ? '重试' : 'Retry'), findsOneWidget);
+        expect(find.byType(Switch), findsNothing);
+        expect(find.byType(InstallPage), findsNothing);
+        expect((await service.toggle()).ok, isFalse);
+        expect((await service.act('exit off')).ok, isFalse);
+        final idle = state(running: false);
+        if (json.containsKey('session_active')) idle['session_active'] = false;
+        service.status = readStatus(Result(0, jsonEncode(idle)));
+        service.notifyListeners();
+        await tester.pumpAndSettle();
+        expect(service.ready, isTrue);
+        expect(find.byType(NetworkPage), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('interrupted state offers a safe retry even inside settings ($language)', (tester) async {
+      final service = await show(tester, state(), language: language);
+      await tester.tap(find.byTooltip(language == 'zh' ? '设置' : 'Settings'));
+      await tester.pumpAndSettle();
+      service.status = null;
+      service.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.byType(InstallPage), findsNothing);
+      expect(find.byType(SettingsPage), findsNothing);
+      expect(find.byType(Switch), findsNothing);
+      expect(find.text(language == 'zh' ? '重试' : 'Retry'), findsOneWidget);
+      service.status = Status(state());
+      service.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.byType(NetworkPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   test('only newer programs are offered', () {
     expect([for (final (a, b) in [('62', '61'), ('62', '62'), ('61', '62'), ('dev', '62'), ('62', null)]) isNewer(a, b)],
         [true, false, false, false, false]);
@@ -148,7 +286,8 @@ void main() {
       await show(tester, state(joined: false), language: language);
       await tester.pump();
       expect(find.byType(StartPage), findsOneWidget);
-      await tester.tap(find.byType(Line));
+      expect(find.byType(SourceLink), findsOneWidget);
+      await tester.tap(find.text(language == 'zh' ? '不是，加入网络' : 'No, join a network'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'abc');
       await tester.pump();
@@ -227,6 +366,27 @@ void main() {
     expect(tester.getSemantics(find.byType(Switch).first), isSemantics(label: '连接网络', hasToggledState: true));
     handle.dispose();
   });
+  for (final language in ['zh', 'en']) {
+    testWidgets('settings offers the app source without using the service version ($language)', (tester) async {
+      await show(tester, state(), language: language);
+      await tester.tap(find.byTooltip(language == 'zh' ? '设置' : 'Settings'));
+      await tester.pumpAndSettle();
+      final link = find.text(language == 'zh' ? '复制源码下载链接' : 'Copy source download link');
+      await tester.ensureVisible(link);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('AGPL-3.0-only'), findsOneWidget);
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+        return null;
+      });
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      final path = SourceLink.release.isEmpty ? 'latest/download' : 'download/v${SourceLink.release}';
+      expect(copied, 'https://github.com/Zichao-xu/Xtrim/releases/$path/Xtrim-Source.tar.gz');
+    });
+  }
+
   testWidgets('settings shows this Mac and opens its name editor', (tester) async {
     await show(tester, state());
     await tester.tap(find.byTooltip('设置'));

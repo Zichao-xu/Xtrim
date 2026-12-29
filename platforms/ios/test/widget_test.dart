@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
-import 'package:axis/frame.dart';
-import 'package:axis/look.dart';
-import 'package:axis/stage.dart';
+import 'package:xtrim_ui/frame.dart';
+import 'package:xtrim_ui/look.dart';
+import 'package:xtrim_ui/stage.dart';
 import 'package:axis/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +13,24 @@ void main() {
       0, 0, 0, 1, 4, 4, 7, 8, 8, //
     ]);
   });
+  for (final tv in [false, true]) {
+    testWidgets('source is available before joining a network (TV $tv)', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('xtrim/mesh'),
+        (call) async => {'state': 'off', 'saved': false},
+      );
+      await tester.pumpWidget(XtrimApp(tv: tv));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('设置'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('复制源码下载链接'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('AGPL-3.0-only'), findsOneWidget);
+      expect(find.textContaining(SourceLink.url), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets(
     'the name shows around the Dynamic Island only, on every page',
     (tester) async {

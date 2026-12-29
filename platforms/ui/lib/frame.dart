@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'drawing.dart' show Reflection;
 import 'look.dart';
-import 'motion.dart' show Reflection;
 import 'stage.dart';
 
 /// The one arrangement of every page, on every device. From top to bottom:
@@ -791,4 +792,45 @@ class LookChoice extends StatelessWidget {
     builder: (context, plain, _) =>
         Choice(label, value: plain, onChanged: chooseLook),
   );
+}
+
+/// The build identifies the app release independently of any installed service.
+class SourceLink extends StatelessWidget {
+  const SourceLink({super.key, this.translate});
+  final String Function(String, String)? translate;
+
+  static const release = String.fromEnvironment('XTRIM_RELEASE');
+  static const _path = release == '' ? 'latest/download' : 'download/v$release';
+  static const url = 'https://github.com/Zichao-xu/Xtrim/releases/$_path/Xtrim-Source.tar.gz';
+
+  @override
+  Widget build(BuildContext context) {
+    String t(String zh, String en) => translate?.call(zh, en) ?? zh;
+    final name = release.isEmpty ? 'Xtrim' : 'Xtrim v$release';
+    final terms = t(
+      '通过网络提供修改版时，须向远程交互用户免费提供对应源码。',
+      'If you run a modified version over a network, offer its corresponding source to remote users at no charge.',
+    );
+    final other = t(
+      '其他版本请在 GitHub 发布页选择对应版本。',
+      'For other versions, select the matching release on GitHub.',
+    );
+    return Line(
+      t('复制源码下载链接', 'Copy source download link'),
+      text: [
+        '$name · AGPL-3.0-only',
+        terms,
+        if (release.isEmpty) other,
+        url,
+      ].join('\n'),
+      icon: Icons.copy_rounded,
+      onTap: () async {
+        await Clipboard.setData(const ClipboardData(text: url));
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(t('已复制源码链接', 'Source link copied'))));
+      },
+    );
+  }
 }

@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'package:xtrim_ui/frame.dart';
+import 'package:xtrim_ui/look.dart';
+import 'package:xtrim_ui/stage.dart';
+
 import 'controls.dart';
-import 'frame.dart';
-import 'look.dart';
-import 'stage.dart';
+import 'motion.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +40,7 @@ class XtrimApp extends StatelessWidget {
         builder: (_, child) => NavigationControls(
           tv: tv,
           child: Stage(
+            motion: Motion.new,
             child: Stack(
               fit: StackFit.expand,
               children: [child!, const _Island()],
@@ -457,6 +460,7 @@ class _DashboardState extends State<Dashboard> {
           ),
         if (core.isNotEmpty)
           Line('AXIS 核心', value: core.replaceFirst('-dirty', '（本地构建）')),
+        const SourceLink(),
       ],
     ),
   );

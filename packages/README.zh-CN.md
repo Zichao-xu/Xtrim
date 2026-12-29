@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+在仓库根目录运行 `sh axis.sh` 准备固定版本的引擎，再运行 `sh packages/linux.sh` 将两个 Linux 架构的压缩包生成到 `build/packages`。macOS、Linux 和 Windows 共用[客户端源文件清单](../cli/build.sh)。移动端使用[包处理适配层](../mesh/ios/packet-flow.sh)，DNS 交给操作系统。
+
 每个平台的压缩包都包含 `xtrim`，AXIS 引擎在其中。Linux 和 OpenWrt 也提供系统软件包。
 
 引擎、Windows 驱动和 Pro 使用的 Apple 芯片内核扩展均从 [axis.sh](../axis.sh) 指定的同一份源码编译。请配套使用同一版 Xtrim 的命令行程序和扩展。

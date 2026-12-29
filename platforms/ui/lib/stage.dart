@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'drawing.dart';
 import 'look.dart';
-import 'motion.dart';
 
-export 'motion.dart' show Scene, Activity;
+export 'drawing.dart' show Scene, Activity;
 
 /// Where the camera stands. Every page shows the same drawing from its own
 /// place; offsets are in radii of the dial as it is at [home].
@@ -39,7 +39,10 @@ enum Shot {
 /// It lies below the navigator. Pages have no background; each one aims the
 /// camera, and the app says what is connected.
 class Stage extends StatefulWidget {
-  const Stage({super.key, required this.child});
+  const Stage({super.key, required this.child, this.motion});
+
+  /// Only a host with a native background renderer supplies this builder.
+  final Widget Function(Drawing, Background)? motion;
   final Widget child;
 
   static StageState? of(BuildContext context) =>
@@ -214,12 +217,8 @@ class StageState extends State<Stage> with SingleTickerProviderStateMixin {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (context.look.background != Background.original)
-              Motion(
-                drawing,
-                context.look.background,
-                key: ValueKey(context.look.background),
-              )
+            if (context.look.background != Background.original && widget.motion != null)
+              widget.motion!(drawing, context.look.background)
             else if (!context.look.plain)
               IgnorePointer(
                 child: RepaintBoundary(

@@ -51,6 +51,14 @@ class Downloads(unittest.TestCase):
         self.assertNotIn("## Apps", cn)
         self.assertIn("## 应用下载", cn)
 
+    def test_source_required_from_v65(self):
+        names = [n.replace("62.0.0", "65.0.0") for n in self.assets]
+        with self.assertRaises(ValueError):
+            downloads("v65", names)
+        names.append("Xtrim-Source.tar.gz")
+        for zh in (False, True):
+            self.assertIn("/v65/Xtrim-Source.tar.gz", downloads("v65", names, zh))
+
     def test_next(self):
         names = [n.replace("62.0.0", "63.0.0") for n in self.assets]
         result = render("v63", names, "# Xtrim v63\n\nChanges")

@@ -61,19 +61,24 @@ class Status {
   late final List<Device> devices = _devices();
   Device? get self => devices.where((d) => d.self).firstOrNull;
   bool get connected => running && _tunnel != null;
+  // A session owns the network before the interface exists. Older services
+  // can only report the matching address once the tunnel has appeared.
+  bool get managedElsewhere => json['session_active'] == true || (!running && _tunnel != null);
 
   /// This network's own interface; other software may run the same engine.
   Map<String, dynamic>? get _tunnel {
-    final members = (_network?['members'] as List? ?? []).cast<Map<String, dynamic>>();
+    if (!joined) return null;
+    final members = (_network!['members'] as List).cast<Map<String, dynamic>>();
     final own = members.where((m) => m['self'] == true).firstOrNull?['ip'];
     return (json['tunnels'] as List)
         .cast<Map<String, dynamic>>()
-        .where((t) => (t['addresses'] as List).contains('$own/32'))
+        .where((t) => t['error'] == null && (t['addresses'] as List).contains('$own/32'))
         .firstOrNull;
   }
 
   List<Device> _devices() {
-    final peers = (_tunnel?['peers'] as List? ?? []).cast<Map<String, dynamic>>();
+    final active = running ? _tunnel : null;
+    final peers = (active?['peers'] as List? ?? []).cast<Map<String, dynamic>>();
     final list = [
       for (final m in (_network?['members'] as List? ?? []).cast<Map<String, dynamic>>())
         Device(m, peers.where((p) => (p['allowed_ips'] as List).contains('${m['ip']}/32')).firstOrNull),
@@ -84,14 +89,69 @@ class Status {
 
 /// The object of a reply. Programs before api 1 may print messages above it.
 Map<String, dynamic>? readObject(String text) {
-  for (final start in RegExp(r'^\{', multiLine: true).allMatches(text)) {
+  for (final start in RegExp(r'^[ \t]*\{', multiLine: true).allMatches(text)) {
     try {
-      return jsonDecode(text.substring(start.start)) as Map<String, dynamic>;
+      final json = jsonDecode(text.substring(start.start)) as Map<String, dynamic>;
+      if (json.containsKey('api') && text.substring(0, start.start).trim().isNotEmpty) return null;
+      return json;
     } on FormatException {
       continue;
     }
   }
   return null;
+}
+
+/// Only publish a complete successful snapshot. A future API may have a
+/// different schema, so it is recognized before reading any version-1 field.
+Status? readStatus(Result result) {
+  if (!result.ok) return null;
+  final json = readObject(result.text);
+  if (json == null) return null;
+  final api = json.containsKey('api') ? json['api'] : 1;
+  if (api is! int || api < 1) return null;
+  final s = Status(json);
+  if (api > 1) return s;
+  if (json['version'] is! String || s.version.isEmpty || json['running'] is! bool ||
+      (json.containsKey('session_active') && json['session_active'] is! bool) ||
+      !json.containsKey('network') || json['tunnels'] is! List) {
+    return null;
+  }
+  final network = json['network'];
+  if (network != null) {
+    if (network is! Map || network['network'] is! String || network['members'] is! List ||
+        network['admin'] is! bool || network['exit'] is! String) {
+      return null;
+    }
+    final members = network['members'] as List;
+    if (!members.every((m) => m is Map && m['self'] is bool && m['id'] is String &&
+        m['ip'] is String && m['exit'] is bool && (m['subnet'] == null || m['subnet'] is String)) ||
+        members.where((m) => m['self'] == true).length != 1) {
+      return null;
+    }
+  }
+  for (final tunnel in json['tunnels'] as List) {
+    if (tunnel is! Map) return null;
+    if (tunnel['error'] != null) continue;
+    if (tunnel['addresses'] is! List || tunnel['peers'] is! List) return null;
+    for (final peer in tunnel['peers'] as List) {
+      if (peer is! Map || peer['allowed_ips'] is! List) return null;
+      for (final key in ['rx_bytes', 'tx_bytes', 'last_handshake_time_sec']) {
+        if (peer[key] != null && peer[key] is! int) return null;
+      }
+      final paths = peer['paths'];
+      if (paths != null && (paths is! List || paths.any((p) =>
+          p is! Map || (p['rtt_usec'] != null && p['rtt_usec'] is! int)))) {
+        return null;
+      }
+    }
+  }
+  // A failed read of our tunnel is not evidence of disconnection. Other
+  // interfaces may still provide a complete view of this network.
+  if (s.running && s.joined && !s.connected &&
+      (json['tunnels'] as List).any((t) => t['error'] != null)) {
+    return null;
+  }
+  return s;
 }
 
 bool isNewer(String? bundled, String? installed) {
@@ -135,18 +195,25 @@ class Service extends ChangeNotifier {
   Map<String, String> names = {};
   String computer = 'Mac';
   Timer? _timer;
+  bool _polling = false;
+  static const _interval = Duration(seconds: 3);
+  int _reading = 0;
 
   /// Received and sent, in KB/s, between the last two readings.
   ({double down, double up})? rate;
   ({DateTime at, int received, int sent})? _sample;
 
   /// Whether this app brings newer programs. Another app may have installed newer ones than these.
-  bool get outdated => isNewer(_bundled, status?.version);
+  bool get outdated => ready && isNewer(_bundled, status?.version);
 
   /// Whether the programs speak a contract this app does not know.
   bool get unknown => (status?.api ?? 1) > 1;
+  bool get managedElsewhere => !unknown && (status?.managedElsewhere ?? false);
+  bool get ready => loaded && installed && status != null && !unknown && !managedElsewhere;
+  bool get unavailable => loaded && installed && status == null;
 
   Future<void> start() async {
+    _polling = true;
     computer = await host.invokeMethod<String>('computer') ?? computer;
     names = (await host.invokeMapMethod<String, String>('names')) ?? {};
     try {
@@ -155,12 +222,13 @@ class Service extends ChangeNotifier {
     } on ProcessException {
       _bundled = null; // a development run without the programs
     }
-    await refresh();
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) => refresh());
+    if (_polling) await refresh();
   }
 
   @override
   void dispose() {
+    _polling = false;
+    _reading++;
     _timer?.cancel();
     super.dispose();
   }
@@ -176,23 +244,28 @@ class Service extends ChangeNotifier {
   }
 
   Future<Command> open(String verb, [String secret = '']) async {
-    final link = await Socket.connect(InternetAddress(socket, type: InternetAddressType.unix), 0);
+    final link = await Socket.connect(InternetAddress(socket, type: InternetAddressType.unix), 0, timeout: _interval);
+    if (verb != 'state' && loaded && !ready) {
+      link.destroy();
+      throw const SocketException('State unavailable');
+    }
     link.write('$verb\n$secret\n');
     final lines = StreamController<String>.broadcast();
     final done = Completer<Result>();
     final text = StringBuffer();
     var last = '';
+    var failed = false;
     link.cast<List<int>>().transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).listen(
       (line) {
         if (last.isNotEmpty) text.writeln(last);
         last = line;
         lines.add(line);
       },
-      onError: (Object _) {},
+      onError: (Object _) => failed = true,
       onDone: () {
         final code = RegExp(r'^exit (\d+)$').firstMatch(last)?.group(1);
         if (code == null && last.isNotEmpty) text.writeln(last);
-        done.complete(Result(int.parse(code ?? '1'), text.toString()));
+        done.complete(Result(failed ? 1 : int.tryParse(code ?? '') ?? 1, text.toString()));
         lines.close();
         link.destroy();
       },
@@ -209,29 +282,47 @@ class Service extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
+    _timer?.cancel();
+    final reading = ++_reading;
+    Status? next;
+    var missing = false;
     try {
-      final text = (await (await open('state')).result).text;
-      final json = readObject(text);
-      if (json != null) status = Status(json);
-      installed = json != null;
-      _measure();
-    } on SocketException {
-      installed = false;
+      final command = await open('state');
+      final result = await command.result.timeout(_interval, onTimeout: () {
+        command.stop();
+        return Result(1, '');
+      });
+      next = readStatus(result);
+    } on SocketException catch (e) {
+      // Only ENOENT means there is no installation socket. Busy, denied,
+      // interrupted and malformed replies must never offer to reinstall.
+      missing = e.osError?.errorCode == 2;
     }
+    if (reading != _reading) return;
+    installed = !missing;
     loaded = true;
+    status = next;
+    _measure();
+    // Start the next interval only after this reading has completed or timed out.
+    if (_polling) _timer = Timer(_interval, refresh);
     notifyListeners();
   }
 
   void _measure() {
     final s = status;
+    if (s == null || unknown || !s.connected) {
+      rate = null;
+      _sample = null;
+      return;
+    }
     final now = (
       at: DateTime.now(),
-      received: s?.devices.fold<int>(0, (n, d) => n + d.received) ?? 0,
-      sent: s?.devices.fold<int>(0, (n, d) => n + d.sent) ?? 0,
+      received: s.devices.fold<int>(0, (n, d) => n + d.received),
+      sent: s.devices.fold<int>(0, (n, d) => n + d.sent),
     );
     final last = _sample;
     final ms = last == null ? 0 : now.at.difference(last.at).inMilliseconds;
-    if (!(s?.connected ?? false) || last == null || now.received < last.received || now.sent < last.sent) {
+    if (last == null || now.received < last.received || now.sent < last.sent) {
       rate = null;
     } else if (ms > 0) {
       rate = (down: (now.received - last.received) / ms, up: (now.sent - last.sent) / ms);
@@ -240,6 +331,7 @@ class Service extends ChangeNotifier {
   }
 
   Future<Result> act(String verb, [String secret = '']) async {
+    if (!ready) return Result(1, '');
     busy = true;
     notifyListeners();
     final result = await run(verb, secret);
@@ -250,6 +342,7 @@ class Service extends ChangeNotifier {
   }
 
   Future<Result> toggle() async {
+    if (!ready) return Result(1, '');
     final on = target = !(status?.running ?? false);
     final result = await act(on ? 'up' : 'down');
     target = null;
@@ -259,6 +352,7 @@ class Service extends ChangeNotifier {
 
   /// macOS asks for the administrator password itself.
   Future<Result> install() async {
+    if (!loaded || (installed && !outdated)) return Result(1, '');
     final run = await Process.run('/usr/bin/osascript', [
       '-e', 'on run argv',
       '-e', 'do shell script quoted form of (item 1 of argv) & " install 2>&1" with administrator privileges',
@@ -267,7 +361,7 @@ class Service extends ChangeNotifier {
     ]);
     for (var i = 0; i < 10; i++) {
       await refresh();
-      if (installed && !outdated) break;
+      if (unknown || (ready && !outdated)) break;
       await Future<void>.delayed(const Duration(milliseconds: 300));
     }
     return Result(run.exitCode, '${run.stdout}${run.stderr}');
@@ -275,21 +369,26 @@ class Service extends ChangeNotifier {
 
   /// The passphrase is random and kept in the keychain, saved before the network exists.
   Future<Result> create() async {
+    if (!ready) return Result(1, '');
     final random = Random.secure();
     final secret = base64Url.encode(List.generate(24, (_) => random.nextInt(256)));
     if (await host.invokeMethod<bool>('keep', {'key': 'new', 'value': secret}) != true) {
       return Result(1, 'The keychain refused to save the passphrase.');
     }
     final result = await act('create', secret);
-    if (status?.joined ?? false) await keep(secret);
+    if (ready && status!.joined) await keep(secret);
     return result;
   }
 
-  Future<String?> secret() async =>
-      await host.invokeMethod<String>('secret', {'key': status!.network}) ??
-      await host.invokeMethod<String>('secret', {'key': 'new'});
+  Future<String?> secret() async {
+    if (!ready || !status!.joined) return null;
+    return await host.invokeMethod<String>('secret', {'key': status!.network}) ??
+        await host.invokeMethod<String>('secret', {'key': 'new'});
+  }
 
-  Future<void> keep(String secret) => host.invokeMethod('keep', {'key': status!.network, 'value': secret});
+  Future<void> keep(String secret) async {
+    if (ready && status!.joined) await host.invokeMethod('keep', {'key': status!.network, 'value': secret});
+  }
 
   void menu(Map<String, Object?> state) => host.invokeMethod<void>('menu', state).ignore();
 }

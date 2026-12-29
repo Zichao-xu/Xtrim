@@ -9,13 +9,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.13.1"
-  axis:
-    dependency: "direct main"
-    description:
-      path: "../platforms/ios"
-      relative: true
-    source: path
-    version: "64.0.0+64"
   boolean_selector:
     dependency: transitive
     description:
@@ -220,6 +213,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "15.4.0"
+  xtrim_ui:
+    dependency: "direct main"
+    description:
+      path: "../ui"
+      relative: true
+    source: path
+    version: "0.0.0"
 sdks:
   dart: ">=3.11.0 <4.0.0"
   flutter: ">=3.18.0-18.0.pre.54"

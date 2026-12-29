@@ -5,7 +5,7 @@ members. It has one network format, managed format 7: `xtrim create`,
 `xtrim invite` and `xtrim join` form a network on Linux (including OpenWrt),
 macOS and Windows, and Xtrim on iPhone redeems the same ticket. The
 [native C client](native/README.md) provides direct UDP, member relays,
-signed exits and gateway subnets. Run `make mesh` for standalone static Linux
+signed exits and gateway subnets. Run `sh packages/linux.sh` at the Xtrim repository root for standalone static Linux
 archives. Members hold ML-DSA-44 credentials and every pair of members
 establishes its own key.
 

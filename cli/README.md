@@ -85,10 +85,10 @@ The engine verifies the ML-DSA-44 signature and pinned card at startup and opens
 
 `genkey FILE` writes a raw PQIdentity and its public card `FILE.pub`. Both `genkey` and `pubkey FILE` print the SHA3-256 node ID used in status and removal. Always use `fingerprint` for identity verification. `genpsk FILE` supplies an optional additional shared secret. Use the same value on both ends. New files use exclusive creation and Unix mode 0600. Use a private directory with restricted ACLs on Windows. Edit as the owner and avoid concurrent edits.
 
-For an installed service use `xtrim up|down|restart|logs [SERVICE]`. The default name is `xtrim`. Supply the systemd unit stem, launchd system label, or Windows profile name. OpenWrt uses /etc/init.d/xtrim. On macOS, down sends SIGTERM and KeepAlive may relaunch the job. Logs there query the last ten minutes of unified logs for all axis processes. These commands do not install services.
+For an installed service use `xtrim up|down|restart|logs [SERVICE]`. The default name is `xtrim`. Supply the systemd unit stem, launchd system label, or Windows profile name. OpenWrt uses /etc/init.d/xtrim. On macOS, `xtrim down` unloads the ordinary network until the next start or boot. A [managed Mesh session](../docs/control-api.md#managed-mesh-on-macos) belongs to the control connection that requested it. Stop it in that controller before using the ordinary service. These commands do not install services.
 
 ## Verification
 
-Run `sh test.sh` here. On macOS this includes the signed engine updater. From the repository root run `python3 app/pairing_test.py core/build/xtrim` for offline checks. Use `sudo python3 app/smoke.py core/build/xtrim` on macOS or `sudo bash app/traffic.sh core/build/xtrim` in a disposable Linux VM. Both need a sibling axis. The macOS test exercises real terminal input and restoration. The Linux test sends traffic in two isolated network namespaces.
+Run `sh test.sh` here. From the repository root run `python3 cli/pairing_test.py build/xtrim` for offline checks. Use `sudo python3 cli/smoke.py build/xtrim` on macOS or `sudo bash cli/traffic.sh build/xtrim` in a disposable Linux VM. The macOS test exercises real terminal input and restoration. The Linux test sends traffic in two isolated network namespaces.
 
-Run `sudo python3 app/actions_test.py core/build/xtrim` on an isolated Mac or disposable Linux systemd VM. It exercises the menu with a controlling terminal and temporary profiles. The Linux run creates and removes a temporary service.
+Run `sudo python3 cli/actions_test.py build/xtrim` on an isolated Mac or disposable Linux systemd VM. It exercises the menu with a controlling terminal and temporary profiles. The Linux run creates and removes a temporary service.

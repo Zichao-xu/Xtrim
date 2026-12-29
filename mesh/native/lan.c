@@ -15,15 +15,31 @@ static const char *user_reason(void) {
     if (getenv("AXIS_MESH_USER")) return getenv("AXIS_MESH_USER");
     return getenv("AXIS_MESH_RECONNECT") ? "no-driver" : NULL;
 }
-static volatile sig_atomic_t stopping;
 #ifndef AXIS_PACKET_FLOW
+static volatile sig_atomic_t stopping;
+#ifndef __APPLE__
+#define mesh_control_fd (-1)
+#endif
+static int startup_interrupted(void) {
+#ifdef __APPLE__
+    if (!stopping && mesh_control_fd >= 0) {
+        struct pollfd client = {mesh_control_fd, POLLIN, 0};
+        // No further requests are valid on this connection. Either input
+        // or a hangup ends it, even before the engine has reported ready.
+        int rc = poll(&client, 1, 0);
+        if (rc > 0 || (rc < 0 && errno != EINTR)) stopping = 1;
+    }
+#endif
+    return stopping;
+}
 // The engine, xtrim axis, is a process of its own. It gets the interface as a
 // profile on standard input, its peers as WireGuard's UAPI "set", and ends when that input closes.
 static char device[IFNAMSIZ];
 static void engine_profile(char *out, size_t cap, const Card *self, const char *priv, unsigned port) {
     const char *why = user_reason();
+    const char *path = mesh_control_fd >= 0 ? "kernel" : why ? "userspace " : "auto";
     int n = snprintf(out, cap, "[Interface]\nPrivateKey = %s\nAddress = %s/32\nListenPort = %u\nTable = off\nDataPath = %s%s\n\n",
-                     priv, self->ip, port, why ? "userspace " : "auto", why ? why : "");
+                     priv, self->ip, port, path, why ? why : "");
     CHECK(n > 0 && (size_t)n < cap, "cannot prepare tunnel");
 }
 // 1: the whole reply reports success (and holds `expected`), 0: read on, -1: refused.
@@ -89,7 +105,7 @@ static void cleanup(void) {
     }
     // Runs after exit DNS and endpoint pins have been restored. Re-open the
     // signed network and let the normal startup recreate routes and sessions.
-    if (!stopping && retry && !getenv("AXIS_MESH_RECONNECT")) {
+    if (mesh_control_fd < 0 && !stopping && retry && !getenv("AXIS_MESH_RECONNECT")) {
         fprintf(stderr, "Xtrim: reconnecting in userspace (no-driver)\n");
         if (setenv("AXIS_MESH_RECONNECT", "1", 1)) _exit(1);
         execv(executable, mesh_argv);
@@ -195,7 +211,7 @@ static void launch(const Card *self, const char *priv) {
     }
     close(fds[0]);
     int found = 0;
-    for (int i = 0; i < 100 && alive() && !stopping; i++) {
+    for (int i = 0; i < 100 && alive() && !startup_interrupted(); i++) {
         if (find_device(self->key)) {
             found = 1;
             break;
@@ -204,6 +220,7 @@ static void launch(const Card *self, const char *priv) {
     }
 
     CHECK(found, "cannot start matching managed AXIS tunnel");
+    CHECK(mesh_control_fd < 0 || !strncmp(device, "axis", 4), "the kernel data path is unavailable");
     printf("Started %s at %s/32\n", device, self->ip);
 }
 static int network_change(const char *operation, const char *cidr, int local) {
@@ -470,17 +487,28 @@ void routes(const Policy *p, int me, char *private_seed) {
     CHECK(!geteuid(), "connect requires root");
 #endif
     userspace = p->count - 1 > AXIS_KIF_PEERS ? "peer-limit" : NULL;
+#ifdef __APPLE__
+    if (mesh_control_fd >= 0) {
+        CHECK(!user_reason(), "this connection requires the kernel data path");
+        CHECK(!startup_interrupted() && !mesh_host->prepare_kernel(), "kernel data path unavailable");
+    }
+#endif
+    CHECK(!startup_interrupted(), "group startup interrupted");
     start_tunnel(p->nodes + me, private_seed);
     axis_wipe(private_seed, 65);
     node_init(); // bind the tunnel before allocating ephemeral per-peer bridge ports
     for (int i = 0; i < p->count; i++) {
         if (i == me) continue;
-        CHECK(!stopping && alive(), "group startup interrupted");
+        CHECK(!startup_interrupted() && alive(), "group startup interrupted");
         char host[24];
         snprintf(host, sizeof host, "%s/32", p->nodes[i].ip);
         add_route(host);
     }
     subnet_routes(p, me);
+#ifdef __APPLE__
+    if (mesh_control_fd >= 0)
+        CHECK(!startup_interrupted() && alive() && !mesh_host->ready(mesh_control_fd, device), "controller disconnected");
+#endif
     printf("Signed peer routes ready: %d members.\n", p->count);
 }
 // The exit's default routes and DNS, once its pair answers a DNS query through the tunnel.

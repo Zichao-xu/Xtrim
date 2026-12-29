@@ -3,16 +3,17 @@
 all: axis
 	mkdir -p build
 ifeq ($(shell uname -s),Darwin)
-	sh mesh/native/darwin.sh
+	sh cli/build.sh darwin "$$(uname -m)"
 else
-	./mesh/package.sh
+	sh packages/linux.sh
 	case "$$(uname -m)" in aarch64|arm64) cpu=arm64 ;; x86_64) cpu=amd64 ;; *) exit 2 ;; esac; \
-	tar -xzf mesh/native/build/pq/packages/xtrim-linux-$$cpu.tar.gz -C build --strip-components=1
+	tar -xzf build/packages/xtrim-linux-$$cpu.tar.gz -C build --strip-components=1
 endif
 axis:
 	sh axis.sh
 test: axis
-	version=$$(sh packages/version.sh) && test -s "docs/releases/v$$version.md" && test -s "docs/releases/v$$version.zh-CN.md" && grep -Fq "version: \"$$version.0.0+$$version\"" app/pubspec.lock
+	version=$$(sh packages/version.sh) && test -s "docs/releases/v$$version.md" && test -s "docs/releases/v$$version.zh-CN.md"
+	python3 -B platforms/check.py
 	sh mesh/tests/exit-routes.sh
 	sh mesh/tests/stun-observers.sh
 	sh mesh/tests/connect.sh

@@ -31,13 +31,13 @@ clang -Os -Werror -fobjc-arc -Imesh/ios -framework Foundation -framework Network
 ```
 
 For the traffic test, build the Linux arm64 CLI with
-`sh mesh/native/build.sh aarch64-linux-musl` and the provider harness with
+`sh cli/build.sh linux aarch64 build/xtrim` and the provider harness with
 `sh mesh/ios/build.sh "$out" linux`. In a disposable Linux
 arm64 guest with TUN, iproute2, ping, UTS namespaces, nsenter, iptables and
 tc with sch_netem, run as root
 
 ```sh
-sh mesh/ios/tests/traffic.sh "$PWD/mesh/native/build/pq/aarch64-linux-musl/xtrim" "$out/flow-test"
+sh mesh/ios/tests/traffic.sh "$PWD/build/xtrim" "$out/flow-test"
 ```
 
 TUN substitutes for the Apple packet interface. The test covers invalid

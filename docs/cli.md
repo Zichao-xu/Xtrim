@@ -12,7 +12,7 @@ Use the graphical client on a desktop or mobile device. Servers, routers, and em
 
 ## Architecture
 
-Flutter and Dart provide a shared graphical interface and connection model. The app uses the same enrollment, peer configuration, and connection status interfaces across systems.
+Flutter provides shared presentation. The Mac app uses the [control service](control-api.md). Mobile apps use the VPN host on each platform.
 
 - [AXIS](..) provides the encrypted transport.
 - [AXIS Platform](https://github.com/Zichao-xu/AXIS/blob/main/platform/README.md#system-integrations) handles native tunnel integration and packaging by system.
@@ -24,7 +24,7 @@ Flutter and Dart provide a shared graphical interface and connection model. The 
 
 ## macOS integration
 
-The [Flutter app](../app/) bundles the Xtrim programs on macOS. The native Mac app is a separate closed-source product. Download it from [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro).
+The [Mac app](../platforms/macos/) bundles the Xtrim programs. It shares a [Flutter UI package](../platforms/ui/) with the mobile app. Each client supplies its own host integration. The native Mac app is a separate closed-source product. Download it from [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro).
 
 The app shows what the core and Mesh report. It does not add connection logic, retry policy, or path selection of its own.
 

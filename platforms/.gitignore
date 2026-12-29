@@ -1,0 +1,33 @@
+# Flutter tools and local IDE state, common to all targets.
+*.class
+*.log
+*.pyc
+*.swp
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+*.iml
+*.ipr
+*.iws
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+coverage/
+app.*.symbols
+app.*.map.json
+/ui/pubspec.lock
+
+# Native build products and signing material.
+/ios/android/app/debug
+/ios/android/app/profile
+/ios/android/app/release
+*.ipa
+*.p12
+*.mobileprovision

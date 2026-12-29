@@ -35,6 +35,8 @@ def downloads(tag, names, zh=False, home=False):
     router = ("x86_64", "aarch64_cortex-a53")
     mac = ""
     sums = link("SHA256SUMS", "SHA256SUMS")
+    if int(tag[1:]) >= 65:  # first release with corresponding source as an asset
+        sums += " · " + link(label("Corresponding source (AGPLv3)", "对应源码（AGPLv3）"), "Xtrim-Source.tar.gz")
     if home:  # The native Mac app is released by Xtrim Pro. Homepages always link its latest build.
         mac = f"- macOS 14+ · Xtrim Pro · [{label('Apple Silicon', 'Apple 芯片')}]({PRO}/Xtrim-macOS.dmg)\n"
         sums = sums.replace("[SHA256SUMS]", f"[Xtrim {tag}]") + f" · [Xtrim Pro]({PRO}/SHA256SUMS)"

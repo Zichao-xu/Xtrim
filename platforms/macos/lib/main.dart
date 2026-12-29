@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:axis/frame.dart';
-import 'package:axis/look.dart';
-import 'package:axis/stage.dart';
+import 'package:xtrim_ui/frame.dart';
+import 'package:xtrim_ui/look.dart';
+import 'package:xtrim_ui/stage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -64,12 +64,13 @@ class _HomeState extends State<Home> {
     super.initState();
     service.addListener(_changed);
     service.host.setMethodCallHandler((call) async {
-      if (call.method == 'toggle') await service.toggle();
+      if (call.method == 'toggle' && service.ready && service.status!.joined) await service.toggle();
     });
   }
 
   @override
   void dispose() {
+    service.host.setMethodCallHandler(null);
     service.removeListener(_changed);
     super.dispose();
   }
@@ -77,14 +78,19 @@ class _HomeState extends State<Home> {
   void _changed() {
     setState(() {});
     final s = service.status;
-    final ready = service.installed && !service.unknown && (s?.joined ?? false);
+    if (!service.ready) Navigator.of(context).popUntil((route) => route.isFirst);
+    final ready = service.ready && s!.joined;
     service.menu({
-      'on': ready && s!.connected,
-      'title': ready ? stateText(s!) : t('Xtrim 还没有设置', 'Xtrim is not set up'),
-      if (ready) 'toggle': s!.running ? t('断开连接', 'Disconnect') : t('连接网络', 'Connect'),
+      'on': ready && s.connected,
+      'title': service.unavailable || service.managedElsewhere
+          ? _retryTitle
+          : service.unknown
+          ? t('请更新 Xtrim', 'Update Xtrim')
+          : ready ? stateText(s) : t('Xtrim 还没有设置', 'Xtrim is not set up'),
+      if (ready) 'toggle': s.running ? t('断开连接', 'Disconnect') : t('连接网络', 'Connect'),
       'copy': t('点一下设备，复制它的地址', 'Click a device to copy its address'),
       'devices': [
-        if (ready && s!.connected && service.target == null)
+        if (ready && s.connected && service.target == null)
           for (final d in s.devices) {'name': nameOf(service, d), 'ip': d.ip},
       ],
       'open': t('打开 Xtrim', 'Open Xtrim'),
@@ -92,11 +98,14 @@ class _HomeState extends State<Home> {
     });
   }
 
+  String get _retryTitle => service.managedElsewhere
+      ? t('连接由其他程序管理', 'Managed by another app')
+      : t('暂时无法读取连接状态', 'Connection status unavailable');
+
   @override
   Widget build(BuildContext context) {
     final s = service.status;
-    final ready = service.loaded && service.installed && !service.unknown;
-    final joined = ready && s!.joined;
+    final joined = service.ready && s!.joined;
     final target = service.target;
     final on = joined && s.connected && target == null;
     Stage.of(context)?.show(
@@ -109,6 +118,17 @@ class _HomeState extends State<Home> {
         ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
         : !service.installed
         ? InstallPage(service: service)
+        : service.unavailable || service.managedElsewhere
+        ? Frame(
+            shot: Shot.alone,
+            bar: const Place('Xtrim'),
+            lead: Lead(_retryTitle),
+            note: service.managedElsewhere
+                ? t('要用 Xtrim 控制这个网络，请先在其他程序中断开连接。', 'To use Xtrim for this network, first disconnect in the other app.')
+                : t('无法确认后台服务的状态。请稍后重试。', 'Could not read the background service. Try again in a moment.'),
+            plate: Step(t('重试', 'Retry'), run: service.refresh),
+            rows: const [SourceLink(translate: t)],
+          )
         : service.unknown
         ? const OldAppPage()
         : !joined
@@ -239,6 +259,7 @@ class InstallPage extends StatelessWidget {
     lead: Lead(t('连接你的设备', 'Connect your devices')),
     note: t('安装后台服务，让这台 Mac 保持连接。\n安装时，Mac 会请你输入登录密码。', 'Install the background service to stay connected.\nYour Mac will ask for your login password.'),
     plate: Step(t('安装', 'Install'), run: () => attempt(context, service.install())),
+    rows: const [SourceLink(translate: t)],
   );
 }
 
@@ -251,6 +272,7 @@ class OldAppPage extends StatelessWidget {
     shot: Shot.alone,
     bar: const Place('Xtrim'),
     lead: Lead(t('请更新 Xtrim', 'Update Xtrim')),
+    rows: const [SourceLink(translate: t)],
     note: t('后台服务比这个 App 新。网络连接不受影响。', 'The background service is newer than this app. Your connection is not affected.'),
   );
 }
@@ -273,6 +295,7 @@ class StartPage extends StatelessWidget {
         icon: Icons.arrow_forward_rounded,
         onTap: () => open(context, JoinPage(service: service)),
       ),
+      const SourceLink(translate: t),
     ],
   );
 }
@@ -292,6 +315,7 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: service,
     builder: (context, _) {
+      if (!service.ready || service.status!.self == null) return const SizedBox.shrink();
       final s = service.status!, self = s.self!;
       return Frame(
         shot: Shot.far,
@@ -301,6 +325,7 @@ class SettingsPage extends StatelessWidget {
         rows: [
           LookChoice(t('简洁外观', 'Plain look')),
           Line(t('后台版本', 'Service version'), value: s.version),
+          const SourceLink(translate: t),
         ],
       );
     },
@@ -816,6 +841,7 @@ class _InvitePageState extends State<InvitePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.service.ready || widget.service.status!.self == null) return const SizedBox.shrink();
     final failed = _failed, code = _code;
     if (_added) {
       return _page(Lead(t('新设备已经加入。', 'The new device has joined.')), '', Plate(t('完成', 'Done'), icon: Icons.check_rounded, onTap: () => Navigator.pop(context)));

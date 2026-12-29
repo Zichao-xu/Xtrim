@@ -34,7 +34,7 @@ else
   # Installs the background service, so only on a disposable machine.
   if [[ -n ${GITHUB_ACTIONS:-} ]]; then
     numbered=$(mktemp -d)/xtrim # a development build has no version to compare
-    sh mesh/native/darwin.sh "$(uname -m)" "$numbered" 2
+    sh cli/build.sh darwin "$(uname -m)" "$numbered" 2
     sudo DISPOSABLE_MAC=yes /usr/bin/python3 cli/control_test.py "$numbered" # sudo drops GITHUB_ACTIONS
   fi
 fi

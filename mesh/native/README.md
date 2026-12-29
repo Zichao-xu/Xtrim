@@ -111,11 +111,11 @@ the two admission IDs. No large signature travels in a UDP probe.
 
 ## Build
 
-Run `make mesh` for Linux at the AXIS repository root with Zig 0.15.2,
-shasum and tar. Use `sh mesh/native/darwin.sh` on macOS. For Windows use
-`sh mesh/native/windows.sh amd64` or `sh mesh/native/windows.sh arm64`.
+Run `sh axis.sh` at the Xtrim repository root. For Linux, use `sh packages/linux.sh` with Zig 0.15.2,
+shasum and tar. Use `make all` on macOS. For Windows use
+`sh cli/build.sh windows amd64 build/xtrim.exe` or `sh cli/build.sh windows arm64 build/xtrim.exe`.
 The x64 build needs NASM. The Windows build fetches the verified Wintun SDK.
 The first build also needs curl to fetch pinned C sources for libjuice, miniupnpc
 and Argon2. The build verifies their SHA-256 digests before extraction.
-Both archives and SHA256SUMS are in mesh/native/build/pq/packages.
+Both Linux archives and SHA256SUMS are in `build/packages`.
 The build uses the core from the same checkout. See source/NOTICE for licenses.

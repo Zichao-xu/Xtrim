@@ -59,7 +59,7 @@
 | --- | --- |
 | macOS / Linux 命令行 | `make all` |
 | 测试 | `make test` |
-| macOS 普通版 (Flutter + Xcode) | `sh app/build.sh` |
+| macOS 普通版 (Flutter + Xcode) | `sh platforms/macos/build.sh` |
 
 v57 原生 Mac 应用已迁至 [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro)。普通版可用上面的命令在本地构建。
 
@@ -68,3 +68,5 @@ v57 原生 Mac 应用已迁至 [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pr
 [iPhone / iPad](platforms/ios/README.md) · [Android](platforms/ios/android/README.md) · [软件包](packages/README.zh-CN.md) · [命令行](docs/cli.md)
 
 [产品定位](docs/positioning.md) · [组网](docs/mesh.md) · [出口](docs/exit-selection.md) · [隐私](PRIVACY.md) · [许可](LICENSE)
+
+从 v65 起，Xtrim 的新增自有代码采用 [AGPL-3.0-only](LICENSE)。详见[源码获取与历史授权](LICENSING.md)。

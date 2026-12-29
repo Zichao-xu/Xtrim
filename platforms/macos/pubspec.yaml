@@ -9,8 +9,8 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  axis: # the phone app: its theme, shapes, link stage and brand images are used as they are
-    path: ../platforms/ios
+  xtrim_ui:
+    path: ../ui
 dev_dependencies:
   flutter_test:
     sdk: flutter

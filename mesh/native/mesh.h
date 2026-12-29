@@ -1,5 +1,6 @@
 #pragma once
 #include "connect.h"
+#include "client.h"
 #include <sys/stat.h>
 #ifdef _WIN32
 #include <io.h>
@@ -90,6 +91,10 @@ typedef struct {
     int share, invitations, redeem, automatic, lease;
 } Options;
 extern Options options;
+#if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)
+extern const MeshHost *mesh_host;
+#define mesh_control_fd (mesh_host ? mesh_host->fd : -1)
+#endif
 extern uint16_t tunnel_port;
 extern char **mesh_argv;
 int dns_probe(const char *, const char *, int, unsigned char[17]);

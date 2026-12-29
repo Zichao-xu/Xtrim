@@ -3,7 +3,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:axis/look.dart';
+import 'package:xtrim_ui/look.dart';
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';

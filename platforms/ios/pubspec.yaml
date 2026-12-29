@@ -1,7 +1,7 @@
 name: axis
-description: AXIS private network client
+description: Xtrim for iOS and Android.
 publish_to: none
-version: 64.0.0+64
+version: 65.0.0+65
 environment:
   sdk: ^3.11.0
 dependencies:
@@ -9,6 +9,8 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  xtrim_ui:
+    path: ../ui
 dev_dependencies:
   flutter_test:
     sdk: flutter

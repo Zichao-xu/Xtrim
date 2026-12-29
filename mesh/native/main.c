@@ -217,44 +217,73 @@ static void authorized_paths(void) {
         options.turn = "allow-turn";
     if (*exit_choice()) options.selected = exit_choice();
 }
+// A control request binds both a network and a signed member. Verify them
+// against the same snapshot that will be used to connect or save the choice.
+static const char *expected_network, *expected_exit;
+static int local_member(SigningKey *k, uint8_t *digest) {
+    Policy *p = &b.p;
+    read_bundle("network", &b, 1);
+    verify(&b);
+    axis_sha3(digest, p->admin, sizeof p->admin);
+    if (expected_network) {
+        char name[65];
+        hex(name, digest, 32);
+        CHECK(!strcmp(name, expected_network), "the selected network changed");
+    }
+    credentials("node.pq", k, 0);
+    uint8_t raw[32];
+    char pub[65];
+    axis_node_id(raw, k->seed);
+    hex(pub, raw, 32);
+    for (int i = 0; i < p->count; i++)
+        if (!strcmp(pub, p->nodes[i].key) && !memcmp(&k->auth, &p->nodes[i].auth, sizeof k->auth)) return i;
+    net_fail("identity is not in this signed network");
+}
 // The owner's exit choice for this device. Only a signed exit can be chosen; a roster cannot set it.
 static void choose_exit(const char *id) {
+    int me = -1;
+    if (expected_network) {
+        SigningKey k;
+        uint8_t digest[32];
+        me = local_member(&k, digest);
+        axis_wipe(&k, sizeof k);
+    }
     if (!strcmp(id, "off")) {
         CHECK(!unlink("exit-node") || errno == ENOENT, "cannot clear the exit");
         puts("No exit. Restart the connection to apply.");
         return;
     }
-    read_bundle("network", &b, 1);
-    verify(&b);
-    CHECK(exit_member(&b.p, -1, id) >= 0, "choose a signed exit from xtrim peers");
+    if (me < 0) {
+        read_bundle("network", &b, 1);
+        verify(&b);
+    }
+    CHECK(exit_member(&b.p, me, id) >= 0, "choose a signed exit from xtrim peers");
     local_record("exit-node", id, strlen(id));
     puts("Exit chosen. Restart the connection to apply; IPv4 and DNS then go through it.");
 }
 static void up(void) {
     Policy *p = &b.p;
-    read_bundle("network", &b, 1);
-    verify(&b);
+    SigningKey k;
+    uint8_t digest[32];
+    int me = local_member(&k, digest);
     options.automatic = 1;
     CHECK(!options.redeem || !options.invitations, "redemption requires a member without invitation forwarding");
     authorized_paths();
+    int target = exit_member(p, me, options.selected);
+    CHECK(!options.selected || target >= 0, "select another signed exit with xtrim peers");
+    if (expected_exit) {
+        const char *id = target < 0 ? "off" : p->nodes[target].key;
+        CHECK(!strcmp(expected_exit, id), "the selected exit changed");
+        // A saved IP may be reassigned during a roster update. Pin the member.
+        if (target >= 0) options.selected = expected_exit;
+    }
     discover(0);
     CHECK(!options.turn || options.ice || !strcmp(options.turn, "allow-turn"), "--turn-file requires --ice-net");
     CHECK(!options.share || !options.member, "choose one relay role");
     CHECK(options.mapping ? (options.gateway && options.lease) : (!options.gateway && !options.lease),
           "mapping requires --gateway IPv4 and --lease seconds");
-    SigningKey k;
-    credentials("node.pq", &k, 0);
-    char priv[65], pub[65];
-    uint8_t raw[32], digest[32];
-    axis_node_id(raw, k.seed);
+    char priv[65];
     hex(priv, k.seed, 32);
-    hex(pub, raw, 32);
-    int me = -1;
-    for (int i = 0; i < p->count; i++)
-        if (!strcmp(pub, p->nodes[i].key) && !memcmp(&k.auth, &p->nodes[i].auth, sizeof k.auth)) me = i;
-    CHECK(me >= 0, "identity is not in this signed network");
-    CHECK(!options.selected || exit_member(p, me, options.selected) >= 0, "select another signed exit with xtrim peers");
-    axis_sha3(digest, p->admin, sizeof p->admin);
     pair_roster(p, me);
     current = me;
     signer = &k;
@@ -279,7 +308,18 @@ void flow_member(const char *invitation) {
 }
 #else
 // Called by the xtrim client with its whole command line: xtrim mesh ...
-int mesh_main(int argc, char **argv);
+#ifdef __APPLE__
+// Each control connection has its own process. Keep the existing home lock
+// and teardown handlers in that process, including during client shutdown.
+const MeshHost *mesh_host;
+int mesh_control(char *program, const MeshHost *host, const char *network, const char *choice) {
+    expected_network = network;
+    mesh_host = host;
+    expected_exit = choice;
+    char *args[] = {program, "mesh", host ? "connect" : "exit", host ? NULL : (char *)choice, NULL};
+    return mesh_main(host ? 3 : 4, args);
+}
+#endif
 #ifdef _WIN32
 static char *service_args[4];
 static int service_run(void) { return mesh_main(3, service_args); }

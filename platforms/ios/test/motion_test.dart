@@ -1,7 +1,7 @@
-import 'package:axis/look.dart';
+import 'package:xtrim_ui/look.dart';
 import 'package:axis/main.dart';
 import 'package:axis/motion.dart';
-import 'package:axis/stage.dart';
+import 'package:xtrim_ui/stage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

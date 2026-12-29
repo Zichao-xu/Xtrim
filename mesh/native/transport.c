@@ -374,11 +374,18 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         extern int flow_poll(struct pollfd *, int);
         delay = flow_poll(pf+n, delay);
         n += 2;
+#elif defined(__APPLE__)
+        // The session socket is idle until the controller releases Mesh.
+        // Observe it alongside transport events, without a poll per packet.
+        if (mesh_control_fd >= 0) pf[n++] = (struct pollfd){mesh_control_fd, POLLIN, 0};
 #endif
         if (poll(pf, n, delay) < 0) {
             CHECK(errno == EINTR, "poll failed");
             continue;
         }
+#if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)
+        if (mesh_control_fd >= 0 && pf[n-1].revents) break;
+#endif
         now = millis();
         for (int i = 0; i < slots; i++) {
             Stream *s = streams + i;

@@ -16,7 +16,8 @@ NAME = "xtrim"
 POSTINST = str(ROOT / "postinst")
 ARCH = {"arm64": ("aarch64_cortex-a53", 183), "amd64": ("x86_64", 62)}
 FORMATS = ["deb", "rpm", "archlinux", "apk", "ipk"]  # no runtime dependencies (D017)
-NOTICES = ["AXIS", "BoringSSL", "OpenSSL", "mldsa-native", "mlkem-native", "musl", "libjuice", "miniupnpc"]
+LICENSE = "AGPL-3.0-only"
+NOTICES = ["Apache-2.0", "Mesh", "AXIS", "argon2", "BoringSSL", "OpenSSL", "mldsa-native", "mlkem-native", "musl", "libjuice", "miniupnpc"]
 
 
 def digest(data):
@@ -43,7 +44,7 @@ def stage(folder, cpu, tree):
             raise ValueError(f"Wrong target on {cpu}")
         (private / "xtrim").write_bytes(elf)
         (private / "xtrim").chmod(0o755)
-        for file in ("LICENSE", "README.md", "MANAGED.md", "TERMINAL.md", "axis.conf.example", "source/NOTICE",
+        for file in ("LICENSE", "LICENSING.md", "README.md", "MANAGED.md", "TERMINAL.md", "axis.conf.example", "source/NOTICE",
                      *("notices/" + n for n in NOTICES)):
             (doc / Path(file).name if file == "source/NOTICE" else doc / file).write_bytes(z.read(f"{name}/{file}"))
     (tree / "usr/bin").mkdir()
@@ -63,7 +64,7 @@ def package(cpu, tree, out, version, router=False):
     arch = ARCH[cpu][0]
     cfg = dict(name=NAME, arch=cpu, platform="linux", version=version, release="1",
                maintainer="Xtrim Packages <86253726+Zichao-xu@users.noreply.github.com>",
-               description="Connects your devices over AXIS", license="MIT",
+               description="Connects your devices over AXIS", license=LICENSE,
                contents=contents, section="net", priority="optional", ipk=dict(arch=arch),
                scripts=dict(postinstall=POSTINST), archlinux=dict(scripts=dict(postupgrade=POSTINST)))
     config = tree.parent / "config.json"
@@ -79,7 +80,7 @@ def package(cpu, tree, out, version, router=False):
         return
     target = dest / f"{NAME}-{version}-r1_{arch}.apk"
     info = dict(name=NAME, version=version+"-r1", arch=arch, description=cfg["description"],
-                license="MIT", origin=NAME)
+                license=LICENSE, origin=NAME)
     args = [arg for k, v in info.items() for arg in ("--info", f"{k}:{v}")]
     apk = os.getenv("APK", "apk")
     subprocess.run([apk, "mkpkg", "--compat", "3.0.0", "--files", tree,

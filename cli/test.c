@@ -1,4 +1,9 @@
 // Exercise production parsing without a privileged local status socket.
+#ifdef __APPLE__
+#define CONTROL_LOCK "control.lock"
+#define HOME "."
+#define SERVICE "startup.plist"
+#endif
 #define main axis_entry
 #include "main.c"
 #undef main
@@ -10,6 +15,7 @@ int mesh_main(int argc, char **argv) { return !argc || !argv; } // both have the
 #define PORT "listen_port=42100\n"
 #define LOCAL "local_public_key=" KEY "\n"
 #define PEER "public_key=" KEY "\n"
+#define OTHER "public_key=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
 
 static int reply_ok(const char *s) {
     Tunnel t = {.raw = copy(s)};
@@ -18,19 +24,132 @@ static int reply_ok(const char *s) {
     free(t.raw);
     return ok;
 }
+#ifdef __APPLE__
+int mesh_control(char *program, const MeshHost *host, const char *network, const char *choice) {
+    (void)program;
+    (void)host;
+    (void)network;
+    (void)choice;
+    abort(); // Never start a network in this test.
+}
+static void test_requests(void) {
+    char upper[] = KEY, zero[] = KEY;
+    upper[0] = 'A';
+    memset(zero, '0', 64);
+    char *bad[] = {"", "192.0.2.2", KEY "a", &KEY[1], upper, zero};
+    for (int i = 0; i < 2; i++) {
+        char *cmd = i ? "session" : "select";
+        assert(managed_request(4, args(self, cmd, KEY, "off")));
+        assert(managed_request(4, args(self, cmd, KEY, KEY)));
+        assert(!managed_request(3, args(self, cmd, KEY)));
+        assert(!managed_request(5, args(self, cmd, KEY, KEY, "extra")));
+        for (size_t j = 0; j < lenof(bad); j++) {
+            assert(!managed_request(4, args(self, cmd, bad[j], "off")));
+            assert(!managed_request(4, args(self, cmd, KEY, bad[j])));
+        }
+    }
+    assert(!managed_request(4, args(self, "up", KEY, "off")));
+}
+
+static void wait_ok(pid_t child) {
+    int status;
+    assert(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status));
+}
+// POSIX record locks belong to a process. Observe and contend from separate
+// clients, then verify that exiting the holder releases its reservation.
+static void test_reservations(void) {
+    enum operation ops[] = {SESSION, SELECT_EXIT, ORDINARY};
+    for (size_t i = 0; i < lenof(ops); i++) {
+        pid_t holder = fork();
+        if (!holder) {
+            assert(reserve_control(ops[i]));
+            for (size_t j = 0; j < lenof(ops); j++) {
+                pid_t other = fork();
+                if (!other) {
+                    assert(session_active() == (ops[i] == SESSION));
+                    assert(reserve_control(ops[j]) == (i != j && ops[i] != ORDINARY && ops[j] != ORDINARY));
+                    _exit(0);
+                }
+                wait_ok(other);
+            }
+            _exit(0);
+        }
+        wait_ok(holder);
+        assert(session_active() == 0);
+    }
+    assert(!unlink(CONTROL_LOCK));
+}
+
+static void test_startup(void) {
+    FILE *reply = tmpfile();
+    int job = open(SERVICE, O_RDWR | O_CREAT | O_EXCL, 0600);
+    assert(reply && job >= 0 && write(job, "x", 1) == 1 && !close(job));
+    assert(mesh_session_ready(-1, "axis0") && !access(SERVICE, F_OK) && access(PARKED, F_OK));
+    assert(!mesh_session_ready(fileno(reply), "axis0"));
+    assert(mesh_session_ready(-1, "axis0") && access(SERVICE, F_OK) && !access(PARKED, F_OK));
+    rewind(reply);
+    char line[32];
+    assert(fgets(line, sizeof line, reply) && eq(line, "ready axis0\n"));
+    assert(access(SERVICE, F_OK) && !access(PARKED, F_OK));
+    assert(!resume_startup() && access(PARKED, F_OK));
+    job = open(PARKED, O_RDWR | O_CREAT | O_EXCL, 0600);
+    assert(job >= 0 && !close(job));
+    assert(mesh_session_ready(fileno(reply), "axis0") && resume_startup());
+    struct stat st;
+    assert(!stat(SERVICE, &st) && st.st_size == 1 && !stat(PARKED, &st) && st.st_size == 0);
+    assert(!unlink(PARKED) && !unlink(SERVICE) && !resume_startup());
+    fclose(reply);
+}
+
+static void test_state_reply(void) {
+    FILE *out = tmpfile();
+    int saved = dup(STDOUT_FILENO);
+    assert(out && saved >= 0 && dup2(fileno(out), STDOUT_FILENO) >= 0);
+    assert(state_reply(NULL, "null", 0, 0) && !fflush(stdout) && ftell(out) == 0);
+    Tunnel tunnels[] = {{.name = "axis0"}, {.name = "axis1", .err = "unavailable"}};
+    Snapshot s = {.items = tunnels, .n = 2};
+    assert(state_reply(&s, "null", 0, -1) && !fflush(stdout) && ftell(out) == 0);
+    assert(!state_reply(&(Snapshot){0}, "null", 1, 0));
+    assert(!state_reply(&s, "null", 0, 1) && !fflush(stdout));
+    assert(dup2(saved, STDOUT_FILENO) >= 0);
+    close(saved);
+    rewind(out);
+    char reply[1024] = {0};
+    assert(fread(reply, 1, sizeof reply, out) < sizeof reply && feof(out));
+    fclose(out);
+    assert(strstr(reply, "\"mesh_session\":1,\"session_active\":false,\"running\":true") &&
+           strstr(reply, "\"mesh_session\":1,\"session_active\":true") &&
+           strstr(reply, "\"running\":false,\"network\":null,\"tunnels\":[{\"interface\":\"axis0\"") &&
+           strstr(reply, "{\"interface\":\"axis1\"") && strstr(reply, "\"error\":\"unavailable\"}]\n}\n"));
+}
+#endif
 int main(void) {
+#ifdef __APPLE__
+    int cwd = open(".", O_RDONLY);
+    char dir[] = "/tmp/xtrim-control-XXXXXX";
+    assert(cwd >= 0 && mkdtemp(dir) && !chdir(dir));
+    test_requests();
+    test_reservations();
+    test_startup();
+    test_state_reply();
+    assert(!fchdir(cwd) && !close(cwd) && !rmdir(dir));
+#endif
     Tunnel t = {.raw =
-                    copy(PORT LOCAL PEER
+                    copy(PORT LOCAL PEER "protocol_version=246\n"
                          "allowed_ip=192.0.2.1/32\nallowed_ip=2001:db8::/64\nrx_bytes=1024\ntx_bytes=512\n"
                          "path_endpoint=[::1]:1\npath_state=up\npath_rtt_usec=1210\n"
-                         "path_endpoint=127.0.0.1:1\npath_state=down\n" PEER END)};
+                         "path_endpoint=127.0.0.1:1\npath_state=down\n" OTHER "protocol_version=247\n" END)};
     assert(parse(&t) && t.np == 2 && t.port == 42100);
     Peer *p = t.peers;
     assert(p->na == 2 && p->np == 2 && p->rx == 1024 && p->tx == 512 && p->paths[0].rtt == 1210 &&
-           p[1].rx == 0);
+           p[1].rx == 0 && p->proto == 246 && p[1].proto == 247);
     clear_peers(&t);
     free(t.raw);
+    assert(reply_ok(PORT LOCAL END) && reply_ok(PORT PEER END));
     const char *bad_replies[] = {PORT "errno=0\n",
+                                 PORT PEER OTHER PEER END,
+                                 PORT PEER "protocol_version=246\nprotocol_version=247\n" END,
+                                 PORT PEER "protocol_version=0\nprotocol_version=0\n" END,
                                  PORT "errno=1\n\n",
                                  PORT PEER "path_state=up\n" END,
                                  PORT PEER "rx_bytes=-1\n" END,

@@ -122,7 +122,7 @@ for offset in stride(from: 0, to: mask.bytesPerRow * mask.height, by: 4) {
     for channel in 0..<4 { bytes[offset + channel] = UInt8(alpha) }
 }
 let fullBleed = square.makeImage()!
-try generate(root.appendingPathComponent("app/macos/Runner/Assets.xcassets/AppIcon.appiconset"), slots: 10, opaque: false)
+try generate(root.appendingPathComponent("platforms/macos/macos/Runner/Assets.xcassets/AppIcon.appiconset"), slots: 10, opaque: false)
 try generate(ios.appendingPathComponent("AppIcon.appiconset"), slots: 19, opaque: true)
 try generate(ios.appendingPathComponent("LaunchImage.imageset"), slots: 3, launch: true, opaque: true)
 try persist(png(render(dark, 1024)), at: mobile.appendingPathComponent("assets/brand-dark.png"))

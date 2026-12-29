@@ -2,7 +2,8 @@
 # Build all sideload variants together so they have the same app and AXIS revision.
 set -eu
 cd "$(dirname "$0")/.."
-flutter build apk --release --no-pub --target-platform android-arm64,android-x64 --split-per-abi "$@"
+version=$(sh ../../packages/version.sh)
+flutter build apk --release --no-pub --target-platform android-arm64,android-x64 --split-per-abi "$@" --dart-define=XTRIM_RELEASE="$version"
 
 cd build/app/outputs/flutter-apk
 # The manifest includes the version code. Sideloading must work in both directions.

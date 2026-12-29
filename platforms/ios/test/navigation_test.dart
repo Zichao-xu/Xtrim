@@ -1,4 +1,4 @@
-import 'package:axis/frame.dart';
+import 'package:xtrim_ui/frame.dart';
 import 'package:axis/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

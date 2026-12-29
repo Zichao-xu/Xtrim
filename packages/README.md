@@ -2,6 +2,8 @@
 
 [简体中文](README.zh-CN.md)
 
+From the repository root, run `sh axis.sh` to prepare the pinned engine and `sh packages/linux.sh` to build both Linux archives in `build/packages`. The macOS, Linux and Windows client builds share [one source list](../cli/build.sh). Mobile hosts use the [packet adapter](../mesh/ios/packet-flow.sh) with DNS supplied by their OS.
+
 The program `xtrim`, with the AXIS engine inside, ships as one bundle per platform and as native Linux and OpenWrt packages. They are part of the one Xtrim release that covers every platform.
 
 ## Install
@@ -30,7 +32,7 @@ On macOS and Windows, unpack the release ZIP and keep its files together. Direct
 
 Xtrim clients ship together, independently of Xtrim Pro, under one version and one `vN` tag.
 
-1. Raise the version in [pubspec.yaml](../platforms/ios/pubspec.yaml), write separate English and Chinese notes in `docs/releases/vN.md` and `docs/releases/vN.zh-CN.md` without a download table and push to `main`. Refresh the Flutter lockfile in app/ and run make test.
+1. Raise the version in [pubspec.yaml](../platforms/ios/pubspec.yaml), write separate English and Chinese notes in `docs/releases/vN.md` and `docs/releases/vN.zh-CN.md` without a download table and push to `main`. Run `make test`. The release version comes from the mobile manifest. Refresh an app’s lockfile only when its dependencies change.
 2. Run `sh packages/mac.sh` on the Mac that holds the Android key. It tests and builds the macOS programs and the iOS app there, puts them in a draft, starts [Release](../.github/workflows/release.yml), which runs the other checks and adds the other platforms from the same commit, and waits for it.
 3. When Release succeeds, it continues with [publish.sh](publish.sh), which signs and uploads the Android packages, generates the [download guide](scripts/downloads.py) from the final draft assets, publishes the release and starts [Package feeds](../.github/workflows/feeds.yml), which signs the six Linux and OpenWrt repositories, installs from them and deploys them to GitHub Pages. Until that succeeds the previous repositories stay online.
 

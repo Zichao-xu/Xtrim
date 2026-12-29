@@ -49,7 +49,7 @@ static void release_snapshot(Snapshot *s) {
     *s = (Snapshot){0};
 }
 static int parse(Tunnel *t) {
-    int port = 0, local = 0;
+    int port = 0, local = 0, version = 0;
     Peer *p = NULL;
     Path *path = NULL;
     char *next;
@@ -83,7 +83,11 @@ static int parse(Tunnel *t) {
                     return 0;
                 continue;
             }
+            for (int i = 0; i < t->np; i++)
+                if (eq(t->peers[i].key, v))
+                    return 0;
             p = append(t->peers, t->np);
+            version = 0;
             p->key = v;
             p->endpoint = "";
             path = NULL;
@@ -115,8 +119,11 @@ static int parse(Tunnel *t) {
                 dest = &p->rx;
             if (eq(l, "tx_bytes"))
                 dest = &p->tx;
-            if (eq(l, "protocol_version"))
+            if (eq(l, "protocol_version")) {
+                if (version++)
+                    return 0;
                 dest = &p->proto;
+            }
             if (eq(l, "persistent_keepalive_interval"))
                 dest = &p->keep;
             if (eq(l, "last_handshake_time_sec"))
@@ -238,8 +245,14 @@ static int discover(Snapshot *s) {
     DIR *d = opendir("/var/run/axis");
     if (!d)
         return errno != ENOENT;
-    struct dirent *e;
-    while ((e = readdir(d))) {
+    for (;;) {
+        errno = 0;
+        struct dirent *e = readdir(d);
+        if (!e) {
+            int failed = errno != 0;
+            closedir(d);
+            return failed;
+        }
         char *n = e->d_name;
         char *ext = strrchr(n, '.');
         if (ext && eq(ext, ".sock")) {
@@ -247,7 +260,6 @@ static int discover(Snapshot *s) {
             add_name(s, n);
         }
     }
-    closedir(d);
 #endif
     return 0;
 }
@@ -308,8 +320,10 @@ static int by_name(const void *a, const void *b) {
 static int snapshot(Snapshot *s, char *name) {
     if (*name)
         add_name(s, name);
-    else if (discover(s))
+    else if (discover(s)) {
+        release_snapshot(s);
         return error("cannot list interfaces, check permissions");
+    }
     if (s->n > 1)
         qsort(s->items, s->n, sizeof(Tunnel), by_name);
     for (int i = 0; i < s->n; i++) {
@@ -355,6 +369,36 @@ static void json_peer(Peer *p) {
         printf(",\"rtt_usec\":%llu}", a->rtt);
     }
     printf("]}");
+}
+// The CLI and the control service publish the same snapshot. An unreadable
+// tunnel keeps its own error and does not hide the other interfaces.
+static int json_tunnels(const Snapshot *s, const char *key) {
+    int failed = 0;
+    putchar('[');
+    for (int i = 0; i < s->n; i++) {
+        Tunnel *t = s->items + i;
+        printf("%s{\"interface\":\"%s\",\"listen_port\":%llu,\"addresses\":", i ? "," : "", t->name, t->port);
+        strings(t->addresses, t->na, 1);
+        printf(",\"peers\":[");
+        int written = 0;
+        for (int j = 0; j < t->np; j++) {
+            Peer *p = t->peers + j;
+            if (key && strncmp(p->key, key, strlen(key)))
+                continue;
+            if (written++)
+                putchar(',');
+            json_peer(p);
+        }
+        putchar(']');
+        if (t->err) {
+            failed = 1;
+            printf(",\"error\":");
+            quote(t->err);
+        }
+        putchar('}');
+    }
+    puts("]");
+    return failed;
 }
 static int route_check(char *name, char *ep) {
     char host[256], service[6], ip[INET6_ADDRSTRLEN];
@@ -403,21 +447,18 @@ static int report(char *cmd, char *name, char *key, int json) {
                 return error("specify a unique peer prefix and interface");
             }
         }
-        if (json)
-            putchar('[');
-        else if (!s.n)
+        failed = !s.n && eq(cmd, "doctor");
+        if (json) {
+            failed |= json_tunnels(&s, key);
+            release_snapshot(&s);
+            return failed;
+        }
+        if (!s.n)
             puts("No running tunnels found. Start one with xtrim up -f FILE.");
         for (int i = 0; i < s.n; i++) {
             Tunnel *t = s.items + i;
-            int written = 0;
-            if (t->err)
+            if (t->err) {
                 failed = 1;
-            if (json) {
-                printf("%s{\"interface\":\"%s\",\"listen_port\":%llu,\"addresses\":", i ? "," : "", t->name,
-                       t->port);
-                strings(t->addresses, t->na, 1);
-                printf(",\"peers\":[");
-            } else if (t->err) {
                 printf("%s %s\n", t->name, t->err);
                 continue;
             } else if (!eq(cmd, "netcheck")) {
@@ -440,12 +481,6 @@ static int report(char *cmd, char *name, char *key, int json) {
                 Peer *p = t->peers + j;
                 if (key && strncmp(p->key, key, strlen(key)))
                     continue;
-                if (json) {
-                    if (written++)
-                        putchar(',');
-                    json_peer(p);
-                    continue;
-                }
                 if (eq(cmd, "netcheck")) {
                     for (int k = -1; k < p->np; k++) {
                         char *ep = k < 0 ? p->endpoint : p->paths[k].endpoint;
@@ -481,20 +516,8 @@ static int report(char *cmd, char *name, char *key, int json) {
                                p->paths[k].endpoint);
                 }
             }
-            if (json) {
-                putchar(']');
-                if (t->err) {
-                    printf(",\"error\":");
-                    quote(t->err);
-                }
-                putchar('}');
-            }
         }
-        if (json)
-            puts("]");
         fflush(stdout);
-        if (!s.n && eq(cmd, "doctor"))
-            failed = 1;
         release_snapshot(&s);
         if (eq(cmd, "netcheck") && !checked)
             return error("no known endpoints to check");

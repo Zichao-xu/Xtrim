@@ -59,7 +59,7 @@ Connect your devices over a private network powered by [AXIS](https://github.com
 | --- | --- |
 | macOS / Linux CLI | `make all` |
 | Tests | `make test` |
-| macOS app (Flutter + Xcode) | `sh app/build.sh` |
+| macOS app (Flutter + Xcode) | `sh platforms/macos/build.sh` |
 
 The native Mac app from v57 now lives in [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pro). Build the new Flutter app locally with the command above.
 
@@ -68,3 +68,5 @@ The native Mac app from v57 now lives in [Xtrim Pro](https://github.com/Zichao-x
 [iPhone / iPad](platforms/ios/README.md) · [Android](platforms/ios/android/README.md) · [Packages](packages/README.md) · [CLI](docs/cli.md)
 
 [Design](docs/positioning.md) · [Mesh](docs/mesh.md) · [Exits](docs/exit-selection.md) · [Privacy](PRIVACY.md) · [License](LICENSE)
+
+Starting with v65, Xtrim’s own new code is licensed under [AGPL-3.0-only](LICENSE). See [source access and earlier grants](LICENSING.md).

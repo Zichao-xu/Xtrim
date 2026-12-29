@@ -1,5 +1,7 @@
 static const char help[] =
     "Xtrim  /  Post-quantum IP tunnel and Mesh\n"
+    "AGPL-3.0-only  /  Copyright 2026 Xtrim contributors  /  No warranty\n"
+    "Source and license: https://github.com/Zichao-xu/Xtrim/releases\n"
     "\n"
     "  xtrim create                           create a network and run it in the background\n"
     "  xtrim invite [SECONDS]                 print a one-use ticket (default 600 s) and wait\n"
