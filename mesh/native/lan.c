@@ -3,6 +3,9 @@
 #define _GNU_SOURCE
 #include "transport.h"
 #include "axis_kif.h"
+#if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)
+#include <os/log.h>
+#endif
 #ifdef __linux__
 #include <axis/rtnl.h>
 #endif
@@ -510,6 +513,8 @@ void routes(const Policy *p, int me, char *private_seed) {
 #ifdef __APPLE__
     if (mesh_control_fd >= 0)
         CHECK(!startup_interrupted() && alive() && !mesh_host->ready(mesh_control_fd, device), "controller disconnected");
+    if (mesh_control_fd >= 0 && exit_gateway >= 0)
+        os_log(OS_LOG_DEFAULT, "Xtrim Mesh exit: awaiting verified path");
 #endif
     printf("Signed peer routes ready: %d members.\n", p->count);
 }
@@ -517,9 +522,21 @@ void routes(const Policy *p, int me, char *private_seed) {
 // Non-blocking: Mesh forwards that query itself.
 static struct { int fd, tries, done; int64_t next; unsigned char q[17]; } dns = {.fd = -1};
 static void exit_tick(void) {
-    if (exit_gateway < 0 || dns.done || !has_pair(exit_gateway) || millis() < dns.next) return;
+    if (exit_gateway < 0 || dns.done) return;
+#if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)
+    // The managed worker has no terminal. Record each milestone once, without
+    // names, addresses or identifiers, even when the controller rolls back.
+    static int verified;
+    if (mesh_control_fd >= 0 && !verified && connect_rtt(exit_gateway) >= 0) {
+        verified = 1;
+        os_log(OS_LOG_DEFAULT, "Xtrim Mesh exit: verified direct path");
+    }
+#endif
+    if (!has_pair(exit_gateway) || millis() < dns.next) return;
     const char *ip = network->nodes[exit_gateway].ip;
 #ifdef __APPLE__
+    if (mesh_control_fd >= 0 && !dns.tries)
+        os_log(OS_LOG_DEFAULT, "Xtrim Mesh exit: paired, waiting for gateway DNS");
     int standard = 0; // SystemConfiguration takes the service port directly
 #else
     int standard = 1;
@@ -541,6 +558,9 @@ static void exit_tick(void) {
         add_route("0.0.0.0/1");
 #endif
         add_route("128.0.0.0/1");
+#ifdef __APPLE__
+        if (mesh_control_fd >= 0) os_log(OS_LOG_DEFAULT, "Xtrim Mesh exit: DNS answered, IPv4 routes installed");
+#endif
         printf("Routing IPv4 and system DNS via %s. IPv6 stays local.\n", ip);
         return;
     }

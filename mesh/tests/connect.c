@@ -126,6 +126,10 @@ static void test_hints(void) {
     int single = attempts;
     first_retry(1, ends[0]);
     CHECK(single && attempts == single, "duplicate hint reset the backoff");
+    first_retry(1, "198.18.0.1");
+    CHECK(attempts == single, "proxy hint reset the backoff");
+    first_retry(ALTERNATES - 1, "198.19.255.254");
+    CHECK(attempts == single, "proxy endpoint reset the backoff");
     int64_t normal = first_retry(1, ends[1]);
     CHECK(normal, "next hint must not wait for lease expiration");
     for (int i = 2; i < ALTERNATES; i++)
