@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # GitHub Ubuntu runner. Repackage the verified Linux release files without rebuilding them.
 set -euo pipefail
 bash "$(dirname "$0")/test-exit-dns.sh"

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 // Every path to a peer over the shared outer sockets: probed, proved by the pair, and the best one kept.
 #include "paths.h"
 #ifndef _WIN32

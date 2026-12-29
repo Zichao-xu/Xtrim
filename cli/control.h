@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's way in. The app runs as an ordinary user and the engine as root, so launchd listens on
 // SOCKET and starts "xtrim control" for each connection, with the connection as stdin and stdout.
 // docs/control-api.md is the contract. Raise API only for a change that breaks existing clients.

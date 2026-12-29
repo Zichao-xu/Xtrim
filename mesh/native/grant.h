@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // An administrator signs exactly one reservation on the current checkpoint.
 // Only the last record can be appended. It has a fixed address and peer role.
 typedef struct {

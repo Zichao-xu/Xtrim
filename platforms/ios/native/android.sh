@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Build the same PacketFlow and Mesh as the iPhone extension. Only the
 # operating system supplies the packet descriptor and routes.
 set -eu

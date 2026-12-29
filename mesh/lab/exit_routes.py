@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Format 7 exit and gateway subnet: signed roles, the desktop's choice, traffic and withdrawal.
 
 A creates the network and is the gateway: an "internet" host W behind it (NAT) and a LAN host L

@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Every package runs this after an install or upgrade: a running service moves to the new program.
 # A stopped service stays stopped.
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0

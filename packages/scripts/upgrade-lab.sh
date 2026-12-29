@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Upgrade a real package under the real service manager: the running service must move to the new
 # program, a stopped one must stay stopped, and the identity must survive.
 # Disposable machine only, as root, with packages for its CPU.

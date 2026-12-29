@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Build Xtrim.app for this Mac with the programs inside. The result is signed for local use only.
 set -eu
 cd "$(dirname "$0")"

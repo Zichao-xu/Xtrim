@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """A restarted member pairs again at once, also with slow DNS. Replayed requests stay bounded."""
 import os
 import socket

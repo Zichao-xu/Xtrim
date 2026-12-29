@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
 #import <NetworkExtension/NetworkExtension.h>
 
 // The first matching rule wins. Never install a wildcard disconnect.

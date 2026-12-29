@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Simulator-only smoke test. Launch the test bundle with -joined YES.
 // No VPN action or change to network settings is required.
 import 'dart:io';

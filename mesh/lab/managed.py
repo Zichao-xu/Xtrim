@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Format 7 admission, live state and isolated managed network checks."""
 import json
 import subprocess as sp

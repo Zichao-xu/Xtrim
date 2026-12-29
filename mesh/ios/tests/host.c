@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Linux test harness. Only the NEPacketTunnelFlow boundary is substituted.
 #include "flow.h"
 #include <stdio.h>

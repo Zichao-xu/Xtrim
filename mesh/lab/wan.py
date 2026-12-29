@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Format 7 invitations, member relays and path changes on isolated Linux networks."""
 
 import os

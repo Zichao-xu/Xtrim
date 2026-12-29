@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // First-contact experiment. Sign the ephemeral offer and the entire reply.
 // The lab supplies a verified current member and a verified certificate.
 typedef struct {

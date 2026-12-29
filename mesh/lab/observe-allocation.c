@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Lab-only sender. A run uses one approved receiver with four test sockets.
 // No listening, replies or traffic to predicted addresses.
 #include <arpa/inet.h>

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Compare actual loopback E047 sessions under synthetic allocation traces."""
 from collections import defaultdict
 from pathlib import Path

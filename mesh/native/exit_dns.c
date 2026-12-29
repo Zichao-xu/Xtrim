@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Exit DNS. The caller supplies the selected signed member's tunnel
 // address after installing its host route. Never use the public endpoint.
 #include "transport.h"

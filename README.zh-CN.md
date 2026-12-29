@@ -69,4 +69,4 @@ v57 原生 Mac 应用已迁至 [Xtrim Pro](https://github.com/Zichao-xu/Xtrim-Pr
 
 [产品定位](docs/positioning.md) · [组网](docs/mesh.md) · [出口](docs/exit-selection.md) · [隐私](PRIVACY.md) · [许可](LICENSE)
 
-从 v65 起，Xtrim 的新增自有代码采用 [AGPL-3.0-only](LICENSE)。详见[源码获取与历史授权](LICENSING.md)。
+Xtrim 整体按 [AGPL-3.0-only](LICENSE) 分发。Connect 通用连接库可选 GPL-2.0-only 或 Apache-2.0。详见[分目录许可、源码与商业授权](LICENSING.md)。

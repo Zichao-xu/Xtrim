@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 // Provider sockets bypass the tunnel. Carry roster UDP through AXIS directly.
 enum { SYNC_PORT = HUB_PORT - 1 };

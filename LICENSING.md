@@ -1,14 +1,23 @@
 # Xtrim licensing
 
-Starting with v65, Xtrim's own new code, including the client, apps and Mesh, is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Copyright 2026 Xtrim contributors. The program comes without warranty to the extent permitted by law.
+Copyright 2026 NERV Systems Lab. Existing grants, third-party copyright and applicable license notices remain in effect. Each file's SPDX declaration and the [REUSE annotations](REUSE.toml) identify its terms. The full license texts are in [LICENSES](LICENSES/).
 
-Commercial use is permitted. When conveying covered binaries, provide the corresponding source under the license. If you modify the program and the modified version supports remote interaction, section 13 requires a prominent offer of its corresponding source to all users interacting with it over a computer network, free of charge through a standard means of copying software.
+| Files or component | License for project-owned work | When it applies |
+| --- | --- | --- |
+| [Connect](mesh/connect/), its standalone tests `mesh/tests/connect.c`, `connect.sh` and `stun-observers.sh` | [GPL-2.0-only](LICENSES/GPL-2.0-only.txt) OR [Apache-2.0](LICENSES/Apache-2.0.txt) | Choose either license for independent reuse. Keep its notices and comply with the chosen license. |
+| [Mesh](mesh/native/), including admission, control, invitations and relay functions, [CLI](cli/) and [mobile adapter](mesh/ios/) | [AGPL-3.0-only](LICENSES/AGPL-3.0-only.txt) | Distribution of covered binaries requires corresponding source. Section 13 also applies to modified network software as described below. |
+| [Applications and shared UI](platforms/), packaging, documentation, tools and tests unless otherwise marked | AGPL-3.0-only | The complete application is distributed under the AGPL. Platform templates, libraries and other upstream files keep their own terms. |
+| AXIS engine and drivers | Terms of the exact revision selected in [axis.sh](axis.sh) | v65 uses the historical MIT-licensed AXIS revision with its file-specific exceptions. The pinned revision and [patch](patches/README.md) are provided in the source archive. |
+| Earlier Xtrim and Mesh versions | Their original grants, including [Apache 2.0](mesh/native/notices/Apache-2.0-historical) and [MIT](LICENSES/MIT.txt) | No earlier permission is withdrawn. The new dual license on the reusable Connect library is an additional choice. |
 
-Each [release](https://github.com/Zichao-xu/Xtrim/releases) from v65 includes `Xtrim-Source.tar.gz` next to its binaries. Use the archive for the version you run. It contains the product sources and build scripts, the pinned AXIS source, the patch used to build it, and the native dependency archives. See [build and package instructions](packages/README.md).
+## Combining components
 
-## Existing grants and dependencies
+Xtrim builds Connect, Mesh and the command layer into the same program. We use the Apache-2.0 option for Connect in this combination. GPL-2.0-only does not combine with AGPL-3.0-only or Apache-2.0 in one covered work. Selecting a license for Connect does not relicense the rest of Xtrim.
 
-- Earlier releases retain their original grants. Code previously distributed under [Apache 2.0](LICENSES/Apache-2.0.txt) or the [Mesh MIT license](LICENSES/MIT.txt) remains available under those grants. The v65 changes to the clients, connection management and build system are covered by AGPL-3.0-only.
-- The AXIS revision selected by [axis.sh](axis.sh) for v65 was released under MIT with separate file-level notices. It remains under those terms. The application of the [loss-repair patch](patches/README.md) is recorded in the native notices. No Linux kernel module is distributed in the Xtrim packages.
-- Third-party code, drivers, assembly and Flutter dependencies retain their respective licenses. See the [native component notice](mesh/native/NOTICE), the individual notices shipped with each platform and the source archive.
-- Xtrim Pro is a separate application with its own terms. This release does not include its source or application binary.
+The relay is a role of Xtrim. There is no separate server package. If you modify this program and your modified version supports remote interaction over a network, prominently offer all users interacting with it remotely access to its corresponding source, free of charge, as required by AGPL section 13. Provide the source matching what you run. A link to an unmodified upstream release does not cover your own changes.
+
+[Releases](https://github.com/Zichao-xu/Xtrim/releases) from v65 include `Xtrim-Source.tar.gz` with the program, pinned engine source, native archives, patch and [build instructions](packages/README.md). See [native notices](mesh/native/NOTICE) and the licenses accompanying each bundle. Wintun is an unmodified Windows binary supplied under its separate license for use through the permitted API. Xtrim distributes no Linux kernel module. Xtrim Pro is a separate application under its own terms.
+
+## Commercial licensing
+
+Commercial use and sale are permitted under the applicable licenses. For closed-source integration beyond what the AGPLv3 or GPLv2 terms allow, [contact the project](https://github.com/Zichao-xu/Xtrim/issues) to request separate commercial authorization from the relevant rights holders. Connect's Apache-2.0 option already permits proprietary integration under its terms. No additional authorization is granted here for third-party material.

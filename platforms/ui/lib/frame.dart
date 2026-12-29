@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';

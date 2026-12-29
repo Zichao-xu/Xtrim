@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Build the provider on macOS and exercise its actual JSON encoder.
 #import "../AxisTunnel.m"
 #include <assert.h>

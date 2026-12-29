@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 # Public services that resolve after members took the observer places must not end the tunnel.
 set -eu
 cd "$(dirname "$0")"

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Stage native packages from reviewed upstream artifacts. No source checkout required."""
 import argparse
 import hashlib
@@ -17,7 +19,7 @@ POSTINST = str(ROOT / "postinst")
 ARCH = {"arm64": ("aarch64_cortex-a53", 183), "amd64": ("x86_64", 62)}
 FORMATS = ["deb", "rpm", "archlinux", "apk", "ipk"]  # no runtime dependencies (D017)
 LICENSE = "AGPL-3.0-only"
-NOTICES = ["Apache-2.0", "Mesh", "AXIS", "argon2", "BoringSSL", "OpenSSL", "mldsa-native", "mlkem-native", "musl", "libjuice", "miniupnpc"]
+NOTICES = ["GPL-2.0-only", "Apache-2.0", "Mesh", "AXIS", "argon2", "BoringSSL", "OpenSSL", "mldsa-native", "mlkem-native", "musl", "libjuice", "miniupnpc"]
 
 
 def digest(data):

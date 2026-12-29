@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Build the installed program from Mesh, Connect and the pinned AXIS checkout.
 # Usage: cli/build.sh darwin|linux|windows CPU [output [version]]
 set -eu

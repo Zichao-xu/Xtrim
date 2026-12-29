@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Disposable namespace only. Read back the fixture policy and expectation count.
 set -eu
 exec unshare -n sh -eu <<'SH'

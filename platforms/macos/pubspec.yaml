@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
+
 name: xtrim
 description: The Xtrim app, an interface to the xtrim programs.
 publish_to: none

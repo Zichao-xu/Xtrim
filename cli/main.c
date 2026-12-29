@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // The terminal owns presentation and process control. The AXIS engine
 // owns credentials, pairing, validation and all tunnel operations.
 // Both it and Mesh are linked in: xtrim axis ... and xtrim mesh ...

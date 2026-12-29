@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Isolated format experiment. Objects below are records, never UDP datagrams.
 #include "mesh.h"
 #include "axis/handshake.h"

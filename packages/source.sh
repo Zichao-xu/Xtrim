@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Ship only committed product sources, the selected upstream revision and the
 # three verified native archives. No working files, signing material or Git config.
 set -eu

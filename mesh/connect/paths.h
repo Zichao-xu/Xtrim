@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 #pragma once
 // Shared by the parts of Connect. Programs include connect.h.
 #include "connect.h"

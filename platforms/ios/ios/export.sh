@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Preserve both entitlement templates for a subsequent device signature.
 set -eu
 cd "$(dirname "$0")/.."

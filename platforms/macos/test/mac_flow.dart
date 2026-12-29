@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Run with flutter build macos --release -t test/mac_flow.dart, then launch
 // the test bundle. Use the real macOS accessibility bridge and view throughout.
 import 'dart:io';

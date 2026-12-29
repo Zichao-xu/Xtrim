@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Offline allocation replay. No networking, endpoint data or candidate output."""
 
 import argparse

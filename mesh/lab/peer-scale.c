@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Host-side cost of expanding only the peer table. No production override.
 #include <assert.h>
 #include <stdio.h>

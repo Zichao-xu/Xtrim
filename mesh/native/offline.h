@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 static Claim claim_for(const Application *a, const Ticket *t, const uint8_t *serial) {
     Claim c = {.auth=a->auth, .hints=a->hints};
     memcpy(c.network, t->admin, 32);

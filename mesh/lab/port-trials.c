@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Loopback only. Every label, including every miss, maps to a UDP socket
 // owned by this process. No destination address or port is accepted as input.
 #define AXIS_ALLOCATION_LAB

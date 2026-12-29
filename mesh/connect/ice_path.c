@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 // One ICE checklist per permitted interface and peer. Only numeric
 // UDP candidates in the operator's CIDR cross the signalling boundary.
 #include "paths.h"

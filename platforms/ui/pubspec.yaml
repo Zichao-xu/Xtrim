@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
+
 name: xtrim_ui
 description: The presentation shared by Xtrim's Flutter clients.
 publish_to: none

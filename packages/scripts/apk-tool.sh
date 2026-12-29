@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Sourced in the disposable Linux build directory. Caller sets work.
 # Use apk-tools 3 from a pinned Alpine filesystem, without changing the runner OS.
 case $(uname -m) in

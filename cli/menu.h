@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 static const Action menu[] = {
     {'s', "Tunnel status", "status", "J", {"Interface (blank for all)", NULL}},
     {'v', "Full tunnel details", "show", "J", {"Interface (blank for all)", NULL}},

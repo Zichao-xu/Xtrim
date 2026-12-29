@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Offline CLI and engine pairing checks. No driver or privileges required."""
 from pathlib import Path
 import subprocess

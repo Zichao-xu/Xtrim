@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // One consenting helper can carry one encrypted admission at a time.
 // Registration comes through a signed member's tunnel. The helper never
 // receives the ticket, issues membership, or dials a caller-selected target.

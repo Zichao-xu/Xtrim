@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Release every platform from this Mac: test and build the macOS programs and the iOS app here, because GitHub's
 # Mac runners queue too long, put them in a draft, start the Release workflow for everything else and, when
 # it succeeds, sign and publish. Any failure stops before publication and leaves the draft.

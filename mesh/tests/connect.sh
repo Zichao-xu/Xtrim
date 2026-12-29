@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 # Connect stands on its own: built without Mesh on the include path or the link line, it must
 # still join two peers. Anything it takes from Mesh fails here.
 set -eu

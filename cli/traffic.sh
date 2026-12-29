@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Run as root in a disposable Linux VM. Two isolated userspace Xtrim nodes.
 set -euo pipefail
 if [ -e /var/run/axis/axis0.sock ] || [ -e /var/run/axis/axis1.sock ]; then

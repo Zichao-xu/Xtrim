@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Gossip inside the encrypted member tunnel. A version notice triggers
 // a pull. Only one bounded download exists, independent of sender count.
 // The outer signature and the pinned administrator decide what is applied.

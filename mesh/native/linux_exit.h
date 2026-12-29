@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // resolvectl/resolvconf own the DNS state. Undo only what this process set.
 static char dns_undo[128];
 static void restore_dns(void) {

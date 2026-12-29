@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Two outbound-only IPv4 NATs. No forwarding exceptions or external uplink."""
 import json
 import subprocess as sp

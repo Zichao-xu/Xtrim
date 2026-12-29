@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Tools for signing and testing the feeds on a disposable Ubuntu machine.
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)

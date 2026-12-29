@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Mesh, the AXIS core and the packet adapter for the iPhone extension, from the program's own sources.
 set -eu
 cd "$(dirname "$0")/../native"

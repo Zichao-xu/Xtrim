@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Offline format 7 checks: signing, tampering, local policy, roles and vault recovery. No network privileges."""
 import json
 from pathlib import Path

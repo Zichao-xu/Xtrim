@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 NERV Systems Lab -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+
 <plist version="1.0"><dict>
 <key>com.apple.developer.networking.networkextension</key><array><string>packet-tunnel-provider</string></array>
 </dict></plist>

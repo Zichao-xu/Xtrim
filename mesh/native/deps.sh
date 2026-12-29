@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # One implementation of Connect and one of Mesh for every target.
 . ../connect/deps.sh
 set -- "$@" main.c keys.c lan.c transport.c hub.c node.c

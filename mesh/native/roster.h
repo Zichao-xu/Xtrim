@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 #define DIRECTORY "AXIS signed directory v7"
 // Format 7 on disk and on the wire: the signed header, live records and signature.
 typedef struct {

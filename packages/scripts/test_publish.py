@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Run the real publish.sh against a pretend GitHub: whatever goes wrong, nothing becomes public."""
 import hashlib
 import json

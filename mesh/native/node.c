@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 #include "transport.h"
 
 // The engine's local bridge to each member. Connect holds the path.

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Exercise menu actions through a controlling PTY on a disposable Mac/Linux host."""
 import fcntl
 import os

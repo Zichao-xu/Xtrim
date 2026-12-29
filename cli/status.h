@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // A snapshot owns its reply buffers. Field pointers expire on refresh.
 typedef unsigned long long Count;
 typedef struct {

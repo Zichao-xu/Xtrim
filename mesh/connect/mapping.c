@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 // Only an explicitly chosen IPv4 gateway may receive mapping requests.
 // Run blocking router APIs outside the forwarding loop.
 #include "paths.h"

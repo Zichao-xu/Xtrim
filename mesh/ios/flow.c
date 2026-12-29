@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Single owner: the existing Mesh poll loop serializes all device operations.
 #include "transport.h"
 #include "axis/allowedips.h"

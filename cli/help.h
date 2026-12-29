@@ -1,6 +1,8 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 static const char help[] =
     "Xtrim  /  Post-quantum IP tunnel and Mesh\n"
-    "AGPL-3.0-only  /  Copyright 2026 Xtrim contributors  /  No warranty\n"
+    "AGPL-3.0-only  /  Copyright 2026 NERV Systems Lab  /  No warranty\n"
     "Source and license: https://github.com/Zichao-xu/Xtrim/releases\n"
     "\n"
     "  xtrim create                           create a network and run it in the background\n"

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // The invitation is a bearer secret. Send it privately. One process holds
 // one live invitation. Neither the passphrase nor the token is an argument.
 #include <time.h>

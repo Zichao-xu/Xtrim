@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import 'package:flutter/services.dart';
 import 'package:xtrim_ui/frame.dart';
 import 'package:xtrim_ui/look.dart';

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Format 7. A private admission ID only gates discovery. A path or
 // knowledge of the directory never suffices to install a tunnel key.
 typedef struct {

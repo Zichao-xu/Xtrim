@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Two apps and the command line share one macOS service (docs/control-api.md). Installs it: disposable Mac only, as root."""
 import json
 import os

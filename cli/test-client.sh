@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Exercise the same client layout in branch checks and release builds.
 set -euo pipefail
 client=$(cd "$1" && pwd)

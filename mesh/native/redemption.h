@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 #include <time.h>
 // Only a member that accepted the signed reservation live may redeem it.
 // A restored directory without its local permit cannot recreate that permit.

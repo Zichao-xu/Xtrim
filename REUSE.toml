@@ -1,0 +1,114 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
+version = 1
+
+[[annotations]]
+path = [
+    "**.md",
+    "**.png",
+    "**.txt",
+    "**.csv",
+    "**.json",
+    "**.plist",
+    "**.lock",
+    "**.xml",
+    "**.properties",
+    "**.xcscheme",
+    "**.pbxproj",
+    "**.storyboard",
+    "**.xcsettings",
+    "**.xcworkspacedata",
+    "**.entitlements",
+    "**.xib",
+    "**.xcconfig",
+    "**.metadata",
+    "**.gitignore",
+    "**.gitattributes",
+    "packages/feeds/xtrim.*"
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 NERV Systems Lab"
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+[[annotations]]
+path = [
+    "platforms/ios/ios/.gitignore",
+    "platforms/ios/ios/Flutter/AppFrameworkInfo.plist",
+    "platforms/ios/ios/Flutter/Debug.xcconfig",
+    "platforms/ios/ios/Flutter/Release.xcconfig",
+    "platforms/ios/ios/Runner.xcodeproj/project.xcworkspace/contents.xcworkspacedata",
+    "platforms/ios/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+    "platforms/ios/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings",
+    "platforms/ios/ios/Runner.xcworkspace/contents.xcworkspacedata",
+    "platforms/ios/ios/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+    "platforms/ios/ios/Runner.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings",
+    "platforms/ios/ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json",
+    "platforms/ios/ios/Runner/Assets.xcassets/LaunchImage.imageset/Contents.json",
+    "platforms/ios/ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md",
+    "platforms/ios/ios/Runner/Base.lproj/Main.storyboard",
+    "platforms/ios/ios/Runner/SceneDelegate.swift",
+    "platforms/macos/macos/.gitignore",
+    "platforms/macos/macos/Flutter/Flutter-Debug.xcconfig",
+    "platforms/macos/macos/Flutter/Flutter-Release.xcconfig",
+    "platforms/macos/macos/Flutter/GeneratedPluginRegistrant.swift",
+    "platforms/macos/macos/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+    "platforms/macos/macos/Runner.xcworkspace/contents.xcworkspacedata",
+    "platforms/macos/macos/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist",
+    "platforms/macos/macos/Runner/Base.lproj/MainMenu.xib",
+    "platforms/macos/macos/Runner/Configs/Debug.xcconfig",
+    "platforms/macos/macos/Runner/Configs/Release.xcconfig",
+    "platforms/macos/macos/Runner/Configs/Warnings.xcconfig",
+    "platforms/macos/macos/Runner/Info.plist",
+    "platforms/macos/macos/RunnerTests/RunnerTests.swift"
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2014 The Flutter Authors"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = [
+    "mesh/native/NOTICE"
+]
+precedence = "closest"
+SPDX-FileCopyrightText = ["2026 Xtrim contributors", "2026 NERV Systems Lab"]
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+[[annotations]]
+path = [
+    "mesh/native/notices/Apache-2.0-historical"
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 WgSense"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+    "mesh/native/notices/argon2"
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2015 Daniel Dinu, Dmitry Khovratovich, Jean-Philippe Aumasson, and Samuel Neves"
+SPDX-License-Identifier = "CC0-1.0 OR Apache-2.0"
+
+[[annotations]]
+path = [
+    "mesh/native/notices/libjuice"
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2020-2022 Paul-Louis Ageneau"
+SPDX-License-Identifier = "MPL-2.0"
+
+[[annotations]]
+path = [
+    "mesh/native/notices/miniupnpc"
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2005-2026 Thomas BERNARD"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = [
+    "patches/axis-loss-link.patch"
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 AXIS contributors", "2026 Xtrim contributors"]
+SPDX-License-Identifier = "Apache-2.0 AND MIT AND (MIT OR GPL-2.0-only)"

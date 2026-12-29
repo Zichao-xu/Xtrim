@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Check that `xtrim gateway on` lets members reach every address of the signed
 # subnet, the router's own included, and nothing else on the router; that the
 # rules follow the roster; and that `gateway off` restores the ruleset. Uses

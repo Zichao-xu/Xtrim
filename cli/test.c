@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Exercise production parsing without a privileged local status socket.
 #ifdef __APPLE__
 #define CONTROL_LOCK "control.lock"

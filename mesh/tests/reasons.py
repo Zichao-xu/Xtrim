@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Mesh may leave the kernel path only for a reason the engine lists (AXIS D016)."""
 import re
 from pathlib import Path

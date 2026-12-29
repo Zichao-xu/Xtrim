@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Lab-only E047 traffic check. No TUN, route, forwarding or firewall changes.
 // A private, one-use test secret derives both disposable identities.
 #include "mesh.h"

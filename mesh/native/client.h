@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 // Public entry points for the installed client. No command or platform
 // service code is needed when embedding Mesh in a packet provider.

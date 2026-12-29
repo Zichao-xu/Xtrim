@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 #include "paths.h"
 
 // The seed forwards opaque offers. Each direction has its own key per boot

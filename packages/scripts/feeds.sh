@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Sign the packages in downloads/ into site/. The private keys come from packages/keys.sh.
 set -euo pipefail
 umask 077

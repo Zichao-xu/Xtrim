@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
 plugins {
     id("com.android.application")
     id("dev.flutter.flutter-gradle-plugin")

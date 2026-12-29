@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Check local Flutter dependencies without installing the SDK."""
 import re
 from pathlib import Path

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """STUN Binding fixture. Bind only inside the isolated lab."""
 
 import socket

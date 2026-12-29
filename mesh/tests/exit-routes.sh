@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Exercise the real exit route generator without touching the host route table.
 set -eu
 cd "$(dirname "$0")"

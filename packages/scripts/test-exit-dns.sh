@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Exercise the OpenWrt lifecycle without starting a daemon or touching UCI.
 set -eu
 cd "$(dirname "$0")/../openwrt"

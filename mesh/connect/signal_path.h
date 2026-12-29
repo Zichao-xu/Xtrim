@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 // Optional MQTT 3.1.1 clean session. Only non-retained QoS 0 address
 // hints. The broker sees timing and topic names. Never send credentials,
 // admission traffic or user data. Fail closed on unexpected framing.

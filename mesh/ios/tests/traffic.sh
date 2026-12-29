@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Run as root in a disposable Linux guest with no external routes in either namespace.
 set -eu
 xtrim=$1

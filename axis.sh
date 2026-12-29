@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Put the pinned AXIS core in axis/. AXIS_REPO names another repository, such as a local checkout.
 set -eu
 cd "$(dirname "$0")"

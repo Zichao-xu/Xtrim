@@ -1,3 +1,5 @@
+(* SPDX-FileCopyrightText: 2026 NERV Systems Lab *)
+(* SPDX-License-Identifier: AGPL-3.0-only *)
 (* Scoped model for one trusted roster and a compromised third member.
    Authenticated public keys, ideal ML-KEM, signatures and AEAD.
    No claim about first contact, rollback, guessing or implementation. *)

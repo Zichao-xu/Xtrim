@@ -69,4 +69,4 @@ The native Mac app from v57 now lives in [Xtrim Pro](https://github.com/Zichao-x
 
 [Design](docs/positioning.md) · [Mesh](docs/mesh.md) · [Exits](docs/exit-selection.md) · [Privacy](PRIVACY.md) · [License](LICENSE)
 
-Starting with v65, Xtrim’s own new code is licensed under [AGPL-3.0-only](LICENSE). See [source access and earlier grants](LICENSING.md).
+Xtrim ships under [AGPL-3.0-only](LICENSE). Connect is dual-licensed under GPL-2.0-only OR Apache-2.0. See [licensing by directory, source and commercial options](LICENSING.md).

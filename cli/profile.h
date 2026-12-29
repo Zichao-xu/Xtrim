@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Validate the public fields locally. Only axis opens a pairing envelope.
 static int random_bytes(unsigned char *b, size_t n) {
 #ifdef _WIN32

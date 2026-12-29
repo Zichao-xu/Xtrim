@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Finish the draft that the Release workflow made: sign the Android packages with the key kept on this Mac,
 # publish every platform together and start the package feeds. RUN names another Release run than the last good one.
 # Usage: sh packages/publish.sh [RUN]

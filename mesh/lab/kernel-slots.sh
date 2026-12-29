@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Run as root in a disposable Linux kmod build directory with axis loaded.
 # Two independent namespaces, one tunnel interface per end, distinct
 # inner sources, destinations, indices and keypairs for every slot.

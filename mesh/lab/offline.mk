@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # From the repository root run make -C core -f ../mesh/lab/offline.mk offline
 include Makefile
 .PHONY: offline

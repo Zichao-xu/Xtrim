@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # The pinned engine and the product can have different license terms.
 # Use the exact files from the build inputs. Mobile hosts need a single text file.
 set -eu
@@ -18,7 +20,8 @@ include LICENSE LICENSE
 include mesh/native/NOTICE NOTICE
 include LICENSING.md LICENSING.md
 include LICENSES/MIT.txt notices/Mesh
-include LICENSES/Apache-2.0.txt notices/Apache-2.0
+include mesh/native/notices/Apache-2.0-historical notices/Apache-2.0
+include LICENSES/GPL-2.0-only.txt notices/GPL-2.0-only
 include axis/LICENSE notices/AXIS
 for lib in mlkem-native mldsa-native; do include "axis/third_party/$lib/LICENSE" "notices/$lib"; done
 for lib in BoringSSL OpenSSL; do include "axis/core/arch/licenses/$lib" "notices/$lib"; done

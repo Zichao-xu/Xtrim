@@ -1,3 +1,5 @@
+(* SPDX-FileCopyrightText: 2026 NERV Systems Lab *)
+(* SPDX-License-Identifier: AGPL-3.0-only *)
 (* Fixed root and delegate, one serial. The adversary has a copy of the
    invitation and can supply multiple valid devices. One persistent decision
    is represented by a process that can sign exactly once. *)

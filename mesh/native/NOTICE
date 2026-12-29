@@ -1,6 +1,9 @@
 Xtrim native components
 Copyright 2026 Xtrim contributors
-AGPL-3.0-only for new Xtrim code from v65. See LICENSE and LICENSING.md.
+Copyright 2026 NERV Systems Lab
+AGPL-3.0-only for the complete application. Connect is available under
+GPL-2.0-only OR Apache-2.0. This build uses the Apache-2.0 option.
+See LICENSE and LICENSING.md.
 Free corresponding source: https://github.com/Zichao-xu/Xtrim/releases
 Choose your installed release and download Xtrim-Source.tar.gz.
 

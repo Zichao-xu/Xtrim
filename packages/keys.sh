@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Create Xtrim's package signing keys once and store them in this repository's GitHub settings.
 # The private keys stay in ~/.local/share/xtrim-keys and are never printed: back that folder up.
 # "keys.sh DIR" only creates a set of keys in DIR, for tests.

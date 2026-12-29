@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Network-local /32s in RFC 1918 space. At most SLOTS addresses can already be taken.
 static void assign_ip(char ip[16], const Policy *p) {
     uint8_t prefix[2];

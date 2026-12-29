@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Build OpenWrt's signing tool from pinned source: usign.sh OUTPUT
 set -eu
 work=$(mktemp -d)

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 // Two peers and Connect, nothing else: no directory, member or role.
 #include "connect.h"
 #include <ifaddrs.h>

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Exercise the exact provider and client code on Apple's socket stack.
 #import "../AxisStatus.h"
 #include <assert.h>

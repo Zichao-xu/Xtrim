@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Inspect the actual archives, not the staging tree.
 set -euo pipefail
 bundles=$(cd "${1:?Directory with the Linux ZIPs}" && pwd)
@@ -35,7 +37,7 @@ for cpu in amd64 arm64; do
         fi
         test "$d/usr/bin/xtrim" -ef "$d/usr/lib/xtrim/xtrim"
         test -x "$d/usr/lib/xtrim/xtrim"
-        for file in LICENSE LICENSING.md NOTICE notices/{Apache-2.0,Mesh,AXIS,argon2,libjuice,miniupnpc,musl,BoringSSL,OpenSSL,mlkem-native,mldsa-native}; do
+        for file in LICENSE LICENSING.md NOTICE notices/{GPL-2.0-only,Apache-2.0,Mesh,AXIS,argon2,libjuice,miniupnpc,musl,BoringSSL,OpenSSL,mlkem-native,mldsa-native}; do
             test -s "$d/usr/share/doc/xtrim/$file"
         done
         "$tar" xOf "$bundles/xtrim-linux-$cpu.zip" "xtrim-linux-$cpu/xtrim" | cmp - "$d/usr/lib/xtrim/xtrim"

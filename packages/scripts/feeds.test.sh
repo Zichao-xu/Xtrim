@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Install from the signed site with each distribution's own client, in isolated roots.
 # These roots have no shell for the install script; upgrade-lab.sh runs it on whole systems.
 set -euo pipefail

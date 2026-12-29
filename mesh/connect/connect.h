@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 #pragma once
 // Connect finds and holds a path to each peer it is handed. It knows no directory, address plan
 // or role. The program hands it keys and address hints, moves packets through it, and carries a

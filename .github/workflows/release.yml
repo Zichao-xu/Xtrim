@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 # Completes the draft that packages/mac.sh made with the macOS and iOS builds, and is started by it.
 # When it succeeds, that script continues with packages/publish.sh.
 name: Release

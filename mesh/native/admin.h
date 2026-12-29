@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // A random admin identity, unlocked for one operation only. The node
 // credential is never part of this backup. Every seal gets a fresh salt.
 #include <argon2.h>

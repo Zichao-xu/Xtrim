@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
 // Xtrim PBR masters are transparent, tightly cropped, sRGB PNGs.
 import AppKit
 import ImageIO

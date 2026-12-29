@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Run the packaged native client in isolated Linux namespaces."""
 import os
 import subprocess as sp

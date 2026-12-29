@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Publish verified release artifacts as a single signed Linux and OpenWrt snapshot."""
 import argparse
 import gzip

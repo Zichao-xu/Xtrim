@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 NERV Systems Lab
+# SPDX-License-Identifier: AGPL-3.0-only
 """Strict address-only MQTT fixture inside the isolated WAN namespace."""
 import asyncio
 import sys
