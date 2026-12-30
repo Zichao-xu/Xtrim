@@ -14,17 +14,21 @@ trap 'rm -rf "$out"' EXIT
 core=../../axis/core
 mode=${1:-}
 set --
-# Negative control for #45: same two peers with the entire v66 Connect.
-# Requires local history. Only the temporary tree uses the old code.
-if [ "$mode" = --roam-v66 ]; then
-    git -C ../.. archive c26b762 mesh/connect > "$out/v66.tar"
-    tar xf "$out/v66.tar" -C "$out"
+# Negative controls for #45 and #50. Only the temporary tree uses
+# the old Connect. Requires local history.
+case "$mode" in
+    --roam-v66) base=c26b762; set -- -DROAM_V66 ;;
+    --roam-v67) base=8d04181; set -- -DROAM_V67 ;;
+    *) base= ;;
+esac
+if [ -n "$base" ]; then
+    git -C ../.. archive "$base" mesh/connect > "$out/connect.tar"
+    tar xf "$out/connect.tar" -C "$out"
     mkdir "$out/mesh/native"
     ln -s "$PWD/build" "$out/mesh/native/build"
     ln -s "$PWD/../tests" "$out/mesh/tests"
     ln -s "$PWD/../../axis" "$out/axis"
     cd "$out/mesh/native"
-    set -- -DROAM_V66
     mode=--roam-only
 fi
 . ../connect/deps.sh

@@ -120,6 +120,7 @@ static void sync_send(int i, int kind, uint64_t rev, int index) {
     }
     struct sockaddr_in dest = member_addr(i);
     sync_mac(s.mac, i, &s, n);
+    member_notice(i, 20 + 8 + n); // IPv4 + UDP + notice before sealing
 #ifdef AXIS_PACKET_FLOW
     flow_notice(dest.sin_addr, &s, n);
 #else

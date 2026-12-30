@@ -529,9 +529,11 @@ void routes(const Policy *p, int me, char *private_seed) {
 // Non-blocking: Mesh forwards that query itself.
 static struct { int fd, done; int64_t next, warn; unsigned char q[17]; } dns = {.fd = -1};
 #ifndef _WIN32
+#include "exit_tcp.h"
 static int live_fd = -1, check_fd = -1;
 static LiveStatus published;
 static ExitCheck internet;
+static ExitTCP tcp_check;
 static int64_t update_at;
 static void close_status(void) {
     if (live_fd >= 0) {
@@ -539,16 +541,15 @@ static void close_status(void) {
         close(live_fd);
     }
     if (check_fd >= 0) close(check_fd);
+    end_tcp_check(&tcp_check);
 }
 static int send_check(Addr *to, const uint8_t *data, size_t n) {
-    if (check_fd < 0) check_fd = tunnel_datagram(device);
+    if (check_fd < 0) check_fd = tunnel_socket(device, SOCK_DGRAM);
     return check_fd >= 0 && sendto(check_fd, data, n, 0, &to->sa, addrsize(0)) == (ssize_t)n;
 }
-void exit_traffic(int i, size_t bytes) {
-    // Desktop Mesh sees sealed lengths, not payloads. Exclude keepalives,
-    // our checks and ordinary roster heartbeats, even with a host name.
-    if (i == exit_gateway && dns.done && !internet.round && now >= internet.next &&
-        bytes > 28 + 47 + sizeof network->info[0].name) internet.demand = 1;
+void exit_traffic(int i) {
+    if (i == exit_gateway && dns.done && !internet.round && now >= internet.next)
+        internet.demand = 1;
 }
 static void status_tick(void) {
     if (!network || now < update_at) return;
@@ -571,10 +572,13 @@ static void status_tick(void) {
             ssize_t n = recvfrom(check_fd, buf, sizeof buf, 0, &src.sa, &len);
             if (n < 0 || exit_response(&internet, now, &src, buf, n)) break;
         }
-        exit_check(&internet, now, member_seen(target), send_check);
+        check_desktop_exit(&internet, &tcp_check, now, member_seen(target), device, send_check);
         s.internet = internet.state;
     } else internet = (ExitCheck){0};
-    if (!internet.round && check_fd >= 0) { close(check_fd); check_fd = -1; }
+    if (!internet.round) {
+        end_tcp_check(&tcp_check);
+        if (check_fd >= 0) { close(check_fd); check_fd = -1; }
+    }
     if (live_fd < 0) {
         unlink(live_file);
         int fd = open(live_file, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);

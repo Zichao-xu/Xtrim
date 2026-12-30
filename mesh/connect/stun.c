@@ -149,16 +149,18 @@ static int collect(void) {
 static void report_services(void) {
     fprintf(stderr, "Discovery endpoints: %d STUN, %d encrypted address channels\n", nservers, nbrokers);
 }
-int exit_observers(Addr *out, int cap) {
+static int public_targets(Addr *out, int cap, Addr *list, int length) {
     int used = 0;
-    for (int i = 0; i < nservers && used < cap; i++) {
-        if (!preset_address(&discovery[i])) continue;
+    for (int i = 0; i < length && used < cap; i++) {
+        if (!preset_address(&list[i])) continue;
         int j = 0;
-        while (j < used && !same_ip(out + j, discovery + i)) j++;
-        if (j == used) out[used++] = discovery[i];
+        while (j < used && !same_ip(out + j, list + i)) j++;
+        if (j == used) out[used++] = list[i];
     }
     return used;
 }
+int exit_observers(Addr *out, int cap) { return public_targets(out, cap, discovery, nservers); }
+int exit_brokers(Addr *out, int cap) { return public_targets(out, cap, brokers, nbrokers); }
 // A broker alone can carry a peer's address and our acknowledgement.
 static int discovery_refresh(void) {
     if (!nnames || settled || !collect() || !nbrokers) return 0;

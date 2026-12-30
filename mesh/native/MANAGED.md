@@ -201,14 +201,43 @@ Older peers ignore these optional notices. If both ends move and neither
 has a working hint, a mutual member or an external channel, discovery
 has to wait until one of those becomes available.
 
+When an interface stays up during packet loss, fresh application traffic
+can interrupt an idle retry delay. Only a previously verified peer is
+eligible. A request uses the existing path check and cannot renew a proof.
+Mesh can hold one unsent, sealed application record for one check window
+when neither a direct path nor a relay is usable. It discards the record
+on a roster change, timeout or shutdown. The sender's TCP implementation
+still controls retransmission of data already sent.
+
+### Constrained UDP paths
+
+Connect checks an active UDP path only when it carries a record larger
+than the 1232-byte handshake budget. A pair of authenticated checks tests
+that budget and the largest record seen on that path. After two rounds
+where only the smaller check succeeds, Connect can carry a large sealed
+record in two individually authenticated outer datagrams. It only does
+this with a peer that answered the size check. The receiver accepts
+parts on a live path, retains at most one probe window of incomplete
+records, and passes a complete record to the original AXIS receiver.
+The inner packet, AXIS format and system MTU do not change.
+
+The checks are directional, including on each UDP leg to a member relay.
+Large transfers trigger periodic rechecks. A large reply restores
+single-datagram transport, and a path change clears the observations.
+Smaller writes and idle links do not start measurement. The first
+oversized records may still be lost before the path adapts. Old peers
+keep receiving ordinary records and cannot recover from this limit by
+themselves. This mechanism does not cover paths that cannot carry the
+handshake itself or separate ICE and TURN transports.
+
 ## On-demand exit checks
 
 Only an explicitly selected exit is tested. Mobile watches requests to
 external IPv4 addresses and DNS requests to the chosen member. A real TCP
 or UDP response can confirm access before a check is needed. Desktop Mesh
-sees sealed lengths, so it uses larger outbound packets to the chosen exit
-as a demand signal, excluding ordinary membership notices and keepalives.
-Small desktop requests alone may not trigger a check.
+sees sealed lengths. It discounts keepalives and recent local membership
+notices by peer and length. A matching application packet may be discounted
+once. The classification affects scheduling only.
 
 When a check is due, the client reuses two distinct public IPv4 addresses
 from configured STUN discovery. It sends standard Binding requests through
@@ -219,10 +248,14 @@ addresses the active check stays inconclusive. The existing discovery and
 membership schedules are independent of dashboard use.
 
 An authenticated member notice must arrive during two unanswered rounds
-before the check reports failure. An idle phone does not start another
-round. A matching reply restores the observation. The result measures
-reachability, not the availability of every site. Networks filtering both
-observers can give a negative result even when other services work.
+before the check can report failure. An idle phone does not start another
+round. A matching reply restores the observation. On macOS and Linux,
+the second round also tries TCP handshakes through the selected tunnel
+to the existing public discovery brokers, without sending application
+data. A completed handshake establishes reachability. When UDP is silent
+and two independent TCP checks cannot be made, the result is unknown.
+Proxy-generated discovery addresses are excluded. Filtering all checked
+services can still hide a working connection.
 This is advisory and never changes routing, DNS or exit ownership.
 
 ## Internet discovery

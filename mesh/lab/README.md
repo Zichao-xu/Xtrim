@@ -49,6 +49,36 @@ loss. Cold conflicts and loss must still recover in the observation window.
 With local history, `--roam-v66` runs the same no-event cases on v66
 and is expected to fail. Neither result measures phone call continuity.
 
+The one-way loss cases exercise a live request, a burst and an idle control
+without any interface event. `sh mesh/tests/connect.sh --roam-v67` is the
+negative control for the missed request and lease-boundary cases.
+
+### Application and path size regressions
+
+Run each case as root in its own empty Linux mount and network namespaces.
+Use an absolute executable path outside /run. The test creates private
+links and temporary identities, with public discovery disabled.
+
+```sh
+for mode in mtu nested-mtu relay-mtu recovery passive; do
+  sudo unshare -m -n --propagation private python3 -B mesh/lab/path_service.py "$PWD/build/xtrim" "--$mode"
+done
+```
+
+The first two cases change the middle link while keeping the endpoints
+at 1500, including a VXLAN with 50 bytes of extra overhead. Check the
+warm-up separately from steady-state DF ping and UDP. A TCP connection
+must echo 16 blocks of 64 KiB, verified byte for byte. Traffic counters
+include both directions and protocol overhead on the test interface.
+The relay case forces traffic through a consenting member using nftables.
+It checks each direction and both directions on each leg, including
+cold starts and full-sized records after restoration.
+
+The last two cases drop all outgoing packets on the client for 18 seconds
+without changing its address. The ordinary TCP and Mesh TCP connections
+stay open. Report the kernel retransmission timer separately from the time
+to the first verified echo. Only the active case adds fresh UDP and TCP.
+
 ## Managed invitation tests
 
 Use the same disposable guest with no physical uplink in the test namespaces.

@@ -23,6 +23,8 @@ if [[ $(uname -s) == Linux ]]; then
   lab python3 axis/core/tests/edit.py "$engine"
   lab python3 mesh/lab/three.py "$client/xtrim" --managed
   lab python3 mesh/lab/three.py "$client/xtrim" --private-routes
+  lab python3 mesh/lab/path_service.py "$client/xtrim" --mtu
+  lab python3 mesh/lab/path_service.py "$client/xtrim" --recovery
   lab python3 mesh/lab/wan.py "$client/xtrim" --invite-private
   # Outlast the old 30-second DNS startup timeout, then restore the resolver.
   lab env LAB_EXIT_DNS_DELAY=35 python3 mesh/lab/three.py "$client/xtrim" --exit

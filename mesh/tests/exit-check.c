@@ -3,7 +3,7 @@
 // Exercise the same state machine as PacketFlow and the Mac service.
 #undef NDEBUG
 #include <assert.h>
-#include "exit_check.h"
+#include "exit_tcp.h"
 
 static int available = 2, calls, send_ok = 1;
 int exit_observers(Addr *out, int cap) {
@@ -21,6 +21,53 @@ static int send_check(Addr *a, const uint8_t *q, size_t n) {
     return send_ok;
 }
 _Noreturn void net_fail(const char *s) { fprintf(stderr, "%s\n", s); abort(); }
+static Addr local;
+static int usable = 1;
+int exit_brokers(Addr *out, int cap) {
+    assert(cap == 2);
+    out[0] = local;
+    return usable;
+}
+int tunnel_socket(const char *dev, int kind) {
+    assert(!strcmp(dev,"test") && kind == SOCK_STREAM);
+    return nonblock(socket(AF_INET,kind,0));
+}
+static void desktop(void) {
+    int fd = socket(AF_INET,SOCK_STREAM,0);
+    local.v4.sin_family = AF_INET;
+    local.v4.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t n = sizeof local.v4;
+    assert(fd >= 0 && !bind(fd,&local.sa,n) && !listen(fd,1) && !getsockname(fd,&local.sa,&n));
+    ExitCheck c = {.demand=1};
+    ExitTCP tcp = {0};
+    int64_t t = PATH_LEASE_MS;
+    check_desktop_exit(&c,&tcp,t,t,"test",send_check);
+    assert(c.round==1 && !tcp.count);
+    t += NOTICE_MS;
+    check_desktop_exit(&c,&tcp,t,t,"test",send_check);
+    if (tcp.count) {
+        assert(poll(tcp.sockets,tcp.count,1000)>0);
+        check_desktop_exit(&c,&tcp,t+1,t,"test",send_check);
+    }
+    assert(c.state == INTERNET_ONLINE && !tcp.count);
+    close(fd);
+    // An empty list (including proxy-generated addresses) must not
+    // convert UDP filtering alone into an outage notification.
+    usable = 0;
+    c = (ExitCheck){.demand=1};
+    for (int i=0; i<3; i++,t+=NOTICE_MS) check_desktop_exit(&c,&tcp,t,t,"test",send_check);
+    assert(c.state == INTERNET_UNKNOWN && !tcp.count);
+    // A change of exit or a disappearing peer cancels pending checks.
+    int pair[2];
+    assert(!socketpair(AF_UNIX,SOCK_STREAM,0,pair));
+    tcp.sockets[0]=(struct pollfd){pair[0],POLLOUT,0};
+    tcp.count=1;
+    c.round=2;
+    check_desktop_exit(&c,&tcp,t,0,"test",send_check);
+    assert(c.state==INTERNET_UNKNOWN && !tcp.count && fcntl(pair[0],F_GETFD)<0);
+    close(pair[1]);
+    puts("Desktop: UDP filtered with reachable TCP, no independent target, lost path passed");
+}
 int main(void) {
     ExitCheck c = {0};
     int64_t t = PATH_LEASE_MS;
@@ -74,4 +121,5 @@ int main(void) {
     exit_success(&c, t+1);
     assert(c.state == INTERNET_ONLINE && !c.round);
     puts("Exit demand, retries, response matching, recovery, idle and missing path passed");
+    desktop();
 }

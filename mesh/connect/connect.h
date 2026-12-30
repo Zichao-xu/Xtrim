@@ -11,6 +11,7 @@ enum {
     SLOTS = AXIS_KIF_PEERS + 1, // a peer list, this device included
     ALTERNATES = 17,
     RETRY_MS = 350,        // path probes, and whatever keeps their pace
+    PATH_CHECK_MS = 3 * RETRY_MS, // outstanding proof and one waiting application record
     WINDOW = 4,            // empirical: datagrams a peer may send the program between two polls
     NOTICE_MS = 2000,      // the program lets every peer hear from it this often
     PATH_LEASE_MS = 15000, // one path lease
@@ -48,6 +49,7 @@ void connect_peers(const Peer *, int count, int self, const int *from);
 // Both called by the poll loop. A remembered address is a hint, never a live route.
 void connect_remember(int peer, int f, const Addr *endpoint);
 void connect_network_changed(void);
+void connect_demand(int peer); // local traffic without a path; no payload is retained
 void connect_tick(void);
 void connect_read(int f);
 void connect_close(void);
@@ -80,6 +82,7 @@ int member_udp(int f); // a socket with room for a WINDOW from every peer
 void stun_add(const char *);
 void discovery_init(int wait, int presets);
 int exit_observers(Addr *out, int cap); // distinct configured public observers, no new DNS
+int exit_brokers(Addr *out, int cap); // TCP confirmation via already configured services
 int invite_mapping(int fd, uint8_t endpoint[6]);
 void refresh_mapping(int fd);
 void stun_reset(void);

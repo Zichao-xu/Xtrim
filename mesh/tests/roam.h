@@ -4,6 +4,9 @@
 // Only the clock, network addresses and delivery change. Connect generates,
 // authenticates and schedules its own probes.
 static int roaming, online, next_packet, wait_for_peer, remote_id, drop_first;
+enum { TIMER, MOVED, BOTH_BEFORE, BOTH_AFTER, STALE_FIRST, STALE_LAST, QUICK_RETURN,
+       LOST_CHECK, COLD_FIRST, COLD_LAST, QUIET, REQUEST, BURST, STALE_REQUEST };
+static int64_t last_probe, longest_gap;
 static Addr remote;
 typedef struct {
     int count, verified, delivered;
@@ -14,6 +17,10 @@ static Batch *incoming, outgoing;
 static ssize_t roam_send(const void *b, size_t n, const struct sockaddr *to) {
     CHECK(to && to->sa_family == AF_INET, "unexpected roaming destination");
     const struct sockaddr_in *a = (const struct sockaddr_in *)to;
+    if ((n == 100 && !memcmp(b, "AXQ6", 4)) || (n == 36 && !memcmp(b, "AXP3", 4))) {
+        if (last_probe && now - last_probe > longest_gap) longest_gap = now - last_probe;
+        last_probe = now;
+    }
     if (!online || wait_for_peer || a->sin_addr.s_addr != remote.v4.sin_addr.s_addr || a->sin_port != remote.v4.sin_port)
         return n; // Includes stale hints and LAN broadcasts. Nothing leaves this test.
     if (drop_first) { drop_first = 0; return n; }
@@ -40,22 +47,28 @@ static void payload(int peer, const uint8_t *b, size_t n) {
 
 // Count the time until *both* sides have a valid proof for the current
 // endpoint, and separately check that bytes reach each peer in both directions.
-static int exchange(int half, int *proof) {
+static int exchange(int half, int *proof, int block, int event) {
     // One position per millisecond of one-way delay. The next batch
     // replaces the one just read, so it reaches Connect exactly half an RTT later.
     Batch flight[half];
     memset(flight, 0, sizeof flight);
-    online = 1;
     outgoing.delivered = 0;
     *proof = -1;
     // Same 40 s observation window as Xtrim #46.
-    for (int t = 0; t <= 40000; t++, now++) {
-        incoming = &flight[t % half];
+    for (int t = -block; t <= 40000; t++, now++) {
+        // #50: only A -> B fails. Keep carrying B's probes to A throughout.
+        online = t >= 0 || self != 0;
+        incoming = &flight[(t + block) % half];
         next_packet = 0;
         connect_read(0);
+#if !defined(ROAM_V66) && !defined(ROAM_V67)
+        if (!self && (((event == REQUEST || event == STALE_REQUEST) && !t) ||
+                      (event == BURST && t >= -NOTICE_MS)))
+            connect_demand(remote_id);
+#endif
         connect_tick();
         Addr a;
-        outgoing.verified = observed_peer(remote_id, 0, &a) && equal(&a, &remote);
+        outgoing.verified = t >= 0 && observed_peer(remote_id, 0, &a) && equal(&a, &remote);
         if (outgoing.verified && *proof < 0) {
             uint8_t packet[] = {'v','i','a', self};
             CHECK(connect_send(remote_id, packet, sizeof packet) == 1, "cannot use verified path");
@@ -76,8 +89,6 @@ static void suggest_remote(void) {
     memcpy(hint + 4, port(&remote), 2);
     connect_suggest(remote_id, 0, hint, 0);
 }
-enum { TIMER, MOVED, BOTH_BEFORE, BOTH_AFTER, STALE_FIRST, STALE_LAST, QUICK_RETURN,
-       LOST_CHECK, COLD_FIRST, COLD_LAST };
 static int roam_pair(int rtt, int outage, int event) {
     now += PATH_LEASE_MS; // No shared rate-limit window between cases.
     int pair[2];
@@ -107,18 +118,27 @@ static int roam_pair(int rtt, int outage, int event) {
     remote.v4.sin_family = AF_INET;
     remote.v4.sin_port = htons(side ? h.port : h.port + 1);
     remote.v4.sin_addr.s_addr = inet_addr(side ? "192.0.2.1" : "192.0.2.2");
+    int silent = event >= QUIET;
+    if (silent && event != STALE_REQUEST) {
+        // A single correct address, no renumbering and no local network event.
+        memcpy(list[remote_id].v4[0], ipbytes(&remote), 4);
+        list[remote_id].port = ntohs(*port(&remote));
+    }
     connect_peers(list, stale ? 3 : 2, side ? b : 0, NULL);
-    if (!side) suggest_remote();
+    if (!side && (!silent || event == STALE_REQUEST)) suggest_remote();
     int proof, half = rtt / 2;
-    CHECK(exchange(half, &proof) >= 0, "could not prime both paths");
+    CHECK(exchange(half, &proof, 0, TIMER) >= 0, "could not prime both paths");
+    last_probe = longest_gap = 0;
 #ifndef ROAM_V66
     if (stale && !side) connect_remember(3-b, 0, &remote);
 #endif
     online = 0;
-    int64_t back = now + outage;
-    for (now++; now < back; now++) connect_tick();
-    now = back;
-    if (side) remote.v4.sin_addr.s_addr = inet_addr("198.51.100.1");
+    if (!silent) {
+        int64_t back = now + outage;
+        for (now++; now < back; now++) connect_tick();
+        now = back;
+        if (side) remote.v4.sin_addr.s_addr = inet_addr("198.51.100.1");
+    }
 #ifndef ROAM_V66
     online = 1;
     if (cold && !side) {
@@ -135,23 +155,23 @@ static int roam_pair(int rtt, int outage, int event) {
         if (event == BOTH_AFTER) connect_tick();
         drop_first = event == LOST_CHECK;
         suggest_remote();
-    } else if (!side && event) connect_network_changed();
+    } else if (!side && event && !silent) connect_network_changed();
 #endif
-    int data = exchange(half, &proof);
+    int data = exchange(half, &proof, silent ? outage : 0, event);
     int returned = 1;
 #ifndef ROAM_V66
     if (event == QUICK_RETURN && data >= 0) {
         // The first switch completed. Return immediately, inside the hint window.
         if (side) remote.v4.sin_addr.s_addr = inet_addr("192.0.2.1");
         else connect_network_changed();
-        data = exchange(half, &proof);
+        data = exchange(half, &proof, 0, TIMER);
     } else if (event == MOVED && outage == 500 && data >= 0) {
         // A returns to its original address and cannot send until B finds it.
         // B must rotate off the newer, now stale return-path address.
         if (side) remote.v4.sin_addr.s_addr = inet_addr("192.0.2.1");
         else wait_for_peer = 1;
         int again;
-        returned = exchange(half, &again) >= 0;
+        returned = exchange(half, &again, 0, TIMER) >= 0;
         wait_for_peer = 0;
     }
 #endif
@@ -160,12 +180,17 @@ static int roam_pair(int rtt, int outage, int event) {
     int status;
     CHECK(waitpid(child, &status, 0) == child && !status, "roaming peer failed");
     int ok = returned && data >= 0 && (!event || event >= LOST_CHECK || proof <= 2 * rtt);
+    if (silent) {
+        if (event == QUIET) ok &= longest_gap >= NOTICE_MS;
+        else ok &= proof <= RETRY_MS + 2 * rtt;
+    }
     if (event <= MOVED)
         printf("Roam %s: RTT=%d outage=%d event=%d verified=%d delivered=%d ms\n",
                ok ? "ok" : "FAIL", rtt, outage, event, proof, data);
     else {
         const char *cases[] = {"both-before", "both-after", "stale-first", "stale-last", "quick-return",
-                               "lost-check", "cold-first", "cold-last"};
+                               "lost-check", "cold-first", "cold-last", "quiet", "request", "burst",
+                               "stale-request"};
         fprintf(stderr, "Roam-case %s %s: RTT=%d outage=%d verified=%d delivered=%d ms\n",
                 ok ? "ok" : "FAIL", cases[event-BOTH_BEFORE], rtt, outage, proof, data);
     }
@@ -206,6 +231,15 @@ static void test_roam(void) {
         ok &= roam_pair(rtts[i], 500, LOST_CHECK);
         for (int event = COLD_FIRST; event <= COLD_LAST; event++)
             ok &= roam_pair(rtts[i], PATH_LEASE_MS + 1, event);
+        // While backing off, and again after the path lease has expired.
+        for (int event = QUIET; event <= BURST; event++) {
+            ok &= roam_pair(rtts[i], 4000, event);
+            ok &= roam_pair(rtts[i], 18000, event); // the measured #50 outage
+        }
+        // The lease can end in the middle of the return check. The signed
+        // address may also be stale while the last proven tuple still works.
+        ok &= roam_pair(rtts[i], PATH_LEASE_MS - 3 * rtts[i] / 2, REQUEST);
+        ok &= roam_pair(rtts[i], 18000, STALE_REQUEST);
     }
 #endif
     roaming = 0;

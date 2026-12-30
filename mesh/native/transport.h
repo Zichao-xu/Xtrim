@@ -78,11 +78,12 @@ static inline const char *path_label(int kind) {
     }
 }
 void member_heard(int i);
+void member_notice(int i, size_t bytes);
 int member_path(int i);
 int64_t member_seen(int i);
 #if !defined(AXIS_PACKET_FLOW) && !defined(_WIN32)
-void exit_traffic(int i, size_t bytes);
-int tunnel_datagram(const char *device);
+void exit_traffic(int i);
+int tunnel_socket(const char *device, int kind);
 #endif
 int retained(const Policy *, int, const Policy *);
 void volunteer(int);

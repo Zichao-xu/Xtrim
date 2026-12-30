@@ -12,14 +12,14 @@
 enum { ExitDNSPort = 42153 };
 
 // Diagnostics must never fall back to the physical default route.
-int tunnel_datagram(const char *device) {
+int tunnel_socket(const char *device, int kind) {
 #ifdef _WIN32
     DWORD index = htonl(strtoul(device, NULL, 10));
 #else
     unsigned index = if_nametoindex(device);
 #endif
     if (!index) return -1;
-    int fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
+    int fd = nonblock(socket(AF_INET, kind, 0));
     if (fd >= 0 &&
 #ifdef _WIN32
         !setsockopt(fd, IPPROTO_IP, IP_UNICAST_IF, (const char *)&index, sizeof index)
@@ -36,7 +36,7 @@ int tunnel_datagram(const char *device) {
 int dns_probe(const char *address, const char *device, int standard, unsigned char q[17]) {
     struct sockaddr_in dst = {.sin_family = AF_INET, .sin_port = htons(standard ? 53 : ExitDNSPort)};
     if (inet_pton(AF_INET, address, &dst.sin_addr) != 1) return -1;
-    int fd = tunnel_datagram(device);
+    int fd = tunnel_socket(device, SOCK_DGRAM);
     // RFC 1035: NS for the root. No dependency on a vendor test domain.
     static const unsigned char root[17] = {0,0, 1,0, 0,1, 0,0, 0,0, 0,0, 0, 0,2, 0,1};
     memcpy(q, root, sizeof root);

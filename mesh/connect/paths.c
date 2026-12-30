@@ -15,7 +15,9 @@ int64_t now;
 int udp[FAMILIES] = {-1, -1};
 
 // Retain the Python preview's bounded probe cadence and authenticated path lease.
-enum { INTERVAL = RETRY_MS, LEASE = PATH_LEASE_MS, DEADLINE = 3 * INTERVAL, BACKOFF_AFTER = 10 };
+enum { INTERVAL = RETRY_MS, LEASE = PATH_LEASE_MS, DEADLINE = PATH_CHECK_MS, BACKOFF_AFTER = 10 };
+static void check_send(int, Addr *, const void *, size_t);
+#include "path_size.h"
 typedef struct {
     uint8_t nonce[32];
     int64_t sent;
@@ -28,11 +30,13 @@ typedef struct {
     int64_t expires, deadline, probe, answer_until, next_hint, pending_until;
     int64_t proved;
     uint64_t received, seq;
-    int mapped, outstanding, answers, misses, cursor, pending_echo, pending_map;
+    int mapped, outstanding, answers, misses, cursor, pending_echo, pending_map, urgent;
+    WireSize wire;
     double rtt, loss;
 } Path;
 typedef struct {
     int known, active;
+    int64_t last_demand;
     uint8_t boot[16];
     Path paths[FAMILIES];
 } Link;
@@ -289,9 +293,38 @@ void connect_network_changed(void) {
     // Consume once on the next tick, with the poll loop's current clock.
     network_changed = 1;
 }
+// A silent outage has no interface event. The first local request can
+// shorten an idle backoff, but never exceed the normal probe cadence.
+// Do not re-arm other members, renew a proof or replay the request.
+void connect_demand(int i) {
+    if (i < 0 || i >= npeers || i == self) return;
+    Link *l = &links[i];
+    if (l->active >= 0 || (l->last_demand && now - l->last_demand < INTERVAL)) return;
+    for (int f = 0; f < FAMILIES; f++) {
+        Path *p = &l->paths[f];
+        if (udp[f] < 0 || !p->proved) continue;
+        int first = p->proved > l->last_demand;
+        int64_t due = p->outstanding ? p->probes[0].sent + INTERVAL : now;
+        if (due < now) due = now;
+        if (now >= p->expires || (first && p->probe && !equal(&p->endpoint, &p->last))) {
+            // The peer lease and the shared hint rotation can be out of phase.
+            p->cursor = 0;
+            try_hint(i, f, p);
+            if (now >= p->expires) continue;
+        }
+        // Try the last proven tuple once before resuming normal rotation.
+        // Keep this candidate long enough for its reply, never extend the proof.
+        if (first && equal(&p->endpoint, &p->last)) p->misses = 0;
+        if (p->expires < due + DEADLINE) p->expires = due + DEADLINE;
+        if (p->probe > due) p->probe = due;
+        p->urgent = 1;
+    }
+    l->last_demand = now;
+}
 static void refresh_paths(int i) {
     for (int f = 0; f < FAMILIES; f++) {
         Path *p = &links[i].paths[f];
+        size_clear(i, f, &p->wire);
         // A notice received by this same poll may be our only new address.
         int untried = !p->probe && !p->outstanding && now < p->expires;
         p->cursor = p->misses = p->outstanding = 0;
@@ -337,6 +370,8 @@ void connect_tick(void) {
         candidate_tick(i, links[i].active >= 0);
         for (int f = 0; f < FAMILIES; f++) {
             Path *p = &links[i].paths[f];
+            if (size_retry(&p->wire) && now < p->deadline && now < p->expires)
+                size_test(i, f, &p->endpoint, &p->wire, p->wire.trial, p->rtt);
             // A one-off introduction can arrive just before the previous
             // route expires. If the parallel check was lost, retry that hint
             // through the normal probe scheduler, never as a proved route.
@@ -356,7 +391,8 @@ void connect_tick(void) {
             // Search only on a probe tick, before sending. A reply to the
             // last probe keeps its window even when there is another hint.
             if (!p->mapped && p->misses + 1 >= BACKOFF_AFTER && now >= p->deadline) try_hint(i, f, p);
-            probe(i, f, p, moved);
+            probe(i, f, p, moved || p->urgent);
+            p->urgent = 0;
         }
     }
 }
@@ -446,6 +482,8 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
     memcpy(msg + o + 32, b + 4, 32);
     if (!valid_tag(b + 36, i, msg, o + 64))
         return;
+    if (!equal(&p->endpoint, addr) || now >= p->deadline || now >= p->expires)
+        size_clear(i, f, &p->wire);
     if (alt) {
         if (!equal(&p->endpoint, addr)) p->mapped = p->pending_map;
         // The return trip has completed. A rapid move back to the previous
@@ -475,6 +513,7 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
     p->outstanding = alt ? 0 : match;
     p->misses = 0;
     p->proved = now;
+    p->urgent = 0;
     // A late reply from the old route must not cancel proof of the new one.
     if (alt) p->pending_until = 0;
     int cadence = f || i != relay.peer ? INTERVAL : interval;
@@ -523,6 +562,11 @@ static void datagram(int f, Addr *a, uint8_t *b, size_t n) {
             if (exact < 0 || p->proved > links[exact].paths[f].proved) exact = i;
         }
         if (now < p->pending_until && equal(a, &p->pending)) pending = i;
+    }
+    if (b[0] == 'X' && b[1] == 'M') {
+        if (live >= 0 && !size_control(live, f, a, &links[live].paths[f].wire, b, n))
+            receive_half(live, f, b, n);
+        return;
     }
     if (n == 36 && !memcmp(b, "AXP3", 4)) {
         // A plain return check contains no peer ID. Send at most one answer.
@@ -575,7 +619,12 @@ int connect_direct(int i, const void *data, size_t n) {
         int f = l->active;
         Path *p = &l->paths[f];
         if (now < p->deadline && now < p->expires) {
-            if (send_udp(f, &p->endpoint, data, n)) return 1;
+            if (n > SMALL_WIRE && n <= MAX_WIRE)
+                size_test(i, f, &p->endpoint, &p->wire, n, p->rtt);
+            int sent = p->wire.limited && n > SMALL_WIRE && n <= MAX_WIRE
+                ? send_halves(i, f, &p->endpoint, data, (unsigned)n)
+                : send_udp(f, &p->endpoint, data, n);
+            if (sent) return 1;
             // A queue full or a packet too large is not a route change.
 #ifdef _WIN32
             int err = WSAGetLastError();
@@ -614,6 +663,8 @@ void connect_peers(const Peer *list, int count, int me, const int *from) {
     candidate_close(); // ICE and TCP descriptors use the former places
     stun_reset();
     static Link saved[SLOTS];
+    for (int i=0; i<npeers; i++)
+        for (int f=0; f<FAMILIES; f++) size_clear(i, f, &links[i].paths[f].wire);
     memcpy(saved, links, sizeof saved);
     memset(links, 0, sizeof links);
     peers = list, npeers = count, self = me;
@@ -662,6 +713,8 @@ void connect_close(void) {
         if (udp[f] >= 0) socket_close(udp[f]);
         udp[f] = -1;
     }
+    for (int i=0; i<npeers; i++)
+        for (int f=0; f<FAMILIES; f++) size_clear(i, f, &links[i].paths[f].wire);
     axis_wipe(links, sizeof links);
     started = packets = bytes = npeers = 0;
     peers = NULL;

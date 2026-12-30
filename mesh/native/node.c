@@ -8,6 +8,11 @@ typedef struct {
     int fd, shared;
     int fallback;
     int64_t indirect_until, heard;
+    struct { int64_t until; size_t bytes; } notices[WINDOW];
+    unsigned notice;
+    uint8_t *waiting;
+    size_t length;
+    int64_t discard;
     char hint[32];
 } Link;
 static Link links[SLOTS];
@@ -60,7 +65,14 @@ static void measure(void) {
     socket_close(idle.fd);
     idle.fd = -1;
 }
+static void discard_waiting(void) {
+    for (int i = 0; i < SLOTS; i++) {
+        free(links[i].waiting);
+        links[i].waiting = NULL;
+    }
+}
 void node_close(void) {
+    discard_waiting();
     cache_flush(1);
     memset(&path_cache, 0, sizeof path_cache);
     connect_close();
@@ -71,6 +83,25 @@ static int relayed(void) { return streams->active && streams->peer >= 0; }
 // The local AXIS endpoint is a loopback bridge. Only Mesh knows how its
 // traffic left this device. A queued frame alone never proves a peer live.
 void member_heard(int i) { links[i].heard = now; }
+// The engine returns encrypted packets asynchronously, sometimes on
+// different lanes. Match only a recent local notice for this peer, once,
+// by its exact inner length. Never suppress the packet itself.
+void member_notice(int i, size_t bytes) {
+    Link *l = links + i;
+    unsigned slot = l->notice++ % WINDOW;
+    l->notices[slot].bytes = bytes;
+    l->notices[slot].until = now + RETRY_MS;
+}
+static int application(Link *l, size_t bytes) {
+    if (bytes < 20) return 0; // Minimum IPv4 header; excludes empty DATA and AXIS control frames.
+    for (int j = 0; j < WINDOW; j++) {
+        if (bytes == l->notices[j].bytes && now < l->notices[j].until) {
+            l->notices[j].until = 0;
+            return 0;
+        }
+    }
+    return 1;
+}
 int64_t member_seen(int i) { return links[i].heard; }
 int member_path(int i) {
     Link *l = links + i;
@@ -121,6 +152,7 @@ static void introduce(int i, const Policy *p) {
     if (inet_pton(AF_INET, p->info[i].endpoint, m->v4[ALTERNATES - 1]) != 1) memset(m->v4[ALTERNATES - 1], 0, 4);
 }
 void remap_links(const Policy *old, const Policy *next, int me) {
+    discard_waiting();
     if (idle.fd >= 0) socket_close(idle.fd);
     idle.fd = -1;
     idle.seconds = 5;
@@ -154,6 +186,13 @@ static int lane_packet(const uint8_t *b, size_t n) {
     uint32_t index;
     return !axis_peek_index(b, n, &index) && b[15] && b[15] < AXIS_LANES;
 }
+static void accounted(int i, size_t bytes, int demand) {
+#ifdef AXIS_PACKET_FLOW
+    flow_sent += bytes;
+#elif !defined(_WIN32)
+    if (options.selected && demand) exit_traffic(i);
+#endif
+}
 void outgoing(int i) {
     Link *l = links + i;
     for (int j = 0; j < 64; j++) {
@@ -165,13 +204,27 @@ void outgoing(int i) {
             return;
         if (n > 2048 || from.sin_addr.s_addr != tunnel.sin_addr.s_addr) continue;
         if (from.sin_port != tunnel_port && !lane_packet(b + 32, n)) continue;
+        size_t bytes = n > AXIS_OVERHEAD && axis_msg_type(b + 32, n) == AXIS_MSG_DATA
+            ? n - AXIS_OVERHEAD : 0;
+        int demand = application(l, bytes);
         int sent = connect_send(i, b + 32, n);
+        if (!sent && demand) connect_demand(i);
         if (sent < 0) continue;
         if (!sent) {
             // Never try to reach the relay through its own inner stream.
             if ((options.share && online(i)) || (inner_seed == i && upstream == i)) continue;
             Stream *dst = online(i);
-            if (!dst && (!relayed() || !connect_known(i))) continue;
+            if (!dst && (!relayed() || !connect_known(i))) {
+                // No copy went on the wire. Hold only the first application
+                // record for this previously authenticated member, for one
+                // proof window. Never replay a datagram that was already sent.
+                if (demand && l->heard && !l->waiting && (l->waiting = malloc(n))) {
+                    memcpy(l->waiting, b + 32, n);
+                    l->length = n;
+                    l->discard = now + PATH_CHECK_MS;
+                }
+                continue;
+            }
             memcpy(b, members[dst ? local_id : i].key, 32);
             Stream *target = dst ? dst : streams;
             size_t before = target->queued;
@@ -182,13 +235,7 @@ void outgoing(int i) {
             l->fallback = !sent || sent == CONNECT_RELAY ? PATH_RELAY : PATH_DIRECT;
             l->indirect_until = now + PATH_LEASE_MS;
         } else l->indirect_until = 0;
-#ifdef AXIS_PACKET_FLOW
-        if (n > AXIS_OVERHEAD && axis_msg_type(b + 32, n) == AXIS_MSG_DATA)
-            flow_sent += n - AXIS_OVERHEAD;
-#elif !defined(_WIN32)
-        if (options.selected && axis_msg_type(b + 32, n) == AXIS_MSG_DATA && n > AXIS_OVERHEAD)
-            exit_traffic(i, n - AXIS_OVERHEAD);
-#endif
+        accounted(i, bytes, demand);
     }
 }
 // Automatic peers bind to the admin fingerprint and admission-specific
@@ -307,8 +354,16 @@ void node_tick(void) {
         queue(streams, 'K', NULL, 0);
         refresh = now + 1000;
     }
-    for (int i = 0; i < network->count; i++)
-        if (i != local_id) pair_tick(i);
+    for (int i = 0; i < network->count; i++) {
+        if (i == local_id) continue;
+        pair_tick(i);
+        Link *l = links + i;
+        if (!l->waiting || (now < l->discard && connect_rtt(i) < 0)) continue;
+        if (now < l->discard && has_pair(i) && connect_direct(i, l->waiting, l->length) == 1)
+            accounted(i, l->length - AXIS_OVERHEAD, 1);
+        free(l->waiting);
+        l->waiting = NULL;
+    }
     cache_flush(0);
 }
 // Relay observations share the outer sockets with Connect.
