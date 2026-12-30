@@ -38,7 +38,37 @@ C
     echo 'static Addr discovery[4]; static int nservers;'
     sed -n '/^static void binding_request/,/^}/p; /^void stun_tick/,/^}/p; /^static void load_observers/,/^}/p' ../connect/stun.c
     sed -n '/^static unsigned word(/p; /^static int untranslated(/,/^}/p; /^static int consensus(/,/^}/p' ../connect/stun.c
+    echo 'static struct { int mapping; } config, *host = &config;'
+    echo 'static struct { uint8_t endpoint[6]; } current;'
+    echo 'static uint8_t external[4]; static int64_t witness_until, expires;'
+    sed -n '/^void mapping_hint(/,/^}/p' ../connect/mapping.c
     cat <<'C'
+static void test_lease(void) {
+    uint8_t observed[] = {192,0,2,7,0xa5,0xb5}, hint[6] = {0};
+    memcpy(current.endpoint,observed,6);
+    memcpy(external,observed,4);
+    expires = witness_until = now+1;
+    mapping_hint(hint);
+    CHECK(!hint[0], "lease without local authorization");
+    config.mapping = 1;
+    external[3]++;
+    mapping_hint(hint);
+    CHECK(!hint[0], "lease and observation disagree");
+    external[3]--;
+    mapping_hint(hint);
+    CHECK(!memcmp(hint,observed+4,2) && !memcmp(hint+2,observed,4), "lease hint encoding");
+    hint[5]++;
+    mapping_hint(hint);
+    CHECK(hint[5] != observed[3], "another uplink must retain its own observation");
+    memset(hint,0,6);
+    expires = now;
+    mapping_hint(hint);
+    CHECK(!hint[0], "expired lease");
+    expires++;
+    witness_until = now;
+    mapping_hint(hint);
+    CHECK(!hint[0], "expired observation");
+}
 // Every observer reports the uplink's IP or another, on a port. 1 if that leaves one endpoint to publish.
 static int agree(int fd, const uint32_t *ips, const int *ports, int n, uint8_t out[6]) {
     memset(observers, 0, sizeof observers);
@@ -70,6 +100,7 @@ static void test_consensus(void) {
     count = 0;
 }
 int main(void) {
+    test_lease();
     test_consensus();
     Addr fake = address(0xc6120000), lan = address(0x0a000001), real = address(0xc0000201), selected = {0};
     struct addrinfo last = {.ai_addr = &real.sa};

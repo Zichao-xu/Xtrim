@@ -14,10 +14,8 @@ uint8_t instance[16];
 int local_id;
 Stream *streams;
 static int listener[2] = {-1, -1};
-int slots, upstream;
-static struct { Addr addr; int id; } seeds[1];
-static int nseeds;
-int inner_seed = -1;
+int slots, upstream = -1;
+int inner_seed = -1; // the selected member, remapped on every verified roster change
 static Addr overlay(int i) {
     Addr a = {0};
     a.v4.sin_family = AF_INET;
@@ -96,9 +94,10 @@ static void drop(Stream *s) {
     socket_close(s->fd);
     axis_wipe(s, sizeof *s);
     if (outbound) {
-        connect_relay(upstream, 0);
+        connect_relay(-1, 0);
         connect_witness(NULL);
-        retry_at = now + 2000;
+        if (!options.member) inner_seed = -1; // wait for a fresh offer
+        retry_at = now + NOTICE_MS;
         puts("Seed unavailable, retrying");
     }
 }
@@ -267,36 +266,43 @@ static int bound(Addr addr) {
     }
     return fd;
 }
-static void connect_seed(void) {
-    static int next;
-    int i = nseeds ? next : 0;
-    if (nseeds) next = (next + 1) % nseeds;
-    Addr *addr = &seeds[i].addr;
-    int f = addr->sa.sa_family == AF_INET6;
-    int fd = nonblock(socket(family(f), SOCK_STREAM, 0));
+// The control stream runs inside this member's tunnel. Never spend a
+// connection attempt on an unpaired member or reach a relay through itself.
+static int relay_ready(int i) {
+    return i >= 0 && i < network->count && i != local_id && !streams->active &&
+           now >= retry_at && has_pair(i) && connect_reachable(i);
+}
+static void connect_seed(int i) {
+    if (!relay_ready(i)) return;
+    Addr addr = overlay(i);
+    int fd = nonblock(socket(AF_INET, SOCK_STREAM, 0));
     if (fd >= 0) {
-        if (!connect(fd, &addr->sa, addrsize(f)) || socket_connecting()) {
-            upstream = seeds[i].id;
+        if (!connect(fd, &addr.sa, addrsize(0)) || socket_connecting()) {
+            upstream = inner_seed = i;
             connect_relay(upstream, 0);
-            attach(streams, fd, f, addr);
+            attach(streams, fd, 0, &addr);
             return;
         }
         socket_close(fd);
     }
-    retry_at = now + 2000;
+    retry_at = now + NOTICE_MS;
 }
 // Only a signed member announcing consent inside a verified tunnel may
 // volunteer. The existing control handshake still authenticates the relay.
 void volunteer(int i) {
-    if (streams->active || now < retry_at || network->count < 3) return;
-    seeds[0].addr = overlay(i);
-    seeds[0].id = inner_seed = i;
-    connect_seed(); // only one transient seed, never a configured dependency
+    if (!options.member && !options.share && network->count >= 3) connect_seed(i);
 }
-void reset_controls(void) {
+void reset_controls(const Policy *next) {
     for (int i = 0; i < slots; i++)
         if (streams[i].active) drop(streams + i);
-    inner_seed = -1;
+    // Resolve --via-member by address once at startup. A reassigned IP
+    // must not transfer a selection to a different admission.
+    if (next && options.member && inner_seed >= 0) {
+        inner_seed = retained(network, inner_seed, next);
+        if (inner_seed < 0) puts("Selected relay withdrawn; automatic relay selection stays off");
+    } else inner_seed = -1;
+    upstream = -1;
+    retry_at = 0;
 }
 static void accept_hub(int f) {
     Addr addr = {0};
@@ -320,9 +326,6 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         for (int i = 0; i < p->count; i++)
             if (i != local && !strcmp(p->nodes[i].ip, options.member)) inner_seed = i;
         CHECK(inner_seed >= 0, "expected another signed member");
-        seeds[0].addr = overlay(inner_seed);
-        seeds[0].id = inner_seed;
-        nseeds = 1;
     }
     slots = 1 + (options.share ? CONNECTIONS : 0);
     streams = calloc(slots, sizeof *streams);
@@ -347,9 +350,9 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         now = millis();
         int sync_fd = roster_poll();
         local = local_id;
-        if (nseeds && !streams->active && now >= retry_at) connect_seed();
+        if (options.member) connect_seed(inner_seed);
         node_tick();
-        struct pollfd pf[CHANNELS + 2];
+        struct pollfd pf[CHANNELS + 2 + ALTERNATES];
         int n = 0, delay = 50;
         for (int i = 0; i < slots; i++) {
             Stream *s = streams + i;
@@ -376,6 +379,8 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
             pf[n++] = (struct pollfd){tunnel_fd(i), POLLIN, 0};
         int sync = n;
         pf[n++] = (struct pollfd){sync_fd, POLLIN, 0};
+        int extra = connect_watches(pf + n);
+        n += extra;
 #ifdef AXIS_PACKET_FLOW
         extern int flow_poll(struct pollfd *, int);
         delay = flow_poll(pf+n, delay);
@@ -397,6 +402,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         if (mesh_control_fd >= 0 && pf[n-1].revents) break;
 #endif
         now = millis();
+        connect_ready(pf + sync + 1, extra);
 #ifndef AXIS_PACKET_FLOW
         if (pf[change].revents & POLLIN) network_event(monitor);
 #endif
@@ -427,10 +433,10 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
 }
 #ifdef AXIS_PACKET_FLOW
 void flow_transport_close(void) {
-    if (streams) reset_controls();
+    if (streams) reset_controls(NULL);
     free(streams);
     streams = NULL;
-    slots = nseeds = retry_at = 0;
+    slots = 0;
     network = NULL;
     identity_key = NULL;
     digest = NULL;

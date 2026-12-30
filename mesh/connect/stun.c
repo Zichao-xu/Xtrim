@@ -454,8 +454,9 @@ void signal_paths(int moved) {
     for (int i = 0; i < channels; i++) {
         Channel *c = &channel[i];
         int publish = ready && c->state == 2 && !c->size && now >= c->publish;
-        if (publish && configured && !mapped) {
-            consensus(udp[0], msg.mapped, 0);
+        if (publish && !mapped) {
+            if (configured) consensus(udp[0], msg.mapped, 0);
+            mapping_hint(msg.mapped);
             mapped = 1;
         }
         if (!channel_tick(c, publish ? &msg : NULL, &other)) continue;

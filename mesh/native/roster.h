@@ -119,7 +119,10 @@ static void roster(const Policy *p, const SigningKey *k, int json, const char *e
                    local_subnet(m->subnet) ? "true" : "false");
 #if !defined(AXIS_PACKET_FLOW) && !defined(_WIN32)
             if (available && !self) {
-                printf(",\"path\":\"%s\"", path_label(live.path[i]));
+                int path = live.path[i];
+                const char *state = path == PATH_DIRECT || path == PATH_RELAY ? "connected" :
+                    !live.local_network ? "no-uplink" : live.local_network > 0 ? "searching" : "unknown";
+                printf(",\"path\":\"%s\",\"connection\":\"%s\"", path_label(path), state);
                 if (exit_ok && !strcmp(live.selected, c->key) && (!strcmp(exit, c->key) || !strcmp(exit, c->ip)))
                     printf(",\"internet\":\"%s\"", internet_label(live.internet));
             }

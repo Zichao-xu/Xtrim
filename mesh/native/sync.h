@@ -19,7 +19,12 @@ static struct {
     int64_t notify, retry, expires;
     int missing, via[SLOTS];
     int64_t asked[SLOTS];
-    int64_t answered[SLOTS], suggested[SLOTS][FAMILIES];
+    int64_t suggested[SLOTS][FAMILIES];
+    struct { int other; int64_t at; } query[SLOTS];
+    int observer;
+    int64_t observe_until;
+    int changed;
+    uint8_t moved[SLOTS];
     uint8_t have[BLOCKS];
     Wire copy;
 } sync_state = {.peer = -1};
@@ -59,7 +64,10 @@ static void sync_reset(void) {
     sync_state.missing = 0;
     memset(sync_state.via, 0, sizeof sync_state.via);
     memset(sync_state.asked, 0, sizeof sync_state.asked);
-    memset(sync_state.answered, 0, sizeof sync_state.answered);
+    sync_state.changed = 0;
+    sync_state.observe_until = 0;
+    memset(sync_state.query, 0, sizeof sync_state.query);
+    memset(sync_state.moved, 0, sizeof sync_state.moved);
     memset(sync_state.suggested, 0, sizeof sync_state.suggested);
     memset(peer_host, 0, sizeof peer_host);
     memset(accepts_host, 0, sizeof accepts_host);
@@ -79,8 +87,34 @@ static void sync_mac(uint8_t *mac, int i, const Sync *s, size_t n) {
     const uint8_t *data = (const uint8_t *)s + 32;
     axis_hmac(mac, psk[i], 32, "AXIS sync v7", 12, data, n-32);
 }
-static int shareable(Addr *a, int f) {
-    return ntohs(*port(a)) >= 1024 && (f ? (ipbytes(a)[0] & 0xe0) == 0x20 : public_ipv4(a));
+static int shareable(int target, int recipient, int f, Addr *a) {
+    if (!observed_peer(target, f, a) || ntohs(*port(a)) < 1024) return 0;
+    if (f) return (ipbytes(a)[0] & 0xe0) == 0x20;
+    if (public_ipv4(a)) return 1;
+    // Keep a private observation on the very LAN where both peers proved it.
+    Addr to;
+    return observed_peer(recipient, 0, &to) && same_lan_v4(a, &to);
+}
+static void sync_write(int i, Sync *s, size_t n) {
+    struct sockaddr_in dest = member_addr(i);
+    sync_mac(s->mac, i, s, n);
+    member_notice(i, 20 + 8 + n); // IPv4 + UDP + notice before sealing
+#ifdef AXIS_PACKET_FLOW
+    flow_notice(dest.sin_addr, s, n);
+#else
+    sendto(sync_fd, (const char *)s, n, 0, (struct sockaddr *)&dest, sizeof dest);
+#endif
+}
+// A local host candidate may travel over an already paired tunnel.
+// Do not relay credentials, accept an arbitrary address or open a new listener.
+void paired_offer(int i, const void *data, size_t n) {
+    if (!has_pair(i) || !options.ice || options.turn || n > BLOCK) return;
+    Sync s = {.magic = {'A','X','S','6'}, .kind = 'C'};
+    uint64_t rev = version(b.p.version);
+    for (int j = 0; j < 8; j++) s.rev[j] = rev >> (8*j);
+    memcpy(s.data,data,n);
+    sync_write(i,&s,HEADER+n);
+    axis_wipe(&s,sizeof s);
 }
 static void sync_send(int i, int kind, uint64_t rev, int index) {
     if (!has_pair(i)) return;
@@ -106,7 +140,7 @@ static void sync_send(int i, int kind, uint64_t rev, int index) {
     if (kind == '4' || kind == '6') {
         Addr a;
         int f = kind == '6', bytes = f ? 16 : 4;
-        if (!observed_peer(index, f, &a) || !shareable(&a, f)) return;
+        if (!shareable(index, i, f, &a)) return;
         memcpy(s.data, ipbytes(&a), bytes);
         memcpy(s.data + bytes, port(&a), 2);
         n += bytes + 2;
@@ -118,14 +152,7 @@ static void sync_send(int i, int kind, uint64_t rev, int index) {
         memcpy(s.data, (uint8_t *)&published + index * BLOCK, portion(index));
         n += portion(index);
     }
-    struct sockaddr_in dest = member_addr(i);
-    sync_mac(s.mac, i, &s, n);
-    member_notice(i, 20 + 8 + n); // IPv4 + UDP + notice before sealing
-#ifdef AXIS_PACKET_FLOW
-    flow_notice(dest.sin_addr, &s, n);
-#else
-    sendto(sync_fd, (const char *)&s, n, 0, (struct sockaddr *)&dest, sizeof dest);
-#endif
+    sync_write(i,&s,n);
 }
 static void sync_request(void) {
     // Retry holes, then slide one slot per valid response. A partially
@@ -150,12 +177,12 @@ static void ask_member(void) {
         int i = sync_state.missing;
         sync_state.missing = (i + 1) % b.p.count;
         if (i == current) continue;
-        if (connect_rtt(i) >= 0) { sync_state.asked[i] = 0; continue; }
+        if (connect_reachable(i)) { sync_state.asked[i] = 0; continue; }
         if (now < sync_state.asked[i]) continue;
         for (int k = 0; k < b.p.count; k++) {
             int via = sync_state.via[i];
             sync_state.via[i] = (via + 1) % b.p.count;
-            if (via == current || via == i || !has_pair(via) || connect_rtt(via) < 0) continue;
+            if (via == current || via == i || !has_pair(via) || !connect_reachable(via)) continue;
             sync_send(via, 'Q', version(b.p.version), i);
             sync_state.asked[i] = now + PATH_LEASE_MS;
             return;
@@ -163,15 +190,97 @@ static void ask_member(void) {
         return; // No direct pair can help any other missing member either.
     }
 }
-static void introduction(int sender, int other, int kind, const uint8_t *data, int len) {
-    if (other >= b.p.count || other == sender || other == current) return;
-    if (kind == 'Q' && !len && has_pair(other) && now >= sync_state.answered[sender]) {
-        sync_state.answered[sender] = now + NOTICE_MS;
-        for (int f = 0; f < FAMILIES; f++) {
-            int offer = f ? '6' : '4';
-            sync_send(sender, offer, version(b.p.version), other);
-            sync_send(other, offer, version(b.p.version), sender);
+static void introduce_pair(int left, int right, unsigned families) {
+    uint64_t rev = version(b.p.version);
+    for (int f = 0; f < FAMILIES; f++) {
+        if (!(families & (1u << f))) continue;
+        int offer = f ? '6' : '4';
+        sync_send(left, offer, rev, right);
+        sync_send(right, offer, rev, left);
+    }
+}
+// A proof callback precedes installation of its new deadline. Coalesce
+// changes here; send only a freshly observed tuple at the next notice.
+void member_moved(int i, int f) {
+    if (b.p.count >= 3 && has_pair(i) && now >= sync_state.suggested[i][f])
+        sync_state.moved[i] |= 1u << f;
+}
+static int64_t requested(int sender, int other) {
+    return sync_state.query[sender].other == other ? sync_state.query[sender].at : 0;
+}
+// One pair per notice, even when every address changes. Prefer a recent
+// request, otherwise successive helpers choose different neighbors in roster order.
+static void announce_change(void) {
+    int count = b.p.count;
+    for (int n = 0; n < count; n++) {
+        int i = sync_state.changed;
+        sync_state.changed = (i + 1) % count;
+        unsigned families = sync_state.moved[i];
+        if (!families) continue;
+        sync_state.moved[i] = 0;
+        if (!has_pair(i) || connect_rtt(i) < 0) continue;
+        int to = -1;
+        for (int k = 1; k < count; k++) {
+            int j = (current + k) % count;
+            if (j == i || !has_pair(j) || !connect_reachable(j)) continue;
+            int64_t x = requested(j, i), y = requested(i, j), last = x > y ? x : y;
+            int recent = last && now - last < PATH_LEASE_MS;
+            if (!recent && to >= 0) continue;
+            Addr a;
+            int f = 0;
+            while (f < FAMILIES && (!(families & (1u << f)) || !shareable(i, j, f, &a))) f++;
+            if (f == FAMILIES) continue;
+            // A reply to Q may still occupy the receiver's per-family slot.
+            if (recent && now - last < NOTICE_MS) {
+                sync_state.moved[i] = families;
+                return;
+            }
+            to = j;
+            if (recent) break;
         }
+        if (to >= 0) introduce_pair(i, to, families);
+        return;
+    }
+}
+// A consenting volunteer can report our observed UDP address inside
+// the paired tunnel even when its separate TCP relay stream is down.
+static void request_observation(int i) {
+    Addr a;
+    if (!options.mapping || options.selected || now < sync_state.observe_until ||
+        !observed_peer(i,0,&a) || !public_ipv4(&a)) return;
+    sync_state.observer = i;
+    sync_state.observe_until = now + NOTICE_MS;
+    sync_send(i,'Q',version(b.p.version),current);
+}
+static void introduction(int sender, int other, int kind, const uint8_t *data, int len) {
+    if (kind == 'Q' && !len && other == sender && options.share) {
+        Addr a;
+        if (now >= sync_state.query[sender].at + NOTICE_MS &&
+            observed_peer(sender,0,&a) && public_ipv4(&a)) {
+            sync_state.query[sender].at = now;
+            sync_state.query[sender].other = sender;
+            sync_send(sender,'4',version(b.p.version),sender);
+        }
+        return;
+    }
+    if (kind == '4' && len == 6 && other == current && sender == sync_state.observer &&
+        now < sync_state.observe_until && options.mapping && !options.selected) {
+        Addr outside = {.v4.sin_family=AF_INET}, via;
+        memcpy(ipbytes(&outside),data,4);
+        memcpy(port(&outside),data+4,2);
+        if (ntohs(*port(&outside)) >= 1024 && public_ipv4(&outside) &&
+            observed_peer(sender,0,&via) && public_ipv4(&via)) {
+            sync_state.observer = -1;
+            connect_witness(data);
+        }
+        return;
+    }
+    if (other >= b.p.count || other == sender || other == current) return;
+    if (kind == 'Q' && !len && has_pair(other)) {
+        if (sync_state.query[sender].at && now - sync_state.query[sender].at < NOTICE_MS) return;
+        sync_state.query[sender].at = now;
+        sync_state.query[sender].other = other;
+        introduce_pair(sender, other, (1u << FAMILIES) - 1);
     } else if ((kind == '4' && len == 6) || (kind == '6' && len == 18)) {
         int f = kind == '6', bytes = len - 2;
         if (now < sync_state.suggested[other][f]) return;
@@ -179,7 +288,20 @@ static void introduction(int sender, int other, int kind, const uint8_t *data, i
         a.sa.sa_family = family(f);
         memcpy(ipbytes(&a), data, bytes);
         memcpy(port(&a), data + bytes, 2);
-        if (!shareable(&a, f)) return;
+        if (ntohs(*port(&a)) < 1024) return;
+        if (f && (data[0] & 0xe0) != 0x20) return;
+        if (!f && !public_ipv4(&a)) {
+            if (!private_v4(ntohl(a.v4.sin_addr.s_addr))) return;
+            if (!connect_familiar_v4(other,data)) {
+                // A new private address is acceptable only from a helper
+                // on this same LAN, at the target's signed service port.
+                Addr via;
+                if (ntohs(*port(&a)) != members[other].port ||
+                    !observed_peer(sender,0,&via) || !usable_v4(data)) return;
+                a.local = via.local;
+                if (!same_lan_v4(&via,&a)) return;
+            }
+        }
         sync_state.suggested[other][f] = now + NOTICE_MS;
         connect_suggest(other, f, data, 0);
     }
@@ -214,6 +336,7 @@ int roster_poll(void) {
              !valid_host((uint8_t *)local_host, strnlen(local_host, sizeof local_host))))
             local_host[0] = 0;
         int ready = redemption_notice();
+        announce_change();
         ask_member();
         for (int i = 0; i < b.p.count; i++) {
             if (i == current) continue;
@@ -262,6 +385,8 @@ void roster_receive(void) {
             n = HEADER;
         }
         if (rev == ours) {
+            if (s.kind == 'C' && !j && n > HEADER && options.ice && !options.turn)
+                connect_paired_offer(i,s.data,n-HEADER);
             if (s.kind == 'Q' || s.kind == '4' || s.kind == '6')
                 introduction(i, j, s.kind, s.data, n - HEADER);
             if (s.kind == 'E' && n == HEADER) note_offer(i);
@@ -282,7 +407,10 @@ void roster_receive(void) {
             }
             s.kind = 'S';
         }
-        if (s.kind == 'S' && n == HEADER && !options.share) volunteer(i);
+        if (s.kind == 'S' && n == HEADER && !options.share) {
+            if (rev == ours && !(streams->active && streams->peer >= 0)) request_observation(i);
+            volunteer(i);
+        }
         if ((s.kind == 'V' || s.kind == 'S') && n == HEADER && rev > ours && sync_state.peer < 0) {
             sync_state.peer = i;
             sync_state.revision = rev;

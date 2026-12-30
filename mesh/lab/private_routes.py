@@ -93,3 +93,67 @@ def exercise(binary, root, ns, cmd, inside, launch, stop, ping):
     check("Moved to the other private /24:")
     local()
     check("Returned to the original LAN:")
+
+
+def introduce(binary, root, ns, cmd, inside, launch, stop, ping, devices, subnet):
+    """Both addresses become stale together. Only the common member can help."""
+    os.environ.update(AXIS_INVITE_STUN="", AXIS_HINT_MQTT="", AXIS_MESH_IPV4_ONLY="1")
+
+    def wait(test):
+        deadline = time.monotonic() + 30
+        while not test():
+            if time.monotonic() >= deadline:
+                raise TimeoutError("private member introduction")
+            time.sleep(.1)
+
+    mesh = Managed(binary, root, inside, launch, wait)
+    mesh.run("a", "create", root/"net", data="fixture\n")
+    helper = mesh.tunnel("a", "connect")
+    wait(lambda: "Signed peer routes ready" in mesh.log("a"))
+    endpoints = [mesh.enroll(n,"a") for n in "bc"]
+    wait(lambda: all(len(mesh.members(n))==3 for n in "abc"))
+    addresses = {n:mesh.address(n) for n in "abc"}
+    def both():
+        return all(not ping(n,n,peer,addresses) for n,peer in ("bc","cb"))
+    wait(both)
+    for n in "abc":
+        for rule in (("add","table","ip","local_test"),
+                     ("add","chain","ip","local_test","out","{ type filter hook output priority filter; }"),
+                     ("add","rule","ip","local_test","out","ip","daddr",subnet+".255","counter","drop")):
+            cmd(*inside(n,"nft",*rule))
+    # Remove both old addresses before adding either new one, so a
+    # last packet sent to an old address cannot reveal a new source.
+    for n in "bc":
+        cmd("ip","-n",ns[n],"addr","flush","dev",devices[n],"scope","global")
+    start=time.monotonic()
+    for i,n in enumerate("bc",12):
+        cmd("ip","-n",ns[n],"addr","add",f"{subnet}.{i}/24","dev",devices[n])
+    wait(lambda: all(not ping(n,n,"a",addresses) for n in "bc"))
+    if os.getenv("LAB_EXPECT_STALE"):
+        while time.monotonic() < start+16:
+            assert not both()
+        print("Negative control: both can reach A but not each other")
+        return
+    wait(both)
+    print(f"Recovered after simultaneous renumbering in {time.monotonic()-start:.3f}s",flush=True)
+    stop(helper)
+    wait(both)
+    traffic = Path(__file__).with_name("traffic.py")
+    server = launch("c","echo.log",sys.executable,traffic,"server",addresses["b"],addresses["c"])
+    wait(lambda: "ready" in mesh.log("echo"))
+    flow = launch("b","stream.log",sys.executable,traffic,"client",addresses["b"],addresses["c"])
+    wait(lambda: len(mesh.log("stream").splitlines()) >= 50)
+    assert all(p.poll() is None for p in [*endpoints,server,flow])
+    assert all("member relay received ciphertext" not in mesh.log(n) for n in "bc")
+    print("50 TCP echoes after the ordinary helper exited, without public discovery or LAN broadcast")
+    def status(peer):
+        return next(row.get("connection") for row in mesh.members("c") if row["ip"] == addresses[peer])
+
+    wait(lambda: status("a") == "searching" and status("b") == "connected")
+    cmd("ip", "-n", ns["c"], "link", "set", devices["c"], "down")
+    wait(lambda: all(status(n) == "no-uplink" for n in "ab"))
+    stamp = len(mesh.log("stream").splitlines())
+    cmd("ip", "-n", ns["c"], "link", "set", devices["c"], "up")
+    wait(lambda: status("b") == "connected" and len(mesh.log("stream").splitlines()) > stamp)
+    assert flow.poll() is None
+    print("Live peers distinguished searching, no-uplink and connected on the same stream")

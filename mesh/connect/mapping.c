@@ -137,12 +137,26 @@ static void *worker(void *unused) {
 static int busy, started;
 static int64_t renew, expires, next, requested;
 static Lease current;
-static uint8_t external[4], witnessed;
+static uint8_t external[4];
+static int64_t witness_until;
 void connect_witness(const uint8_t *address) {
-    witnessed = address != NULL;
+    witness_until = !address ? 0 : relay.up ? INT64_MAX : now + PATH_LEASE_MS;
     if (address) memcpy(external, address, 4);
 }
+// HintMessage uses port first. An approved router's lease may replace
+// the observed port only on the same authenticated outside address.
+void mapping_hint(uint8_t endpoint[6]) {
+    if (!host->mapping || now >= witness_until || now >= expires ||
+        memcmp(current.endpoint,external,4) || current.endpoint[4]*256u+current.endpoint[5] < 1024 ||
+        ((endpoint[0] || endpoint[1]) && memcmp(endpoint+2,external,4))) return;
+    Addr a = {.v4.sin_family=AF_INET};
+    memcpy(ipbytes(&a),external,4);
+    if (!public_ipv4(&a)) return;
+    memcpy(endpoint,current.endpoint+4,2);
+    memcpy(endpoint+2,external,4);
+}
 void mapping_close(void) {
+    witness_until = 0;
     if (!started) return;
     send(gw.channel[0], "", 1, 0);
     pthread_join(gw.thread, NULL);
@@ -161,7 +175,7 @@ void mapping_tick(void) {
     if (!host->mapping) return;
     if (!started) {
         // An approved gateway is useful only with an outside witness.
-        if (!relay.up || !witnessed) return;
+        if (now >= witness_until) return;
         gw.router.v4.sin_family = AF_INET;
         gw.router.v4.sin_port = htons(5351);
         socklen_t n = addrsize(0);
@@ -193,7 +207,7 @@ void mapping_tick(void) {
     }
     if (now < next || now >= expires || !relay.up) return;
     next = now + 1000;
-    if (!witnessed) return;
+    if (now >= witness_until) return;
     if (memcmp(external, current.endpoint, 4)) {
         puts("Possible upstream NAT: gateway and external addresses differ");
         expires = 0;

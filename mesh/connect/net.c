@@ -138,6 +138,27 @@ int usable_v4(const uint8_t raw[4]) { return candidate_v4(raw, 0, NULL); }
 int peer_v4(const uint8_t raw[4], int (*protect)(int, int)) {
     return candidate_v4(raw, 1, protect);
 }
+// Introductions can refer to private endpoints only when both observations
+// actually belong to one connected LAN. A default route is not evidence.
+int same_lan_v4(const Addr *a, const Addr *b) {
+    if (a->sa.sa_family != AF_INET || b->sa.sa_family != AF_INET ||
+        !a->local.s_addr || a->local.s_addr != b->local.s_addr) return 0;
+    uint32_t x = a->v4.sin_addr.s_addr, y = b->v4.sin_addr.s_addr;
+    if (!private_v4(ntohl(x)) || !private_v4(ntohl(y))) return 0;
+    struct ifaddrs *list;
+    if (getifaddrs(&list)) return 0;
+    int match = 0;
+    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
+        if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != AF_INET ||
+            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
+        uint32_t local = ((struct sockaddr_in *)it->ifa_addr)->sin_addr.s_addr;
+        uint32_t mask = ((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr;
+        if (local == a->local.s_addr && mask && mask != INADDR_BROADCAST &&
+            !(((x ^ local) | (y ^ local)) & mask)) { match = 1; break; }
+    }
+    freeifaddrs(list);
+    return match;
+}
 // Only additional global-scope IPv4 addresses fit for remote reachability.
 void gather_alternates(const uint8_t known[4], uint8_t (*out)[4], unsigned cap) {
     struct ifaddrs *list;

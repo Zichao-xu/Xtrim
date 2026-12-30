@@ -5,8 +5,20 @@ set -eu
 cd "$(dirname "$0")/../.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-for name in path-cache exit-check path-size; do
+cases='path-cache exit-check path-size introduction relay-choice'
+if [ "${1:-}" = --intro-only ]; then cases=introduction; fi
+for name in $cases; do
+    set --
+    if [ "$name" = introduction ] || [ "$name" = relay-choice ]; then
+        # Keep the actual candidate or roster checks, without opening sockets.
+        case "$(uname -s)" in Darwin) gc=-Wl,-dead_strip ;; *) gc=-Wl,--gc-sections ;; esac
+        set -- -ffunction-sections -fdata-sections "$gc" -Wno-unused-function -Wno-unused-parameter
+        case "$name" in
+            introduction) set -- "$@" -Dgetifaddrs=lab_interfaces -Dfreeifaddrs=lab_free mesh/connect/paths.c ;;
+            relay-choice) set -- "$@" -Iaxis/third_party/mldsa-native/mldsa mesh/native/lan.c ;;
+        esac
+    fi
     cc -Wall -Wextra -O1 -Imesh/native -Imesh/connect -Iaxis/core/include -Iaxis/core/src -Iaxis/platform/kernel \
-        mesh/tests/"$name".c mesh/connect/net.c axis/core/src/pq.c axis/core/src/pq_asm.S -o "$out/check"
+        mesh/tests/"$name".c mesh/connect/net.c axis/core/src/pq.c axis/core/src/pq_asm.S "$@" -o "$out/check"
     (cd "$out" && ./check)
 done

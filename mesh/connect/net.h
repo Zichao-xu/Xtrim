@@ -40,6 +40,8 @@ typedef struct {
     };
     // Local IPv4 destination of a received path check. Never serialized.
     struct in_addr local;
+    unsigned link; // explicit outbound interface, zero for OS routing
+    int auxiliary; // separately bound source port, even after a default-route change
 } Addr;
 typedef struct { uint8_t v4[4], v6[16]; } Hints;
 static inline int family(int f) { return f ? AF_INET6 : AF_INET; }
@@ -69,5 +71,6 @@ int public_ipv4(Addr *a);
 int usable_v4(const uint8_t raw[4]); // unsolicited candidates: private must be on-link
 // Explicit invitation, signed address or last proved path only.
 int peer_v4(const uint8_t raw[4], int (*protect)(int fd, int family_index));
+int same_lan_v4(const Addr *, const Addr *);
 void gather_hints(Hints *);          // this device's own addresses
 void gather_alternates(const uint8_t known[4], uint8_t (*out)[4], unsigned cap);

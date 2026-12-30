@@ -104,10 +104,11 @@ static int application(Link *l, size_t bytes) {
 }
 int64_t member_seen(int i) { return links[i].heard; }
 int member_path(int i) {
+    if (!connect_local_network()) return PATH_UNKNOWN;
     Link *l = links + i;
     if (!l->heard || !has_pair(i)) return PATH_UNKNOWN;
     if (now - l->heard >= 2 * NOTICE_MS) return PATH_RECOVERING;
-    if (connect_rtt(i) >= 0) return PATH_DIRECT;
+    if (connect_reachable(i)) return PATH_DIRECT;
     return now < l->indirect_until ? l->fallback : PATH_RECOVERING;
 }
 
@@ -156,7 +157,7 @@ void remap_links(const Policy *old, const Policy *next, int me) {
     if (idle.fd >= 0) socket_close(idle.fd);
     idle.fd = -1;
     idle.seconds = 5;
-    reset_controls();
+    reset_controls(next);
     static Link saved[SLOTS];
     int from[SLOTS];
     memcpy(saved, links, sizeof saved);
@@ -208,7 +209,7 @@ void outgoing(int i) {
             ? n - AXIS_OVERHEAD : 0;
         int demand = application(l, bytes);
         int sent = connect_send(i, b + 32, n);
-        if (!sent && demand) connect_demand(i);
+        if (demand && (!sent || connect_alternate_ready(i))) connect_demand(i);
         if (sent < 0) continue;
         if (!sent) {
             // Never try to reach the relay through its own inner stream.
@@ -231,7 +232,7 @@ void outgoing(int i) {
             queue(target, 'F', b, n + 32);
             if (target->fail || target->queued == before) continue;
         }
-        if (connect_rtt(i) < 0) {
+        if (!connect_reachable(i)) {
             l->fallback = !sent || sent == CONNECT_RELAY ? PATH_RELAY : PATH_DIRECT;
             l->indirect_until = now + PATH_LEASE_MS;
         } else l->indirect_until = 0;
@@ -348,7 +349,7 @@ void node_frame(Stream *s, uint8_t *b, size_t n) {
 }
 void node_tick(void) {
     connect_tick();
-    if (streams->active && upstream == inner_seed && connect_rtt(upstream) < 0) streams->fail = 1;
+    if (streams->active && upstream == inner_seed && !connect_reachable(upstream)) streams->fail = 1;
     measure();
     if (relayed() && now >= refresh) {
         queue(streams, 'K', NULL, 0);
@@ -358,7 +359,7 @@ void node_tick(void) {
         if (i == local_id) continue;
         pair_tick(i);
         Link *l = links + i;
-        if (!l->waiting || (now < l->discard && connect_rtt(i) < 0)) continue;
+        if (!l->waiting || (now < l->discard && !connect_reachable(i))) continue;
         if (now < l->discard && has_pair(i) && connect_direct(i, l->waiting, l->length) == 1)
             accounted(i, l->length - AXIS_OVERHEAD, 1);
         free(l->waiting);
@@ -398,6 +399,10 @@ static void signal_peer(int i, const void *data, size_t n) {
 }
 static void mapped(const uint8_t *endpoint) { queue(streams, 'M', endpoint, 6); }
 static void withdrawn(int i) { queue(streams, 'W', members[i].key, 32); }
+static void verified(int i, int f, const Addr *endpoint) {
+    cache_verified(i, f, endpoint);
+    member_moved(i, f);
+}
 void node_open(int self) {
     static ConnectHost host;
     static char turn[512];
@@ -405,8 +410,23 @@ void node_open(int self) {
         .port = HUB_PORT, .mapping = options.mapping, .gateway = options.gateway, .lease = options.lease,
         .ice = options.ice, .no_tcp = options.share, .receive = deliver, .other = observation,
         .signal = signal_peer, .mapped = mapped, .withdrawn = withdrawn,
-        .protect = options.selected ? protect_outer : NULL, .verified = cache_verified,
+        .protect = options.selected ? protect_outer : NULL, .verified = verified,
+#ifndef AXIS_PACKET_FLOW
+        .uplinks = 1,
+        .primary_link = options.selected ? &uplink : NULL,
+        .pin_link = options.selected ? pin_socket : NULL,
+        .private_tcp = 1,
+        .paired_offer = paired_offer,
+#else
+        // Mobile providers own interface permissions. Use the ordinary
+        // socket and detect address changes without binding another NIC.
+        .uplinks = 0,
+#endif
     };
+#if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)
+    // A managed controller can restrict transport to its chosen NIC.
+    if (mesh_control_fd >= 0) host.uplinks = host.private_tcp = 0;
+#endif
     if (options.turn) {
         int fd = input(options.turn, 1);
         ssize_t n = fd < 0 ? -1 : read(fd, turn, sizeof turn - 1);

@@ -140,9 +140,10 @@ void network_event(int fd) {
     if (options.selected) {
         unsigned link = default_link();
         // Do not unbind first: no usable route during handoff is normal.
-        if (!link || !pin_socket(udp[0], link)) return;
-        uplink = link;
-        filter_rebind();
+        if (link && pin_socket(udp[0], link)) {
+            uplink = link;
+            filter_rebind();
+        }
     }
     connect_network_changed();
 }

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-only OR Apache-2.0
 // A wildcard socket may receive a check on one address and reply from
 // another. A NAT that admitted only the first address drops that reply.
-// Keep the local address with the remote endpoint, never pin an interface.
+// Keep the local address with the remote endpoint. Only a path that
+// explicitly probes another uplink supplies a separate interface index.
 #pragma once
 #ifdef _WIN32
 #include <mswsock.h>
@@ -53,7 +54,9 @@ static ssize_t receive_v4(int fd, Addr *a, void *data, size_t len) {
         c->cmsg_len == CONTROL_LEN(sizeof(struct in_pktinfo))) {
         struct in_pktinfo pkt;
         memcpy(&pkt, CONTROL_DATA(c), sizeof pkt);
-        if (private_v4(ntohl(pkt.ipi_addr.s_addr))) a->local = pkt.ipi_addr;
+        if (private_v4(ntohl(pkt.ipi_addr.s_addr)) ||
+            (host->uplinks && (ntohl(pkt.ipi_addr.s_addr) >> 28) < 14)) a->local = pkt.ipi_addr;
+        if (host->uplinks && a->local.s_addr) a->link = pkt.ipi_ifindex;
     }
     return n;
 }
@@ -64,6 +67,7 @@ static int send_from_v4(int fd, Addr *a, const void *data, size_t len) {
     c->cmsg_type = IP_PKTINFO;
     c->cmsg_len = CONTROL_LEN(sizeof(struct in_pktinfo));
     struct in_pktinfo pkt = {0};
+    pkt.ipi_ifindex = a->link;
 #ifdef _WIN32
     pkt.ipi_addr = a->local;
     memcpy(CONTROL_DATA(c), &pkt, sizeof pkt);

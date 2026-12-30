@@ -34,6 +34,41 @@ before the first DNS answer. Exit routes must appear only after it.
 
 ## Repeatable handoff check
 
+Run `python3 -B mesh/lab/roam.py --compare-v66` from the repository
+root for the seeded comparison with local history. An unrelated build
+failure or an unexpected v66 pass fails the comparison. Omit the flag
+in a checkout without history.
+
+For actual private traffic, run each case in an empty Linux network and
+mount namespace. Each command below creates its own test network.
+
+```sh
+lab() {
+  sudo unshare -m -n --propagation private sh -ec '
+    mount -t tmpfs tmpfs /run
+    mkdir /run/axis /run/netns
+    ip link set lo up
+    exec python3 -B "$@"
+  ' lab "mesh/lab/$1.py" "$app" "${@:2}"
+}
+lab three --private-intro
+lab private_fallback --stress 46
+lab private_fallback --ice
+lab multi_uplink
+for mode in exit exit-move lose-check slow small; do lab multi_uplink "--$mode"; done
+```
+
+Use Bash and set `app` to an absolute binary path. The introduction case
+blocks LAN broadcast and external services, changes both addresses, then
+removes the helper and checks the original client during a link outage.
+The fallback case starts over TCP with UDP blocked. ICE uses the signed
+private path for the initial exchange, then loses both fixed ports.
+The dual-link case captures both directions at a private switch and
+requires an independent answer on the second path before the cut.
+TCP echo gaps include test pacing. Ping losses, on-wire bytes and
+changes to the physical default are separate measurements. These
+checks do not measure power or exercise a phone radio.
+
 From the repository root, `sh mesh/tests/connect.sh --roam-only` runs two
 copies of the real Connect scheduler with a simulated clock and wire.
 One end changes address. Its peer's listed address was stale from the

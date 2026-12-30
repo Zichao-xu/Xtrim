@@ -207,6 +207,10 @@ static int selected(Lane *l) {
 }
 void ice_tick(int i, int direct) {
     ice[i].direct = direct;
+    // Only an explicit host range permits gathering through a paired
+    // private stream. TURN allocations keep their on-demand policy.
+    if (!direct && !ice[i].enabled && host->ice && !host->turn &&
+        !host->protect && host->paired_offer && connect_tcp_ready(i)) ice_start(i);
     if (!ice[i].enabled) return;
     if (direct) {
         if (ice[i].lanes) { ice_close(i); puts("ICE released"); }
@@ -256,6 +260,9 @@ void ice_tick(int i, int direct) {
     }
     if (best && best != ice[i].best) printf("ICE selected %s\n", best->name);
     ice[i].best = best;
+}
+int ice_direct(int i) {
+    return !host->turn && ice[i].best && now < ice[i].best->alive;
 }
 int ice_send(int i, const uint8_t *b, size_t n) {
     if (host->turn && !ice[i].enabled && relay.up) ice_start(i);

@@ -90,7 +90,8 @@ These options are opt-in. The tunnel still authenticates all data.
 
 - `--ice-net 10.8.0.0/16` selects local and remote IPv4 host candidates
   for ICE. Choose a narrow, trusted range. Each peer checks the selected
-  tuple and a pair-key challenge.
+  tuple and a pair-key challenge. With the same host range enabled at both
+  ends, a paired private TCP path can carry ICE offers without a relay.
 - To use TURN, set `--ice-net` to the allowed relay range and add
   `--turn-file /absolute/path` on each endpoint. Use a private file
   owned by the running user (0600) containing one line of four fields
@@ -98,7 +99,9 @@ These options are opt-in. The tunnel still authenticates all data.
   long-term credentials. A verified direct path releases the allocation.
 - A member can use `--share-relay` to accept authenticated streams at its
   signed tunnel address. Others add `--via-member MEMBER_IP` as a backup.
-  They need working direct paths to the volunteer.
+  They need working direct paths to the volunteer. An explicit choice
+  follows the same identity across roster edits. Withdrawal stops attempts
+  for the session, including when the old address has a new owner.
 - `--mapping auto --gateway GATEWAY_IPV4 --lease SECONDS` requests an
   inbound UDP mapping on a trusted router. Auto tries PCP, NAT-PMP, then
   UPnP; `pcp`, `pmp` or `upnp` selects one. An external peer must

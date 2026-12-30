@@ -98,7 +98,7 @@ static PairState *exchange_state(int i) {
 }
 static void pair_tick(int i) {
     if (pending[i] && pending[i]->until <= now) forget_exchange(i);
-    if ((connect_rtt(i) < 0 && !(connect_known(i) && relayed())) ||
+    if ((!connect_reachable(i) && !(connect_known(i) && relayed())) ||
         (paired[i] && !pending[i])) return;
     PairState *s = exchange_state(i);
     if (now < s->retry || s->stage == 'C') return;

@@ -38,7 +38,12 @@ typedef struct {
     void (*mapped)(const uint8_t endpoint[6]);          // the router maps this address to us
     void (*withdrawn)(int peer);                        // its mapped address stopped working
     int (*protect)(int fd, int f);                      // 0 if this socket may enter the tunnel
+    int private_tcp; // the host provides signed primary IPv4 addresses on a private network
     void (*verified)(int peer, int f, const Addr *endpoint); // changed after a fresh path proof
+    int uplinks; // host permits an outer UDP path on more than one interface
+    const unsigned *primary_link; // externally pinned primary, if any
+    int (*pin_link)(int fd, unsigned link); // protect an extra outer socket
+    void (*paired_offer)(int peer, const void *, size_t); // authenticated tunnel only
 } ConnectHost;
 
 extern int64_t now; // the poll loop's clock (millis), set by the program before each call
@@ -52,12 +57,19 @@ void connect_network_changed(void);
 void connect_demand(int peer); // local traffic without a path; no payload is retained
 void connect_tick(void);
 void connect_read(int f);
+int connect_watches(struct pollfd *out); // caller reserves ALTERNATES entries
+void connect_ready(struct pollfd *in, int count);
+int connect_local_network(void); // -1 unobserved, 0 no usable address, 1 available
 void connect_close(void);
 
 int connect_direct(int peer, const void *, size_t); // 1: sent, 0: no direct path, -1: dropped
+double connect_rtt(int peer); // measured UDP path in ms, or -1
+int connect_alternate_ready(int peer); // a direct stream or verified host ICE path
+static inline int connect_reachable(int i) {
+    return connect_rtt(i) >= 0 || connect_alternate_ready(i);
+}
 enum { CONNECT_RELAY = 2 }; // successful send through TURN
 int connect_send(int peer, uint8_t *, size_t);      // otherwise same as connect_direct
-double connect_rtt(int peer);                       // of the direct path in ms, or -1
 int observed_peer(int peer, int f, Addr *);         // its outer address, if verified and live
 
 // What the program learns elsewhere.
@@ -66,7 +78,9 @@ void connect_available(int peer, const uint8_t *instance); // it can be signalle
 int connect_known(int peer);
 void connect_exchange(int peer, const uint8_t key[32]);   // with this session key, offer candidates
 void connect_signal(int peer, uint8_t *, size_t);
+void connect_paired_offer(int peer, const uint8_t *, size_t);
 void connect_suggest(int peer, int f, const uint8_t *endpoint, int mapped);
+int connect_familiar_v4(int peer, const uint8_t endpoint[6]);
 void connect_witness(const uint8_t *external); // our IPv4 as confirmed from outside, or NULL
 void connect_cadence(int ms);                  // the relay peer's NAT allows this keepalive
 void mapping_refresh(void);

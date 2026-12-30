@@ -23,6 +23,10 @@ if [[ $(uname -s) == Linux ]]; then
   lab python3 axis/core/tests/edit.py "$engine"
   lab python3 mesh/lab/three.py "$client/xtrim" --managed
   lab python3 mesh/lab/three.py "$client/xtrim" --private-routes
+  lab python3 mesh/lab/three.py "$client/xtrim" --private-intro
+  lab python3 mesh/lab/private_fallback.py "$client/xtrim" --stress 46
+  lab python3 mesh/lab/private_fallback.py "$client/xtrim" --ice
+  lab python3 mesh/lab/multi_uplink.py "$client/xtrim"
   lab python3 mesh/lab/path_service.py "$client/xtrim" --mtu
   lab python3 mesh/lab/path_service.py "$client/xtrim" --recovery
   lab python3 mesh/lab/wan.py "$client/xtrim" --invite-private

@@ -455,7 +455,7 @@ void exit_dns(const char *address, const char *device);
 #include "linux_exit.h"
 #endif
 // Source lookup is safe only before installing tunnel routes.
-static unsigned uplink;
+unsigned uplink;
 static void find_uplink(void) {
     Hints h;
     gather_hints(&h);
@@ -472,7 +472,7 @@ static void find_uplink(void) {
         }
     freeifaddrs(list);
 }
-static int pin_socket(int fd, unsigned link) {
+int pin_socket(int fd, unsigned link) {
     if (!link) return 0;
 #ifdef _WIN32
     DWORD index = htonl(link);
@@ -555,6 +555,7 @@ static void status_tick(void) {
     if (!network || now < update_at) return;
     update_at = now + RETRY_MS;
     LiveStatus s = {0};
+    s.local_network = connect_local_network();
     memcpy(s.network, digest, sizeof s.network);
     memcpy(s.revision, network->version, sizeof s.revision);
     for (int i = 0; i < network->count; i++)

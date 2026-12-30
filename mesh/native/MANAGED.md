@@ -83,7 +83,8 @@ Acceptance generates a device identity, checks the administrator pin
 and signed enrollment and saves the roster. Start the tunnel with
 `xtrim mesh --home ./bob connect`. A joined device may still lack a
 verified path. Check actual application traffic.
-`peers` lists signed membership only. To withdraw a member use
+`peers` lists signed membership. A live Linux or macOS writer adds
+optional connection information to `peers --json`. To withdraw a member use
 `xtrim mesh --home ./alice revoke MEMBER_IP`. Offline members enforce the
 withdrawal only after receiving a newer roster. A disconnected subgroup
 can retain stale permissions.
@@ -193,26 +194,48 @@ address that received the check when the socket supplies packet info.
 The local address expires with the path proof and is never
 published or saved in the path cache.
 
-When a direct path is missing, members can use the LAN broadcast, ask a
-mutual member over a paired tunnel, or retry the encrypted address exchange
-on the existing path lease. A mutual member introduces live public
-endpoints only, with no change to relay, subnet or exit permissions.
+When a direct path is missing, members try LAN broadcast alongside cached
+addresses, paired-member queries and the encrypted address exchange.
+An ordinary member can introduce two verified peers. It coalesces address
+changes and announces at most one changed pair per notice, giving recent
+requests priority. Private observations stay within one verified LAN.
+A new private hint needs a local helper, a target on that subnet and
+the signed service port. No notice grants relay, subnet or exit permissions.
 Older peers ignore these optional notices. If both ends move and neither
 has a working hint, a mutual member or an external channel, discovery
 has to wait until one of those becomes available.
 
 When an interface stays up during packet loss, fresh application traffic
-can interrupt an idle retry delay. Only a previously verified peer is
-eligible. A request uses the existing path check and cannot renew a proof.
+can interrupt an idle retry delay for a previously verified peer, including
+one reached by private TCP. A request cannot renew a proof.
 Mesh can hold one unsent, sealed application record for one check window
 when neither a direct path nor a relay is usable. It discards the record
 on a roster change, timeout or shutdown. The sender's TCP implementation
-still controls retransmission of data already sent.
+still controls retransmission of application data.
+
+Standalone desktop clients also try an authenticated TCP stream when
+both signed primary addresses are RFC 1918 addresses. One end dials
+and the other listens on its exact local address and Mesh port. The
+listener rejects an ambiguous or unlisted source. A private stream
+can carry the normal signed pairing even when UDP has never worked.
+It cannot discover a changed address on its own. A member volunteering
+as a relay retains its tunnel-only listener. A Mac control session and
+mobile packet providers do not open this extra listener.
+
+For multiple IPv4 uplinks with packet information, the standalone
+desktop client probes alternative sources on the existing notice cadence.
+Each path needs its own authenticated round trip. During an overdue
+check, the client can send the same sealed records on a verified second
+path, including at most one recent burst. AXIS discards repeats.
+Rebinding an exit socket invalidates proofs tied to the old ports.
+Managed Mac sessions keep the controller's interface restrictions.
+Mobile hosts recheck interface addresses on the existing notice timer
+and accept host notifications. This does not request a cellular route.
 
 ### Constrained UDP paths
 
-Connect checks an active UDP path only when it carries a record larger
-than the 1232-byte handshake budget. A pair of authenticated checks tests
+When traffic exceeds the 1232-byte handshake budget, Connect tests
+the active UDP path and any verified alternative separately. A pair of authenticated checks tests
 that budget and the largest record seen on that path. After two rounds
 where only the smaller check succeeds, Connect can carry a large sealed
 record in two individually authenticated outer datagrams. It only does
@@ -223,8 +246,8 @@ The inner packet, AXIS format and system MTU do not change.
 
 The checks are directional, including on each UDP leg to a member relay.
 Large transfers trigger periodic rechecks. A large reply restores
-single-datagram transport, and a path change clears the observations.
-Smaller writes and idle links do not start measurement. The first
+single-datagram transport. The observations follow the verified path.
+Smaller writes alone do not start measurement. The first
 oversized records may still be lost before the path adapts. Old peers
 keep receiving ordinary records and cannot recover from this limit by
 themselves. This mechanism does not cover paths that cannot carry the
@@ -354,7 +377,10 @@ permissions. A ticket or signed roster cannot install these files.
 
 - `allow-mapping` contains the authorized IPv4 gateway and a positive
   lease duration in seconds, separated by whitespace. The first lease
-  waits for an authenticated UDP observation from a volunteer. This
+  waits for an authenticated UDP observation from a volunteer. A paired
+  volunteer can also return an observation over the existing member
+  tunnel without a working relay stream. A lease may supply a port for
+  encrypted discovery only while its outside address still matches. This
   permits actual temporary gateway changes. Omit it to prohibit them.
 - `allow-turn` contains the owner-operated TURN server IPv4 address,
   port, username and password separated by whitespace. Only allocations

@@ -117,6 +117,8 @@ static inline int protect_outer(int fd, int f) {
 }
 #else
 int outer_socket(int, int);
+extern unsigned uplink;
+int pin_socket(int fd, unsigned link);
 static inline int protect_outer(int fd, int f) { return outer_socket(fd, f); }
 int watch_network(void);
 void network_event(int fd);
