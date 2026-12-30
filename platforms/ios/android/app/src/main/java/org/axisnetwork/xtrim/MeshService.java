@@ -28,6 +28,9 @@ public final class MeshService extends VpnService {
     private Guard guard;
     private boolean wanted, worker, protectedSession;
     private String pinned;
+    static boolean appVisible;
+    private static final int EXIT_NOTICE = 2; // the foreground VPN owns 1
+    private boolean fault, notified;
 
     private static String selection(Context context) {
         return prefs(context).getString("exit", "");
@@ -104,15 +107,58 @@ public final class MeshService extends VpnService {
         return null;
     }
 
+    private PendingIntent openApp() {
+        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+            PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private void clearFault() {
+        fault = notified = false;
+        try { getSystemService(NotificationManager.class).cancel(EXIT_NOTICE); }
+        catch (RuntimeException ignored) {}
+    }
+
+    // Main thread only. Unknown and checking do not end an existing incident.
+    private void exitStatus(List<Map<String, Object>> snapshot) {
+        Object internet = null;
+        if (pinned != null && !pinned.isEmpty()) {
+            for (var peer : snapshot)
+                if (pinned.equals(peer.get("exitId"))) internet = peer.get("internet");
+        }
+        if (internet == null || "online".equals(internet)) {
+            if (fault) clearFault();
+            return;
+        }
+        if (fault || !"offline".equals(internet)) return;
+        fault = true;
+        if (appVisible) return;
+        try {
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (!manager.areNotificationsEnabled()) return;
+            String channel = "exit";
+            manager.createNotificationChannel(new NotificationChannel(channel, "出口提醒",
+                NotificationManager.IMPORTANCE_DEFAULT));
+            if (manager.getNotificationChannel(channel).getImportance() == NotificationManager.IMPORTANCE_NONE) return;
+            manager.notify(EXIT_NOTICE, new Notification.Builder(this, channel)
+                .setSmallIcon(R.drawable.vpn).setContentTitle("Xtrim")
+                .setContentText("当前出口暂时无法上网，点按查看连接状态。")
+                .setContentIntent(openApp()).setAutoCancel(true).build());
+            notified = true;
+        } catch (RuntimeException ignored) {} // The dashboard remains available.
+    }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        clearFault(); // A previous service process may have ended without teardown.
+    }
+
     private void foreground(boolean wifi) {
         String channel = "mesh";
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(channel, "VPN", NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
-            PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(this, channel)
             .setSmallIcon(R.drawable.vpn).setContentTitle("Xtrim VPN")
-            .setContentText("点按查看连接状态和设置").setContentIntent(open).setOngoing(true).build();
+            .setContentText("点按查看连接状态和设置").setContentIntent(openApp()).setOngoing(true).build();
         if (Build.VERSION.SDK_INT < 29) {
             startForeground(1, notification);
             return;
@@ -157,6 +203,7 @@ public final class MeshService extends VpnService {
     void setWanted(boolean connect) {
         wanted = connect;
         if (!connect) {
+            if (fault) clearFault();
             if (worker && !state.equals("stopping")) {
                 state = "stopping";
                 report = null;
@@ -179,6 +226,7 @@ public final class MeshService extends VpnService {
     }
 
     private void finished() {
+        if (fault) clearFault();
         boolean restart = wanted && state.equals("stopping");
         worker = false;
         state = "off";
@@ -228,11 +276,14 @@ public final class MeshService extends VpnService {
     }
 
     private List<Map<String, Object>> peers = new ArrayList<>();
-    private void peer(String ip, String name, int latency, String exit, String subnet, boolean local) {
+    private void peer(String ip, String name, int latency, String exit, String subnet, boolean local,
+                      String path, String internet) {
         Map<String, Object> item = new HashMap<>();
         item.put("ip", ip);
         item.put("name", name);
         item.put("active", latency != 0);
+        if (path != null) item.put("path", path);
+        if (internet != null) item.put("internet", internet);
         if (latency > 0) item.put("rtt", latency);
         if (exit != null) item.put("exitId", exit);
         if (subnet != null) {
@@ -249,10 +300,13 @@ public final class MeshService extends VpnService {
         value.put("rx", rx);
         value.put("tx", tx);
         value.put("time", SystemClock.elapsedRealtime() / 1000.0);
-        value.put("peers", peers);
+        var snapshot = peers;
+        value.put("peers", snapshot);
         peers = new ArrayList<>();
         main.post(() -> {
             if (owner != this || state.equals("stopping")) return;
+            exitStatus(snapshot);
+            if (notified) value.put("notifiedExit", pinned);
             report = value;
             state = "up";
         });

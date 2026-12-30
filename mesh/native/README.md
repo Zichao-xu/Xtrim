@@ -35,7 +35,11 @@ xtrim mesh set-subnet MEMBER_IP 192.168.1.0/24 # or off
   home; a roster cannot set it. Only a signed exit can be chosen, never the
   device itself. IPv4 beyond the members and system DNS then go through the
   exit; IPv6 stays local. The default routes appear after the exit's
-  authenticated pair answers a DNS query through the tunnel. If the
+  authenticated pair answers a DNS query through the tunnel. While waiting
+  for that first answer, member routes stay up and the system's existing
+  internet routes and DNS still apply. After 30 seconds Xtrim reports the
+  delay and keeps trying the same exit at the member notice cadence.
+  Probing stops after installation. If the
   administrator withdraws the role, IPv4 beyond the members stays blocked
   until the device clears or changes its exit.
 - **Subnet.** A signed subnet is a private IPv4 network behind one member,
@@ -69,14 +73,16 @@ subnet only where every member may use that LAN, and keep passwords on the
 router's services. `packages/scripts/gateway-input-lab.sh` checks this with
 the real fw4 in a disposable Linux guest.
 
-**Outer route protection.** While an exit is chosen, Mesh keeps its own outer
-IPv4 sockets on the uplink found before the default routes appear: path
-probes, member relay streams, TCP candidates and MQTT address exchange never
-enter the tunnel, wherever paths move later. This is one rule for every
-platform, applied where Mesh opens a socket (`SO_BINDTODEVICE` on Linux,
-`IP_BOUND_IF` on macOS, `IP_UNICAST_IF` on Windows). ICE is off while an
-exit is chosen, since libjuice owns its sockets. A later change of uplink
-needs a restart.
+**Outer route protection.** With an exit selected, the native binary binds
+outer IPv4 sockets to the uplink before installing the tunnel routes. It
+listens for route and interface changes in the transport loop. After a
+handoff it looks up the underlying default route, rebinds the data socket
+and revalidates paths without changing the selected member, DNS or tunnel.
+It keeps the old binding while no usable replacement exists. Socket binding
+uses `SO_BINDTODEVICE` on Linux, `IP_BOUND_IF` on macOS and `IP_UNICAST_IF`
+on Windows. ICE stays off with an exit selected because libjuice owns its
+sockets. This watcher belongs to the standalone binary. Embedded hosts
+share the retry and proof logic but supply their own system integration.
 
 ## Additional paths
 

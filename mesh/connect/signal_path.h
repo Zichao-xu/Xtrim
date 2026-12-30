@@ -13,7 +13,7 @@ typedef struct {
 } Publication;
 _Static_assert(sizeof(Publication) - 2 < 128, "one-byte MQTT length");
 typedef struct {
-    int peer, fd, state, role, sent, used, received;
+    int peer, fd, state, role, sent, used, received, answering;
     int64_t end, publish;
     uint64_t ticket_expiry;
     uint8_t challenge[16], echo[16];
@@ -61,8 +61,7 @@ static int hint_box(Channel *bus, HintBox *box, HintMessage *hint, int seal) {
 static void channel_start(Addr a, int peer, const uint8_t secret[32], int role, int64_t end, uint64_t ticket_expiry) {
     int fd = nonblock(socket(AF_INET, SOCK_STREAM, 0));
     if (fd < 0) return;
-    protect(fd, 0);
-    if (connect(fd, &a.sa, addrsize(0)) && !socket_connecting()) {
+    if (!protect(fd, 0) || (connect(fd, &a.sa, addrsize(0)) && !socket_connecting())) {
         socket_close(fd);
         return;
     }
@@ -146,6 +145,12 @@ static int channel_tick(Channel *bus, const HintMessage *local, HintMessage *rem
             if (stamp != bus->ticket_expiry || current >= stamp) return 0;
         } else {
             if (stamp) return 0;
+            // Answer the first authenticated peer message on the next tick.
+            // Further messages cannot reset the normal publication cadence.
+            if (!bus->answering) {
+                bus->answering = 1;
+                bus->publish = 0;
+            }
             memcpy(bus->echo, p.box.salt, 16);
             if (axis_ct_compare(msg.v6, bus->challenge, 16)) return 0;
             // Leave two opportunities to echo the peer's challenge.

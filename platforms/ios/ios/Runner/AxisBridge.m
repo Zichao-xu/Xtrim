@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #import <Flutter/Flutter.h>
+#import <UserNotifications/UserNotifications.h>
 #import "../../../../mesh/ios/AxisStatus.h"
 #import "Guard.h"
 
 @interface AxisBridge : NSObject <FlutterPlugin>
 @property(nonatomic,strong) NETunnelProviderManager *manager;
+@property(nonatomic,strong) NETunnelProviderSession *visibleSession;
+@property(nonatomic) BOOL requestedAlerts;
 @end
 
 void AxisRegister(NSObject<FlutterPluginRegistrar> *registrar) {
@@ -38,10 +41,25 @@ static FlutterError *failure(NSString *code) {
     }];
     [NSNotificationCenter.defaultCenter addObserver:bridge selector:@selector(invalidate:)
         name:NEVPNConfigurationChangeNotification object:nil];
+    for (NSString *event in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification])
+        [NSNotificationCenter.defaultCenter addObserver:bridge selector:@selector(visibility:) name:event object:nil];
 }
 
 - (void)invalidate:(NSNotification *)notification {
     self.manager = nil;
+}
+
+// The extension cannot inspect UIApplication. Send just the presentation state
+// over the system's app-to-provider channel, never via a shared preferences file.
+- (void)visibility:(NSNotification *)note {
+    BOOL active = UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+                  ![note.name isEqual:UIApplicationWillResignActiveNotification];
+    NETunnelProviderSession *session = active ? (id)self.manager.connection : self.visibleSession;
+    if (session.status != NEVPNStatusConnected) { self.visibleSession = nil; return; }
+    if (active && self.visibleSession == session) return;
+    NSData *message = [(active ? @"visible" : @"hidden") dataUsingEncoding:NSUTF8StringEncoding];
+    BOOL sent = [session sendProviderMessage:message returnError:NULL responseHandler:nil];
+    self.visibleSession = active && sent ? session : nil;
 }
 
 - (void)status:(FlutterResult)result {
@@ -68,7 +86,22 @@ static FlutterError *failure(NSString *code) {
     } mutableCopy];
     [base addEntriesFromDictionary:guardState(self.manager.enabled, self.manager.onDemandEnabled,
                                               purityRequested(protocol))];
+    [self visibility:nil];
     if (![state isEqual:@"up"]) return result(base);
+    if (!self.requestedAlerts && [base[@"selected"] length] &&
+        UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+        self.requestedAlerts = YES;
+        UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+        [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+            if (settings.authorizationStatus != UNAuthorizationStatusNotDetermined) return;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+                    session.status == NEVPNStatusConnected && session == self.manager.connection)
+                    [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert
+                        completionHandler:^(BOOL granted, NSError *error) {}];
+            });
+        }];
+    }
     NSDictionary *config = protocol.providerConfiguration;
     if (!config[@"key"]) {
         base[@"reconnect"] = @YES;

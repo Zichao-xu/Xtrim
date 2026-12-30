@@ -5,6 +5,7 @@
 #include "axis/allowedips.h"
 #include "flow.h"
 #include "inner.h"
+#include "exit_check.h"
 #include "capacity.h"
 #include "ulink.h"
 #include <setjmp.h>
@@ -16,6 +17,8 @@ static axis_device dev;
 static axis_aip allowed;
 static int udp_fd = -1, dirty;
 static uint64_t received, reported;
+static ExitCheck internet;
+static int selected_member = -1;
 static axis_load gate;
 static atomic_int stopped, used;
 static jmp_buf failed;
@@ -96,6 +99,8 @@ static void allow(int i, axis_dpeer *peer) {
 static void rebuild_allowed(void) {
     axis_aip_free(&allowed);
     int exit_id=gateway();
+    if (selected_member != exit_id) internet = (ExitCheck){0};
+    selected_member = exit_id;
     // Reserve even unpaired members. A default route must never own their addresses.
     if (exit_id>=0)
         for (int i=0;i<network->count;i++) allow(i,NULL);
@@ -143,13 +148,13 @@ static void links_run(void) {
     for (size_t i=0;i<dev.npeers;i++)
         if (links[i].wake && links[i].wake<=now && !dev.peers[i].removed) link_run(dev.peers+i);
 }
-static void outgoing_ip(uint8_t *buf, size_t n) {
+static int outgoing_ip(uint8_t *buf, size_t n) {
     axis_dpeer *peer = axis_aip_lookup(&allowed,buf+AXIS_HDR_LEN,n,0);
-    if (!peer) return;
+    if (!peer) return 0;
     axis_out out;
     axis_keypair *kp = axis_device_tx(&dev,peer,now_ns(),&out);
     emit(NULL,&out);
-    if (!kp) return;
+    if (!kp) return 0;
     if (ul_on() && ul_takes(buf+AXIS_HDR_LEN,n)) {
         kl *l = ul_get(links+(peer-dev.peers),peer->hs.pub);
         int ready = l ? kl_ready(l,now_ns()) : 0;
@@ -158,28 +163,30 @@ static void outgoing_ip(uint8_t *buf, size_t n) {
             axis_keypair_put(kp);
             kl_put(l,now_ns(),buf+AXIS_HDR_LEN,n); // refused: the queue is full
             link_run(peer);
-            return;
+            return 1;
         }
     }
     axis_buf b = {buf,n,n+AXIS_OVERHEAD};
     axis_endpoint primary, secondary;
-    if (axis_device_paths(&dev,peer,0,&primary,&secondary) && axis_seal_batch(kp,&b,1)) {
+    int sent = axis_device_paths(&dev,peer,0,&primary,&secondary) && axis_seal_batch(kp,&b,1);
+    if (sent) {
         transmit(&primary,buf,b.len);
     }
     axis_keypair_put(kp);
+    return sent;
 }
 
 static uint32_t local_ip(void) { return inet_addr(network->nodes[local_id].ip); }
 static void put16(uint8_t *p, uint16_t v) { v=htons(v); memcpy(p,&v,2); }
 static uint16_t get16(const uint8_t *p) { uint16_t v; memcpy(&v,p,2); return ntohs(v); }
 
-// RFC 791 header and RFC 768 IPv4 UDP without optional checksum. The
-// complete datagram is authenticated by AXIS, then by signed roster sync.
-void flow_notice(struct in_addr dest, const void *data, size_t n) {
+// Both notices and checks must cross the encrypted tunnel. Provider
+// sockets bypass the VPN, so an ordinary socket would test the wrong path.
+static int inner_udp(struct in_addr dest, uint16_t port, const void *data, size_t n, int check) {
     uint8_t buf[FLOW_MTU+AXIS_OVERHEAD]={0}, *ip=buf+AXIS_HDR_LEN;
     CHECK(n+28<=FLOW_MTU,"oversize membership notice");
     ip[0]=0x45;
-    ip[8]=1; // host route only
+    ip[8]=check ? 64 : 1;
     ip[9]=IPPROTO_UDP;
     put16(ip+2,n+28);
     uint32_t src=local_ip();
@@ -190,10 +197,33 @@ void flow_notice(struct in_addr dest, const void *data, size_t n) {
     while (sum>>16) sum=(sum&65535)+(sum>>16);
     put16(ip+10,~sum);
     put16(ip+20,SYNC_PORT);
-    put16(ip+22,SYNC_PORT);
+    put16(ip+22,port);
     put16(ip+24,n+8);
     memcpy(ip+28,data,n);
-    outgoing_ip(buf,n+28);
+    if (check) {
+        axis_dpeer *peer = axis_aip_lookup(&allowed,ip,n+28,0);
+        if (!peer || selected_member < 0 || memcmp(peer->hs.pub,members[selected_member].key,32)) return 0;
+    }
+    return outgoing_ip(buf,n+28);
+}
+void flow_notice(struct in_addr dest, const void *data, size_t n) {
+    inner_udp(dest,SYNC_PORT,data,n,0);
+}
+static int send_check(Addr *to, const uint8_t *data, size_t n) {
+    return inner_udp(to->v4.sin_addr,ntohs(to->v4.sin_port),data,n,1);
+}
+static int external(const uint8_t *bytes) {
+    Addr a = {.v4.sin_family=AF_INET};
+    memcpy(ipbytes(&a),bytes,4);
+    return public_ipv4(&a);
+}
+static int internet_request(const uint8_t *ip, size_t n) {
+    if (selected_member < 0 || n < 20 || ip[0] >> 4 != 4) return 0;
+    if (external(ip+16)) return 1;
+    // The selected member is also the resolver. Ignore other LAN traffic.
+    uint32_t resolver=inet_addr(network->nodes[selected_member].ip);
+    return n>=28 && ip[0]==0x45 && ip[9]==IPPROTO_UDP && get16(ip+22)==53 &&
+           !memcmp(ip+16,&resolver,4);
 }
 static const uint8_t *notice_ip;
 int flow_read_notice(struct sockaddr_in *from, void *data, size_t cap) {
@@ -215,7 +245,22 @@ static void incoming_ip(uint8_t *ip,size_t n) {
         notice_ip=ip;
         roster_receive();
         notice_ip=NULL;
-    } else if (write(io.fd,ip,n)==(ssize_t)n) received+=n;
+    } else {
+        if (selected_member >= 0 && external(ip+12)) {
+            if (n >= 28 && ip[0]==0x45 && ip[9]==IPPROTO_UDP && !(get16(ip+6)&0x3fff) &&
+                get16(ip+22)==SYNC_PORT && get16(ip+24)==n-20) {
+                Addr from = {.v4.sin_family=AF_INET};
+                memcpy(ipbytes(&from),ip+12,4);
+                memcpy(port(&from),ip+20,2);
+                exit_response(&internet,now,&from,ip+28,n-28);
+                return;
+            }
+            // A real return packet authenticated by the selected exit
+            // supersedes observer traffic. ICMP errors prove no such thing.
+            if (ip[9]==IPPROTO_TCP || ip[9]==IPPROTO_UDP) exit_success(&internet,now);
+        }
+        if (write(io.fd,ip,n)==(ssize_t)n) received+=n;
+    }
 }
 
 // What a link hands up. A roster notice may remove the very peer whose link is
@@ -274,12 +319,15 @@ static void report(void) {
     FlowMember list[SLOTS]={0};
     int n=0;
     uint64_t t=now_ns();
+    if (dirty) rebuild_allowed();
     const char *self=network->nodes[local_id].ip;
     for (int i=0;i<network->count;i++) {
         if (i==local_id) continue;
         FlowMember *m=list+n++;
         m->ip=network->nodes[i].ip;
         m->name=member_name(i);
+        int path = member_path(i);
+        m->path = path_label(path);
         if (!strcmp(network->info[i].role,"exit")) m->exit=network->nodes[i].key;
         if (strcmp(network->info[i].subnet,"-")) {
             m->subnet=network->info[i].subnet;
@@ -291,10 +339,12 @@ static void report(void) {
                 t-p->last_rx_data_ns < PATH_LEASE_MS*1000000ULL && !memcmp(p->hs.pub,members[i].key,32))
                 m->active=flow_latency(i);
         }
+        if (i == selected_member)
+            m->internet = internet_label(m->active && (path==PATH_DIRECT || path==PATH_RELAY)
+                                         ? internet.state : INTERNET_UNKNOWN);
     }
     if (dirty) {
-        rebuild_allowed();
-        int id=gateway();
+        int id=selected_member;
         // Keep the default route captured after revocation, without an AXIS next hop.
         const char *dns=id>=0 ? network->nodes[id].ip : io.selected ? self : NULL;
         CHECK(io.routes(self,list,n,dns),"route update failed");
@@ -305,6 +355,11 @@ static void report(void) {
 }
 int running(void) {
     if (flow_stopping()) return 0;
+    if (selected_member >= 0 && !dirty) {
+        int path = member_path(selected_member);
+        exit_check(&internet,now,path == PATH_DIRECT || path == PATH_RELAY ?
+                   member_seen(selected_member) : 0,send_check);
+    }
     if (dirty || now_ns()-reported>=1000000000) report();
     axis_device_tick(&dev,now_ns(),emit,NULL);
     links_run();
@@ -326,7 +381,13 @@ int running(void) {
         // must never feed its own outer datagrams back into the tunnel.
         if (udp[0]>=0 && n>=28 && ip[0]==0x45 && ip[9]==IPPROTO_UDP &&
             !(get16(ip+6)&0x1fff) && get16(ip+20)==HUB_PORT) continue;
-        if (n>0 && n<=FLOW_MTU) outgoing_ip(buf,n);
+        if (n>0 && n<=FLOW_MTU) {
+            if (!internet.demand && !internet.round && now>=internet.next && internet_request(ip,n)) {
+                internet.demand=1;
+                internet.next=now+RETRY_MS; // give the application reply first chance
+            }
+            outgoing_ip(buf,n);
+        }
     }
     return 1;
 }
@@ -347,6 +408,8 @@ int flow_run(PacketFlow callbacks,const char *home,const char *invitation) {
     close(io.fd);
     udp_fd = -1;
     received = reported = dirty = 0;
+    internet = (ExitCheck){0};
+    selected_member = -1;
     int rc = atomic_exchange(&stopped,0) ? 0 : -1;
     atomic_store(&used,0);
     return rc;

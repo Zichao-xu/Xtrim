@@ -61,11 +61,17 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   Service get service => widget.service;
+  final _network = GlobalKey<_NetworkPageState>();
+  (String, String)? _reported;
+  DialogRoute<void>? _alert;
 
   @override
   void initState() {
     super.initState();
     service.addListener(_changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkExit();
+    });
     service.host.setMethodCallHandler((call) async {
       if (call.method == 'toggle' && service.ready && service.status!.joined) await service.toggle();
     });
@@ -81,6 +87,7 @@ class _HomeState extends State<Home> {
   void _changed() {
     setState(() {});
     final s = service.status;
+    _checkExit();
     if (!service.ready) Navigator.of(context).popUntil((route) => route.isFirst);
     final ready = service.ready && s!.joined;
     service.menu({
@@ -89,7 +96,7 @@ class _HomeState extends State<Home> {
           ? _retryTitle
           : service.unknown
           ? t('请更新 Xtrim', 'Update Xtrim')
-          : ready ? stateText(s) : t('Xtrim 还没有设置', 'Xtrim is not set up'),
+          : ready ? stateText(s, service.target) : t('Xtrim 还没有设置', 'Xtrim is not set up'),
       if (ready) 'toggle': s.running ? t('断开连接', 'Disconnect') : t('连接网络', 'Connect'),
       'copy': t('点一下设备，复制它的地址', 'Click a device to copy its address'),
       'devices': [
@@ -98,6 +105,59 @@ class _HomeState extends State<Home> {
       ],
       'open': t('打开 Xtrim', 'Open Xtrim'),
       'quit': t('退出（网络保持连接）', 'Quit (stays connected)'),
+    });
+  }
+
+  // One warning per confirmed outage. A missing reading cannot prove
+  // recovery. Keep other dialogs and active invitations intact.
+  void _checkExit() {
+    final s = service.ready ? service.status : null;
+    final exit = s != null && s.connected ? s.gateway : null;
+    final key = exit == null ? null : (s!.network, exit.id);
+    if (_reported != null && (service.managedElsewhere || !service.installed ||
+        s != null && (key != _reported || exit?.internet == 'online'))) {
+      _reported = null;
+      final old = _alert;
+      if (old != null && old.isActive) old.navigator?.removeRoute(old);
+      _alert = null;
+      service.host.invokeMethod<void>('clearExitAlert').ignore();
+    }
+    if (key == null || key == _reported || service.busy || service.target != null ||
+        exit!.internet != 'offline') {
+      return;
+    }
+    _reported = key;
+    final body = t('出口设备已连接，但暂时无法上网。你可以等待恢复，或手动选择其他出口。',
+        'The exit device is connected but has no internet access. Wait for it to recover or choose another exit.');
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      service.host.invokeMethod<void>('exitAlert', {'title': _exitProblem, 'body': body}).ignore();
+      return;
+    }
+    final inNetwork = ModalRoute.of(context)?.isCurrent == true;
+    final route = _alert = DialogRoute<void>(
+      context: context,
+      builder: (ctx) => Sheet(
+        title: _exitProblem,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(body),
+            if (inNetwork) ...[
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _network.currentState?._go(null, exits: true);
+                },
+                child: Text(t('查看出口', 'View exits')),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    Navigator.of(context).push(route).whenComplete(() {
+      if (_alert == route) _alert = null;
     });
   }
 
@@ -136,7 +196,7 @@ class _HomeState extends State<Home> {
         ? const OldAppPage()
         : !joined
         ? StartPage(service: service)
-        : NetworkPage(service: service);
+        : NetworkPage(key: _network, service: service);
   }
 }
 
@@ -150,12 +210,38 @@ String stateText(Status s, [bool? target]) {
   final others = s.devices.where((d) => !d.self);
   if (!s.running) return t('未连接', 'Not connected');
   if (!s.connected) return t('连接中', 'Connecting');
-  if (s.exit.isNotEmpty && !others.any((d) => isExit(s, d) && d.online)) return t('等待出口', 'Waiting for exit');
+  final exit = s.gateway;
+  if (exit?.internet == 'offline') return _exitProblem;
+  if (exit?.path == 'recovering') return t('正在恢复出口连接', 'Reconnecting to exit');
+  if (s.exit.isNotEmpty && exit?.online != true) return t('等待出口', 'Waiting for exit');
+  if (!others.any((d) => d.online) && others.any((d) => d.path == 'recovering')) {
+    return t('正在恢复连接', 'Reconnecting');
+  }
   if (others.isNotEmpty && !others.any((d) => d.online)) return t('等待其他设备', 'Waiting for devices');
   return t('已连接', 'Connected');
 }
 
-bool isExit(Status s, Device d) => d.canExit && !d.self && s.exit.isNotEmpty && (s.exit == d.id || s.exit == d.ip);
+bool isExit(Status s, Device d) => s.gateway == d;
+
+String get _exitProblem => t('出口无法上网', 'Exit has no internet access');
+
+String _pathLabel(Device d) => switch (d.path) {
+  'direct' => t('直连', 'Direct'),
+  'relay' => t('中继', 'Relayed'),
+  'recovering' => t('恢复中', 'Retrying'),
+  'unknown' => t('待确认', 'Unknown'),
+  _ => d.online ? t('已连接', 'Connected') : t('等待连接', 'Waiting'),
+};
+
+String _exitNote(Device d) {
+  if (d.path == 'recovering') return t('正在恢复与出口设备的连接。', 'Reconnecting to the exit device.');
+  return switch (d.internet) {
+    'online' => t('此出口可以上网。', 'This exit has internet access.'),
+    'offline' => t('出口设备已连接，但暂时无法上网。', 'The exit is connected but has no internet access.'),
+    'checking' => t('正在确认出口能否上网。', 'Checking internet access through this exit.'),
+    _ => t('暂时无法确认此出口能否上网。', 'Internet access through this exit is unconfirmed.'),
+  };
+}
 
 /// Runs an action and explains a failure in plain words. The program's own message is one click away.
 Future<bool> attempt(BuildContext context, Future<Result> action, [String? problem]) async {
@@ -515,9 +601,9 @@ class _NetworkPageState extends State<NetworkPage> {
           value: d.self
               ? t('本机', 'This Mac')
               : isExit(s, d)
-              ? t('出口节点', 'Exit')
-              : !d.online
-              ? t('离线', 'Offline')
+              ? d.path == null ? t('出口节点', 'Exit') : "${t('出口', 'Exit')}\n${_pathLabel(d)}"
+              : d.path != null || !d.online
+              ? _pathLabel(d)
               : d.milliseconds == null
               ? ''
               : '${d.milliseconds!.round()} ms',
@@ -534,7 +620,7 @@ class _NetworkPageState extends State<NetworkPage> {
   }
 
   Widget _selfPane(Status s, Device self) {
-    final exit = s.devices.where((d) => isExit(s, d)).firstOrNull;
+    final exit = s.gateway;
     return Frame(
       shot: Shot.home,
       side: _side(s),
@@ -542,6 +628,8 @@ class _NetworkPageState extends State<NetworkPage> {
       heading: Place(nameOf(service, self), state: t('本机', 'This Mac')),
       tools: _gear,
       lead: Rates((t('接收', 'In'), t('发送', 'Out')), down: service.rate?.down, up: service.rate?.up),
+      note: exit?.path == null ? '' : _exitNote(exit!),
+      warn: exit?.internet == 'offline',
       plate: Plate(t('出口节点', 'Exit'), value: _exitName(s, exit), onTap: () => _go(null, exits: true)),
       rows: [..._notice(), CopyLine(label: t('网络地址', 'Address'), value: self.ip)],
     );
@@ -555,15 +643,16 @@ class _NetworkPageState extends State<NetworkPage> {
 
   Widget _exitPane(Status s) {
     final all = s.devices.where((d) => d.canExit && !d.self).toList();
-    final exit = all.where((d) => isExit(s, d)).firstOrNull;
+    final exit = s.gateway;
     return Frame(
       shot: Shot.out,
       side: _side(s),
       bar: _bar(s),
       heading: Place(t('出口节点', 'Exit'), back: true, onBack: () => _go(null)),
       tools: _gear,
-      lead: Lead(s.exit.isEmpty ? t('不使用', 'None') : _exitName(s, exit), label: t('当前出口', 'Exit in use')),
-      note: exit == null ? '' : t('这台 Mac 正通过该设备上网。', 'This Mac reaches the internet through it.'),
+      lead: Lead(s.exit.isEmpty ? t('不使用', 'None') : _exitName(s, exit), label: t('当前出口', 'Selected exit')),
+      note: exit == null ? '' : _exitNote(exit),
+      warn: exit?.internet == 'offline',
       plate: Plate(
         t('不使用出口', 'No exit'),
         quiet: s.exit.isEmpty,
@@ -579,10 +668,8 @@ class _NetworkPageState extends State<NetworkPage> {
             mark: d.online,
             on: !service.busy && (d.online || isExit(s, d)),
             value: isExit(s, d)
-                ? t('使用中', 'In use')
-                : d.online
-                ? ''
-                : t('离线', 'Offline'),
+                ? d.path == null ? t('使用中', 'In use') : t('已选择', 'Selected')
+                : _pathLabel(d),
             icon: isExit(s, d) ? Icons.check_rounded : null,
             onTap: isExit(s, d) ? null : () => _exit(s, d),
           ),
@@ -610,12 +697,14 @@ class _NetworkPageState extends State<NetworkPage> {
       heading: Place(nameOf(service, d), state: ms == null ? '' : deviceState(s, d)),
       tools: _gear,
       lead: ms == null ? Lead(deviceState(s, d)) : Lead('${ms.round()}', label: t('往返延迟', 'Round trip'), unit: t('毫秒', 'ms')),
+      note: used ? _exitNote(d) : '',
+      warn: used && d.internet == 'offline',
       plate: CopyPlate(key: ValueKey(d.id), label: t('网络地址', 'Address'), value: d.ip),
       rows: [
         if (d.canExit)
           Line(
             used ? t('停用出口', 'Stop using this exit') : t('设为出口节点', 'Use as exit'),
-            text: used ? t('这台 Mac 正通过该设备上网。', 'This Mac reaches the internet through it.') : t('这台 Mac 将通过该设备上网。', 'This Mac will reach the internet through it.'),
+            text: used ? '' : t('这台 Mac 将通过该设备上网。', 'This Mac will reach the internet through it.'),
             icon: Icons.arrow_forward_rounded,
             on: !service.busy && (used || d.online),
             onTap: () => _exit(s, d),
@@ -627,12 +716,12 @@ class _NetworkPageState extends State<NetworkPage> {
                 ? t('当前网络也用这个网段，因此直接走本地网络。如果不在家，请换用其他网络再访问。', 'The current network uses the same range, so traffic stays local. If you are away from home, switch to another network.')
                 : d.online
                 ? t('可直接输入这个网段里设备的局域网 IP 访问。', 'Reach devices there by their local IP address.')
-                : t('这台设备上线后，可直接输入局域网 IP 访问。', 'Once this device is online, reach devices there by their local IP address.'),
+                : t('连接恢复后，可直接输入局域网 IP 访问。', 'When connected, reach devices there by their local IP address.'),
             value: d.subnetLocal
                 ? t('走本地', 'Local')
                 : d.online
                 ? t('可访问', 'Reachable')
-                : t('离线', 'Offline'),
+                : _pathLabel(d),
           ),
         if (d.peer != null) ...[
           Line(t('已接收', 'Received'), value: _size(d.received)),
@@ -645,11 +734,9 @@ class _NetworkPageState extends State<NetworkPage> {
   }
 }
 
-String deviceState(Status s, Device d) => !d.online
-    ? t('未连接', 'Not connected')
-    : isExit(s, d)
-    ? t('出口节点', 'Exit')
-    : t('已连接', 'Connected');
+String deviceState(Status s, Device d) => isExit(s, d)
+    ? t('出口 · ${_pathLabel(d)}', 'Exit · ${_pathLabel(d)}')
+    : _pathLabel(d);
 
 Future<void> rename(BuildContext context, Service service, Device device) async {
   final name = await showSheet<String>(context, t('设备名称', 'Device name'), (_) => NameForm(name: service.nameOf(device) ?? ''));

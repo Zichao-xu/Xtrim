@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #define _GNU_SOURCE
 #include "transport.h"
+#include "live_status.h"
 #include "axis_kif.h"
 #ifdef __linux__
 #include <axis/rtnl.h>
@@ -427,10 +428,16 @@ void start_tunnel(const Card *self, const char *priv) {
         launch(self, priv);
 }
 static void exit_tick(void);
+#ifndef _WIN32
+static void status_tick(void);
+#endif
 int running(void) {
     if (stopping)
         return 0;
     exit_tick();
+#ifndef _WIN32
+    status_tick();
+#endif
 #ifdef _WIN32
     if (!engine || alive()) return 1;
     DWORD code;
@@ -447,15 +454,13 @@ void exit_dns(const char *address, const char *device);
 #elif defined(__linux__)
 #include "linux_exit.h"
 #endif
-// Outer route protection, once for every platform: with an exit selected, Mesh's own outer IPv4
-// sockets stay on the uplink found before the default routes, wherever paths move later.
+// Source lookup is safe only before installing tunnel routes.
 static unsigned uplink;
-static char uplink_name[IFNAMSIZ];
 static void find_uplink(void) {
     Hints h;
     gather_hints(&h);
     struct ifaddrs *list;
-    CHECK(!getifaddrs(&list), "cannot list interfaces");
+    if (getifaddrs(&list)) return;
     for (struct ifaddrs *it = list; it; it = it->ifa_next)
         if (it->ifa_addr && it->ifa_addr->sa_family == AF_INET &&
             !memcmp(&((struct sockaddr_in *)it->ifa_addr)->sin_addr, h.v4, 4)) {
@@ -464,27 +469,34 @@ static void find_uplink(void) {
 #else
             uplink = if_nametoindex(it->ifa_name);
 #endif
-            snprintf(uplink_name, sizeof uplink_name, "%s", it->ifa_name);
         }
     freeifaddrs(list);
-    CHECK(uplink, "an exit needs an IPv4 uplink");
 }
-void outer_socket(int fd, int f) {
-    if (fd < 0 || f || !options.selected) return;
-    if (!uplink) find_uplink();
+static int pin_socket(int fd, unsigned link) {
+    if (!link) return 0;
 #ifdef _WIN32
-    DWORD index = htonl(uplink);
-    CHECK(!setsockopt(fd, IPPROTO_IP, IP_UNICAST_IF, (const char *)&index, sizeof index), "cannot keep the uplink");
+    DWORD index = htonl(link);
+    return !setsockopt(fd, IPPROTO_IP, IP_UNICAST_IF, (const char *)&index, sizeof index);
 #elif defined(__APPLE__)
-    CHECK(!setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &uplink, sizeof uplink), "cannot keep the uplink");
+    return !setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &link, sizeof link);
 #else
-    CHECK(!setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, uplink_name, strlen(uplink_name) + 1), "cannot keep the uplink");
+    char name[IFNAMSIZ];
+    return if_indextoname(link, name) && strcmp(name, device) &&
+        !setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, name, strlen(name) + 1);
 #endif
 }
+int outer_socket(int fd, int f) {
+    if (fd < 0) return 0;
+    if (f || !options.selected) return 1;
+    if (!uplink && !*device) find_uplink();
+    return pin_socket(fd, uplink);
+}
+#include "uplink.h"
 // Member host routes, then the signed subnets. The default routes wait
 // for the exit's first authenticated pair and its DNS answer (exit_tick).
 void routes(const Policy *p, int me, char *private_seed) {
     exit_gateway = exit_member(p, me, options.selected);
+    CHECK(!options.selected || udp[0] >= 0, "cannot bind the Mesh uplink");
 #ifndef _WIN32
     CHECK(!geteuid(), "connect requires root");
 #endif
@@ -515,7 +527,66 @@ void routes(const Policy *p, int me, char *private_seed) {
 }
 // The exit's default routes and DNS, once its pair answers a DNS query through the tunnel.
 // Non-blocking: Mesh forwards that query itself.
-static struct { int fd, tries, done; int64_t next; unsigned char q[17]; } dns = {.fd = -1};
+static struct { int fd, done; int64_t next, warn; unsigned char q[17]; } dns = {.fd = -1};
+#ifndef _WIN32
+static int live_fd = -1, check_fd = -1;
+static LiveStatus published;
+static ExitCheck internet;
+static int64_t update_at;
+static void close_status(void) {
+    if (live_fd >= 0) {
+        unlink(live_file);
+        close(live_fd);
+    }
+    if (check_fd >= 0) close(check_fd);
+}
+static int send_check(Addr *to, const uint8_t *data, size_t n) {
+    if (check_fd < 0) check_fd = tunnel_datagram(device);
+    return check_fd >= 0 && sendto(check_fd, data, n, 0, &to->sa, addrsize(0)) == (ssize_t)n;
+}
+void exit_traffic(int i, size_t bytes) {
+    // Desktop Mesh sees sealed lengths, not payloads. Exclude keepalives,
+    // our checks and ordinary roster heartbeats, even with a host name.
+    if (i == exit_gateway && dns.done && !internet.round && now >= internet.next &&
+        bytes > 28 + 47 + sizeof network->info[0].name) internet.demand = 1;
+}
+static void status_tick(void) {
+    if (!network || now < update_at) return;
+    update_at = now + RETRY_MS;
+    LiveStatus s = {0};
+    memcpy(s.network, digest, sizeof s.network);
+    memcpy(s.revision, network->version, sizeof s.revision);
+    for (int i = 0; i < network->count; i++)
+        if (i != local_id) s.path[i] = member_path(i);
+    int target = exit_gateway;
+    if (target >= 0) memcpy(s.selected, network->nodes[target].key, sizeof s.selected);
+    if (memcmp(s.selected, published.selected, sizeof s.selected) ||
+        memcmp(s.revision, published.revision, sizeof s.revision)) internet = (ExitCheck){0};
+    if (target >= 0 && dns.done &&
+        (s.path[target] == PATH_DIRECT || s.path[target] == PATH_RELAY)) {
+        for (int j = 0; check_fd >= 0 && j < WINDOW; j++) {
+            uint8_t buf[512];
+            Addr src = {0};
+            socklen_t len = sizeof src.v4;
+            ssize_t n = recvfrom(check_fd, buf, sizeof buf, 0, &src.sa, &len);
+            if (n < 0 || exit_response(&internet, now, &src, buf, n)) break;
+        }
+        exit_check(&internet, now, member_seen(target), send_check);
+        s.internet = internet.state;
+    } else internet = (ExitCheck){0};
+    if (!internet.round && check_fd >= 0) { close(check_fd); check_fd = -1; }
+    if (live_fd < 0) {
+        unlink(live_file);
+        int fd = open(live_file, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        if (fd < 0) return;
+        if (flock(fd, LOCK_EX | LOCK_NB)) { close(fd); return; }
+        live_fd = fd;
+        atexit(close_status);
+    }
+    if (memcmp(&s, &published, sizeof s) && pwrite(live_fd, &s, sizeof s, 0) == sizeof s)
+        published = s;
+}
+#endif
 static void exit_tick(void) {
     if (exit_gateway < 0 || dns.done || !has_pair(exit_gateway) || millis() < dns.next) return;
     const char *ip = network->nodes[exit_gateway].ip;
@@ -545,9 +616,17 @@ static void exit_tick(void) {
         return;
     }
     if (dns.fd >= 0) socket_close(dns.fd);
-    CHECK(dns.tries++ < 30, "exit DNS unavailable; check the gateway service and version");
+    // A slow resolver on the chosen gateway must not tear down working
+    // member routes. After the original 30 s startup window, back off to
+    // the member notice cadence. A successful answer ends all probes.
+    int64_t t = millis();
+    if (!dns.warn) dns.warn = t + 2 * PATH_LEASE_MS;
+    if (dns.warn > 0 && t >= dns.warn) {
+        fprintf(stderr, "Waiting for the selected exit's DNS; member routes remain active\n");
+        dns.warn = -1;
+    }
     dns.fd = dns_probe(ip, device, standard, dns.q);
-    dns.next = millis() + 1000;
+    dns.next = t + (dns.warn < 0 ? NOTICE_MS : 1000);
 }
 
 #endif

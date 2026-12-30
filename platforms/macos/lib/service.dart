@@ -24,6 +24,23 @@ class Device {
   String? get subnet => member['subnet'] == '-' ? null : member['subnet'] as String?;
   bool get subnetLocal => member['subnetLocal'] == true;
 
+  /// A missing path means an older service. An explicit unknown supersedes
+  /// even a recent engine handshake, which can belong to a local bridge.
+  String? get path => !member.containsKey('path') ? null : switch (member['path']) {
+    'direct' => 'direct',
+    'relay' => 'relay',
+    'recovering' => 'recovering',
+    _ => 'unknown',
+  };
+
+  bool get reachable => path == 'direct' || path == 'relay';
+  String get internet => !reachable ? 'unknown' : switch (member['internet']) {
+    'online' => 'online',
+    'offline' => 'offline',
+    'checking' => 'checking',
+    _ => 'unknown',
+  };
+
   Map<String, dynamic>? get _path => (peer?['paths'] as List? ?? [])
       .cast<Map<String, dynamic>>()
       .where((p) => p['state'] == 'up')
@@ -31,6 +48,7 @@ class Device {
 
   /// A working path, or a handshake within the engine's three-minute session life.
   bool get online {
+    if (path != null) return reachable;
     final last = peer?['last_handshake_time_sec'] as int? ?? 0;
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     return _path != null || (last > 0 && now - last < 180);
@@ -63,6 +81,8 @@ class Status {
 
   late final List<Device> devices = _devices();
   Device? get self => devices.where((d) => d.self).firstOrNull;
+  late final Device? gateway = devices.where((d) =>
+      !d.self && d.canExit && exit.isNotEmpty && (exit == d.id || exit == d.ip)).firstOrNull;
   bool get connected => running && _tunnel != null;
   // A session owns the network before the interface exists. Older services
   // can only report the matching address once the tunnel has appeared.

@@ -10,8 +10,10 @@ for file in ./*.go go.mod ../mesh/native/*.go; do
 done
 # Hosts may depend on the Mesh entry points. Shared native code must be
 # buildable without the desktop command or an application's source tree.
+set -- ../mesh/native/deps.sh
+if [ -f ../mesh/ios/packet-flow.sh ]; then set -- "$@" ../mesh/ios/packet-flow.sh; fi
 if grep -nE '#[[:space:]]*include.*(cli|platforms)/' ../mesh/native/*.[ch] ../mesh/connect/*.[ch] ||
-   grep -nE 'cli/|exit_dns[.]c' ../mesh/native/deps.sh ../mesh/ios/packet-flow.sh; then
+   grep -nE 'cli/|exit_dns[.]c' "$@"; then
     echo "Host dependency in shared Mesh sources" >&2
     exit 1
 fi

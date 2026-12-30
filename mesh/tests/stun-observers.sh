@@ -26,6 +26,10 @@ static void randombytes(uint8_t *b, size_t n) { memset(b, 7, n); }
 static void tag(uint8_t *out, int peer, const uint8_t *b, size_t n) { memset(out, peer + (int)n + b[0], 32); }
 static void send_udp(int f, Addr *a, const void *b, size_t n) { (void)f; (void)a; (void)n; sent++; empty += !((const uint8_t *)b)[1]; }
 static void report(void) {}
+static uint16_t *port(Addr *a) { return &a->v4.sin_port; }
+typedef struct { uint8_t v4[4], v6[16]; } Hints;
+static uint8_t uplink[4];
+static void gather_hints(Hints *out) { memset(out, 0, sizeof *out); memcpy(out->v4, uplink, 4); }
 C
     sed -n '/^typedef struct {$/,/^static int64_t next;/p; /^static int64_t next;/q' ../connect/stun.c
     sed -n '/^int valid_address(/,/^}/p; /^int private_v4(/,/^}/p; /^int public_ipv4(/,/^}/p' ../connect/net.c
@@ -33,8 +37,40 @@ C
     sed -n '/^static void add_observer/,/^}/p' ../connect/stun.c
     echo 'static Addr discovery[4]; static int nservers;'
     sed -n '/^static void binding_request/,/^}/p; /^void stun_tick/,/^}/p; /^static void load_observers/,/^}/p' ../connect/stun.c
+    sed -n '/^static unsigned word(/p; /^static int untranslated(/,/^}/p; /^static int consensus(/,/^}/p' ../connect/stun.c
     cat <<'C'
+// Every observer reports the uplink's IP or another, on a port. 1 if that leaves one endpoint to publish.
+static int agree(int fd, const uint32_t *ips, const int *ports, int n, uint8_t out[6]) {
+    memset(observers, 0, sizeof observers);
+    for (count = 0; count < n; count++) {
+        uint8_t v[6] = {ports[count] >> 8, ports[count], ips[count] >> 24, ips[count] >> 16, ips[count] >> 8, ips[count]};
+        observers[count].received = 1;
+        binding_request(&observers[count]);
+        for (int j = 0; j < 6; j++) observers[count].mapping[j] = v[j] ^ observers[count].request[j < 2 ? 4+j : 2+j];
+    }
+    return consensus(fd, out, 0);
+}
+static void test_consensus(void) {
+    enum { OWN = 0x08080101, OTHER = 0x08080202 };
+    Addr a = {.v4.sin_family = AF_INET};
+    socklen_t len = sizeof a.v4;
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    CHECK(fd >= 0 && !bind(fd, &a.sa, len) && !getsockname(fd, &a.sa, &len), "no test socket");
+    int bound = ntohs(*port(&a)), proxied = bound == 36177 ? 36178 : 36177;
+    uint8_t out[6], want[6] = {bound >> 8, bound, 8, 8, 1, 1};
+    uint32_t same[] = {OWN, OWN, OWN, OWN}, two[] = {OTHER, OWN};
+    int mixed[] = {proxied, bound, proxied, bound}, moved[] = {proxied, proxied + 1};
+    memset(uplink, 0, 4);
+    CHECK(!agree(fd, same, mixed, 4, out), "behind a NAT, two ports prove no endpoint");
+    memcpy(uplink, (uint8_t[]){8, 8, 1, 1}, 4);
+    CHECK(agree(fd, same, mixed, 4, out) && !memcmp(out, want, 6), "a proxy on the gateway hides its own public address");
+    CHECK(!agree(fd, same, moved, 2, out), "never publish a port nobody saw as ours");
+    memset(uplink, 0, 4);
+    CHECK(agree(fd, two, mixed, 2, out) && !memcmp(out, want, 6), "two exits keep the port-preserving one");
+    count = 0;
+}
 int main(void) {
+    test_consensus();
     Addr fake = address(0xc6120000), lan = address(0x0a000001), real = address(0xc0000201), selected = {0};
     struct addrinfo last = {.ai_addr = &real.sa};
     struct addrinfo middle = {.ai_addr = &lan.sa, .ai_next = &last};

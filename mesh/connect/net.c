@@ -53,23 +53,30 @@ int valid_address(const Addr *a) {
     return !IN6_IS_ADDR_UNSPECIFIED(v) && !IN6_IS_ADDR_LOOPBACK(v) && !IN6_IS_ADDR_MULTICAST(v) &&
            !IN6_IS_ADDR_LINKLOCAL(v) && !IN6_IS_ADDR_V4MAPPED(v);
 }
-// Ask the OS for the source it would use. UDP connect here sends no
-// packet. Documentation prefixes keep discovery independent of servers.
+// UDP connect selects a source without sending a packet. Use the same
+// uplink protection as the outer socket when an exit owns the default.
+static int route_source(Addr *a, int (*protect)(int, int)) {
+    int f = a->sa.sa_family == AF_INET6;
+    int fd = socket(family(f), SOCK_DGRAM, 0);
+    if (fd < 0) return 0;
+    socklen_t n = addrsize(f);
+    *port(a) = htons(9);
+    int ok = (!protect || protect(fd, f)) && !connect(fd, &a->sa, n) &&
+             !getsockname(fd, &a->sa, &n) && valid_address(a);
+    socket_close(fd);
+    return ok;
+}
+// Documentation prefixes keep discovery independent of servers.
 void gather_hints(Hints *out) {
     memset(out, 0, sizeof *out);
     for (int f = 0; f < FAMILIES; f++) {
         Addr a = {0};
         a.sa.sa_family = family(f);
-        *port(&a) = htons(9);
         inet_pton(family(f), f ? "2001:db8::1" : "192.0.2.1", ipbytes(&a));
-        int fd = socket(family(f), SOCK_DGRAM, 0);
-        if (fd < 0) continue;
-        socklen_t n = addrsize(f);
-        if (!connect(fd, &a.sa, n) && !getsockname(fd, &a.sa, &n) && valid_address(&a)) {
+        if (route_source(&a, NULL)) {
             if (!f) memcpy(out->v4, ipbytes(&a), 4);
             else if (!ipv4_only() && (ipbytes(&a)[0] & 0xe0) == 0x20) memcpy(out->v6, ipbytes(&a), 16);
         }
-        socket_close(fd);
     }
     // A disconnected LAN has no default route. Use its only usable
     // interface, without guessing between multiple isolated interfaces.
@@ -78,7 +85,9 @@ void gather_hints(Hints *out) {
     if (getifaddrs(&list)) return;
     int count = 0;
     for (struct ifaddrs *it = list; it; it = it->ifa_next) {
-        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
+        // An already connected tunnel adds a host-only /32, not a LAN.
+        if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != AF_INET ||
+            ((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr == INADDR_BROADCAST ||
             !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
         Addr a = {.v4 = *(struct sockaddr_in *)it->ifa_addr};
         if (!valid_address(&a)) continue;
@@ -91,13 +100,18 @@ void gather_hints(Hints *out) {
 int private_v4(uint32_t h) {
     return (h >> 24) == 10 || (h >> 20) == 0xac1 || (h >> 16) == 0xc0a8 || (h >> 22) == 0x191;
 }
-int usable_v4(const uint8_t raw[4]) {
+static int candidate_v4(const uint8_t raw[4], int routed, int (*protect)(int, int)) {
     uint32_t ip;
     memcpy(&ip, raw, 4);
     uint32_t h = ntohl(ip);
-    if (!h) return 0;
+    Addr source = {.v4.sin_family = AF_INET};
+    source.v4.sin_addr.s_addr = ip;
+    if (!valid_address(&source) || !raw[0]) return 0;
     if (!private_v4(h))
         return 1;
+    // A default route alone is not proof. For an explicit private peer
+    // allow a challenge from a private LAN, never from a tunnel /32.
+    if (routed && !route_source(&source, protect)) return 0;
     struct ifaddrs *list;
     if (getifaddrs(&list)) return 0;
     int match = 0;
@@ -105,10 +119,24 @@ int usable_v4(const uint8_t raw[4]) {
         if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != AF_INET) continue;
         uint32_t local = ((struct sockaddr_in *)it->ifa_addr)->sin_addr.s_addr;
         uint32_t mask = ((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr;
-        if (mask && local != ip && !((local ^ ip) & mask) && (ip & ~mask) != ~mask) match = 1;
+        if (local == ip) { match = 0; break; }
+        if (!mask || mask == INADDR_BROADCAST || !(it->ifa_flags & IFF_UP) ||
+            (it->ifa_flags & IFF_LOOPBACK)) continue;
+        int on_link = !((local ^ ip) & mask);
+        // /31 point-to-point networks have two usable ends.
+        if (on_link && ntohl(~mask) > 1 && (!(ip & ~mask) || (ip & ~mask) == ~mask)) {
+            match = 0;
+            break;
+        }
+        if (routed && local != source.v4.sin_addr.s_addr) continue;
+        if (on_link || (routed && private_v4(ntohl(local)))) match = 1;
     }
     freeifaddrs(list);
     return match;
+}
+int usable_v4(const uint8_t raw[4]) { return candidate_v4(raw, 0, NULL); }
+int peer_v4(const uint8_t raw[4], int (*protect)(int, int)) {
+    return candidate_v4(raw, 1, protect);
 }
 // Only additional global-scope IPv4 addresses fit for remote reachability.
 void gather_alternates(const uint8_t known[4], uint8_t (*out)[4], unsigned cap) {

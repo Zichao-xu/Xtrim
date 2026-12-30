@@ -11,30 +11,37 @@
 // Must match the OpenWrt gateway listener and firewall rule.
 enum { ExitDNSPort = 42153 };
 
-// One non-blocking query through the tunnel device; the caller polls dns_answered.
-int dns_probe(const char *address, const char *device, int standard, unsigned char q[17]) {
-    struct sockaddr_in dst = {.sin_family = AF_INET, .sin_port = htons(standard ? 53 : ExitDNSPort)};
+// Diagnostics must never fall back to the physical default route.
+int tunnel_datagram(const char *device) {
 #ifdef _WIN32
     DWORD index = htonl(strtoul(device, NULL, 10));
 #else
     unsigned index = if_nametoindex(device);
 #endif
-    if (!index || inet_pton(AF_INET, address, &dst.sin_addr) != 1)
-        return -1;
+    if (!index) return -1;
     int fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
+    if (fd >= 0 &&
+#ifdef _WIN32
+        !setsockopt(fd, IPPROTO_IP, IP_UNICAST_IF, (const char *)&index, sizeof index)
+#elif defined(__linux__)
+        !setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, device, strlen(device) + 1)
+#else
+        !setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &index, sizeof index)
+#endif
+        ) return fd;
+    if (fd >= 0) socket_close(fd);
+    return -1;
+}
+// One non-blocking query through the tunnel device; the caller polls dns_answered.
+int dns_probe(const char *address, const char *device, int standard, unsigned char q[17]) {
+    struct sockaddr_in dst = {.sin_family = AF_INET, .sin_port = htons(standard ? 53 : ExitDNSPort)};
+    if (inet_pton(AF_INET, address, &dst.sin_addr) != 1) return -1;
+    int fd = tunnel_datagram(device);
     // RFC 1035: NS for the root. No dependency on a vendor test domain.
     static const unsigned char root[17] = {0,0, 1,0, 0,1, 0,0, 0,0, 0,0, 0, 0,2, 0,1};
     memcpy(q, root, sizeof root);
     randombytes(q, 2);
-    if (fd >= 0 &&
-#ifdef _WIN32
-        !setsockopt(fd, IPPROTO_IP, IP_UNICAST_IF, (const char *)&index, sizeof index) &&
-#elif defined(__linux__)
-        !setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, device, strlen(device) + 1) &&
-#else
-        !setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &index, sizeof index) &&
-#endif
-        !connect(fd, (struct sockaddr *)&dst, sizeof dst) && send(fd, (const char *)q, 17, 0) == 17)
+    if (fd >= 0 && !connect(fd, (struct sockaddr *)&dst, sizeof dst) && send(fd, (const char *)q, 17, 0) == 17)
         return fd;
     if (fd >= 0) socket_close(fd);
     return -1;

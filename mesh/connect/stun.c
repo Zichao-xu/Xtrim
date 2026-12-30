@@ -149,9 +149,19 @@ static int collect(void) {
 static void report_services(void) {
     fprintf(stderr, "Discovery endpoints: %d STUN, %d encrypted address channels\n", nservers, nbrokers);
 }
-// The main loop adopts the services once both kinds are known; 1 if it did
+int exit_observers(Addr *out, int cap) {
+    int used = 0;
+    for (int i = 0; i < nservers && used < cap; i++) {
+        if (!preset_address(&discovery[i])) continue;
+        int j = 0;
+        while (j < used && !same_ip(out + j, discovery + i)) j++;
+        if (j == used) out[used++] = discovery[i];
+    }
+    return used;
+}
+// A broker alone can carry a peer's address and our acknowledgement.
 static int discovery_refresh(void) {
-    if (!nnames || settled || !collect() || !settled) return 0;
+    if (!nnames || settled || !collect() || !nbrokers) return 0;
     report_services();
     return 1;
 }
@@ -325,9 +335,16 @@ static void load_observers(void) {
     next = 0;
     for (int i = 0; i < nservers && (size_t)count < sizeof observers / sizeof *observers; i++) add_observer(discovery[i]);
 }
+// The address of our own uplink, so no NAT stands in front of it.
+static int untranslated(const uint8_t ip[4]) {
+    Hints own;
+    gather_hints(&own);
+    return !memcmp(own.v4, ip, 4);
+}
 static int consensus(int fd, uint8_t endpoint[6], int report_result) {
-    // Policy routing can produce two consistent answers for different
-    // exits. Only break a cross-IP tie on a unique port-preserving hint.
+    // Policy routing can produce two consistent answers for different exits,
+    // and a proxy on this device a second port on the same one. Only break a
+    // tie on a unique port-preserving hint: across IPs, or on our own address.
     Addr local = {0};
     socklen_t len = sizeof local;
     int bound = getsockname(fd, &local.sa, &len) ? 0 : ntohs(*port(&local));
@@ -354,7 +371,7 @@ static int consensus(int fd, uint8_t endpoint[6], int report_result) {
     if (report_result) fprintf(stderr, "Invitation STUN: %d/%d usable, %s\n", found, count,
             changed ? "mapping differs" : found > 1 ? "matching observations" :
             found ? "single observation" : "no public candidate");
-    if (split && preserved == 1) {
+    if (changed && preserved == 1 && (split || untranslated(preferred + 2))) {
         memcpy(endpoint, preferred, 6);
         if (report_result) fprintf(stderr, "Multiple exits, testing port-preserving candidate\n");
         return 1;
@@ -391,19 +408,23 @@ int invite_mapping(int fd, uint8_t endpoint[6]) {
 
 
 // After a network change, restart the encrypted address exchange while a peer stays unreachable.
+// Both ends must listen at once, so leave no pause longer than the caller's lease.
 void signal_retry(void) {
-    static int64_t last;
-    if (started_pair != 1 || signal_active() || !nservers || !nbrokers || now < last + 60000) return;
-    last = now;
+    if (started_pair != 1 || !nbrokers) return;
+    // The retry tick runs before channel_tick closes expired sockets. Check
+    // their deadlines here or two consecutive windows lose a whole lease.
+    for (int i = 0; i < channels; i++)
+        if (channel[i].fd >= 0 && now < channel[i].end) return;
     stun_reset();
 }
-void signal_paths(void) {
+void signal_paths(int moved) {
     if (npeers < 2 || udp[0] < 0) return;
     if (started_pair == 2 && discovery_refresh()) started_pair = 0; // skipped before the names resolved
     if (!started_pair) {
         started_pair = 1;
         if (configured) return;
-        if (!nservers || !nbrokers) { started_pair = 2; return; }
+        if (!nservers) discovery_refresh();
+        if (!nbrokers) { started_pair = 2; return; }
         // Neighbors in the shared order agree on the same edges. Bound
         // public subscriptions independently of the number of peers.
         int n = npeers;
@@ -414,8 +435,8 @@ void signal_paths(void) {
         for (int side = 0; side < edges; side++) {
             int peer = (self + offsets[side]) % n;
             Addr verified;
-            if (observed_peer(peer, 0, &verified)) continue;
-            start_channels(peer, peers[peer].secret, self > peer, millis() + 2 * PATH_LEASE_MS, 0);
+            if (!moved && observed_peer(peer, 0, &verified)) continue;
+            start_channels(peer, peers[peer].secret, self > peer, now + 2 * PATH_LEASE_MS, 0);
         }
         if (signal_active()) { load_observers(); transient = 1; }
     }
@@ -424,19 +445,26 @@ void signal_paths(void) {
     // Wait for all configured observers or the final STUN timeout.
     int complete = configured > 0;
     for (int i = 0; i < configured; i++) complete &= observers[i].received;
-    int ready = (complete || (!attempt && next)) && consensus(udp[0], msg.mapped, 0);
+    int ready = !configured || complete || (!attempt && next);
+    // Without an endpoint of our own, still answer: the peer's hint counts
+    // only after it echoes our challenge, and its address may suffice for both.
+    int mapped = 0;
     for (int i = 0; i < channels; i++) {
         Channel *c = &channel[i];
-        if (!channel_tick(c, ready ? &msg : NULL, &other)) continue;
+        int publish = ready && c->state == 2 && !c->size && now >= c->publish;
+        if (publish && configured && !mapped) {
+            consensus(udp[0], msg.mapped, 0);
+            mapped = 1;
+        }
+        if (!channel_tick(c, publish ? &msg : NULL, &other)) continue;
         int peer = c->peer;
         Addr a = {.v4.sin_family = AF_INET};
         memcpy(ipbytes(&a), other.mapped + 2, 4);
-        Addr verified;
-        if (public_ipv4(&a) && word(other.mapped) >= 1024 && !observed_peer(peer, 0, &verified)) {
+        if (public_ipv4(&a) && word(other.mapped) >= 1024) {
             uint8_t candidate[6];
             memcpy(candidate, other.mapped + 2, 4);
             memcpy(candidate + 4, other.mapped, 2);
-            advertise(peer, 0, candidate);
+            connect_suggest(peer, 0, candidate, 0);
         }
     }
     if (!signal_active()) {

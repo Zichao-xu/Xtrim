@@ -22,7 +22,10 @@ def exercise(app, root, inside, launch, stop, wait, remap, hint_test):
     run("a", "create", root/"cold-net", data="fixture\n", home="cold-a")
     server, token = invite("a", "cold", home="cold-a")
     err = run("b", "accept", data=token.read_text(), home="cold-b", ok=False)
-    assert "off-link private" in err and not (root/"cold-b/network").exists(), err
+    # A route via the private gateway permits an attempt. Both inbound
+    # filters still block the exchange, so neither side may commit a join.
+    assert "inviter unreachable" in err and not (root/"cold-b/network").exists(), err
+    assert server.poll() is None and len(json.loads(run("a", "peers", "--json", home="cold-a"))["members"]) == 1
     stop(server)
     print("No shared contact: blocked before admission, no phantom membership", flush=True)
 
@@ -123,6 +126,12 @@ def exercise(app, root, inside, launch, stop, wait, remap, hint_test):
     if remap:
         wait(lambda: "member relay received ciphertext" in log("b"))
         print("Endpoint-dependent mapping: verified member relay", flush=True)
+        if "--invite-private" in sys.argv:
+            # An unrelated link notification must not move the relay's
+            # validated source to the primary address of its other NIC.
+            sp.run(inside("h", "ip", "addr", "add", "172.26.0.1/32", "dev", "lo"), check=True)
+            sp.run(inside("h", "ip", "addr", "del", "172.26.0.1/32", "dev", "lo"), check=True)
+            wait(lambda: ping("a", ba) and ping("b", aa))
     else:
         wait(lambda: ba+" IPv4" in log("a") and aa+" IPv4" in log("b"))
         stop(h)

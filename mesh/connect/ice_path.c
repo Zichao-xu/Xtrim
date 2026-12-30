@@ -260,5 +260,6 @@ void ice_tick(int i, int direct) {
 int ice_send(int i, const uint8_t *b, size_t n) {
     if (host->turn && !ice[i].enabled && relay.up) ice_start(i);
     Lane *l = ice[i].best;
-    return l && !juice_send(l->agent, (const char *)b, n);
+    if (!l || juice_send(l->agent, (const char *)b, n)) return 0;
+    return host->turn ? CONNECT_RELAY : 1;
 }

@@ -51,7 +51,7 @@ static void prepare(int i) {
     if (tcp[i]) return;
     int fd = nonblock(socket(AF_INET, SOCK_STREAM, 0));
     if (fd < 0) return;
-    protect(fd, 0);
+    if (!protect(fd, 0)) { socket_close(fd); return; }
     Addr a = {0};
     a.sa.sa_family = AF_INET;
     socklen_t n = addrsize(0);
@@ -68,6 +68,10 @@ static void prepare(int i) {
     randombytes(p->request + 3, 32);
     offer(i, p->request, sizeof p->request);
 }
+static void start_offers(int i) {
+    if (!host->turn) ice_start(i);
+    if (i != relay.peer && !host->no_tcp) prepare(i);
+}
 void candidate_start(int i, const uint8_t *boot, const uint8_t *key) {
     memcpy(remote[i].key, key, 32);
     remote[i].keyed = 1;
@@ -77,8 +81,7 @@ void candidate_start(int i, const uint8_t *boot, const uint8_t *key) {
         remote[i].received = 0;
         memcpy(remote[i].boot, boot, 16);
     }
-    if (!host->turn) ice_start(i);
-    if (i != relay.peer && !host->no_tcp) prepare(i);
+    start_offers(i);
 }
 void connect_signal(int i, uint8_t *b, size_t n) {
     if (!remote[i].keyed) return;
@@ -173,6 +176,16 @@ int candidate_send(int i, uint8_t *b, size_t n) {
     memcpy(p->output + p->end, b, n);
     p->end += n;
     return 1;
+}
+// Re-offer pending candidates without throwing away working TCP or ICE
+// paths on other interfaces. Their own liveness checks retire dead lanes.
+void candidate_refresh(void) {
+    if (!relay.up) return;
+    for (int i = 0; i < npeers; i++) {
+        if (!remote[i].keyed || i == relay.peer) continue;
+        if (tcp[i] && !tcp[i]->ready) release(i);
+        start_offers(i);
+    }
 }
 void candidate_close(void) {
     for (int i = 0; i < npeers; i++) {

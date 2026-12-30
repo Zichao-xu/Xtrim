@@ -109,7 +109,19 @@ void routes(const Policy *, int, char *);
 int local_subnet(const char *);
 int subnet_routed(const char *);
 void subnet_routes(const Policy *, int);
+#ifdef AXIS_PACKET_FLOW
 void outer_socket(int, int);
+static inline int protect_outer(int fd, int f) {
+    outer_socket(fd, f);
+    return 1;
+}
+#else
+int outer_socket(int, int);
+static inline int protect_outer(int fd, int f) { return outer_socket(fd, f); }
+int watch_network(void);
+void network_event(int fd);
+void unwatch_network(int fd);
+#endif
 int pair_installed(int);
 void pair_roster(const Policy *, int);
 int worker_running(int);

@@ -4,12 +4,16 @@
 import Cocoa
 import FlutterMacOS
 import Security
+import UserNotifications
 
 // What Flutter cannot do itself: the menu bar item, the keychain and the names given to devices.
 @main
-class AppDelegate: FlutterAppDelegate {
+class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
   private var item: NSStatusItem?
   private var channel: FlutterMethodChannel?
+  private let exitNotice = "xtrim.exit"
+  private var pendingAlert: UNMutableNotificationContent?
+  private var askedForAlerts = false
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
@@ -20,6 +24,8 @@ class AppDelegate: FlutterAppDelegate {
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     signal(SIGPIPE, SIG_IGN)  // a program that hangs up is an error to report, not a reason to die
+    UNUserNotificationCenter.current().delegate = self
+    clearExitAlert()
     FlutterMethodChannel(name: "xtrim/look", binaryMessenger: messenger).setMethodCallHandler { call, reply in
       if let plain = call.arguments as? Bool { UserDefaults.standard.set(plain, forKey: "plainLook") }
       reply(UserDefaults.standard.bool(forKey: "plainLook"))
@@ -39,6 +45,14 @@ class AppDelegate: FlutterAppDelegate {
         reply(nil)
       case "computer": reply(Host.current().localizedName)
       case "programs": reply(Bundle.main.resourceURL?.appendingPathComponent("bin").path)
+      case "exitAlert":
+        if let title = args["title"] as? String, let body = args["body"] as? String {
+          self?.notifyExit(title, body)
+        }
+        reply(nil)
+      case "clearExitAlert":
+        self?.clearExitAlert()
+        reply(nil)
       case "menu":
         self?.menu(args)
         reply(nil)
@@ -46,6 +60,55 @@ class AppDelegate: FlutterAppDelegate {
       }
     }
     self.channel = channel
+  }
+
+  private func clearExitAlert() {
+    pendingAlert = nil
+    let center = UNUserNotificationCenter.current()
+    center.removePendingNotificationRequests(withIdentifiers: [exitNotice])
+    center.removeDeliveredNotifications(withIdentifiers: [exitNotice])
+  }
+
+  private func notifyExit(_ title: String, _ body: String) {
+    let content = UNMutableNotificationContent()
+    content.title = title
+    content.body = body
+    pendingAlert = content
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationSettings { [weak self] settings in
+      DispatchQueue.main.async {
+        guard let self, self.pendingAlert === content else { return }
+        switch settings.authorizationStatus {
+        case .authorized, .provisional:
+          self.postExitAlert()
+        case .notDetermined where !self.askedForAlerts:
+          self.askedForAlerts = true
+          center.requestAuthorization(options: [.alert]) { [weak self] granted, _ in
+            if granted { DispatchQueue.main.async { self?.postExitAlert() } }
+          }
+        default: break
+        }
+      }
+    }
+  }
+
+  private func postExitAlert() {
+    // Permission may arrive after recovery or a change of exit.
+    guard let content = pendingAlert else { return }
+    let request = UNNotificationRequest(identifier: exitNotice, content: content, trigger: nil)
+    UNUserNotificationCenter.current().add(request) { _ in
+      DispatchQueue.main.async {
+        if self.pendingAlert == nil { self.clearExitAlert() }
+      }
+    }
+  }
+
+  func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                              withCompletionHandler completionHandler: @escaping () -> Void) {
+    DispatchQueue.main.async {
+      if response.actionIdentifier == UNNotificationDefaultActionIdentifier { self.openWindow() }
+      completionHandler()
+    }
   }
 
   private func menu(_ state: [String: Any]) {

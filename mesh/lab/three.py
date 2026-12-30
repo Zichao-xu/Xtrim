@@ -12,9 +12,9 @@ from pathlib import Path
 os.environ.setdefault("AXIS_INVITE_STUN", "")
 os.environ.setdefault("AXIS_HINT_MQTT", "")
 
-modes = (["--scale"], ["--exit"], ["--managed"], ["--managed-v6"], ["--managed-offline"], ["--restart"])
+modes = (["--scale"], ["--exit"], ["--managed"], ["--managed-v6"], ["--managed-offline"], ["--restart"], ["--private-routes"])
 if not __debug__ or len(sys.argv) != 3 or sys.argv[2:] not in modes:
-    raise SystemExit("Run python3 lab/three.py PATH_TO_AXIS_MESH --managed|--managed-v6|--managed-offline|--restart|--exit|--scale")
+    raise SystemExit("Run python3 lab/three.py PATH_TO_AXIS_MESH " + "|".join(m[0] for m in modes))
 axis = Path(sys.argv[1]).resolve(strict=True)
 prefix = f"mesh{os.getpid()}"
 # Format 7 capacity: AXIS_KIF_PEERS remote peers plus the local member.
@@ -95,6 +95,10 @@ with ExitStack() as stack:
         )
         for node, dev in (("a", "a" + n), (n, n + "a")):
             cmd("ip", "-n", ns[node], "link", "set", dev, "up")
+    if sys.argv[2:] == ["--private-routes"]:
+        from private_routes import exercise
+        exercise(axis, tmp, ns, cmd, inside, launch, stop, ping)
+        sys.exit(0)
     # A bridge entirely inside A's isolated namespace. No uplink.
     cmd("ip", "-n", ns["a"], "link", "add", "br0", "type", "bridge")
     interfaces = {"a": "br0"}

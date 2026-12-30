@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 NERV Systems Lab
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "mesh.h"
+#include "record.h"
 #define MLD_CONFIG_PARAMETER_SET 44
 #include "mldsa_native.h"
 void invitation_key(uint8_t *pk, uint8_t *sk, const uint8_t seed[32]) {
@@ -24,15 +25,7 @@ void decode(uint8_t *out, const char *in, size_t n) {
 }
 void unhex(uint8_t *out, const char *in) { decode(out, in, 32); }
 int input(const char *path, int secret) {
-#ifdef _WIN32
-    return win_input(path, secret);
-#else
-    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-    struct stat st;
-    CHECK(fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode), "cannot open input file");
-    CHECK(!secret || (st.st_uid == geteuid() && !(st.st_mode & 077)), "use a private key file (0600)");
-    return fd;
-#endif
+    return record_input(path, secret, 1);
 }
 void read_exact(const char *path, void *out, size_t n, int secret) {
     int fd = input(path, secret);

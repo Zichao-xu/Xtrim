@@ -189,6 +189,17 @@ the response. Disconnect and reconnect without another invitation.
 Check background operation and switching between Wi-Fi and cellular
 separately. Never publish an invitation, identity file or vault.
 
+## Connection and exit reports
+
+The shared C worker publishes the optional member fields `path` and
+`internet` described in the [control contract](../../docs/control-api.md#live-member-and-exit-state).
+The hosts pass them through the existing status channel. If background
+delivery was scheduled, `notifiedExit` identifies that exit so resuming
+does not show a second alert. The host requests notification permission
+only for a connected, selected exit. Denial does not block VPN operation.
+Manual selection, automatic guard and strict routing rules are unchanged.
+Local notifications require system permission and can be silenced by the OS.
+
 ## Integration test
 
 The traffic, status transport and provider tests live with the

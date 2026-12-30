@@ -60,11 +60,30 @@ extern uint8_t instance[16];
 int lookup(const uint8_t *key);
 void queue(Stream *s, uint8_t kind, const void *data, size_t n);
 void filter_init(void);
+#ifndef AXIS_PACKET_FLOW
+void filter_rebind(void);
+#endif
 void hub_frame(Stream *, uint8_t *, size_t);
 void hub_udp(int, Addr *, uint8_t *, size_t);
 int roster_poll(void);
 void roster_receive(void);
 const char *member_name(int i);
+enum { PATH_UNKNOWN, PATH_DIRECT, PATH_RELAY, PATH_RECOVERING };
+static inline const char *path_label(int kind) {
+    switch (kind) {
+        case PATH_DIRECT: return "direct";
+        case PATH_RELAY: return "relay";
+        case PATH_RECOVERING: return "recovering";
+        default: return "unknown";
+    }
+}
+void member_heard(int i);
+int member_path(int i);
+int64_t member_seen(int i);
+#if !defined(AXIS_PACKET_FLOW) && !defined(_WIN32)
+void exit_traffic(int i, size_t bytes);
+int tunnel_datagram(const char *device);
+#endif
 int retained(const Policy *, int, const Policy *);
 void volunteer(int);
 void reset_controls(void);

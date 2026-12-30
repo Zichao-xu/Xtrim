@@ -17,6 +17,9 @@ static struct {
     int peer, received, cursor;
     uint64_t revision;
     int64_t notify, retry, expires;
+    int missing, via[SLOTS];
+    int64_t asked[SLOTS];
+    int64_t answered[SLOTS], suggested[SLOTS][FAMILIES];
     uint8_t have[BLOCKS];
     Wire copy;
 } sync_state = {.peer = -1};
@@ -53,6 +56,11 @@ static void sync_reset(void) {
     if (sync_fd >= 0) socket_close(sync_fd);
     sync_fd = sync_state.peer = -1;
     sync_state.notify = 0;
+    sync_state.missing = 0;
+    memset(sync_state.via, 0, sizeof sync_state.via);
+    memset(sync_state.asked, 0, sizeof sync_state.asked);
+    memset(sync_state.answered, 0, sizeof sync_state.answered);
+    memset(sync_state.suggested, 0, sizeof sync_state.suggested);
     memset(peer_host, 0, sizeof peer_host);
     memset(accepts_host, 0, sizeof accepts_host);
     helper = -1;
@@ -70,6 +78,9 @@ static struct sockaddr_in member_addr(int i) {
 static void sync_mac(uint8_t *mac, int i, const Sync *s, size_t n) {
     const uint8_t *data = (const uint8_t *)s + 32;
     axis_hmac(mac, psk[i], 32, "AXIS sync v7", 12, data, n-32);
+}
+static int shareable(Addr *a, int f) {
+    return ntohs(*port(a)) >= 1024 && (f ? (ipbytes(a)[0] & 0xe0) == 0x20 : public_ipv4(a));
 }
 static void sync_send(int i, int kind, uint64_t rev, int index) {
     if (!has_pair(i)) return;
@@ -89,6 +100,16 @@ static void sync_send(int i, int kind, uint64_t rev, int index) {
     if (kind == 'G') {
         memcpy(s.data, &notice, sizeof notice);
         n += sizeof notice;
+    }
+    // Never introduce a cached address. The recipient must still prove the
+    // path independently before sending any member data to this endpoint.
+    if (kind == '4' || kind == '6') {
+        Addr a;
+        int f = kind == '6', bytes = f ? 16 : 4;
+        if (!observed_peer(index, f, &a) || !shareable(&a, f)) return;
+        memcpy(s.data, ipbytes(&a), bytes);
+        memcpy(s.data + bytes, port(&a), 2);
+        n += bytes + 2;
     }
     if (kind == 'D') {
         static Wire published;
@@ -120,6 +141,48 @@ static void sync_request(void) {
 }
 static void apply_update(int valid);
 static void relay_tick(void);
+// At most one request per notice, regardless of roster size. Rotate helpers
+// independently per missing member. Older peers ignore these optional kinds.
+static void ask_member(void) {
+    if (b.p.count < 3) return;
+    for (int j = 0; j < b.p.count; j++) {
+        int i = sync_state.missing;
+        sync_state.missing = (i + 1) % b.p.count;
+        if (i == current) continue;
+        if (connect_rtt(i) >= 0) { sync_state.asked[i] = 0; continue; }
+        if (now < sync_state.asked[i]) continue;
+        for (int k = 0; k < b.p.count; k++) {
+            int via = sync_state.via[i];
+            sync_state.via[i] = (via + 1) % b.p.count;
+            if (via == current || via == i || !has_pair(via) || connect_rtt(via) < 0) continue;
+            sync_send(via, 'Q', version(b.p.version), i);
+            sync_state.asked[i] = now + PATH_LEASE_MS;
+            return;
+        }
+        return; // No direct pair can help any other missing member either.
+    }
+}
+static void introduction(int sender, int other, int kind, const uint8_t *data, int len) {
+    if (other >= b.p.count || other == sender || other == current) return;
+    if (kind == 'Q' && !len && has_pair(other) && now >= sync_state.answered[sender]) {
+        sync_state.answered[sender] = now + NOTICE_MS;
+        for (int f = 0; f < FAMILIES; f++) {
+            int offer = f ? '6' : '4';
+            sync_send(sender, offer, version(b.p.version), other);
+            sync_send(other, offer, version(b.p.version), sender);
+        }
+    } else if ((kind == '4' && len == 6) || (kind == '6' && len == 18)) {
+        int f = kind == '6', bytes = len - 2;
+        if (now < sync_state.suggested[other][f]) return;
+        Addr a = {0};
+        a.sa.sa_family = family(f);
+        memcpy(ipbytes(&a), data, bytes);
+        memcpy(port(&a), data + bytes, 2);
+        if (!shareable(&a, f)) return;
+        sync_state.suggested[other][f] = now + NOTICE_MS;
+        connect_suggest(other, f, data, 0);
+    }
+}
 int roster_poll(void) {
     if (!options.automatic) return -1;
     int64_t t = millis();
@@ -150,6 +213,7 @@ int roster_poll(void) {
              !valid_host((uint8_t *)local_host, strnlen(local_host, sizeof local_host))))
             local_host[0] = 0;
         int ready = redemption_notice();
+        ask_member();
         for (int i = 0; i < b.p.count; i++) {
             if (i == current) continue;
             sync_send(i, options.invitations ? 'I' : options.share ? 'S' : 'V', version(b.p.version), 0);
@@ -188,6 +252,7 @@ void roster_receive(void) {
         if (heartbeat(s.kind)) {
             size_t len = n - HEADER;
             if (j > 1 || (len && (!j || !valid_host(s.data, len)))) continue;
+            member_heard(i);
             accepts_host[i] = j;
             if (rev == ours) {
                 memcpy(peer_host[i], s.data, len);
@@ -196,6 +261,8 @@ void roster_receive(void) {
             n = HEADER;
         }
         if (rev == ours) {
+            if (s.kind == 'Q' || s.kind == '4' || s.kind == '6')
+                introduction(i, j, s.kind, s.data, n - HEADER);
             if (s.kind == 'E' && n == HEADER) note_offer(i);
             if (s.kind == 'G' && n == HEADER+sizeof(Ready) && pledged(&b.p) && designated(&b.p) == i &&
                 !memcmp(s.data, b.p.delegation.grant.serial, 32) && access("confirmed", F_OK))

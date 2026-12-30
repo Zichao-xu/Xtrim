@@ -91,6 +91,7 @@ static void check_info(const Policy *p, int i) {
     for (int j = 0; j < i; j++)
         CHECK(strcmp(m->endpoint, p->info[j].endpoint), "duplicate endpoint");
 }
+#include "live_status.h"
 static void roster(const Policy *p, const SigningKey *k, int json, const char *exit, int admin) {
     uint8_t id[32], digest[32];
     char key[65], network[65];
@@ -98,6 +99,10 @@ static void roster(const Policy *p, const SigningKey *k, int json, const char *e
     hex(key, id, 32);
     axis_sha3(digest, p->admin, sizeof p->admin);
     hex(network, digest, 32);
+#if !defined(AXIS_PACKET_FLOW) && !defined(_WIN32)
+    LiveStatus live;
+    int available = json && read_live(&live, digest, p);
+#endif
     if (json)
         printf("{\"format\":7,\"network\":\"%s\",\"admin\":%s,\"exit\":\"%s\",\"members\":[", network,
                admin ? "true" : "false", exit);
@@ -108,11 +113,19 @@ static void roster(const Policy *p, const SigningKey *k, int json, const char *e
         const MemberInfo *m = p->info + i;
         int self = !strcmp(c->key, key) && !memcmp(&k->auth, &c->auth, sizeof k->auth);
         int exit_ok = !strcmp(m->role, "exit");
-        if (json)
-            printf("%s{\"id\":\"%s\",\"ip\":\"%s\",\"name\":\"%s\",\"self\":%s,\"exit\":%s,\"subnet\":\"%s\",\"subnetLocal\":%s}",
+        if (json) {
+            printf("%s{\"id\":\"%s\",\"ip\":\"%s\",\"name\":\"%s\",\"self\":%s,\"exit\":%s,\"subnet\":\"%s\",\"subnetLocal\":%s",
                    i ? "," : "", c->key, c->ip, m->name, self ? "true" : "false", exit_ok ? "true" : "false", m->subnet,
                    local_subnet(m->subnet) ? "true" : "false");
-        else
+#if !defined(AXIS_PACKET_FLOW) && !defined(_WIN32)
+            if (available && !self) {
+                printf(",\"path\":\"%s\"", path_label(live.path[i]));
+                if (exit_ok && !strcmp(live.selected, c->key) && (!strcmp(exit, c->key) || !strcmp(exit, c->ip)))
+                    printf(",\"internet\":\"%s\"", internet_label(live.internet));
+            }
+#endif
+            putchar('}');
+        } else
             printf("%s  %s  %s  %s  %s  %s\n", c->ip, self ? "self" : "peer", m->name, m->role, m->subnet, c->key);
     }
     if (json) {

@@ -14,11 +14,11 @@ from pathlib import Path
 os.environ.setdefault("AXIS_INVITE_STUN", "")
 os.environ.setdefault("AXIS_HINT_MQTT", "")
 
-invitations = ("invite-nat", "invite-remap", "invite-hints")
+invitations = ("invite-nat", "invite-remap", "invite-private", "invite-hints")
 leases = ("pcp", "pmp", "upnp", "igd1", "auto", "nested", "recovery")
 modes = invitations + leases + (
     "v6", "dual", "routed", "tcp", "reflexive", "remap", "member", "reverse", "rekey", "rekey-nat",
-    "diagnostics", "idle", "roam", "hairpin", "ice", "multi", "turn",
+    "diagnostics", "idle", "roam", "hairpin", "ice", "multi", "turn", "readdress", "introduce",
 )
 if not __debug__ or not (len(sys.argv) == 2 or
                          len(sys.argv) == 3 and sys.argv[2] in ["--"+m for m in modes]):
@@ -34,9 +34,10 @@ if mapping:
     if not prefix:
         raise SystemExit("Set LAB_WAN_PREFIX to the first three octets of an isolated lab /24")
 routed = mode in ("routed", "ice", "multi")
-remap = mode in ("invite-remap", "remap")
+remap = mode in ("invite-remap", "invite-private", "remap")
 app = Path(sys.argv[1]).resolve(strict=True)
-ns = {k: f"wm{os.getpid()}{k}" for k in ("ahbrs" + {"nested": "o", "member": "c"}.get(mode, ""))}
+with_member = mode == "member" or (mode == "readdress" and os.getenv("LAB_READDRESS_MODE") == "relay")
+ns = {k: f"wm{os.getpid()}{k}" for k in "ahbrs" + ("c" if with_member else "o" if mode == "nested" else "")}
 
 
 def cmd(*args):
@@ -104,7 +105,8 @@ with ExitStack() as stack:
         (root / (node + "-run")).mkdir()
         if node in "rhso":
             cmd(*inside(node, "sysctl", "-qw", "net.ipv4.ip_forward=1"))
-    for i, (node, router, net) in enumerate([("a", "r", "192.0.2"), ("b", "s", "198.51.100")], 1):
+    transit = ("172.25.61", "172.25.62") if mode == "invite-private" else ("192.0.2", "198.51.100")
+    for i, (node, router, net) in enumerate(zip("ab", "rs", transit), 1):
         # This isolated transit network has no physical device, upstream or internet route.
         if mapping and node == "a":
             net = prefix
@@ -140,7 +142,8 @@ with ExitStack() as stack:
         if remap or ((mapping or mode == "reflexive") and node == "a"):
             # A deterministic endpoint-dependent mapping in the isolated guest.
             nft(router, "add", "rule", "ip", "nat", "post", "oifname", router + "h",
-                "ip", "daddr", "{ "+net+".1, 192.0.2.1, 198.51.100.1 }", "udp", "dport", "42421", "masquerade", "to", ":50001")
+                "ip", "daddr", "{ "+", ".join(x+".1" for x in dict.fromkeys((net, *transit)))+" }",
+                "udp", "dport", "42421", "masquerade", "to", ":50001")
             nft(router, "add", "rule", "ip", "nat", "post", "oifname", router + "h",
                 "meta", "l4proto", "udp", "masquerade", "to", ":50002")
         nft(router, "add", "rule", "ip", "nat", "post", "oifname", router + "h", "masquerade")
@@ -156,8 +159,20 @@ with ExitStack() as stack:
         if route:
             nft(router, "add", "rule", "ip", "nat", "forward", "meta", "l4proto", "udp", "accept")
     if mode in invitations:
+        if mode == "invite-private":
+            # H signs its primary address. B arrives through the other
+            # interface. A reply from that interface's IP is filtered.
+            ip("h", "route", "add", "default", "via", transit[0]+".2")
         from invite_nat import exercise
         exercise(app, root, inside, launch, stop, wait, remap, mode == "invite-hints")
+        sys.exit(0)
+
+    if with_member:
+        pair("h", "c", "203.0.113.1", "203.0.113.2")
+        ip("c", "route", "add", "default", "via", "203.0.113.1")
+    if mode == "readdress":
+        from readdress import exercise
+        exercise(app, root, inside, launch, stop, wait, ip, nft)
         sys.exit(0)
 
     from managed import Managed
@@ -172,6 +187,14 @@ with ExitStack() as stack:
             cmd(*inside(router, "sysctl", "-qw", "net.netfilter.nf_conntrack_udp_timeout=9",
                         "net.netfilter.nf_conntrack_udp_timeout_stream=9"))
     if mode == "multi":
+        # Interface changes now trigger immediate LAN discovery. Keep the
+        # ordinary Mesh listener off these two links so this case can only
+        # pass by preserving the other ICE lane after the first goes down.
+        for n in "ab":
+            nft(n, "add", "table", "ip", "ice_only")
+            nft(n, "add", "chain", "ip", "ice_only", "inbound", "{ type filter hook input priority filter; }")
+            nft(n, "add", "rule", "ip", "ice_only", "inbound", "iifname", "{ wan1, wan2 }",
+                "udp", "dport", "42421", "drop")
         for index in (1, 2):
             dev = f"wan{index}"
             cmd("ip", "link", "add", dev, "netns", ns["a"], "type", "veth", "peer", dev, "netns", ns["b"])
@@ -245,11 +268,9 @@ with ExitStack() as stack:
     # Only inter-peer traffic crosses this hook. The member relay itself
     # needs its authenticated UDP paths throughout the test.
     if mode == "member":
-        pair("h", "c", "203.0.113.1", "203.0.113.2")
-        ip("c", "route", "add", "default", "via", "203.0.113.1")
         rule("ip", "saddr", "203.0.113.2", "accept")
         rule("ip", "daddr", "203.0.113.2", "accept")
-    if mode not in ("remap", "ice", "multi", "hairpin"):
+    if mode not in ("remap", "ice", "multi", "hairpin", "introduce"):
         rule("meta", "l4proto", "udp", "counter", "drop")
     if mode == "diagnostics":
         chain("ip", "observe", "input")
@@ -306,7 +327,7 @@ with ExitStack() as stack:
             options[n] = ["--ice-net", "192.0.2.1/32", "--turn-file", credentials]
 
     mesh.run("h", "create", root/"net", data="fixture\n")
-    relay = mesh.tunnel("h", "connect", *(("--share-relay",) if mode != "member" else ()))
+    relay = mesh.tunnel("h", "connect", *(("--share-relay",) if mode not in ("member", "introduce") else ()))
     wait(lambda: "Signed peer routes ready" in log("h"))
     if mode == "member":
         mesh.enroll("c", "h", "--share-relay")
@@ -316,7 +337,7 @@ with ExitStack() as stack:
         chain("ip", "inbound", "input")
         rule("iifname", "axis0", "tcp", "dport", "42421", "tcp", "flags", "syn", "counter", name="inbound")
     a = mesh.enroll("a", "h", *options["a"])
-    mesh.enroll("b", "h", *options["b"])
+    b = mesh.enroll("b", "h", *options["b"])
     ips = {n: mesh.address(n) for n in "ab"}
     peers = {"a": ips["b"], "b": ips["a"]}
 
@@ -324,8 +345,11 @@ with ExitStack() as stack:
         return all(message in log(n) for n in "ab")
 
     def latest(n):
+        # An "unreachable: no verified direct path or connected relay"
+        # diagnostic contains both words but is not a selected path.
         return next((row for row in reversed(log(n).splitlines())
-                     if row.startswith(peers[n]+" ") and row.endswith((" direct", " relay", " waiting"))), "")
+                     if row.startswith(peers[n]+" ") and (row.endswith(" direct") or
+                         row in (peers[n]+" relay", peers[n]+" waiting"))), "")
 
     def state(path):
         return all(path in latest(n) for n in "ab")
@@ -350,6 +374,28 @@ with ExitStack() as stack:
                     *(("--rekey",) if rekey else ()))
     progress("Joined by invitation")
     stamps = sessions()
+    if mode == "introduce":
+        # Only H could see both public endpoints. No discovery service and no
+        # volunteer. Even after H leaves, the original stream must keep moving.
+        assert state("IPv4")
+        assert not any("member relay received ciphertext" in log(n) for n in "ab")
+        stop(relay)
+        progress("Direct after the introducing member left")
+        # Neither roster contains the other gateway's NAT address. After
+        # both processes stop, only freshly re-proved saved tuples can work.
+        stop(client)
+        stop(server)
+        stop(a)
+        stop(b)
+        for n in "ab":
+            assert (root/n/"last-paths").stat().st_mode & 0o077 == 0
+            mesh.tunnel(n, "connect")
+        wait(lambda: all(peers[n]+" authenticated pair ready" in log(n) for n in "ab"))
+        assert state("IPv4")
+        for n in "ab":
+            cmd(*inside(n, "ping", "-q", "-n", "-c3", "-i.2", "-W1", peers[n]))
+        print("Revalidated remembered NAT addresses after both endpoints restarted")
+        sys.exit(0)
     if mode == "tcp":
         wait(lambda: state("TCP direct"))
         syn = next(row for row in counters().splitlines() if "tcp flags" in row)

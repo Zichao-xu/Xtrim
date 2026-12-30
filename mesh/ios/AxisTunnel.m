@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 NERV Systems Lab
 // SPDX-License-Identifier: AGPL-3.0-only
 #import <NetworkExtension/NetworkExtension.h>
+#if TARGET_OS_IOS
+#import <UserNotifications/UserNotifications.h>
+#endif
 #import <arpa/inet.h>
 #import <fcntl.h>
 #import <unistd.h>
@@ -17,6 +20,12 @@
 @property(nonatomic,strong) dispatch_queue_t packets;
 @property(nonatomic) int channel;
 - (void)readPackets;
+#if TARGET_OS_IOS
+@property(atomic) BOOL appVisible;
+@property(atomic) BOOL notified;
+@property(nonatomic,copy) NSString *incident;
+- (void)exitStatus:(NSString *)internet;
+#endif
 @end
 
 // Mesh owns a single identity in this provider process. Its poll loop runs
@@ -79,6 +88,8 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
             NSMutableDictionary *peer = [@{@"ip":@(m.ip), @"name":name ?: @"",
                                             @"active":m.active ? @YES : @NO} mutableCopy];
             if (m.exit) peer[@"exitId"] = @(m.exit);
+            if (m.path) peer[@"path"] = @(m.path);
+            if (m.internet) peer[@"internet"] = @(m.internet);
             if (m.active > 0) peer[@"rtt"] = @(m.active);
             if (m.subnet) peer[@"subnet"] = @(m.subnet), peer[@"subnetLocal"] = m.local ? @YES : @NO;
             [peers addObject:peer];
@@ -86,11 +97,63 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
         NSDictionary *status = @{@"state":@"up", @"saved":@YES, @"ip":@(ip), @"peers":peers,
             @"core":@(version), @"selected":selected ? @(selected) : @"",
             @"rx":@(rx), @"tx":@(tx), @"time":@(NSProcessInfo.processInfo.systemUptime)};
+#if TARGET_OS_IOS
+        NSString *internet = nil;
+        for (NSDictionary *peer in peers)
+            if ([peer[@"exitId"] isEqual:status[@"selected"]]) internet = peer[@"internet"];
+        [provider exitStatus:internet];
+#endif
         provider.snapshot = [NSJSONSerialization dataWithJSONObject:status options:0 error:NULL];
     }
 }
 
 @implementation AxisTunnel
+#if TARGET_OS_IOS
+- (void)handleAppMessage:(NSData *)message completionHandler:(void (^)(NSData *))completion {
+    NSString *state = [[NSString alloc] initWithData:message encoding:NSUTF8StringEncoding];
+    if ([state isEqual:@"visible"] || [state isEqual:@"hidden"]) self.appVisible = [state isEqual:@"visible"];
+    if (completion) completion(nil);
+}
+
+// Only an explicit recovery, withdrawal or stop ends an incident. The extension
+// consumes Mesh reports and never schedules a separate network check.
+- (void)exitStatus:(NSString *)internet {
+    @synchronized (self) {
+        if (!internet || [internet isEqual:@"online"]) {
+            if (!self.incident) return;
+            UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+            [center removePendingNotificationRequestsWithIdentifiers:@[self.incident]];
+            [center removeDeliveredNotificationsWithIdentifiers:@[self.incident]];
+            self.incident = nil;
+            self.notified = NO;
+            return;
+        }
+        if (self.stopping || self.incident || ![internet isEqual:@"offline"]) return;
+        NSString *token = NSUUID.UUID.UUIDString;
+        self.incident = token;
+        if (self.appVisible) return;
+        [UNUserNotificationCenter.currentNotificationCenter getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+            if (settings.authorizationStatus != UNAuthorizationStatusAuthorized &&
+                settings.authorizationStatus != UNAuthorizationStatusProvisional) return;
+            @synchronized (self) {
+                if (self.stopping || self.appVisible || ![token isEqual:self.incident]) return;
+                UNMutableNotificationContent *content = [UNMutableNotificationContent new];
+                content.title = @"Xtrim";
+                content.body = @"当前出口暂时无法上网，点按查看连接状态。";
+                UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:token
+                    content:content trigger:nil];
+                [UNUserNotificationCenter.currentNotificationCenter addNotificationRequest:request withCompletionHandler:^(NSError *error) {
+                    @synchronized (self) {
+                        if (error) return;
+                        if (!self.stopping && [token isEqual:self.incident]) self.notified = YES;
+                        else [UNUserNotificationCenter.currentNotificationCenter removeDeliveredNotificationsWithIdentifiers:@[token]];
+                    }
+                }];
+            }
+        }];
+    }
+}
+#endif
 - (void)readPackets {
     if (self.stopping) return;
     dispatch_queue_t queue = self.packets;
@@ -139,7 +202,21 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
     __weak AxisTunnel *weak = self;
     NETunnelProviderProtocol *protocol = (id)self.protocolConfiguration;
     NSString *selected = protocol.providerConfiguration[@"selected"];
-    self.statusSource = serveStatus(protocol.providerConfiguration, ^NSData *{ return weak.snapshot; });
+    self.statusSource = serveStatus(protocol.providerConfiguration, ^NSData *{
+        AxisTunnel *t = weak;
+        NSData *data = t.snapshot;
+#if TARGET_OS_IOS
+        if (t.notified && data.length && selected.length) {
+            NSMutableDictionary *reply = [NSJSONSerialization JSONObjectWithData:data
+                options:NSJSONReadingMutableContainers error:NULL];
+            if (reply) {
+                reply[@"notifiedExit"] = selected;
+                return [NSJSONSerialization dataWithJSONObject:reply options:0 error:NULL];
+            }
+        }
+#endif
+        return data;
+    });
     dispatch_source_set_event_handler(self.reader, ^{
         uint8_t data[FLOW_MTU];
         for (int i=0;i<FLOW_BURST;i++) {
@@ -159,6 +236,9 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
             self.started = nil;
             BOOL unexpected = rc && !self.stopping;
             @synchronized (self) { self.stopping = YES; }
+#if TARGET_OS_IOS
+            [self exitStatus:nil];
+#endif
             if (self.statusSource) dispatch_source_cancel(self.statusSource);
             dispatch_source_cancel(self.reader);
             dispatch_group_leave(self.work);

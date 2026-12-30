@@ -331,6 +331,10 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
 #ifndef _WIN32
     signal(SIGPIPE, SIG_IGN);
 #endif
+#ifndef AXIS_PACKET_FLOW
+    int monitor = watch_network();
+    if (monitor < 0) fprintf(stderr, "Network notifications unavailable; using path probes\n");
+#endif
     if (options.share) filter_init();
     randombytes(instance, 16);
     node_open(local);
@@ -376,10 +380,14 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         extern int flow_poll(struct pollfd *, int);
         delay = flow_poll(pf+n, delay);
         n += 2;
-#elif defined(__APPLE__)
+#else
+        int change = n;
+        pf[n++] = (struct pollfd){monitor, POLLIN, 0};
+#ifdef __APPLE__
         // The session socket is idle until the controller releases Mesh.
         // Observe it alongside transport events, without a poll per packet.
         if (mesh_control_fd >= 0) pf[n++] = (struct pollfd){mesh_control_fd, POLLIN, 0};
+#endif
 #endif
         if (poll(pf, n, delay) < 0) {
             CHECK(errno == EINTR, "poll failed");
@@ -389,6 +397,9 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         if (mesh_control_fd >= 0 && pf[n-1].revents) break;
 #endif
         now = millis();
+#ifndef AXIS_PACKET_FLOW
+        if (pf[change].revents & POLLIN) network_event(monitor);
+#endif
         for (int i = 0; i < slots; i++) {
             Stream *s = streams + i;
             if (s->active && !s->fail && pf[i].revents)
@@ -410,6 +421,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         }
     }
 #ifndef AXIS_PACKET_FLOW
+    unwatch_network(monitor);
     node_close();
 #endif
 }

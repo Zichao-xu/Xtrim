@@ -12,11 +12,19 @@ void filter_init(void) {
     socklen_t n = addrsize(0);
     int fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
     if (fd < 0) return;
-    outer_socket(fd, 0);
-    if (bind(fd, &a.sa, n) || getsockname(fd, &a.sa, &n)) { socket_close(fd); return; }
+    if (!protect_outer(fd, 0) || bind(fd, &a.sa, n) || getsockname(fd, &a.sa, &n)) { socket_close(fd); return; }
     alternate[0] = fd;
     memcpy(sources.other_port, port(&a), 2);
 }
+#ifndef AXIS_PACKET_FLOW
+void filter_rebind(void) {
+    if (alternate[0] >= 0 && !protect_outer(alternate[0], 0)) {
+        socket_close(alternate[0]);
+        alternate[0] = -1;
+        memset(sources.other_port, 0, sizeof sources.other_port);
+    }
+}
+#endif
 // Report the previous observation on the encrypted stream before the
 // next challenge. The first report only establishes the source tuple.
 static void report(Stream *s, Observation *o) {

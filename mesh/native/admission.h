@@ -396,7 +396,7 @@ static void accept_invitation(const char *invitation) {
         memcpy(hello.salt, r.salt, sizeof r.salt);
         for (int f = 0; f < 2; f++) {
             Addr a = join_addr(h, f, hop);
-            int usable = !(f && ipv4_only()) && valid_address(&a) && (f ? (h->v6[0] & 0xe0) == 0x20 : usable_v4(h->v4));
+            int usable = !(f && ipv4_only()) && valid_address(&a) && (f ? (h->v6[0] & 0xe0) == 0x20 : peer_v4(h->v4, NULL));
             race[f] = (struct pollfd){usable ? dial(a) : -1, POLLOUT, 0};
             if (usable) targets[f] = a;
             if (!f && !hop && mapped) usable = 1;
@@ -487,7 +487,7 @@ static void accept_invitation(const char *invitation) {
     }
     stun_reset();
     axis_wipe(&r, sizeof r);
-    CHECK(attempted, "no reachable invitation candidate: off-link private address and no usable alternative");
+    CHECK(attempted, "no usable address in invitation on this network");
     CHECK(opened, "no local route or socket for invitation candidates");
     CHECK(ok, "inviter unreachable or invitation no longer valid");
     uint8_t pin[32];

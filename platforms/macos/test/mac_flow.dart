@@ -109,6 +109,25 @@ Future<void> main() async {
     await wait(1600);
     if (service.status!.exit != 'b') throw StateError('enable');
     await capture('08-on');
+    Future<void> report(String path, String internet, String name) async {
+      final json = service.status!.json;
+      final device = json['network']['members'][0] as Map;
+      device['path'] = path;
+      device['internet'] = internet;
+      service.status = Status(json);
+      await service.refresh();
+      await wait();
+      await capture(name);
+    }
+    await report('recovering', 'unknown', '08a-recovering');
+    await report('relay', 'checking', '08b-relayed');
+    // Only exercise the foreground sheet, never ask for notification permission in this demo.
+    if (binding.lifecycleState == AppLifecycleState.resumed) {
+      await report('relay', 'offline', '08c-no-internet');
+      if (find.byType(Sheet).evaluate().length != 1) throw StateError('missing exit warning');
+    }
+    await report('direct', 'online', '08d-recovered');
+    if (find.byType(Sheet).evaluate().isNotEmpty) throw StateError('stale exit warning');
     await driver.tap(find.text(t('不使用出口', 'No exit')));
     await wait(1600);
     if (service.status!.exit != '') throw StateError('disable');

@@ -135,7 +135,10 @@ to a connected member.
 A private invitation pins the admin fingerprint and carries a random
 one-time secret and address hints. Direct admission opens UDP and TCP
 on the discovery port and races eligible IPv4 and IPv6 addresses. A
-private IPv4 address is eligible only on a matching local subnet.
+private IPv4 address from the accepted invitation can be tried across
+subnets if the OS selects a private uplink. Local addresses, local
+network and broadcast addresses, and sources on host-only /32
+interfaces are excluded. The gateway can still drop the request.
 
 An updated recipient starts UDP checks while dialing TCP. It gives UDP
 one normal probe interval (350 ms) before using a ready stream. Direct
@@ -169,13 +172,58 @@ Default routes and DNS change only for a chosen exit.
 
 ## Automatic paths
 
-Basic use needs only `create`, `invite` and `join`. Without a direct path
-to a member, a device sends an authenticated request to every private
-on-link IPv4 broadcast address every 15 seconds; a member on the same
-network probes its source, with or without internet access. While a
-member is unreachable, the encrypted address exchange below restarts at
-most once a minute, so devices that changed networks find each other.
-Every path still needs a fresh authenticated answer.
+The Xtrim binary owns discovery and recovery. A controller can choose an
+exit and display status, but recovery runs with no controller connected.
+The selected member stays the same when the route to it changes.
+
+Connect tries the last verified address and port alongside the signed
+hints. Each candidate needs a fresh authenticated answer. A new source can
+complete that check while the old path is still live. The private
+`last-paths` file keeps one hint per family for each peer. A changed
+admission or network invalidates the hint. Missing or unreadable hints do
+not prevent startup.
+
+Signed and previously verified private addresses use the same route
+check as an invitation, including after an uplink change. On an exit
+client the route lookup uses the protected outer interface. A route
+only permits a probe. Overlapping LAN addresses do not identify a peer.
+Unsolicited private suggestions remain limited to the local subnet.
+On a host with multiple addresses, IPv4 path replies use the private
+address that received the check when the socket supplies packet info.
+The local address expires with the path proof and is never
+published or saved in the path cache.
+
+When a direct path is missing, members can use the LAN broadcast, ask a
+mutual member over a paired tunnel, or retry the encrypted address exchange
+on the existing path lease. A mutual member introduces live public
+endpoints only, with no change to relay, subnet or exit permissions.
+Older peers ignore these optional notices. If both ends move and neither
+has a working hint, a mutual member or an external channel, discovery
+has to wait until one of those becomes available.
+
+## On-demand exit checks
+
+Only an explicitly selected exit is tested. Mobile watches requests to
+external IPv4 addresses and DNS requests to the chosen member. A real TCP
+or UDP response can confirm access before a check is needed. Desktop Mesh
+sees sealed lengths, so it uses larger outbound packets to the chosen exit
+as a demand signal, excluding ordinary membership notices and keepalives.
+Small desktop requests alone may not trigger a check.
+
+When a check is due, the client reuses two distinct public IPv4 addresses
+from configured STUN discovery. It sends standard Binding requests through
+the tunnel, without a member identifier or the application's destination.
+The observers see the exit's address and source port. No new provider,
+background timer service or authorization is added. Without two usable
+addresses the active check stays inconclusive. The existing discovery and
+membership schedules are independent of dashboard use.
+
+An authenticated member notice must arrive during two unanswered rounds
+before the check reports failure. An idle phone does not start another
+round. A matching reply restores the observation. The result measures
+reachability, not the availability of every site. Networks filtering both
+observers can give a negative result even when other services work.
+This is advisory and never changes routing, DNS or exit ownership.
 
 ## Internet discovery
 
@@ -212,18 +260,21 @@ export AXIS_HINT_MQTT=203.0.113.1:1883
   and sends overlapping probes. Give the ticket enough lifetime for
   clock skew and delivery. Only the ordinary authenticated invitation
   can enroll a device. The five-second race may miss a slow broker.
-- For managed networks with both lists available,
-  startup and roster changes open an exchange using the pair probe
+- For managed networks with a broker available, startup, route and
+  roster changes can open an exchange using the pair probe
   secret. A 30-second ceiling leaves one 15-second lease for slow
   adapter startup and one for exchange. After a validated hint the
   remaining lifetime drops to at most two notice intervals (4 seconds). Each end observes its actual transport socket separately.
   Each publication carries the sender's random 16-byte challenge in
   the salt and echoes the peer challenge inside the encrypted payload.
+  Without a usable STUN observation a member can still echo the challenge
+  with no address. An older peer that stays silent under these conditions
+  can still prevent the exchange.
   Accept a hint only after seeing the local challenge echoed. This
   exchange uses a local deadline and tolerates skewed clocks. Only
   verified path responses establish reachability. Each member tries its two
   neighbors in signed order and, on even rings, the opposite member.
-  Skip duplicates and already verified IPv4 peers. This covers all
+  Skip duplicates and, except on network changes, verified IPv4 peers. This covers all
   pairs through four members. Larger groups still need reachable edges
   or volunteers. A lone restart may miss the other end’s exchange window.
 
@@ -311,7 +362,7 @@ independent field certifications.
 | D4 Peer reflexive | A tagged request can trigger a new source challenge. No traffic migration on receipt alone. |
 | D5 Family racing | Dial both eligible families. A stalled transfer after initial contact can still delay fallback. |
 | G1 Keepalive | Continue authenticated checks on active paths. With a live member relay, retire redundant TCP candidates and expire silent ones after two notice intervals. |
-| G2 Roaming | Challenge a new source after the old proof expires. |
+| G2 Roaming | Challenge an authenticated new source immediately. Keep the previous path until fresh proof or expiry. |
 | G3 Migration | Keep the inner session while changing verified paths. |
 | G4 Re-punching | Retry stale candidates and refresh observations. |
 | G5 Network change | Recheck available hints. Full mobile handoff needs field validation. |

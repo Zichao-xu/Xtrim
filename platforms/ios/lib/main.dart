@@ -92,6 +92,8 @@ typedef Device = ({
   bool active,
   int? latency,
   String? exitId,
+  String? path,
+  String? internet,
 
   /// The network behind it, and whether this device is on that range itself.
   String? subnet,
@@ -105,7 +107,7 @@ class Dashboard extends StatefulWidget {
   State<Dashboard> createState() => _DashboardState();
 }
 
-class _DashboardState extends State<Dashboard> {
+class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   final action = FocusNode(), power = FocusNode();
   static const channel = MethodChannel('xtrim/mesh');
   static const network = '我的网络';
@@ -124,7 +126,39 @@ class _DashboardState extends State<Dashboard> {
   static const exitWarning =
       '普通出口可查看和转发 IPv4 流量及系统 DNS。IPv6 仍走本地。切换时 VPN 会短暂断开。';
   ({String id, bool purity})? pendingExit;
-  Device? get gateway => devices.where((d) => d.exitId == selected).firstOrNull;
+  Device? get gateway => selected.isEmpty
+      ? null
+      : devices.where((d) => d.exitId == selected).firstOrNull;
+  String? get internet {
+    final peer = gateway;
+    if (!connected ||
+        peer == null ||
+        !peer.active ||
+        (peer.path != 'direct' && peer.path != 'relay')) {
+      return null;
+    }
+    return peer.internet;
+  }
+
+  String get exitAdvice => purity
+      ? '纯良模式会保留当前出口，请等待恢复。'
+      : automatic
+      ? '请等待恢复。切换出口前请先关闭自动守护。'
+      : '可以等待恢复，或在“出口节点”中手动切换。';
+
+  String? get exitStatus {
+    final peer = gateway;
+    if (!connected || peer == null) return null;
+    if (peer.path == 'recovering') return '正在恢复与出口的连接，已保留当前选择。';
+    if (!peer.active && peer.path != null) return '暂时无法确认出口是否在线。';
+    return switch (internet) {
+      'offline' => '出口在线，但无法上网。$exitAdvice',
+      'checking' => '正在检查出口能否上网。',
+      'unknown' => '暂时无法确认出口能否上网。',
+      _ => null,
+    };
+  }
+
   double? sampleTime;
   int rx = 0, tx = 0;
   double? down, up; // KB/s
@@ -148,6 +182,10 @@ class _DashboardState extends State<Dashboard> {
           'up' =>
             missingReport
                 ? 'VPN 已启动'
+                : internet == 'offline'
+                ? '出口无法上网'
+                : gateway?.path == 'recovering'
+                ? '正在恢复'
                 : selected.isNotEmpty && gateway?.active != true
                 ? '等待出口'
                 : online
@@ -161,6 +199,7 @@ class _DashboardState extends State<Dashboard> {
     if (guardInactive) return '自动守护未运行，可能已切换到其他 VPN。请在设置中关闭后重新开启。';
     if (purity && !strict) return '纯良设置未生效。请退出纯良模式，再从出口节点重新开启。';
     if (message.isNotEmpty) return message;
+    if (exitStatus case final status?) return status;
     if (purity) {
       if (state != 'up') return '纯良尚未连接，当前无法确认防泄漏保护。';
       if (missingReport) return '等待纯良隧道确认，暂时无法核实出口状态。';
@@ -183,13 +222,93 @@ class _DashboardState extends State<Dashboard> {
     return joined ? '连接后就能访问你的其他设备。' : '在已连接的设备上生成邀请，再粘贴到这里。';
   }
 
-  String route(Device d) => d.exitId == selected
-      ? '出口节点'
-      : !d.active
-      ? '离线'
-      : d.latency == null
-      ? '已连接'
-      : '直连';
+  // Older hosts don't send a path. Only those reports use latency as a hint.
+  String route(Device d) => switch (d.path) {
+    'recovering' => '正在恢复',
+    _ when !d.active => d.path == null ? '离线' : '等待连接',
+    'relay' => '中继',
+    'direct' => '直连',
+    null when d.latency != null => '直连',
+    _ => '已连接',
+  };
+
+  String memberValue(Device d) {
+    if (d.exitId == selected) {
+      return d.path == null ? '出口节点' : '出口 · ${route(d)}';
+    }
+    if (d.active && d.path == 'direct' && d.latency != null) {
+      return '直连 · ${d.latency} ms';
+    }
+    if (!d.active || d.path != null) return route(d);
+    return d.latency == null ? '' : '${d.latency} ms';
+  }
+
+  // A missing sample, a path change or a check in progress does not end
+  // an outage. The native host marks an exit it already notified in background.
+  String? warnedExit;
+  DialogRoute<void>? warning;
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? restored;
+  bool get foreground {
+    final life = WidgetsBinding.instance.lifecycleState;
+    return life == null || life == AppLifecycleState.resumed;
+  }
+
+  void updateExitNotice({Object? notifiedExit, bool switched = false}) {
+    final failed = internet == 'offline';
+    if (!running || switched || failed) {
+      restored?.close();
+      restored = null;
+    }
+    if (!running || switched || (connected && gateway == null)) {
+      warnedExit = null;
+    }
+    if (!failed || switched || notifiedExit == selected) {
+      final route = warning;
+      warning = null;
+      if (route != null && route.isActive) route.navigator!.removeRoute(route);
+    }
+    if (warnedExit == selected && internet == 'online') {
+      warnedExit = null;
+      if (foreground) {
+        final messenger = ScaffoldMessenger.of(context)
+          ..removeCurrentSnackBar();
+        final bar = messenger.showSnackBar(
+          const SnackBar(
+            content: Text('出口上网已恢复'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        restored = bar;
+        bar.closed.then((_) {
+          if (restored == bar) restored = null;
+        });
+      }
+    }
+    if (!failed || warnedExit == selected) return;
+    if (!foreground && notifiedExit != selected) return;
+    warnedExit = selected;
+    if (notifiedExit == selected) return;
+    final name = gateway!.name;
+    final route = DialogRoute<void>(
+      context: context,
+      builder: (page) => AlertDialog(
+        scrollable: true,
+        title: const Text('出口在线，但无法上网'),
+        content: Text('当前出口是“$name”。$exitAdvice'),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(page),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+    warning = route;
+    Navigator.of(context).push(route).whenComplete(() {
+      if (warning == route) warning = null;
+    });
+  }
 
   /// Pages opened from here show the same state, and follow it.
   final pulse = ValueNotifier(0);
@@ -212,12 +331,23 @@ class _DashboardState extends State<Dashboard> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     refresh();
     timer = Timer.periodic(const Duration(seconds: 1), (_) => refresh());
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      refresh();
+    } else {
+      generation++; // Discard a pending sample from before the app was paused.
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
     action.dispose();
     power.dispose();
@@ -242,7 +372,7 @@ class _DashboardState extends State<Dashboard> {
 
   int generation = 0;
   Future<void> refresh() async {
-    if (busy || polling) return;
+    if (!foreground || busy || polling) return;
     polling = true;
     final request = generation;
     try {
@@ -250,6 +380,7 @@ class _DashboardState extends State<Dashboard> {
           .invokeMapMethod<String, dynamic>('status')
           .timeout(const Duration(seconds: 3));
       if (!mounted || busy || request != generation || s == null) return;
+      final previousExit = selected;
       setState(() {
         final next = s['state'] as String;
         automatic = s['guard'] == true;
@@ -267,7 +398,10 @@ class _DashboardState extends State<Dashboard> {
           message = '';
         }
         state = next;
-        selected = s['selected'] as String? ?? '';
+        // A missing extension snapshot must not turn an outage into a new one.
+        selected =
+            s['selected'] as String? ??
+            (next == 'up' && s['ip'] == null ? selected : '');
         core = s['core'] as String? ?? '';
         joined = next == 'up' || s['saved'] == true;
         address = s['ip'] as String? ?? '';
@@ -278,6 +412,8 @@ class _DashboardState extends State<Dashboard> {
               ip: p['ip'] as String,
               active: p['active'] == true,
               exitId: p['exitId'] as String?,
+              path: p['path'] as String?,
+              internet: p['internet'] as String?,
               latency: p['rtt'] as int?,
               subnet: p['subnet'] as String?,
               subnetLocal: p['subnetLocal'] == true,
@@ -304,6 +440,10 @@ class _DashboardState extends State<Dashboard> {
         rx = received;
         tx = sent;
       });
+      updateExitNotice(
+        notifiedExit: s['notifiedExit'],
+        switched: previousExit != selected,
+      );
     } catch (e) {
       if (mounted && request == generation) {
         setState(() {
@@ -314,6 +454,7 @@ class _DashboardState extends State<Dashboard> {
           devices = [];
           down = up = null;
         });
+        updateExitNotice();
       }
     } finally {
       polling = false;
@@ -358,6 +499,7 @@ class _DashboardState extends State<Dashboard> {
           devices = [];
           down = up = null;
         });
+        updateExitNotice();
       }
     } catch (e) {
       if (mounted) {
@@ -503,6 +645,7 @@ class _DashboardState extends State<Dashboard> {
             devices = [];
             message = '';
           });
+          updateExitNotice();
         }
       } catch (e) {
         if (mounted) {
@@ -681,7 +824,8 @@ class _DashboardState extends State<Dashboard> {
         shot: Shot.out,
         bar: const Place('出口节点', back: true),
         lead: Lead(selected.isEmpty ? '不使用' : exitName, label: '当前出口'),
-        note: managed ? manualHint : exitWarning,
+        note: exitStatus ?? (managed ? manualHint : exitWarning),
+        warn: internet == 'offline',
         // Quiet while it is already so.
         plate: Plate(
           '不使用出口',
@@ -699,7 +843,7 @@ class _DashboardState extends State<Dashboard> {
               d.name,
               text: d.ip,
               mark: d.active,
-              value: d.active ? '' : '离线',
+              value: d.path == null && d.active ? '' : route(d),
               icon: selected == d.exitId ? Icons.check_rounded : null,
               on: d.active && free,
               onTap: () => Navigator.pop(page, d.exitId),
@@ -743,12 +887,14 @@ class _DashboardState extends State<Dashboard> {
             ? '当前网络也用这个网段，因此直接走本地网络。如果不在家，请换用蜂窝等其他网络再访问。'
             : d.active
             ? '可直接输入这个网段里设备的局域网 IP 访问。'
-            : '这台设备上线后，可直接输入局域网 IP 访问。',
+            : d.path == null
+            ? '这台设备上线后，可直接输入局域网 IP 访问。'
+            : '连接恢复后，可直接输入局域网 IP 访问。',
         value: d.subnetLocal
             ? '走本地'
             : d.active
             ? '可访问'
-            : '离线',
+            : route(d),
       ),
     ...exitLines(d, act),
   ];
@@ -781,10 +927,14 @@ class _DashboardState extends State<Dashboard> {
     List<Widget>? side,
     required void Function(String) act,
   }) {
-    final ms = online && d.active ? d.latency : null;
+    final ms = online && d.active && (d.path == null || d.path == 'direct')
+        ? d.latency
+        : null;
+    final current = d.exitId == selected;
+    final status = current ? memberValue(d) : route(d);
     final place = Place(
       d.name,
-      state: ms == null ? '' : route(d),
+      state: ms == null ? '' : status,
       back: side == null,
     );
     return Frame(
@@ -793,10 +943,11 @@ class _DashboardState extends State<Dashboard> {
       bar: side == null ? place : bar,
       heading: place,
       tools: side == null ? null : gear,
-      lead: ms == null
-          ? Lead(route(d))
-          : Lead('$ms', label: '往返延迟', unit: '毫秒'),
-      note: d.exitId != null && managed ? manualHint : '',
+      lead: ms == null ? Lead(status) : Lead('$ms', label: '往返延迟', unit: '毫秒'),
+      note:
+          (current ? exitStatus : null) ??
+          (d.exitId != null && managed ? manualHint : ''),
+      warn: current && internet == 'offline',
       plate: Plate(
         d.ip,
         value: '网络地址',
@@ -914,13 +1065,7 @@ class _DashboardState extends State<Dashboard> {
         text: d.ip,
         mark: d.active,
         chosen: split && inspected == d.ip,
-        value: d.exitId == selected
-            ? '出口节点'
-            : !d.active
-            ? '离线'
-            : d.latency == null
-            ? ''
-            : '${d.latency} ms',
+        value: memberValue(d),
         onTap: split
             ? () => setState(() => inspected = d.ip)
             : () => details(d),
@@ -943,7 +1088,7 @@ class _DashboardState extends State<Dashboard> {
       tools: gear,
       lead: Rates(const ('接收', '发送'), down: down, up: up),
       note: important ? hint : '',
-      warn: message.isNotEmpty || guardInactive,
+      warn: message.isNotEmpty || guardInactive || internet == 'offline',
       plate: Plate(
         '出口节点',
         value: exitName,

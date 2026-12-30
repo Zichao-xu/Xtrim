@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.location.LocationManager;
 import android.net.VpnService;
+import android.os.Build;
 import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodCall;
@@ -16,9 +17,30 @@ import io.flutter.plugin.common.MethodChannel;
 import java.util.List;
 
 public final class MainActivity extends FlutterActivity {
-    private static final int VPN = 1, WIFI = 2;
+    private static final int VPN = 1, WIFI = 2, ALERTS = 3;
     private MethodChannel.Result pending;
     private MethodCall request;
+
+    @Override protected void onResume() {
+        super.onResume();
+        MeshService.appVisible = true;
+    }
+
+    @Override protected void onPause() {
+        MeshService.appVisible = false;
+        super.onPause();
+    }
+
+    // Ask only after a user-selected exit is active, independently of VPN consent.
+    private void requestAlerts() {
+        if (!MeshService.appVisible || pending != null || Build.VERSION.SDK_INT < 33) return;
+        var prefs = Guard.prefs(this);
+        if (prefs.getBoolean("askedExitAlerts", false) ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
+        prefs.edit().putBoolean("askedExitAlerts", true).apply();
+        try { requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, ALERTS); }
+        catch (RuntimeException ignored) {} // Notification support must never gate the VPN.
+    }
 
     @Override public List<String> getDartEntrypointArgs() {
         int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK;
@@ -47,7 +69,9 @@ public final class MainActivity extends FlutterActivity {
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "xtrim/mesh")
             .setMethodCallHandler((call, reply) -> {
                 if (call.method.equals("status")) {
-                    reply.success(MeshService.status(this));
+                    var status = MeshService.status(this);
+                    reply.success(status);
+                    if ("up".equals(status.get("state")) && !"".equals(status.get("selected"))) requestAlerts();
                     return;
                 }
                 if (pending != null) {
@@ -124,6 +148,7 @@ public final class MainActivity extends FlutterActivity {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
+        if (code == ALERTS) return;
         if (code != WIFI) super.onRequestPermissionsResult(code, permissions, grants);
         else if (pending != null) {
             if (canReadWifi()) prepareVpn();

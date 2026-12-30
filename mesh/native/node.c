@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 NERV Systems Lab
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "transport.h"
+#include "path_cache.h"
 
 // The engine's local bridge to each member. Connect holds the path.
 typedef struct {
     int fd, shared;
-#ifdef AXIS_PACKET_FLOW
-    int64_t indirect_until;
-#endif
+    int fallback;
+    int64_t indirect_until, heard;
     char hint[32];
 } Link;
 static Link links[SLOTS];
@@ -26,7 +26,7 @@ static void sample(Addr *target, uint8_t *token) {
     if (!idle.seconds || idle.fd >= 0 || upstream < 0) return;
     int fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
     if (fd < 0) return;
-    outer_socket(fd, 0);
+    if (!protect_outer(fd, 0)) { socket_close(fd); return; }
     uint8_t request[33] = {idle.seconds};
     memcpy(request + 1, token, 32);
     if (connect(fd, &target->sa, addrsize(0)) || send(fd, request, 33, 0) != 33) {
@@ -61,10 +61,24 @@ static void measure(void) {
     idle.fd = -1;
 }
 void node_close(void) {
+    cache_flush(1);
+    memset(&path_cache, 0, sizeof path_cache);
     connect_close();
     if (idle.fd >= 0) socket_close(idle.fd);
 }
 static int relayed(void) { return streams->active && streams->peer >= 0; }
+
+// The local AXIS endpoint is a loopback bridge. Only Mesh knows how its
+// traffic left this device. A queued frame alone never proves a peer live.
+void member_heard(int i) { links[i].heard = now; }
+int64_t member_seen(int i) { return links[i].heard; }
+int member_path(int i) {
+    Link *l = links + i;
+    if (!l->heard || !has_pair(i)) return PATH_UNKNOWN;
+    if (now - l->heard >= 2 * NOTICE_MS) return PATH_RECOVERING;
+    if (connect_rtt(i) >= 0) return PATH_DIRECT;
+    return now < l->indirect_until ? l->fallback : PATH_RECOVERING;
+}
 
 int tunnel_fd(int i) { return links[i].fd; }
 static struct sockaddr_in tunnel;
@@ -124,7 +138,8 @@ void remap_links(const Policy *old, const Policy *next, int me) {
         if (i < 0) open_link(j);
         else links[j] = saved[i];
     }
-    connect_peers(members, next->count, me, from);
+    connect_peers(members, next->count, me, from[me] < 0 ? NULL : from);
+    cache_members(next->count, 0);
 }
 void node_init(void) {
     tunnel.sin_family = AF_INET;
@@ -163,10 +178,16 @@ void outgoing(int i) {
             queue(target, 'F', b, n + 32);
             if (target->fail || target->queued == before) continue;
         }
+        if (connect_rtt(i) < 0) {
+            l->fallback = !sent || sent == CONNECT_RELAY ? PATH_RELAY : PATH_DIRECT;
+            l->indirect_until = now + PATH_LEASE_MS;
+        } else l->indirect_until = 0;
 #ifdef AXIS_PACKET_FLOW
-        if (connect_rtt(i) < 0) l->indirect_until = now + PATH_LEASE_MS;
         if (n > AXIS_OVERHEAD && axis_msg_type(b + 32, n) == AXIS_MSG_DATA)
             flow_sent += n - AXIS_OVERHEAD;
+#elif !defined(_WIN32)
+        if (options.selected && axis_msg_type(b + 32, n) == AXIS_MSG_DATA && n > AXIS_OVERHEAD)
+            exit_traffic(i, n - AXIS_OVERHEAD);
 #endif
     }
 }
@@ -288,6 +309,7 @@ void node_tick(void) {
     }
     for (int i = 0; i < network->count; i++)
         if (i != local_id) pair_tick(i);
+    cache_flush(0);
 }
 // Relay observations share the outer sockets with Connect.
 static int observation(int f, Addr *a, uint8_t *b, size_t n) {
@@ -328,7 +350,7 @@ void node_open(int self) {
         .port = HUB_PORT, .mapping = options.mapping, .gateway = options.gateway, .lease = options.lease,
         .ice = options.ice, .no_tcp = options.share, .receive = deliver, .other = observation,
         .signal = signal_peer, .mapped = mapped, .withdrawn = withdrawn,
-        .protect = options.selected ? outer_socket : NULL,
+        .protect = options.selected ? protect_outer : NULL, .verified = cache_verified,
     };
     if (options.turn) {
         int fd = input(options.turn, 1);
@@ -342,6 +364,7 @@ void node_open(int self) {
     memcpy(host.instance, instance, 16);
     for (int i = 0; i < network->count; i++) introduce(i, network);
     connect_open(&host, members, network->count, self);
+    cache_open(network->count);
 #if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)
     if (mesh_control_fd >= 0 && options.selected)
         CHECK(udp[0] >= 0, "cannot bind the Mesh uplink");

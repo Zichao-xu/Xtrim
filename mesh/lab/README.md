@@ -24,7 +24,30 @@ without an exit and cannot reach the outside host. C then joins that LAN,
 keeps an unplugged port with its address, and meets a foreign route in the
 subnet's place, all without a restart. Withdrawing the roles
 blocks outside traffic and unroutes the subnet while members stay reachable.
-A build without the uplink binding fails this case: B loses its path to A.
+A build without the uplink binding loses its path to A. The test also
+removes B's default route and replaces its uplink device, address and
+gateway while the exit is active. Member, subnet and outside traffic must
+recover in the same process with the same DNS configuration.
+Set `LAB_EXIT_DNS_DELAY=35` to withhold the gateway's DNS replies beyond
+the previous 30-second startup limit. The member must stay reachable
+before the first DNS answer. Exit routes must appear only after it.
+
+## Repeatable handoff check
+
+From the repository root, `sh mesh/tests/connect.sh --roam-only` runs two
+copies of the real Connect scheduler with a simulated clock and wire.
+One end changes address. Its peer's listed address was stale from the
+start, and there is no discovery service. Test both an explicit change
+event and recovery from ordinary path checks. The output separates
+two-way path verification from application packet delivery. Set
+`XTRIM_ROAM_SWEEP=1` to include 100 additional seeded outages per mode.
+Additional cases deliver a single hint before or after both endpoints
+move, drop the first probe, reuse a cached address in either roster
+order, restart with conflicting hints and return to the initial network
+immediately. The two-round-trip check applies to known addresses without
+loss. Cold conflicts and loss must still recover in the observation window.
+With local history, `--roam-v66` runs the same no-event cases on v66
+and is expected to fail. Neither result measures phone call continuity.
 
 ## Managed invitation tests
 
@@ -34,9 +57,11 @@ Use the same disposable guest with no physical uplink in the test namespaces.
 python3 lab/three.py "$app" --managed
 python3 lab/three.py "$app" --managed-v6
 python3 lab/three.py "$app" --managed-offline
+python3 lab/three.py "$app" --private-routes
 python3 lab/three.py "$app" --restart
 python3 lab/wan.py "$app" --invite-nat
 python3 lab/wan.py "$app" --invite-remap
+python3 lab/wan.py "$app" --invite-private
 python3 lab/wan.py "$app" --invite-hints
 ```
 
@@ -65,6 +90,12 @@ check expiry, replay rejection, live updates, an existing TCP session across
 direct loss, relay, recovery and creator shutdown, then management
 recovery while connected, withdrawal and a fresh enrollment with the creator offline.
 
+The private routes case uses two RFC 1918 /24 networks with no external
+uplink or discovery service. It tests a fresh routed invitation, then a
+new group on a gateway-free LAN with the inviter's tunnel already up.
+The same TCP connection must echo data after a move to the other /24
+and again after the return. Both directions must also pass ping.
+
 The NAT and remap invitation cases begin with fresh homes on different private subnets.
 Unsolicited incoming traffic is dropped. The initial unassisted invitation
 must fail without membership. In a separate group, a reachable volunteer
@@ -81,6 +112,12 @@ and fully random TCP source mappings. It requires member relay logs
 on both ends and rejects a direct result. Both cases verify at least
 100 matching 1024-byte application echoes on one TCP connection.
 
+The private invitation case repeats remap with two private transit
+links. The volunteer advertises its first address. The second member
+reaches it over the other link, where the NAT drops replies sent
+from any other address. The UDP return check and application stream
+must both pass after a change on an unrelated interface.
+
 ## Managed WAN paths
 
 Use a disposable Linux container. Use `AXIS_MESH_USER=configured`
@@ -91,7 +128,7 @@ harness runs the Mesh commands behind `xtrim create`, `invite` and `join`
 
 ```sh
 python3 lab/wan.py "$app"
-for mode in v6 dual routed tcp reflexive remap member reverse rekey rekey-nat diagnostics idle roam hairpin ice multi turn; do
+for mode in v6 dual routed tcp reflexive remap member reverse rekey rekey-nat diagnostics idle roam hairpin ice multi turn readdress introduce; do
     python3 lab/wan.py "$app" "--$mode" || exit 1
 done
 ```
@@ -112,6 +149,26 @@ interval. The volunteer continues to probe every 350 ms. Both rekey cases
 require 185 s on the original TCP connection, no path loss at the volunteer,
 one relay login per endpoint and newer handshakes at both endpoints.
 See the [regression evidence](../AUDIT.md#format-7-lab).
+
+`--introduce` uses two NATs, one ordinary mutual member and no public
+discovery service or relay. It checks the same TCP stream after the mutual
+member leaves, then restarts both ends and checks traffic in both directions.
+`--readdress` keeps the same signed exit while the gateway changes its
+public address. It checks the source seen by an isolated TCP service,
+a fresh DNS transaction to the exit, and the resolver configuration
+recorded by the test tools. No real internet traffic is needed.
+
+- `LAB_READDRESS_MEMBER` selects a second binary for the device using the
+  exit. The positional binary runs the gateway and any volunteer.
+- `LAB_READDRESS_CONFLICT=both|gateway|member|none` controls which end
+  receives conflicting port observations. The default is both.
+- `LAB_READDRESS_MODE=restart` (default) restarts the nodes after enrollment.
+  `live` changes both external addresses in place. `relay` adds a consenting
+  member and blocks direct transit after the gateway moves. In all modes
+  the external service must see the gateway's new address.
+- `LAB_READDRESS_PHASE` is the delay in seconds before restarting the client
+  or changing the active links. The default 31 seconds crosses the initial
+  30-second address exchange window.
 
 `--dual` tests family loss and recovery, and
 `--diagnostics` checks return traffic and alternate source ports.

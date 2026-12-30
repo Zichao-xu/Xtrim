@@ -8,10 +8,36 @@ keep its outer Mesh path on the uplink after the exit's default routes appear. C
 without an exit. No physical uplink or outside service.
 """
 import json
+import os
 import subprocess as sp
 import sys
 import time
 from pathlib import Path
+
+
+def resolver_tools(root):
+    # Fake resolvectl and resolvconf record the exit DNS change instead of editing the guest's resolver.
+    tools = root/"tools"
+    tools.mkdir()
+    for tool, body in (("resolvectl", 'echo "$@" >> "$AXIS_TEST_DNS"'),
+                       ("resolvconf", 'echo "$@" >> "$AXIS_TEST_DNS"; cat >> "$AXIS_TEST_DNS"')):
+        (tools/tool).write_text("#!/bin/sh\n" + body + "\n")
+        (tools/tool).chmod(0o755)
+    return tools
+
+
+def start_exit_dns(launch, node):
+    launch(node, "dns.log", sys.executable, "-c", r"""
+import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(("0.0.0.0", 53))
+print("ready", flush=True)
+while True:
+    q, src = s.recvfrom(512)
+    if len(q) >= 17:
+        s.sendto(q[:2] + b"\x81\x80" + q[4:6] + b"\x00\x01\x00\x00\x00\x00" + q[12:17] +
+                 b"\xc0\x0c\x00\x02\x00\x01\x00\x00\x00\x3c\x00\x01\x00", src)
+""")
 
 
 def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
@@ -31,13 +57,7 @@ def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
                 raise AssertionError({p.name: p.read_text()[-900:] for p in root.glob("*.log")})
             time.sleep(.1)
 
-    # Fake resolvectl and resolvconf record the exit DNS change instead of editing the guest's resolver.
-    tools = root/"tools"
-    tools.mkdir()
-    for tool, body in (("resolvectl", 'echo "$@" >> "$AXIS_TEST_DNS"'),
-                       ("resolvconf", 'echo "$@" >> "$AXIS_TEST_DNS"; cat >> "$AXIS_TEST_DNS"')):
-        (tools/tool).write_text("#!/bin/sh\n" + body + "\n")
-        (tools/tool).chmod(0o755)
+    tools = resolver_tools(root)
 
     def tunnel(n, *args, ticket="/dev/null"):
         return launch(n, n+".log", "unshare", "--mount", "--propagation", "private", "sh", "-ec",
@@ -76,17 +96,7 @@ def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
     cmd(*nft, "add", "rule", "ip", "exit", "post", "oifname", "tow", "masquerade")
     try:
         # The exit answers DNS on its member address, as the OpenWrt gateway does on port 53.
-        launch("a", "dns.log", sys.executable, "-c", r"""
-import socket
-s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-s.bind(("0.0.0.0", 53))
-print("ready", flush=True)
-while True:
-    q, src = s.recvfrom(512)
-    if len(q) >= 17:
-        s.sendto(q[:2] + b"\x81\x80" + q[4:6] + b"\x00\x01\x00\x00\x00\x00" + q[12:17] +
-                 b"\xc0\x0c\x00\x02\x00\x01\x00\x00\x00\x3c\x00\x01\x00", src)
-""")
+        start_exit_dns(launch, "a")
         wait(lambda: "ready" in log("dns"))
 
         run("a", "create", root/"net", data="fixture\n")
@@ -164,7 +174,19 @@ while True:
 
         run("b", "exit", ips["a"])
         stop(b)
+        delay = float(os.environ.get("LAB_EXIT_DNS_DELAY", "0"))
+        if delay:
+            cmd(*nft, "add", "chain", "ip", "exit", "wait_dns", "{ type filter hook input priority filter; }")
+            cmd(*nft, "add", "rule", "ip", "exit", "wait_dns", "iifname", "axis0", "udp", "dport", "53", "counter", "drop")
         b = tunnel("b", "connect")
+        if delay:
+            wait(lambda: "Signed peer routes ready" in log("b") and not ping("b", "b", "a"))
+            time.sleep(delay)
+            assert "packets 0 " not in cmd(*nft, "list", "chain", "ip", "exit", "wait_dns")
+            assert b.poll() is None and not ping("b", "b", "a"), log("b")[-600:]
+            assert "Routing IPv4 and system DNS" not in log("b")
+            cmd(*nft, "flush", "chain", "ip", "exit", "wait_dns")
+            print("Member stayed reachable while exit DNS was unavailable", flush=True)
         wait(lambda: "Routing IPv4 and system DNS via " + ips["a"] in log("b"))
         dns = (root/"b.dns").read_text()
         assert ips["a"] in dns, dns
@@ -176,6 +198,24 @@ while True:
         assert [l for l in log("b").splitlines() if l.startswith(ips["a"] + " IPv")][-1].endswith(" direct")
         print("Exit on B: outside host through NAT, LAN through the subnet, outer path kept on the uplink",
               flush=True)
+
+        # Lose B's entire uplink. Its tunnel and selected exit must survive the
+        # gap, then work on a different device, address and gateway in place.
+        cmd("ip", "-n", ns["b"], "route", "del", "default")
+        cmd("ip", "-n", ns["b"], "link", "set", devices["b"], "down")
+        assert not reach("b", "198.51.100.2")
+        assert b.poll() is None and "axis" in route("b", "198.51.100.2")
+        cmd("ip", "link", "add", "new_b", "netns", ns["b"], "type", "veth",
+            "peer", "new_g", "netns", ns["g"])
+        for n, last in (("g", 1), ("b", 2)):
+            cmd("ip", "-n", ns[n], "addr", "add", f"203.0.113.{last}/24", "dev", "new_"+n)
+            cmd("ip", "-n", ns[n], "link", "set", "new_"+n, "up")
+        cmd("ip", "-n", ns["a"], "route", "add", "203.0.113.0/24", "via", "192.0.2.9")
+        cmd("ip", "-n", ns["b"], "route", "add", "default", "via", "203.0.113.1")
+        wait(lambda: reach("b", "198.51.100.2") and reach("b", "192.168.77.2"))
+        assert b.poll() is None and "axis" in route("b", "192.0.2.1")
+        assert (root/"b.dns").read_text() == dns and not ping("b", "b", "a")
+        print("Exit, DNS, member and subnet survived uplink replacement without restart", flush=True)
 
         run("a", "set-exit", ips["a"], "off", data="fixture\n")
         wait(lambda: "Selected exit withdrawn" in log("b"))

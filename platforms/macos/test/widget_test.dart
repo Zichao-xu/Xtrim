@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:xtrim_ui/frame.dart';
+import 'package:xtrim_ui/look.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -71,6 +72,103 @@ void main() {
     await tester.pumpWidget(XtrimApp(service: service));
     await tester.pumpAndSettle();
     return service;
+  }
+
+  Map<String, dynamic> report(Object? path, Object? internet, {String selected = 'b'}) {
+    final json = state();
+    final network = json['network'] as Map;
+    network['exit'] = selected;
+    final d = network['members'][0] as Map;
+    if (path != null) d['path'] = path;
+    if (internet != null) d['internet'] = internet;
+    return json;
+  }
+
+  test('path evidence overrides the engine, unknown values never prove an outage', () {
+    for (final path in ['direct', 'relay', 'recovering', 'unknown', 'future', 42, null]) {
+      final s = readStatus(Result(0, jsonEncode(report(path, 'offline', selected: '10.0.0.2'))))!;
+      final d = s.gateway!;
+      final verified = path == 'direct' || path == 'relay';
+      expect(d.online, verified || path == null);
+      expect(d.internet, verified ? 'offline' : 'unknown');
+    }
+    for (final internet in ['future', 'unknown', false, null]) {
+      expect(Status(report('direct', internet)).gateway!.internet, 'unknown');
+    }
+    expect(Status(report('direct', 'offline', selected: '')).gateway, isNull);
+  });
+
+  for (final language in ['zh', 'en']) {
+    for (final plain in [false, true]) {
+      testWidgets('manual exit warning and recovery ($language, plain=$plain)', (tester) async {
+        plainLook.value = plain;
+        addTearDown(() => plainLook.value = false);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        final service = await show(tester, report('direct', 'checking'), language: language);
+        Future<void> update(Object? path, Object? internet, {String selected = 'b'}) async {
+          service.status = Status(report(path, internet, selected: selected));
+          service.notifyListeners();
+          await tester.pumpAndSettle();
+        }
+        expect(find.text(t('正在确认出口能否上网。', 'Checking internet access through this exit.')), findsOneWidget);
+        await update('recovering', 'offline');
+        expect(find.text(t('正在恢复出口连接', 'Reconnecting to exit')), findsOneWidget);
+        expect(find.byType(Sheet), findsNothing);
+        await update('unknown', 'offline');
+        expect(find.byType(Sheet), findsNothing);
+        await update(null, 'offline');
+        expect(find.byType(Sheet), findsNothing);
+        await update('direct', 'offline', selected: '');
+        expect(find.byType(Sheet), findsNothing);
+        await update('direct', 'offline');
+        expect(find.byType(Sheet), findsOneWidget);
+        await tester.tap(find.text(t('查看出口', 'View exits')));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(Plate, t('不使用出口', 'No exit')), findsOneWidget);
+        expect(service.status!.exit, 'b');
+        await update('relay', 'offline');
+        expect(find.byType(Sheet), findsNothing);
+        expect(find.text(t('出口\n中继', 'Exit\nRelayed')), findsOneWidget);
+        await tester.tap(find.text('10.0.0.2').first);
+        await tester.pumpAndSettle();
+        expect(find.text(t('停用出口', 'Stop using this exit')), findsOneWidget);
+        await update('direct', 'checking');
+        await update('direct', 'offline');
+        expect(find.byType(Sheet), findsNothing);
+        await update('direct', 'online');
+        expect(find.text(t('此出口可以上网。', 'This exit has internet access.')), findsOneWidget);
+        await update('relay', 'offline');
+        expect(find.byType(Sheet), findsOneWidget);
+        await update('relay', 'online');
+        expect(find.byType(Sheet), findsNothing);
+        await update('direct', 'offline');
+        expect(find.byType(Sheet), findsOneWidget);
+        await update('direct', 'offline', selected: '');
+        expect(find.byType(Sheet), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+    testWidgets('background fault is sent and cleared once ($language)', (tester) async {
+      final events = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(host, (call) async {
+        if (call.method != 'menu') events.add(call);
+        return null;
+      });
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+      final service = await show(tester, report('relay', 'offline'), language: language);
+      service.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.byType(Sheet), findsNothing);
+      expect(events.single.method, 'exitAlert');
+      expect(events.single.arguments['title'], t('出口无法上网', 'Exit has no internet access'));
+      expect(events.single.arguments['body'], isNot(contains('10.0.0.2')));
+      service.status = Status(report('direct', 'online'));
+      service.notifyListeners();
+      service.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(events.map((e) => e.method), ['exitAlert', 'clearExitAlert']);
+    });
   }
 
   testWidgets('a device shows the network behind it', (tester) async {

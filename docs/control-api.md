@@ -73,6 +73,28 @@ A managed session never installs a startup job. When it becomes ready, Xtrim mov
 
 Read `state` periodically and after actions. Xtrim rejects conflicting requests without queuing them. Ordinary activation, changing the ordinary exit and installation exclude managed sessions. Only one session can hold the network at a time. Saving a choice is serialized separately so a controller can prepare the next connection before releasing the current one.
 
+### Live member and exit state
+
+The following optional fields are on each remote member in `network.members`.
+They do not change the API version or the signed roster. Use the member ID
+and the current network to associate a report with a selection.
+
+| Field | Values | Meaning |
+| --- | --- | --- |
+| `path` | `direct`, `relay`, `recovering`, `unknown` | Mesh observes the authenticated member and the path used to reach it. No current evidence is distinct from losing a previously working path. |
+| `internet` | `online`, `checking`, `offline`, `unknown` | A recent exit check succeeded, a check is in flight, repeated checks failed while the peer remained reachable, or there is insufficient evidence. Only the selected, still authorized member can have this field. |
+
+Older services omit these fields. Unknown values must never cause an alert.
+Show a fault only for `offline` on the selected reachable exit. A missing
+sample cannot establish recovery. A fresh `online` result, changing the
+selection, or disconnecting ends an incident. Leave the selection alone.
+The control app must not run its own reachability checks or interpret
+the tunnel's local loopback bridge as a direct connection.
+
+The service publishes a change-only view inside its private home. Readers
+require a live writer lock, matching network and roster revision. No service
+or stale data means no live fields. See [exit checks](../mesh/native/MANAGED.md#on-demand-exit-checks).
+
 ## Versions
 
 - `api` changes only when existing clients would break. A client that finds a higher number should ask the user to update that client, and leave the service alone. A reply without `api` comes from Xtrim 62 or older and follows `api` 1, except that messages can precede the object.

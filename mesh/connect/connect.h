@@ -36,7 +36,8 @@ typedef struct {
                                                         // relay fills the first 4 bytes with our IPv4
     void (*mapped)(const uint8_t endpoint[6]);          // the router maps this address to us
     void (*withdrawn)(int peer);                        // its mapped address stopped working
-    void (*protect)(int fd, int f);                     // keep a socket outside the tunnel, or NULL
+    int (*protect)(int fd, int f);                      // 0 if this socket may enter the tunnel
+    void (*verified)(int peer, int f, const Addr *endpoint); // changed after a fresh path proof
 } ConnectHost;
 
 extern int64_t now; // the poll loop's clock (millis), set by the program before each call
@@ -44,12 +45,16 @@ extern int udp[FAMILIES]; // poll these and call connect_read
 void connect_open(const ConnectHost *, const Peer *, int count, int self);
 // Replace the list. from[i] is peer i's former place, whose path it keeps, or -1.
 void connect_peers(const Peer *, int count, int self, const int *from);
+// Both called by the poll loop. A remembered address is a hint, never a live route.
+void connect_remember(int peer, int f, const Addr *endpoint);
+void connect_network_changed(void);
 void connect_tick(void);
 void connect_read(int f);
 void connect_close(void);
 
 int connect_direct(int peer, const void *, size_t); // 1: sent, 0: no direct path, -1: dropped
-int connect_send(int peer, uint8_t *, size_t);      // the same, over any path
+enum { CONNECT_RELAY = 2 }; // successful send through TURN
+int connect_send(int peer, uint8_t *, size_t);      // otherwise same as connect_direct
 double connect_rtt(int peer);                       // of the direct path in ms, or -1
 int observed_peer(int peer, int f, Addr *);         // its outer address, if verified and live
 
@@ -74,6 +79,7 @@ int member_udp(int f); // a socket with room for a WINDOW from every peer
 // Before there is a peer: find our outer address, and swap addresses with the holder of a secret.
 void stun_add(const char *);
 void discovery_init(int wait, int presets);
+int exit_observers(Addr *out, int cap); // distinct configured public observers, no new DNS
 int invite_mapping(int fd, uint8_t endpoint[6]);
 void refresh_mapping(int fd);
 void stun_reset(void);

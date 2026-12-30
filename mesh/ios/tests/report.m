@@ -33,13 +33,16 @@ int main(void) {
         Receiver *receiver = [Receiver new];
         provider = (id)receiver;
         FlowMember members[] = {
-            {.ip="192.0.2.2", .name="direct", .active=4, .exit="test-id", .subnet="192.168.1.0/24"},
-            {.ip="192.0.2.3", .name="authenticated", .active=-1, .subnet="172.16.0.0/12", .local=1},
-            {.ip="192.0.2.4", .name="inactive"}};
+            {.ip="192.0.2.2", .name="direct", .active=4, .path="direct", .internet="offline", .exit="test-id", .subnet="192.168.1.0/24"},
+            {.ip="192.0.2.3", .name="authenticated", .active=-1, .path="relay", .subnet="172.16.0.0/12", .local=1},
+            {.ip="192.0.2.4", .name="inactive", .path="recovering"}};
         report("192.0.2.1",members,3,1024,512,members[0].exit,"test");
         NSDictionary *s = [NSJSONSerialization JSONObjectWithData:receiver.snapshot options:0 error:NULL];
         NSArray *p = s[@"peers"];
         assert(p.count == 3);
+        assert([p[0][@"path"] isEqual:@"direct"] && [p[0][@"internet"] isEqual:@"offline"]);
+        assert([p[1][@"path"] isEqual:@"relay"] && !p[1][@"internet"]);
+        assert([p[2][@"path"] isEqual:@"recovering"] && !p[2][@"internet"]);
         assert([p[0][@"exitId"] isEqual:s[@"selected"]] && !p[1][@"exitId"]);
         assert([s[@"core"] isEqual:@"test"]);
         for (NSDictionary *peer in p)

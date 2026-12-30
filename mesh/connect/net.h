@@ -32,10 +32,14 @@ _Noreturn void net_fail(const char *why); // supplied by the program: report and
 #define CHECK(x, msg) do { if (!(x)) net_fail(msg); } while (0)
 
 enum { FAMILIES = 2 };
-typedef union {
-    struct sockaddr sa;
-    struct sockaddr_in v4;
-    struct sockaddr_in6 v6;
+typedef struct {
+    union {
+        struct sockaddr sa;
+        struct sockaddr_in v4;
+        struct sockaddr_in6 v6;
+    };
+    // Local IPv4 destination of a received path check. Never serialized.
+    struct in_addr local;
 } Addr;
 typedef struct { uint8_t v4[4], v6[16]; } Hints;
 static inline int family(int f) { return f ? AF_INET6 : AF_INET; }
@@ -62,6 +66,8 @@ int same_ip(Addr *a, Addr *b);
 int equal(Addr *a, Addr *b);
 int private_v4(uint32_t ip); // host order
 int public_ipv4(Addr *a);
-int usable_v4(const uint8_t raw[4]); // public, or private and on a network of this device
+int usable_v4(const uint8_t raw[4]); // unsolicited candidates: private must be on-link
+// Explicit invitation, signed address or last proved path only.
+int peer_v4(const uint8_t raw[4], int (*protect)(int fd, int family_index));
 void gather_hints(Hints *);          // this device's own addresses
 void gather_alternates(const uint8_t known[4], uint8_t (*out)[4], unsigned cap);

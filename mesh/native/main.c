@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 NERV Systems Lab
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "mesh.h"
+#include "record.h"
 #include "home.h"
 #include <inttypes.h>
 #include <limits.h>
@@ -10,7 +11,6 @@
 #else
 #include <sys/file.h>
 #define make_directory(p) mkdir(p, 0700)
-#define replace_record(p, name) (!rename(p, name))
 #define absolute_path(p) (*(p) == '/')
 #endif
 
@@ -126,15 +126,7 @@ static void publish(const char *path, Bundle *out) {
 Options options;
 
 static void local_record(const char *name, const void *data, size_t size) {
-    char tmp[] = ".record-XXXXXX";
-#ifdef _WIN32
-    int out = _mktemp_s(tmp, sizeof tmp) ? -1 : open(tmp, O_CREAT | O_EXCL | O_WRONLY, 0600);
-#else
-    int out = mkstemp(tmp);
-#endif
-    CHECK(out >= 0 && write(out, data, size) == (ssize_t)size && !fsync(out) && !close(out) &&
-              replace_record(tmp, name),
-          "cannot persist local record");
+    CHECK(record_write(name, data, size, 1), "cannot persist local record");
 #ifndef _WIN32
     int home = open(".", O_RDONLY | O_DIRECTORY);
     CHECK(home >= 0 && !fsync(home), "cannot sync local record");

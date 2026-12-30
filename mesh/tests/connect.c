@@ -10,9 +10,11 @@ _Noreturn void net_fail(const char *why) {
     fprintf(stderr, "connect test: %s\n", why);
     exit(1);
 }
+#include "roam.h"
 // The wire. Connect never probes this host, so documentation addresses stand for the two ends.
 #undef sendto
 #undef recvfrom
+#undef recvmsg
 ssize_t sendto(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
 ssize_t recvfrom(int, void *, size_t, int, struct sockaddr *, socklen_t *);
 static uint16_t ports[2];
@@ -20,6 +22,7 @@ static const char *ends[] = {"192.0.2.1", "192.0.2.2"};
 static int simulating, attempts;
 static int64_t first_alternate;
 ssize_t wire_send(int fd, const void *b, size_t n, int flags, const struct sockaddr *to, socklen_t len) {
+    if (roaming) return roam_send(b, n, to);
     if (simulating) {
         const struct sockaddr_in *a = (const struct sockaddr_in *)to;
         CHECK(a && a->sin_family == AF_INET, "unexpected simulated destination");
@@ -37,6 +40,7 @@ ssize_t wire_send(int fd, const void *b, size_t n, int flags, const struct socka
     return sendto(fd, b, n, flags, to, len);
 }
 ssize_t wire_receive(int fd, void *b, size_t n, int flags, struct sockaddr *from, socklen_t *len) {
+    if (roaming) return roam_receive(b, n, from, len);
     ssize_t r = recvfrom(fd, b, n, flags, from, len);
     struct sockaddr_in *a = (struct sockaddr_in *)from;
     for (int i = 0; i < 2 && r >= 0 && a && a->sin_family == AF_INET; i++)
@@ -44,6 +48,15 @@ ssize_t wire_receive(int fd, void *b, size_t n, int flags, struct sockaddr *from
             a->sin_addr.s_addr = inet_addr(ends[i]);
     return r;
 }
+ssize_t wire_recvmsg(int fd, struct msghdr *msg, int flags) {
+    CHECK(msg->msg_iovlen == 1, "unexpected receive buffer");
+    msg->msg_controllen = 0;
+    return wire_receive(fd, msg->msg_iov[0].iov_base, msg->msg_iov[0].iov_len,
+                        flags, msg->msg_name, &msg->msg_namelen);
+}
+#ifdef ROAM_V66
+int main(void) { test_roam(); }
+#else
 static int received, relay_fd;
 static void receive(int peer, const uint8_t *data, size_t n) {
     received += n == 4 && data[0] == 1 && data[1] == 'p' && data[2] == peer;
@@ -135,6 +148,10 @@ static void test_hints(void) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--roam-only")) {
+        test_roam();
+        return 0;
+    }
     test_hints();
     if (argc > 1) return argc != 2 || strcmp(argv[1], "--hints-only") != 0;
     // ICE uses real sockets. A tunnel address would not carry packets back to this host.
@@ -177,3 +194,4 @@ int main(int argc, char **argv) {
     CHECK(ok, "two peers did not reach each other");
     puts("Connect alone: two peers met by address hints, and by signals through a relay");
 }
+#endif

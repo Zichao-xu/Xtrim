@@ -12,6 +12,7 @@ enum { FLOW_BURST = 64 }; // Match the Mesh bridge.
 typedef struct {
     const char *ip, *name, *exit, *subnet;
     int active, local;
+    const char *path, *internet; // verified transport and selected exit only
 } FlowMember;
 // One provider process owns one Mesh home and one blocking call.
 typedef struct {
