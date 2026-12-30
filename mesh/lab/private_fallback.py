@@ -4,6 +4,7 @@
 sudo unshare -m -n --propagation private python3 -B mesh/lab/private_fallback.py ./build/xtrim
 Append --expect-blocked for 5c506d0, or --stress 46 for seeded faults on the new binary.
 Use --shuffle 46 for two permutations of renumbering, loss, blackout and UDP blocking.
+Use --mobile-tcp /absolute/path/to/flow-test for PacketFlow dialing a native peer.
 Use --turn /tmp/xt46-turn to test TCP -> private TURN only -> fixed-port UDP.
 Build the temporary server with the command at the top of turn.c.
 """
@@ -30,11 +31,11 @@ LAN = {"a": "172.23.45.1", "b": "172.23.45.2"}
 TURN, TURN_PORT = "172.23.45.3", 3478
 
 
-def datagrams(src, dst):
+def datagrams(src, dst, device="axis0"):
     # One fixed application socket in each direction. Each new request has
     # a fresh payload. A delayed or duplicate echo cannot advance the test.
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"axis0\0")
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, device.encode()+b"\0")
         s.bind((src, 28001))
         peer = (dst, 28001)
         pending = deque(maxlen=5*LEASE)  # five application requests per second
@@ -81,7 +82,11 @@ def gate(mode, admission=False, loss=0, addresses=None, turn=False):
                 rules += [rule + f"ip saddr != {addresses[other]} drop",
                           rule + f"ip daddr != {addresses[n]} drop"]
         if admission:
-            rules += [rule + f"tcp {field} 42420 accept" for field in ("sport", "dport")]
+            if mode == "dial":
+                rules.append(rule + ("tcp sport 42420 ct direction reply ct state established accept"
+                                     if n == "a" else "tcp dport 42420 accept"))
+            else:
+                rules += [rule + f"tcp {field} 42420 accept" for field in ("sport", "dport")]
         if turn:
             rules.append(rule + f"ip saddr {TURN} udp sport {TURN_PORT} counter accept")
         if loss:
@@ -91,6 +96,11 @@ def gate(mode, admission=False, loss=0, addresses=None, turn=False):
                       rule + "udp sport 1024-65535 udp dport 1024-65535 counter accept"]
         if mode == "warm":
             rules += [rule + f"tcp {field} 42421 counter accept" for field in ("sport", "dport")]
+        elif mode == "dial":
+            # PacketFlow may start a connection to B. Even an unsolicited
+            # SYN from the service port cannot open a path back into A.
+            rules.append(rule + ("tcp sport 42421 ct direction reply ct state established counter accept"
+                                 if n == "a" else "tcp dport 42421 counter accept"))
         elif mode == "warm-udp":
             rules += [rule + "udp sport 1024-65535 udp dport 1024-65535 counter accept"]
         elif mode and mode != "ice":
@@ -168,16 +178,16 @@ def turn_network(stack):
         'add rule inet turn inbound iifname "lo" accept\n')
 
 
-def allocations():
-    # H has no other UDP process. Confirm the server actually closes both
+def allocations(node="h"):
+    # The server namespace has no other UDP process. Confirm it closes both
     # relayed sockets, independently of each client's request to release.
-    rows = cmd(*inside("h", "cat", "/proc/net/udp")).splitlines()[1:]
+    rows = cmd(*inside(node, "cat", "/proc/net/udp")).splitlines()[1:]
     ports = {int(row.split()[1].split(":")[1], 16) for row in rows}
     assert TURN_PORT in ports, "TURN listener exited"
     return ports - {TURN_PORT}
 
 
-def run(binary, negative, seed, ice, warm_udp, shuffle=None, turn=None):
+def run(binary, negative, seed, ice, warm_udp, shuffle=None, turn=None, mobile=None):
     if not __debug__ or os.geteuid() or any(os.readlink(f"/proc/self/ns/{ns}") ==
             os.readlink(f"/proc/1/ns/{ns}") for ns in ("net", "mnt")):
         raise SystemExit("requires root, assertions and private mount and network namespaces")
@@ -190,6 +200,36 @@ def run(binary, negative, seed, ice, warm_udp, shuffle=None, turn=None):
     for folder in ("/run/axis", "/run/netns"):
         Path(folder).mkdir()
     live = {}
+    inspections = 0
+
+    def mobile_sockets():
+        # Query inside A. The outer procfs may use different PID numbers
+        # when this harness runs in a nested PID namespace.
+        nonlocal inspections
+        if not mobile or "a" not in live:
+            return False
+        def endpoint(ip, port):
+            raw = int.from_bytes(socket.inet_aton(ip), sys.byteorder)
+            return f"{raw:08X}:{port:04X}"
+        allowed = endpoint(ips["a"], 28000) if "servera" in live else None
+        outgoing = False
+        rows = cmd(*inside("a","sh","-ec","cat /proc/net/tcp; "
+                           "if test -r /proc/net/tcp6; then cat /proc/net/tcp6; fi"))
+        for line in rows.splitlines():
+            local, remote, state = line.split()[1:4]
+            if state == "0A":
+                assert local == allowed, ("unexpected mobile TCP listener", local)
+            if state == "01" and remote == endpoint(LAN["b"], 42421):
+                assert local.split(":")[0] == endpoint(LAN["a"], 0).split(":")[0]
+                outgoing = True
+        inspections += 1
+        return outgoing
+
+    def verified():
+        if mobile:
+            return (set(mesh.handshakes("b")) == {ips["a"]} and
+                    any(line.startswith("verified ") for line in mesh.log("a").splitlines()))
+        return all(set(mesh.handshakes(n)) == {ips[other]} for n, other in ("ab", "ba"))
 
     def launch(n, name, *args):
         with (root/name).open("w") as log:
@@ -202,6 +242,8 @@ def run(binary, negative, seed, ice, warm_udp, shuffle=None, turn=None):
         while True:
             for name, p in live.items():
                 assert p.poll() is None, (name, mesh.log(name)[-400:])
+            if mobile:
+                mobile_sockets()
             if check():
                 return
             if clock() > end:
@@ -222,16 +264,18 @@ def run(binary, negative, seed, ice, warm_udp, shuffle=None, turn=None):
     def flowing(label, loss=False):
         start = clock()
         before = {name: len(mesh.log(name).splitlines()) for name in streams}
-        if turn:
+        if turn or mobile:
             begin = time.monotonic_ns()
-            wait(lambda: all(len(fresh(k, begin)) >= 5 for k in streams))
+            offset = len(mesh.log("a"))
+            wait(lambda: all(len(fresh(k, begin)) >= 5 for k in streams) and
+                 (not mobile or any(line.startswith("verified ") for line in mesh.log("a")[offset:].splitlines())))
         else:
             wait(lambda: all(len(mesh.log(k).splitlines()) >= v+5 for k, v in before.items()))
         stats = {n: counters(n) for n in LAN}
         assert all(v["accept"] for v in stats.values()), stats
         if loss:
             assert all(v["drop"] for v in stats.values()), stats
-        assert all(set(mesh.handshakes(n)) == {ips[other]} for n, other in ("ab", "ba"))
+        assert verified()
         counts = {k: len(mesh.log(k).splitlines())-v for k, v in before.items()}
         print(label, "new echoes", counts, "outer", stats, "seconds", round(clock()-start, 3), flush=True)
 
@@ -322,7 +366,8 @@ def run(binary, negative, seed, ice, warm_udp, shuffle=None, turn=None):
             assert not cmd("ip", "-n", n, "route", "show", "default")
             cmd(*inside(n, "nft", "-f", "-"), data="add table inet lab\n"
                 "add chain inet lab wire { type filter hook input priority filter; policy accept; }\n")
-        gate("udp" if warm_udp else "tcp", admission=True)
+        tcp_mode = "dial" if mobile else "tcp"
+        gate("udp" if warm_udp else tcp_mode, admission=True)
         mesh = Managed(binary, root, inside, launch, wait)
         mesh.run("b", "create", root/"net", data="fixture\n")
         options = ("--ice-net", "172.23.45.0/24") if ice or warm_udp else ()
@@ -334,10 +379,25 @@ def run(binary, negative, seed, ice, warm_udp, shuffle=None, turn=None):
             options = ("--ice-net", TURN+"/32", "--turn-file", credentials)
         live["b"] = mesh.tunnel("b", "connect", *options)
         wait(lambda: "Signed peer routes ready" in mesh.log("b"))
-        live["a"] = mesh.enroll("a", "b", *options)
+        if mobile:
+            # No native tunnel or pre-existing pair on A. The ticket goes
+            # only to the real PacketFlow host via stdin, never argv or logs.
+            (root/"a").mkdir(mode=0o700)
+            issuer, ticket = mesh.invite("b", "a")
+            live["a"] = launch("a", "a.log", "sh", "-ec", 'exec "$1" "$2" < "$3"',
+                               "flow", mobile, root/"a", ticket)
+            wait(lambda: "routes " in mesh.log("a"))
+            assert issuer.wait(timeout=6) == 0
+        else:
+            live["a"] = mesh.enroll("a", "b", *options)
         assert "Invitation delivered over TCP" in mesh.log("a")
         wait(lambda: all(len(mesh.members(n)) == 2 for n in LAN))
         ips = {n: mesh.address(n) for n in LAN}
+        if mobile:
+            assert "routes "+ips["a"]+" "+ips["b"] in mesh.log("a")
+            cmd("ip", "-n", "a", "addr", "add", ips["a"]+"/32", "dev", "flow0")
+            cmd("ip", "-n", "a", "link", "set", "flow0", "mtu", "1420", "up")
+            cmd("ip", "-n", "a", "route", "add", ips["b"]+"/32", "dev", "flow0")
         if warm_udp:
             gate("warm-udp")
         elif negative:
@@ -349,8 +409,10 @@ def run(binary, negative, seed, ice, warm_udp, shuffle=None, turn=None):
             gate("udp")
         else:
             wait(lambda: all("TCP direct" in mesh.log(n) and counters(n)["drop"] for n in LAN))
-        wait(lambda: all(ips[other] in mesh.handshakes(n) for n, other in ("ab", "ba")))
-        gate("warm-udp" if warm_udp else "udp" if negative else "tcp")
+        wait(verified)
+        if mobile:
+            assert mobile_sockets(), "no outbound transport from PacketFlow to B"
+        gate("warm-udp" if warm_udp else "udp" if negative else tcp_mode)
         streams = []
         for n, other in ("ab", "ba"):
             live["server"+other] = launch(other, "server"+other+".log", sys.executable, "-B",
@@ -361,12 +423,25 @@ def run(binary, negative, seed, ice, warm_udp, shuffle=None, turn=None):
             for kind, script, role in (("tcp", TRAFFIC, "client"), ("udp", HERE, "--echo")):
                 key = kind+n
                 streams.append(key)
-                live[key] = launch(n, key+".log", sys.executable, "-B", script, role, *pair,
-                                   *(("--rekey",) if kind == "tcp" else ()))
+                extra = ("--rekey",) if kind == "tcp" else ("flow0",) if mobile and n == "a" else ()
+                live[key] = launch(n, key+".log", sys.executable, "-B", script, role, *pair, *extra)
         if negative:
             flowing("Old binary: UDP restored")
             return
         flowing("UDP only before handoff" if warm_udp else "TCP only from first pairing")
+        if mobile:
+            assert mobile_sockets()
+            gate("udp")
+            flowing("PacketFlow over fixed UDP only")
+            wait(lambda: not mobile_sockets())
+            before = {n: len(mesh.log(n)) for n in LAN}
+            gate("dial")
+            wait(lambda: mobile_sockets() and all("TCP direct" in mesh.log(n)[before[n]:] for n in LAN))
+            flowing("PacketFlow dialed B again after losing UDP", loss=True)
+            assert mobile_sockets()
+            print(f"PacketFlow outbound TCP verified twice; no external listener in {inspections} samples",
+                  flush=True)
+            return
         if turn:
             assert not allocations()
             gate("tcp", turn=True)
@@ -459,6 +534,8 @@ if __name__ == "__main__":
         mode.add_argument("--ice", action="store_true")
         mode.add_argument("--ice-udp", action="store_true")
         mode.add_argument("--turn", type=Path, metavar="SERVER")
+        mode.add_argument("--mobile-tcp", type=Path, metavar="FLOW_TEST")
         args = parser.parse_args()
         run(args.binary.resolve(strict=True), args.expect_blocked, args.stress, args.ice, args.ice_udp,
-            args.shuffle, args.turn.resolve(strict=True) if args.turn else None)
+            args.shuffle, args.turn.resolve(strict=True) if args.turn else None,
+            args.mobile_tcp.resolve(strict=True) if args.mobile_tcp else None)

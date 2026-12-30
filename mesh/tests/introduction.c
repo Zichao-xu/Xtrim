@@ -31,7 +31,7 @@ static int witnessed;
 void connect_witness(const uint8_t *address) { assert(address && address[0] == 192); witnessed++; }
 #define directory members
 static Addr live[SLOTS];
-static int sent, last, suggested;
+static int sent, last, suggested, mapped_hints;
 static Sync forwarded;
 static int previous_pair, rechecked;
 int private_history_stub(int i) { return i == 1 && previous_pair; }
@@ -47,12 +47,17 @@ int observed(int i, int f, Addr *a) {
     *a = live[i];
     return !f && latency(i) > 0;
 }
-void suggest(int i, int f, const uint8_t *data, int mapped) { suggested++; }
+void suggest(int i, int f, const uint8_t *data, int mapped) { suggested++; mapped_hints += mapped; }
 static void capture(const void *p, size_t n, struct sockaddr_in *dest) {
     const Sync *s = p;
     last = member_index(&b.p, inet_ntoa(dest->sin_addr));
     int peer = s->block[0]*256 + s->block[1];
-    if (s->kind == 'P') { assert(n == HEADER+sizeof(Contact)); forwarded = *s; sent++; return; }
+    if (s->kind == 'P' || s->kind == 'M') {
+        assert(n == HEADER+(s->kind=='P' ? sizeof(Contact) : 6));
+        forwarded = *s;
+        sent++;
+        return;
+    }
     if (s->kind == 'Q') { assert(n == HEADER && peer == current); sent++; return; }
     assert(s->kind == '4' && n == HEADER+6 && last > 0 && (peer != last || options.share));
     assert(!memcmp(s->data, ipbytes(&live[peer]), 4) && !memcmp(s->data+4, port(&live[peer]), 2));
@@ -67,6 +72,43 @@ int lab_interfaces(struct ifaddrs **list) {
     return 0;
 }
 void lab_free(struct ifaddrs *list) {}
+
+static void mapped_contact(void) {
+    sync_reset();
+    current = 0;
+    options = (Options){0};
+    uint8_t hint[6] = {172,20,0,3,0xca,0xfe};
+    live[1].v4.sin_addr.s_addr = inet_addr("172.20.0.3");
+    live[2].v4.sin_addr.s_addr = inet_addr("172.20.0.2");
+    assert(peer_from_v4(hint,live[2].local));
+    assert(!peer_from_v4(hint,live[2].v4.sin_addr)); // not a source here
+    assert(!peer_from_v4((uint8_t[]){172,20,0,255},live[2].local));
+    introduction(1,1,'M',hint,6);
+    assert(!sync_state.mapping[1].until); // no consent
+    options.share = 1;
+    hint[3]++;
+    introduction(1,1,'M',hint,6);
+    assert(!sync_state.mapping[1].until); // different address from observation
+    hint[3]--;
+    introduction(1,1,'M',hint,6);
+    assert(sync_state.mapping[1].until > now);
+    sync_send(2,'4',version(b.p.version),1);
+    assert(forwarded.kind == 'M' && !memcmp(forwarded.data,hint,6));
+    options.share = 0;
+    live[1].v4.sin_family = 0;
+    introduction(2,1,'M',hint,6);
+    assert(!mapped_hints); // an ordinary helper cannot pick a different port
+    sync_state.offered[2] = now + NOTICE_MS;
+    hint[2]++;
+    introduction(2,1,'M',hint,6);
+    assert(!mapped_hints); // outside the volunteer's LAN
+    hint[2]--;
+    introduction(2,1,'M',hint,6);
+    assert(mapped_hints == 1);
+    now += NOTICE_MS;
+    introduction(2,1,'M',hint,6);
+    assert(mapped_hints == 1); // offer expired
+}
 
 static void private_contact(void) {
     sync_reset();
@@ -221,5 +263,6 @@ int main(void) {
     introduction(2,2,'Q',NULL,0);
     assert(sent == 1);
     private_contact();
+    mapped_contact();
     puts("Introductions: bounded changes, priority, roster reset, LAN scope and paired contact passed");
 }

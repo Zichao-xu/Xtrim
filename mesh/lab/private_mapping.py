@@ -3,7 +3,9 @@
 """PCP, NAT-PMP and UPnP on an isolated all-private Linux network. Requires TUN, nftables and iproute2.
 sudo unshare -m -n --propagation private python3 -B mesh/lab/private_mapping.py ./build/xtrim
 Append --pmp, --upnp (IGD 2), --igd1 or --auto (only IGD 2 responds). Default: PCP.
+Add --no-stream to any mode to reject relay TCP before either client starts.
 """
+import argparse
 import json
 import os
 import secrets
@@ -200,13 +202,32 @@ add rule ip lab post oifname "outside" ip saddr {A} ip daddr {H} tcp dport 42420
 ''')
 
 
-def counts(chain):
-    data = json.loads(cmd(*inside("r", "nft", "-j", "list", "chain", "ip", "lab", chain)))
-    return [e["counter"]["bytes"] for row in data["nftables"]
+def counts(chain, node="r", field="bytes"):
+    data = json.loads(cmd(*inside(node, "nft", "-j", "list", "chain", "ip", "lab", chain)))
+    return [e["counter"][field] for row in data["nftables"]
             for e in row.get("rule", {}).get("expr", ()) if "counter" in e]
 
 
-def run(binary, mode):
+def deny_stream(ips):
+    # H still offers the member relay. Reject the inner SYNs separately so
+    # an absent listener or one missing client cannot pass as a blocked relay.
+    rules = ["add table ip lab", "add chain ip lab denied { type filter hook input priority filter; policy accept; }"]
+    block = f'add rule ip lab denied iifname "axis0" ip daddr {ips["h"]} tcp dport {HUB}'
+    for n in "ab":
+        rules.append(f'{block} ip saddr {ips[n]} tcp flags & (syn | ack) == syn counter reject with tcp reset')
+    rules.append(block + " drop")
+    cmd(*inside("h", "nft", "-f", "-"), data="\n".join(rules)+"\n")
+
+
+def listening(ip):
+    local = f'{int.from_bytes(socket.inet_aton(ip), sys.byteorder):08X}:{HUB:04X}'
+    table = cmd(*inside("h", "cat", "/proc/net/tcp"))
+    states = [line.split()[3] for line in table.splitlines() if line.split()[1] == local]
+    assert not states or states == ["0A"], ("unexpected inner TCP session on H", states)
+    return bool(states)
+
+
+def run(binary, mode, no_stream, pinned):
     method = "upnp" if mode == "igd1" else mode
     result = "upnp" if mode == "auto" else method
     assert len(cmd("ip", "-o", "link").splitlines()) == 1 and not cmd("ip", "-4", "route")
@@ -239,6 +260,11 @@ def run(binary, mode):
     def direct():
         return all(any(x["ip"] == ips[dst] and x.get("path") == "direct" for x in mesh.members(src))
                    for src, dst in ("ab", "ba"))
+
+    def no_relay():
+        for n in "ab":
+            log = mesh.log(n)
+            assert "Member seed connected" not in log and "member relay received ciphertext" not in log, n
 
     def progress(label):
         before = counts("mapped")
@@ -280,12 +306,25 @@ def run(binary, mode):
         live["router"] = launch("r", "router.log", sys.executable, "-B", Path(__file__).resolve(), "--router", mode)
         wait(lambda: "ready" in mesh.log("router"))
         assert not counts("map_in") and not counts("mapped")
+        if no_stream:
+            deny_stream(ips)
         live["h"] = mesh.tunnel("h", "connect", "--share-relay")
         wait(lambda: "Signed peer routes ready" in mesh.log("h"))
-        live["b"] = mesh.tunnel("b", "connect")
-        live["a"] = mesh.tunnel("a", "connect", "--mapping", method, "--gateway", INNER, "--lease", str(LIFE))
-        wait(lambda: all("Member seed connected" in mesh.log(n) for n in "ab"))
-        wait(lambda: "outbound and return confirmed" in mesh.log("a") and result+" lease obtained" in mesh.log("a"))
+        if no_stream:
+            wait(lambda: listening(ips["h"]))
+        helper = ("--via-member", ips["h"]) if pinned else ()
+        live["b"] = mesh.tunnel("b", "connect", *helper)
+        live["a"] = mesh.tunnel("a", "connect", "--mapping", method, "--gateway", INNER, "--lease", str(LIFE), *helper)
+        if no_stream:
+            def blocked():
+                hits = counts("denied", "h", "packets")
+                return len(hits) == 2 and min(hits) > 0
+            wait(blocked)
+            witness = "Paired mapping witness confirmed"
+        else:
+            wait(lambda: all("Member seed connected" in mesh.log(n) for n in "ab"))
+            witness = "outbound and return confirmed"
+        wait(lambda: witness in mesh.log("a") and result+" lease obtained" in mesh.log("a"))
         wait(lambda: any(line.startswith(ips["a"]+" IPv4 ") and "mapped direct" in line
                          for line in mesh.log("b").splitlines()) and direct())
         assert counts("map_in")[0] > 0
@@ -302,8 +341,15 @@ def run(binary, mode):
         live["tcp"] = launch("a", "tcp.log", sys.executable, "-B", TRAFFIC, "client", *pair, "--rekey")
         live["udp"] = launch("a", "udp.log", sys.executable, "-B", ECHO, "--echo", *pair)
         progress("H present")
+        if no_stream:
+            hits = counts("denied", "h", "packets")
+            assert len(hits) == 2 and min(hits) > 0 and listening(ips["h"]), hits
+            assert all(ips["h"] in mesh.handshakes(n) for n in "ab")
+            no_relay()
+            print(witness, "H rejected inner TCP SYNs from A and B", hits, flush=True)
         stop(live.pop("h"))
-        wait(lambda: all("Seed unavailable" in mesh.log(n) for n in "ab"))
+        if not no_stream:
+            wait(lambda: all("Seed unavailable" in mesh.log(n) for n in "ab"))
         progress("H stopped, same TCP and UDP sockets")
         grants = mesh.log("a").count(result+" lease obtained")
         wait(lambda: "renewed" in mesh.log("router") and mesh.log("a").count(result+" lease obtained") > grants)
@@ -315,6 +361,9 @@ def run(binary, mode):
         assert a.wait(timeout=LEASE) == 0 and service.wait(timeout=LEASE) == 0
         assert result+" release acknowledged" in mesh.log("a") and "removed" in mesh.log("router")
         assert not counts("map_in") and not counts("mapped")
+        if no_stream:
+            no_relay()
+            print("No relay login or forwarded records from either client", flush=True)
         print(mode, "release acknowledged, mapping and forwarding removed", flush=True)
 
 
@@ -324,7 +373,13 @@ if __name__ == "__main__":
         raise SystemExit("requires root, assertions and private mount and network namespaces")
     if len(sys.argv) == 3 and sys.argv[1] == "--router" and sys.argv[2] in MODES:
         router(sys.argv[2])
-    elif len(sys.argv) == 2 or (len(sys.argv) == 3 and sys.argv[2] in {"--"+m for m in MODES}):
-        run(Path(sys.argv[1]).resolve(strict=True), "pcp" if len(sys.argv) == 2 else sys.argv[2][2:])
     else:
-        raise SystemExit(__doc__)
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("binary", type=Path)
+        parser.add_argument("--no-stream", action="store_true")
+        parser.add_argument("--via-member", action="store_true")
+        choices = parser.add_mutually_exclusive_group()
+        for mode in MODES:
+            choices.add_argument("--"+mode, dest="mode", action="store_const", const=mode)
+        args = parser.parse_args()
+        run(args.binary.resolve(strict=True), args.mode or "pcp", args.no_stream, args.via_member)

@@ -75,7 +75,7 @@ void gather_hints(Hints *out) {
         inet_pton(family(f), f ? "2001:db8::1" : "192.0.2.1", ipbytes(&a));
         if (route_source(&a, NULL)) {
             if (!f) memcpy(out->v4, ipbytes(&a), 4);
-            else if (!ipv4_only() && (ipbytes(&a)[0] & 0xe0) == 0x20) memcpy(out->v6, ipbytes(&a), 16);
+            else if (!ipv4_only() && global_v6(ipbytes(&a))) memcpy(out->v6, ipbytes(&a), 16);
         }
     }
     // A disconnected LAN has no default route. Use its only usable
@@ -97,10 +97,30 @@ void gather_hints(Hints *out) {
     freeifaddrs(list);
     if (count != 1) memset(out->v4, 0, 4);
 }
+void member_hints(Hints *out) {
+    gather_hints(out);
+    if (ipv4_only() || out->v6[0]) return;
+    // Preserve global precedence. Only a locally assigned unique-local
+    // source is eligible as a private hint in the signed member card.
+    Addr a = {.v6.sin6_family=AF_INET6};
+    inet_pton(AF_INET6,"fd00::1",ipbytes(&a));
+    if (route_source(&a,NULL) && unique_local_v6(ipbytes(&a)))
+        memcpy(out->v6,ipbytes(&a),16);
+}
+int member_v6(Addr *a) {
+    if (a->sa.sa_family != AF_INET6) return 0;
+    if (global_v6(ipbytes(a))) return 1;
+    if (!unique_local_v6(ipbytes(a))) return 0;
+    // A ULA from the previous LAN is not a public discovery target.
+    if (a->link) return unique_local_v6(a->local6.s6_addr);
+    Addr source = *a;
+    return route_source(&source,NULL) && unique_local_v6(ipbytes(&source)) && !same_ip(&source,a);
+}
 int private_v4(uint32_t h) {
     return (h >> 24) == 10 || (h >> 20) == 0xac1 || (h >> 16) == 0xc0a8 || (h >> 22) == 0x191;
 }
-static int candidate_v4(const uint8_t raw[4], int routed, int (*protect)(int, int)) {
+static int candidate_v4(const uint8_t raw[4], int routed, int (*protect)(int, int),
+                        const struct in_addr *bound) {
     uint32_t ip;
     memcpy(&ip, raw, 4);
     uint32_t h = ntohl(ip);
@@ -111,7 +131,8 @@ static int candidate_v4(const uint8_t raw[4], int routed, int (*protect)(int, in
         return 1;
     // A default route alone is not proof. For an explicit private peer
     // allow a challenge from a private LAN, never from a tunnel /32.
-    if (routed && !route_source(&source, protect)) return 0;
+    if (bound) source.v4.sin_addr = *bound;
+    else if (routed && !route_source(&source, protect)) return 0;
     struct ifaddrs *list;
     if (getifaddrs(&list)) return 0;
     int match = 0;
@@ -134,9 +155,12 @@ static int candidate_v4(const uint8_t raw[4], int routed, int (*protect)(int, in
     freeifaddrs(list);
     return match;
 }
-int usable_v4(const uint8_t raw[4]) { return candidate_v4(raw, 0, NULL); }
+int usable_v4(const uint8_t raw[4]) { return candidate_v4(raw, 0, NULL, NULL); }
 int peer_v4(const uint8_t raw[4], int (*protect)(int, int)) {
-    return candidate_v4(raw, 1, protect);
+    return candidate_v4(raw, 1, protect, NULL);
+}
+int peer_from_v4(const uint8_t raw[4], struct in_addr source) {
+    return source.s_addr && candidate_v4(raw,1,NULL,&source);
 }
 // Introductions can refer to private endpoints only when both observations
 // actually belong to one connected LAN. A default route is not evidence.

@@ -205,7 +205,7 @@ void mapping_tick(void) {
         requested = now;
         busy = 1;
     }
-    if (now < next || now >= expires || !relay.up) return;
+    if (now < next || now >= expires) return;
     next = now + 1000;
     if (now >= witness_until) return;
     if (memcmp(external, current.endpoint, 4)) {

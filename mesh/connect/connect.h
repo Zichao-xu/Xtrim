@@ -30,7 +30,7 @@ typedef struct {
     const char *mapping, *gateway; // "auto", "pcp", "pmp" or "upnp" at this router, or NULL
     int lease;                     // seconds
     const char *ice, *turn;        // permitted CIDR; "IPv4 port user password"; or NULL
-    int outbound_only;             // no private listener or TCP simultaneous-open offer
+    int no_tcp_offer;              // do not signal a simultaneous-open candidate
     void (*receive)(int peer, const uint8_t *, size_t); // a packet arrived
     int (*other)(int f, Addr *from, uint8_t *, size_t); // 32 or 33 bytes Connect did not ask for; 1: taken
     void (*signal)(int peer, const void *, size_t);     // carry this to the peer's connect_signal; the
@@ -38,7 +38,7 @@ typedef struct {
     void (*mapped)(const uint8_t endpoint[6]);          // the router maps this address to us
     void (*withdrawn)(int peer);                        // its mapped address stopped working
     int (*protect)(int fd, int f);                      // 0 if this socket may enter the tunnel
-    int private_tcp; // the host provides signed primary IPv4 addresses on a private network
+    enum { PRIVATE_TCP_OFF, PRIVATE_TCP_DIAL, PRIVATE_TCP_LISTEN } private_tcp;
     void (*verified)(int peer, int f, const Addr *endpoint); // changed after a fresh path proof
     int uplinks; // host permits an outer UDP path on more than one interface
     const unsigned *primary_link; // externally pinned primary, if any

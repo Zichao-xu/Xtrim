@@ -92,8 +92,10 @@ static void prepare(int i) {
     offer(i, p->request, sizeof p->request);
 }
 static void start_offers(int i) {
-    if (!host->turn) ice_start(i);
-    if (i != relay.peer && !host->outbound_only) prepare(i);
+    // The paired relay channel can carry ICE offers before any user
+    // packets. Do not allocate TURN while a direct route is working.
+    if (!host->turn || (relay.up && !connect_reachable(i))) ice_start(i);
+    if (i != relay.peer && !host->no_tcp_offer) prepare(i);
 }
 void candidate_start(int i, const uint8_t *boot, const uint8_t *key) {
     memcpy(remote[i].key, key, 32);
@@ -192,16 +194,15 @@ static int pump(int i, Direct *p) {
 static void stream_tick(int i, Direct **slot, int direct) {
     Direct *p = *slot;
     if (!p) return;
-    if ((!p->ready && (now >= p->expires || (!p->step && !relay.up))) || !pump(i, p)) {
+    if ((!p->ready && (now >= p->expires || (!p->connecting && !relay.up))) || !pump(i, p)) {
         release(slot);
         return;
     }
     // A writable TCP socket can silently buffer data long after a route
     // disappears. Managed peers exchange notices even when apps are idle.
-    // With a live relay, stop using an unresponsive candidate after two
-    // missed notices. Retire redundant standby streams like ICE lanes.
-    if ((relay.up || p->step) &&
-        (direct || (p->ready && now - p->last_frame >= 2 * NOTICE_MS))) {
+    // A proved stream has its own lifetime, independent of the channel
+    // that introduced it. Retire it after two missed member notices.
+    if (direct || (p->ready && now - p->last_frame >= 2 * NOTICE_MS)) {
         if (!direct) puts("TCP candidate silent, returning to discovery");
         release(slot);
     }
@@ -214,11 +215,10 @@ void candidate_tick(int i, int direct) {
         lan[i] = returning[i];
         returning[i] = NULL;
     }
-    stream_tick(i, &tcp[i], direct || connect_tcp_ready(i));
-    int ready = connect_tcp_ready(i) || (tcp[i] && tcp[i]->ready);
+    stream_tick(i, &tcp[i], direct || (lan[i] && lan[i]->ready));
     // An explicit host range can negotiate its own backup while either
     // direct transport still works. Never wait for a relay to come up.
-    ice_tick(i, (direct || ready) && !(paired_ice(i) && !relay.up));
+    ice_tick(i, (direct || connect_tcp_ready(i)) && !(paired_ice(i) && !relay.up));
 }
 static int queue_tcp(Direct *p, const void *b, size_t n) {
     if (!p || !p->ready || n > 2048 || p->end + n + 2 > sizeof p->output) return 0;
@@ -229,17 +229,14 @@ static int queue_tcp(Direct *p, const void *b, size_t n) {
     return 1;
 }
 int connect_tcp_ready(int i) {
-    return i >= 0 && i < npeers && lan[i] && lan[i]->ready;
+    return i >= 0 && i < npeers && ((lan[i] && lan[i]->ready) || (tcp[i] && tcp[i]->ready));
 }
 int connect_alternate_ready(int i) {
-    return connect_tcp_ready(i) || (host->ice && ice_direct(i));
+    return connect_tcp_ready(i) || ice_direct(i);
 }
 int candidate_direct_send(int i, const void *b, size_t n) {
-    if (host->ice && ice_direct(i) && ice_send(i,b,n)) return 1;
-    return queue_tcp(lan[i], b, n);
-}
-int candidate_send(int i, uint8_t *b, size_t n) {
-    return queue_tcp(tcp[i], b, n) ? 1 : ice_send(i, b, n);
+    if (ice_direct(i) && ice_send(i,b,n)) return 1;
+    return queue_tcp(lan[i],b,n) || queue_tcp(tcp[i],b,n);
 }
 // Re-offer pending candidates without throwing away working TCP or ICE
 // paths on other interfaces. Their own liveness checks retire dead lanes.

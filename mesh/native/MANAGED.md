@@ -193,8 +193,8 @@ check as an invitation, including after an uplink change. On an exit
 client the route lookup uses the protected outer interface. A route
 only permits a probe. Overlapping LAN addresses do not identify a peer.
 Unsolicited private suggestions remain limited to the local subnet.
-On a host with multiple addresses, IPv4 path replies use the private
-address that received the check when the socket supplies packet info.
+With packet information enabled, both address families can return a
+check on the local address and interface where it arrived.
 The last verified local and remote addresses remain paired in memory
 for a possible TCP return. Local interface details stay out of the disk cache.
 
@@ -230,10 +230,16 @@ pair key and a fresh three-step proof bound to both IPs. A half-complete
 proof cannot replace a working stream. The device remembers the last
 proved pair across roster edits for the same admission. Revocation
 discards it. A volunteer may dial out but listens only on the tunnel.
-Mac control sessions and mobile providers do not add a TCP listener.
+Mobile providers can dial a private desktop listener, without opening
+one on the phone. A controller-managed Mac session keeps its constraints.
 
-For multiple IPv4 uplinks with packet information, desktop and mobile
-hosts probe eligible alternative sources on the existing notice cadence.
+With multiple uplinks, the same scheduler checks IPv4 and IPv6 sources
+against signed and previously verified destinations at startup and on
+interface changes. Policy routing can require an explicit source even
+when the default route lookup fails. The signed roster can include a
+unique-local IPv6 address when no global address was found. Never
+publish that address through public discovery or an invitation hint.
+The bounded candidate slots and periodic checks apply per address family.
 Each path needs its own authenticated round trip. During an overdue
 check, the client can send the same sealed records on a verified second
 path, including at most one recent burst. AXIS discards repeats.
@@ -352,8 +358,10 @@ export AXIS_HINT_MQTT=203.0.113.1:1883
   or volunteers. A lone restart may miss the other end’s exchange window.
 
 With both families available, UDP admission gives IPv4 the first
-350 ms probe interval. Managed paths prefer verified IPv4 and keep
-IPv6 available for fallback. To isolate IPv4 in a fresh two-device
+350 ms probe interval. Once enrolled, both verified families compete
+on loss and latency. Small changes retain the working route. A stalled
+or substantially slower route can yield to the other family while
+both keep answering checks. To isolate IPv4 in a fresh two-device
 test, set `AXIS_MESH_IPV4_ONLY=1` on both clients for create, invite,
 accept and connect. It suppresses global IPv6 hints and direct managed
 IPv6 sockets. It does not change OS networking. Use a fresh network
@@ -396,7 +404,10 @@ permissions. A ticket or signed roster cannot install these files.
   lease duration in seconds, separated by whitespace. The first lease
   waits for an authenticated UDP observation from a volunteer. A paired
   volunteer can also return an observation over the existing member
-  tunnel without a working relay stream. A lease may supply a port for
+  tunnel without a working relay stream. The same channel can carry
+  the granted port back to that volunteer. It matches the external IP
+  against a current UDP proof and shares private hints only on the same
+  verified LAN. Each recipient must prove the path. A lease may supply a port for
   encrypted discovery only while its outside address still matches. This
   permits actual temporary gateway changes. Omit it to prohibit them.
 - `allow-turn` contains the owner-operated TURN server IPv4 address,
@@ -415,9 +426,9 @@ independent field certifications.
 | Entry | Automatic behavior and limits |
 | --- | --- |
 | A1 Public IPv4 | Signed hints enter authenticated UDP checks. |
-| A2 IPv6 | Global IPv6 backs up IPv4 and stays under active verification. |
+| A2 IPv6 | Probe eligible IPv6 addresses independently. Unique-local hints stay within signed membership. |
 | A3 LAN | On-link signed IPv4 hints work without internet access. |
-| A4 Multiple uplinks | Rotate through the creator's additional IPv4 hints after misses. Live enumeration on every member remains open. |
+| A4 Multiple uplinks | Check eligible interface and endpoint pairs, subject to host permissions and the per-family slot budget. |
 | B1 UPnP IGD | Authorized automatic gateway fallback after PCP and NAT-PMP. |
 | B2 NAT-PMP | Tried when PCP fails. |
 | B3 PCP | First authorized lease provider. |
@@ -433,11 +444,11 @@ independent field certifications.
 | C7 UDP directions | Return a fresh challenge through authenticated control before publishing the observed endpoint. |
 | C8 Idle lifetime | Probe a disposable socket at the existing idle intervals and adapt the upstream cadence. |
 | D1 UDP punching | A volunteer or optional encrypted channel can exchange observed tuples. Both peers send checks from their data sockets. |
-| D2 TCP simultaneous open | Encrypted offers use the volunteer's observed outer IPv4 address. Port rewriting can defeat this path. |
+| D2 TCP simultaneous open | Encrypted offers use the volunteer's observed IPv4 address. Port rewriting can defeat this path. A proved stream outlives its introduction channel. |
 | D3 ICE | Host checks require eligible signed IPv4 hints and a control path. No arbitrary remote subnet. |
 | D4 Peer reflexive | A tagged request can trigger a new source challenge. No traffic migration on receipt alone. |
 | D5 Family racing | Dial both eligible families. A stalled transfer after initial contact can still delay fallback. |
-| G1 Keepalive | Continue authenticated checks on active paths. With a live member relay, retire redundant TCP candidates and expire silent ones after two notice intervals. |
+| G1 Keepalive | Continue authenticated checks on active paths. Retire redundant TCP candidates and expire silent ones after two notice intervals. |
 | G2 Roaming | Challenge an authenticated new source immediately. Keep the previous path until fresh proof or expiry. |
 | G3 Migration | Keep the inner session while changing verified paths. |
 | G4 Re-punching | Retry stale candidates and refresh observations. |

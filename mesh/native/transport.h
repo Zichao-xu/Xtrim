@@ -97,6 +97,7 @@ int retained(const Policy *, int, const Policy *);
 void volunteer(int);
 void shared_volunteer(int helper, int other);
 void paired_offer(int, const void *, size_t);
+void paired_mapping(const uint8_t endpoint[6]);
 void reset_controls(const Policy *next);
 void remap_links(const Policy *, const Policy *, int);
 void node_open(int self);

@@ -14,6 +14,10 @@ TCP and simulated bidirectional 20 ms media. Use --download for one file
 transfer on the two native endpoints without reconnecting.
 Use --exit-ice to force host ICE through R while the chosen exit owns
 the remote host's IPv4 route. No secondary uplink is provided in that mode.
+Use --cold-aux for a fresh start with no default route and only S available,
+or --expect-cold-blocked for the 474d065 negative control.
+Use --two-addresses for two signed peer addresses on different uplinks,
+or --expect-two-blocked for the 474d065 negative control.
 Requires TUN, iproute2, tc netem, nftables and iputils ping.
 """
 import json
@@ -38,6 +42,7 @@ from managed import Managed
 # B has one address. Only a bound interface or source can select S on A.
 SRC = {"r": "172.23.41.2", "s": "172.23.42.2"}
 DST = "172.23.43.2"
+OTHER = "172.23.43.9"  # B's optional second signed transport hint
 GW = {"r": "172.23.43.1", "s": "172.23.43.3"}
 CHECK = 3 * .350  # PATH_CHECK_MS in mesh/connect/connect.h
 NOTICE = 2         # NOTICE_MS in mesh/connect/connect.h
@@ -157,6 +162,7 @@ def stop(proc):
 
 def run(binary, mode):
     negative = mode == "--expect-single"
+    dual_hint = mode in ("--two-addresses", "--expect-two-blocked")
     if mode == "--three":
         SRC["t"], GW["t"] = "172.23.44.2", "172.23.43.4"
     if not __debug__ or os.geteuid() or any(
@@ -201,7 +207,8 @@ def run(binary, mode):
         else:
             # Never replace or add a second default route.
             table = "202" if n == "s" else "204"
-            ip("a", "route", "replace", DST+"/32", "via", gw, "dev", dev, "src", src, "table", table)
+            for dest in ((DST, OTHER) if dual_hint else (DST,)):
+                ip("a", "route", "replace", dest+"/32", "via", gw, "dev", dev, "src", src, "table", table)
             ip("a", "rule", "add", "priority", str(int(table)-1), "from", src, "lookup", table)
             ip("a", "rule", "add", "priority", table, "oif", dev, "lookup", table)
             for selector in (("from", src), ("oif", dev)):
@@ -425,6 +432,200 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         data = json.loads(cmd(*inside(n, "nft", "-j", "list", "chain", "ip", table, chain)))
         return [field["counter"]["packets"] for row in data["nftables"]
                 for field in row.get("rule", {}).get("expr", []) if "counter" in field]
+
+    def two_addresses():
+        # The normal hint and the separately signed endpoint are independent
+        # of the local NIC. Only the lab routers decide which pair works now.
+        for n in "rs":
+            left, right = socket.inet_aton(SRC[n]), socket.inet_aton(OTHER)
+            wire.tuples[left+right] = (n+"2", "ab")
+            wire.tuples[right+left] = (n+"2", "ba")
+
+        def permit(n, remote, data_only=False):
+            rules = []
+            for src, dst in ((SRC[n], remote), (remote, SRC[n])):
+                match = f"ip saddr {src} ip daddr {dst} udp sport 42421 udp dport 42421"
+                # Do not let B reveal the second address before A tries it.
+                if src == remote and remote == OTHER:
+                    match += " ct direction reply ct state established"
+                rules.append(match+" @th,64,8 4 counter accept")
+                if not data_only:
+                    rules.append(match+" counter accept")
+            # The separate bare ping checks both paths without opening UDP.
+            rules += ["ip protocol icmp accept", "counter drop"]
+            gate(n, "".join("add rule ip lab gate "+rule+"\n" for rule in rules))
+
+        def verify(current, target):
+            before, mark = wire.read(), len(stamps())
+
+            def warm():
+                after = wire.read()
+                return all(after[target+d+"_proved"] > before[target+d+"_proved"]
+                           and now()-wire.confirmed[target+d] < NOTICE+CHECK for d in ("_ab", "_ba"))
+
+            wait(warm, 2*LEASE)
+            wait(lambda: flowing(current, before) and len(stamps()) >= mark+5)
+            confirm_route()
+            emit(phase="preverified", active=current, alternate=target, wire=wire.read()-before)
+
+        def only(n, remote):
+            blocked = "s" if n == "r" else "r"
+            name = n+"2" if remote == OTHER else n
+            # Freeze new checks during the cut. A warm path must already
+            # carry the established TCP stream in both directions.
+            frozen = now()
+            permit(n, remote, True)
+            try:
+                gate(blocked, "add rule ip lab gate counter drop\n")
+                mark, before = len(stamps()), wire.read()
+                wait(lambda: len(stamps()) >= mark+3 and flowing(name, before), max(0, frozen+CHECK-.1-now()))
+            finally:
+                permit(n, remote)
+            assert now()-frozen < CHECK
+            # Keep the cut beyond the old direct proof, then check the wire
+            # and the end-to-end application independently.
+            watch(CHECK)
+            wait(lambda: len(stamps()) >= mark+12)
+            for i, node in enumerate("ab"):
+                cmd(*inside(node, "ping", "-n", "-c2", "-W1", "-I", pair[i], pair[1-i]))
+            ab, _, ba, _, _ = count_rules(n, "lab", "gate")
+            assert ab and ba and dropped(blocked), (ab, ba, blocked)
+            confirm_route()
+            emit(phase="single-uplink", local=SRC[n], remote=remote, tcp_echoes=len(stamps())-mark,
+                 forwarded_ab=ab, forwarded_ba=ba, wire=wire.read()-before)
+
+        permit("r", DST)
+        permit("s", OTHER)
+        ip("b", "addr", "add", OTHER+"/24", "dev", "field0")
+        before, mark = wire.read(), len(stamps())
+        uplink("s")
+        for dest in (DST, OTHER):
+            for dev in ("main0", "aux0"):
+                assert "dev "+dev in ip("a", "route", "get", dest, "oif", dev)
+                cmd(*inside("a", "ping", "-n", "-c1", "-W1", "-I", dev, dest))
+        if mode == "--expect-two-blocked":
+            watch(LEASE+CHECK)
+            delta = wire.read()-before
+            counts = count_rules("s", "lab", "gate")
+            assert len(stamps()) >= mark+5 and flowing("r", before)
+            assert counts[-1] and not any(counts[:-1]) and not delta["s2_ab_proved"], (counts, delta)
+            emit(phase="second-hint-untried", blocked_on_s=counts[-1], wire=delta)
+            # Same live processes, same S, but let it reach the first address.
+            permit("s", DST)
+            verify("r", "s")
+            only("s", DST)
+            return
+
+        verify("r", "s2")
+        only("s", OTHER)
+        # R now reaches the *other* address. Neither NIC is tied forever to
+        # its first usable endpoint; the topology changes without a rejoin.
+        permit("r", OTHER)
+        verify("s2", "r2")
+        only("r", OTHER)
+
+    def cold_aux():
+        nonlocal a, b
+        # The roster and the old process could only have learned R. S does
+        # not exist on A until both clients have finished enrollment and quit.
+        def paired():
+            return all(set(mesh.handshakes(n)) == {pair[1-i]} for i, n in enumerate("ab"))
+
+        wait(paired)
+        stop(a)
+        stop(b)
+        uplink("s")
+        ip("a", "route", "del", "default")
+        if mode == "--sole-aux":
+            ip("a","addr","del",SRC["r"]+"/24","dev","main0")
+        gate("r", "add rule ip lab gate counter drop\n")
+
+        def route_control():
+            assert not ip("a", "route", "show", "default")
+            lookup = sp.run(("ip", "-n", "a", "route", "get", DST),
+                            capture_output=True, text=True, timeout=3)
+            assert lookup.returncode and "unreachable" in lookup.stderr.lower(), lookup
+            assert "dev aux0" in ip("a", "route", "get", DST, "oif", "aux0")
+
+        route_control()
+        # Check the physical link before starting either Mesh. This ICMP
+        # exchange cannot open a UDP flow or teach either process a new hint.
+        cmd(*inside("a", "ping", "-n", "-c2", "-W1", "-I", "aux0", DST))
+        # Only A's first authenticated path request can open a flow through S.
+        # The firewall checks shape and direction; Mesh checks the actual proof.
+        fixed = "udp sport 42421 udp dport 42421"
+        outgoing = f"ip saddr {SRC['s']} ip daddr {DST} {fixed}"
+        incoming = f"ip saddr {DST} ip daddr {SRC['s']} {fixed}"
+        rules = [f"{outgoing} udp length 108 @th,64,32 {kind} counter accept"
+                 for kind in ("0x41585136", "0x41585137")]  # AXQ6, AXQ7
+        rules += [f"{outgoing} ct state established counter accept",
+                  f"{incoming} ct direction reply ct state established counter accept", "counter drop"]
+        gate("s", "".join("add rule ip lab gate "+rule+"\n" for rule in rules))
+        b = mesh.tunnel("b", "connect")
+        wait(lambda: "Signed peer routes ready" in mesh.log("b") and dropped("r") > 0)
+        assert not any(count_rules("s", "lab", "gate")[:-1])
+        before = wire.read()
+        start = now()
+        a = mesh.tunnel("a", "connect")
+        wait(lambda: "Signed peer routes ready" in mesh.log("a"))
+        if mode == "--expect-cold-blocked":
+            # Observe a full retry cycle. Then rescue the same processes
+            # over R, so a broken binary or bad enrollment cannot pass.
+            end = now()+LEASE+CHECK
+            while now() < end:
+                assert a.poll() is None and b.poll() is None
+                assert not any(mesh.handshakes(n) for n in "ab")
+                time.sleep(.2)
+            route_control()
+            counts = count_rules("s", "lab", "gate")
+            assert not any(counts[:-1]), counts
+            emit(phase="cold-blocked", seconds=round(now()-start, 3), s_rules=counts, r_drops=dropped("r"))
+            gate("s", "add rule ip lab gate counter drop\n")
+            exit_ice_gate(False)  # fixed UDP only on R
+            ip("a", "route", "add", "default", "via", SRC["r"][:-1]+"1", "dev", "main0")
+            start = now()
+            before = wire.read()
+            route = "r"
+        else:
+            route = "s"
+
+        wait(paired, 2*LEASE)
+        handshake = now()-start
+        server = launch("b", "server.log", sys.executable, "-B", TRAFFIC, "server", *pair)
+        wait(lambda: "ready" in mesh.log("server"))
+        stream = launch("a", "stream.log", sys.executable, "-B", TRAFFIC, "client", *pair)
+        echo = TRAFFIC.with_name("private_fallback.py")
+        endpoints = [launch(n, n+"-datagrams.log", sys.executable, "-B", echo, "--echo", pair[i], pair[1-i])
+                     for i, n in enumerate("ab")]
+
+        def counts_udp():
+            return {n: sum(line.split()[0].isdecimal() for line in mesh.log(n+"-datagrams").splitlines() if line)
+                    for n in "ab"}
+
+        wait(lambda: len(stamps()) >= 10 and min(counts_udp().values()) >= 5 and flowing(route, before))
+        assert all(p.poll() is None for p in (a, b, server, stream, *endpoints)) and paired()
+        if route == "s":
+            route_control()
+            q6, q7, ab, ba, _ = count_rules("s", "lab", "gate")
+            assert q6+q7 > 0 and ab and ba and dropped("r") > 0
+            emit(phase="only-aux", axq6=q6, axq7=q7, forwarded_ab=ab, forwarded_ba=ba, r_drops=dropped("r"))
+        emit(phase="cold-"+route, handshake_s=round(handshake, 3), elapsed_s=round(now()-start, 3),
+             tcp_echoes=len(stamps()), udp_echoes=counts_udp(), wire=wire.read()-before)
+        if route == "s":
+            # Keep the interfaces and routes untouched. After all proofs
+            # lapse, only A can restart discovery on its non-default source.
+            gate("s", "add rule ip lab gate counter drop\n")
+            time.sleep(NOTICE+CHECK)
+            assert dropped("s")
+            mark, messages = len(stamps()), counts_udp()
+            start = now()
+            gate("s", "".join("add rule ip lab gate "+rule+"\n" for rule in (*rules[:2], "counter drop")))
+            wait(lambda: sum(count_rules("s","lab","gate")[:2]) > 0, CHECK*2)
+            gate("s", "".join("add rule ip lab gate "+rule+"\n" for rule in rules))
+            wait(lambda: len(stamps()) >= mark+5 and all(counts_udp()[n] >= messages[n]+5 for n in "ab"))
+            route_control()
+            assert paired() and all(p.poll() is None for p in (a,b,server,stream,*endpoints))
+            emit(phase="aux-only-recovery", elapsed_s=round(now()-start,3), tcp_echoes=len(stamps())-mark)
 
     def check_exit_ice():
         def direct():
@@ -794,11 +995,14 @@ with socket.socket() as s:
         default = ip("a", "route", "show", "default")
         wire = Wire(stack)
         mesh = Managed(binary, root, inside, launch, wait)
-        mesh.run("b", "create", root/"net", data="fixture\n")
+        mesh.run("b", "create", root/"net", *((OTHER,) if dual_hint else ()), data="fixture\n")
         b = mesh.tunnel("b", "connect")
         wait(lambda: "Signed peer routes ready" in mesh.log("b"))
         a = mesh.enroll("a", "b")
         pair = [mesh.address(n) for n in "ab"]
+        if mode in ("--cold-aux", "--sole-aux", "--expect-cold-blocked"):
+            cold_aux()
+            return
         if mode in ("--single", "--mobile"):
             # Only enrollment used the CLI. Reuse each enrolled test home in
             # the real PacketFlow adapter with Linux TUN standing in for OS I/O.
@@ -860,7 +1064,7 @@ with socket.socket() as s:
         emit(phase="single", wire=wire.read())
         if mode == "--small":
             gate("s", "add rule ip lab gate ip protocol udp ip length > 1380 counter drop\n")
-        if mode not in ("--mobile", "--exit-ice"):
+        if not dual_hint and mode not in ("--mobile", "--exit-ice"):
             add_aux()
         if negative:
             emit(baseline="no completed secondary proof, primary TCP still active")
@@ -869,7 +1073,9 @@ with socket.socket() as s:
         if mode == "--lose-check":
             lose_check()
 
-        if mode == "--mobile":
+        if dual_hint:
+            two_addresses()
+        elif mode == "--mobile":
             mobile()
         elif mode == "--three":
             three_links()
@@ -909,6 +1115,8 @@ with socket.socket() as s:
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--expect-single"], ["--lose-check"], ["--slow"], ["--exit"],
                                                    ["--exit-move"], ["--small"], ["--loss"], ["--rejoin"], ["--single"],
-                                                   ["--mobile"], ["--download"], ["--exit-ice"], ["--three"]):
+                                                   ["--mobile"], ["--download"], ["--exit-ice"], ["--three"],
+                                                   ["--cold-aux"], ["--sole-aux"], ["--expect-cold-blocked"], ["--two-addresses"],
+                                                   ["--expect-two-blocked"]):
         raise SystemExit(__doc__)
     run(Path(sys.argv[1]).resolve(strict=True), sys.argv[2] if len(sys.argv) > 2 else "")

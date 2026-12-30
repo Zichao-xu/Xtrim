@@ -30,8 +30,13 @@ if [[ $(uname -s) == Linux ]]; then
   lab python3 mesh/lab/private_fallback.py "$client/xtrim" --tcp-roam
   lab python3 mesh/lab/private_fallback.py "$client/xtrim" --ice
   lab python3 mesh/lab/relay_legs.py "$client/xtrim" --two-relays
+  lab python3 mesh/lab/relay_legs.py "$client/xtrim" --cold-tcp
   lab python3 mesh/lab/private_mapping.py "$client/xtrim"
+  lab python3 mesh/lab/private_mapping.py "$client/xtrim" --no-stream
+  lab python3 mesh/lab/private_v6.py "$client/xtrim" --dual-delay
   lab python3 mesh/lab/multi_uplink.py "$client/xtrim"
+  lab python3 mesh/lab/multi_uplink.py "$client/xtrim" --sole-aux
+  lab python3 mesh/lab/multi_uplink.py "$client/xtrim" --two-addresses
   lab python3 mesh/lab/multi_uplink.py "$client/xtrim" --loss
   lab python3 mesh/lab/multi_uplink.py "$client/xtrim" --exit-ice
   lab python3 mesh/lab/path_service.py "$client/xtrim" --mtu

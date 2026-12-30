@@ -261,7 +261,7 @@ static void invite(int64_t seconds, int busy, int offline, int worker) {
                 Addr dst = {0};
                 dst.sa.sa_family = family(f);
                 if (f) {
-                    if ((reply.v6[0] & 0xe0) != 0x20) continue;
+                    if (!global_v6(reply.v6)) continue;
                     memcpy(ipbytes(&dst), reply.v6, 16);
                     *port(&dst) = htons(SYNC_PORT);
                 } else {
@@ -374,7 +374,7 @@ static void accept_invitation(const char *invitation) {
     credentials("node.pq", &k, 1);
     Application app = {.auth = k.auth};
     axis_node_id(app.id, k.seed);
-    gather_hints(&app.hints);
+    member_hints(&app.hints);
     Request r;
     if (offline) {
         Claim c = claim_for(&app,&t,v.serial);
@@ -396,7 +396,7 @@ static void accept_invitation(const char *invitation) {
         memcpy(hello.salt, r.salt, sizeof r.salt);
         for (int f = 0; f < 2; f++) {
             Addr a = join_addr(h, f, hop);
-            int usable = !(f && ipv4_only()) && valid_address(&a) && (f ? (h->v6[0] & 0xe0) == 0x20 : peer_v4(h->v4, NULL));
+            int usable = !(f && ipv4_only()) && valid_address(&a) && (f ? global_v6(h->v6) : peer_v4(h->v4, NULL));
             race[f] = (struct pollfd){usable ? dial(a) : -1, POLLOUT, 0};
             if (usable) targets[f] = a;
             if (!f && !hop && mapped) usable = 1;
@@ -408,7 +408,7 @@ static void accept_invitation(const char *invitation) {
         HintMessage local_hint = {0};
         if (!hop) {
             invite_mapping(race[2].fd, local_hint.mapped);
-            if ((int)race[3].fd >= 0) {
+            if ((int)race[3].fd >= 0 && global_v6(app.hints.v6)) {
                 Addr local = {0};
                 socklen_t len = sizeof local;
                 if (!getsockname(race[3].fd, &local.sa, &len) && *port(&local) == htons(SYNC_PORT))

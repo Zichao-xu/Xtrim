@@ -255,7 +255,7 @@ void candidate_poll(void) {
         if (connect_reachable(i)) {
             // Keep the exact confirmed source available if the other end
             // moves next. Never open a listener on an unproved new address.
-            if (connect_tcp_ready(i) && !host->outbound_only && connect_rtt(i) < 0) {
+            if (lan[i] && lan[i]->ready && host->private_tcp == PRIVATE_TCP_LISTEN && connect_rtt(i) < 0) {
                 Addr pair;
                 if (candidate_verified_v4(i,&pair) && !want_listener(pair,now >= r->attempt) && now >= r->attempt)
                     r->attempt = now + PATH_LEASE_MS;
@@ -281,7 +281,7 @@ void candidate_poll(void) {
                 if (!j && host->paired_tag && private_history(i,&a) && renewed_source(&a)) moved = a;
                 continue;
             }
-            if (!host->outbound_only && want_listener(a,1)) {
+            if (host->private_tcp == PRIVATE_TCP_LISTEN && want_listener(a,1)) {
                 r->listening[j] = a.local;
                 listening = 1;
             }

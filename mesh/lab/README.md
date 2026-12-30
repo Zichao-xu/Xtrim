@@ -59,12 +59,18 @@ lab private_fallback --tcp-roam
 lab private_fallback --ice
 lab private_fallback --ice-udp
 lab private_mapping
+lab private_mapping --no-stream
+lab private_mapping --no-stream --via-member
 for mode in pmp upnp igd1 auto; do lab private_mapping "--$mode"; done
 for legs in tt tu ut; do lab relay_legs --legs "$legs"; done
 lab relay_legs --legs tt --via-member
 lab relay_legs --two-relays
+lab relay_legs --cold-tcp
+lab relay_legs --cold-ice
+lab private_v6
+lab private_v6 --dual-delay
 lab multi_uplink
-for mode in exit exit-move exit-ice loss rejoin lose-check slow small download three; do
+for mode in exit exit-move exit-ice loss rejoin lose-check slow small download three cold-aux sole-aux two-addresses; do
   lab multi_uplink "--$mode"
 done
 ```
@@ -79,6 +85,22 @@ requires an independent answer on the second path before the cut.
 TCP echo gaps include test pacing. Ping losses, on-wire bytes and
 changes to the physical default are separate measurements. These
 checks do not measure power or exercise a phone radio.
+
+The cold-start cases require a source-specific route without a default,
+including recovery after a silent outage. The two-address case routes each
+uplink to a different signed address. For IPv6, the two private ULA
+uplinks first carry the entire connection with outer IPv4 blocked.
+The dual-delay case keeps IPv4 and IPv6 working together, delaying
+one and then the other without dropping packets. Verify that application
+data moves and the slower path continues to receive checks.
+
+`--no-stream` blocks both inner TCP logins at a consenting volunteer.
+It checks the rejected connections, the independently witnessed lease,
+the actual mapped path and traffic after the volunteer stops. The
+other cold-start modes allow the volunteer to establish the original
+pair, then isolate it. Use `lab relay_legs --cold-turn /absolute/path/to/xt46-turn`
+for the same test with an independent private TURN server. None of
+these cases assumes an unpaired device can obtain credentials from MQTT.
 
 `discovery` runs each channel alone, then without each channel. Its two
 negative controls require working underlying IP routes and no discovery.
@@ -101,7 +123,13 @@ falls back after both UDP services fail. Each case checks live traffic,
 withdrawal of the volunteer, a subsequent renewal, then removal of
 the mapping and forwarding rules when the client exits.
 For the mobile transport, set `XTRIM_FLOW_TEST` to an absolute Linux
-packet-flow test executable matching the guest. Run `lab multi_uplink --single`
+packet-flow test executable matching the guest. Run
+`lab private_fallback --mobile-tcp "$XTRIM_FLOW_TEST"` for an initial
+mobile connection with all outer UDP blocked. The provider must make
+the outgoing TCP connection, switch to UDP and dial TCP again while
+the four application sockets stay live. The lab checks the direction
+of the connection, filters reverse dials and samples the endpoint's
+listening sockets. Also run `lab multi_uplink --single`
 and `lab multi_uplink --mobile`. The latter runs the common C transport at
 both ends, with numbered 160-byte datagrams every 20 ms in each direction.
 Each `handoff` row covers one switch from the first route edit through

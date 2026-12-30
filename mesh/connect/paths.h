@@ -27,7 +27,6 @@ void candidate_poll(void);
 int connect_tcp_ready(int);
 int candidate_direct_send(int, const void *, size_t);
 void candidate_tick(int, int);
-int candidate_send(int, uint8_t *, size_t);
 void candidate_close(void);
 void candidate_refresh(void);
 void offer(int, const void *, size_t);

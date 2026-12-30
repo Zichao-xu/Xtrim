@@ -23,13 +23,14 @@ static struct {
     struct { int via; uint8_t nonce[16]; int64_t forwarded, answered; } contact[SLOTS];
     int64_t suggested[SLOTS][FAMILIES];
     struct { int other; int64_t at; } query[SLOTS];
-    int observer;
+    int observer, witness;
+    struct { uint8_t endpoint[6]; int64_t until, reply; } mapping[SLOTS];
     int64_t observe_until;
     int changed;
     uint8_t moved[SLOTS];
     uint8_t have[BLOCKS];
     Wire copy;
-} sync_state = {.peer = -1};
+} sync_state = {.peer = -1, .witness = -1};
 // Only paired format 7 peers can advertise names. The signed directory
 // remains immutable. Forget index-based state whenever membership changes.
 typedef char Hostname[sizeof(((MemberInfo *)0)->name)];
@@ -70,6 +71,8 @@ static void sync_reset(void) {
     memset(sync_state.contact, 0, sizeof sync_state.contact);
     sync_state.changed = 0;
     sync_state.observe_until = 0;
+    sync_state.witness = -1;
+    memset(sync_state.mapping,0,sizeof sync_state.mapping);
     memset(sync_state.query, 0, sizeof sync_state.query);
     memset(sync_state.moved, 0, sizeof sync_state.moved);
     memset(sync_state.suggested, 0, sizeof sync_state.suggested);
@@ -93,7 +96,7 @@ static void sync_mac(uint8_t *mac, int i, const Sync *s, size_t n) {
 }
 static int shareable(int target, int recipient, int f, Addr *a) {
     if (!observed_peer(target, f, a) || ntohs(*port(a)) < 1024) return 0;
-    if (f) return (ipbytes(a)[0] & 0xe0) == 0x20;
+    if (f) return global_v6(ipbytes(a));
     if (public_ipv4(a)) return 1;
     // Keep a private observation on the very LAN where both peers proved it.
     Addr to;
@@ -108,6 +111,18 @@ static void sync_write(int i, Sync *s, size_t n) {
 #else
     sendto(sync_fd, (const char *)s, n, 0, (struct sockaddr *)&dest, sizeof dest);
 #endif
+}
+// The owner authorized a gateway and the volunteer observed this same
+// external address. Only that volunteer receives the proposed port.
+void paired_mapping(const uint8_t endpoint[6]) {
+    int i = sync_state.witness;
+    if (!options.mapping || options.selected || i < 0 || i == current ||
+        i >= b.p.count || now >= sync_state.offered[i] || !has_pair(i)) return;
+    Sync s = {.magic={'A','X','S','6'}, .kind='M', .block={current>>8,current}};
+    uint64_t rev = version(b.p.version);
+    for (int j=0; j<8; j++) s.rev[j] = rev >> (8*j);
+    memcpy(s.data,endpoint,6);
+    sync_write(i,&s,HEADER+6);
 }
 // Carry only the ICE description over the paired tunnel. TURN account
 // credentials stay local. Each end checks its own allowed range.
@@ -147,6 +162,11 @@ static void sync_send(int i, int kind, uint64_t rev, int index) {
         if (!shareable(index, i, f, &a)) return;
         memcpy(s.data, ipbytes(&a), bytes);
         memcpy(s.data + bytes, port(&a), 2);
+        if (!f && options.share && index != i && now < sync_state.mapping[index].until &&
+            !memcmp(s.data,sync_state.mapping[index].endpoint,4)) {
+            s.kind = 'M';
+            memcpy(s.data+4,sync_state.mapping[index].endpoint+4,2);
+        }
         n += bytes + 2;
     }
     if (kind == 'D') {
@@ -311,10 +331,21 @@ static void announce_change(void) {
 }
 // A consenting volunteer can report our observed UDP address inside
 // the paired tunnel even when its separate TCP relay stream is down.
+static int outside_observer(int i, Addr *a) {
+    if (!observed_peer(i,0,a)) return 0;
+    if (public_ipv4(a)) return 1;
+    // A private volunteer can witness only from beyond our explicitly
+    // authorized on-link gateway, not from the owner's own LAN.
+    struct in_addr router;
+    return options.gateway && inet_pton(AF_INET,options.gateway,&router) == 1 &&
+        private_v4(ntohl(router.s_addr)) && usable_v4((const uint8_t *)&router) &&
+        private_v4(ntohl(a->local.s_addr)) && private_v4(ntohl(a->v4.sin_addr.s_addr)) &&
+        !usable_v4(ipbytes(a));
+}
 static void request_observation(int i) {
     Addr a;
     if (!options.mapping || options.selected || now < sync_state.observe_until ||
-        !observed_peer(i,0,&a) || !public_ipv4(&a)) return;
+        !outside_observer(i,&a)) return;
     sync_state.observer = i;
     sync_state.observe_until = now + NOTICE_MS;
     sync_send(i,'Q',version(b.p.version),current);
@@ -322,7 +353,11 @@ static void request_observation(int i) {
 // A newly reachable volunteer may be the first one that can see both
 // ends. Use the ordinary single-question budget at the next notice.
 static void note_volunteer(int via) {
-    if (options.member || !connect_reachable(via)) return;
+    if (!connect_reachable(via)) return;
+    if (options.member) {
+        if (via == inner_seed) sync_state.offered[via] = now + 3*NOTICE_MS;
+        return;
+    }
     if (now >= sync_state.offered[via]) {
         for (int i=0; i<b.p.count; i++) {
             if (i == current || i == via || connect_reachable(i)) continue;
@@ -335,10 +370,8 @@ static void note_volunteer(int via) {
 static void introduction(int sender, int other, int kind, const uint8_t *data, int len) {
     if (kind == 'Q' && !len && other == sender && options.share) {
         Addr a;
-        if (now >= sync_state.query[sender].at + NOTICE_MS &&
-            observed_peer(sender,0,&a) && public_ipv4(&a)) {
-            sync_state.query[sender].at = now;
-            sync_state.query[sender].other = sender;
+        if (now >= sync_state.mapping[sender].reply && shareable(sender,sender,0,&a)) {
+            sync_state.mapping[sender].reply = now + NOTICE_MS;
             sync_send(sender,'4',version(b.p.version),sender);
         }
         return;
@@ -348,11 +381,25 @@ static void introduction(int sender, int other, int kind, const uint8_t *data, i
         Addr outside = {.v4.sin_family=AF_INET}, via;
         memcpy(ipbytes(&outside),data,4);
         memcpy(port(&outside),data+4,2);
-        if (ntohs(*port(&outside)) >= 1024 && public_ipv4(&outside) &&
-            observed_peer(sender,0,&via) && public_ipv4(&via)) {
+        if (ntohs(*port(&outside)) >= 1024 && outside_observer(sender,&via) &&
+            (public_ipv4(&via) ? public_ipv4(&outside) :
+              private_v4(ntohl(outside.v4.sin_addr.s_addr)) && !same_ip(&outside,&via) &&
+              outside.v4.sin_addr.s_addr != via.local.s_addr && !usable_v4(ipbytes(&outside)))) {
             sync_state.observer = -1;
+            if (sync_state.witness != sender) puts("Paired mapping witness confirmed");
+            sync_state.witness = sender;
             connect_witness(data);
         }
+        return;
+    }
+    if (kind == 'M' && len == 6 && other == sender && options.share) {
+        Addr seen;
+        if (data[4]*256u + data[5] < 1024 || !shareable(sender,sender,0,&seen) ||
+            memcmp(data,ipbytes(&seen),4)) return;
+        if (now >= sync_state.mapping[sender].until || memcmp(data,sync_state.mapping[sender].endpoint,6))
+            member_moved(sender,0);
+        memcpy(sync_state.mapping[sender].endpoint,data,6);
+        sync_state.mapping[sender].until = now + 2*NOTICE_MS;
         return;
     }
     if (other >= b.p.count || other == sender || other == current) return;
@@ -365,29 +412,31 @@ static void introduction(int sender, int other, int kind, const uint8_t *data, i
             sync_send(sender,'H',version(b.p.version),other);
             sync_send(other,'H',version(b.p.version),sender);
         }
-    } else if ((kind == '4' && len == 6) || (kind == '6' && len == 18)) {
+    } else if (((kind == '4' || kind == 'M') && len == 6) || (kind == '6' && len == 18)) {
         int f = kind == '6', bytes = len - 2;
+        int mapped = kind == 'M';
+        if (mapped && (now >= sync_state.offered[sender] || connect_reachable(other))) return;
         if (now < sync_state.suggested[other][f]) return;
         Addr a = {0};
         a.sa.sa_family = family(f);
         memcpy(ipbytes(&a), data, bytes);
         memcpy(port(&a), data + bytes, 2);
         if (ntohs(*port(&a)) < 1024) return;
-        if (f && (data[0] & 0xe0) != 0x20) return;
+        if (f && !global_v6(data)) return;
         if (!f && !public_ipv4(&a)) {
             if (!private_v4(ntohl(a.v4.sin_addr.s_addr))) return;
             if (!connect_familiar_v4(other,data)) {
                 // A new private address is acceptable only from a helper
                 // on this same LAN, at the target's signed service port.
                 Addr via;
-                if (ntohs(*port(&a)) != members[other].port ||
+                if ((!mapped && ntohs(*port(&a)) != members[other].port) ||
                     !observed_peer(sender,0,&via) || !usable_v4(data)) return;
                 a.local = via.local;
                 if (!same_lan_v4(&via,&a)) return;
             }
         }
         sync_state.suggested[other][f] = now + NOTICE_MS;
-        connect_suggest(other, f, data, 0);
+        connect_suggest(other, f, data, mapped);
     }
 }
 int roster_poll(void) {
@@ -474,7 +523,7 @@ void roster_receive(void) {
             if (s.kind == 'P' && !j && n == HEADER+sizeof(Contact)) contact_receive(i,&s);
             if (s.kind == 'C' && !j && n > HEADER && (options.ice || options.turn))
                 connect_paired_offer(i,s.data,n-HEADER);
-            if (s.kind == 'Q' || s.kind == '4' || s.kind == '6')
+            if (s.kind == 'Q' || s.kind == '4' || s.kind == '6' || s.kind == 'M')
                 introduction(i, j, s.kind, s.data, n - HEADER);
             if (s.kind == 'E' && n == HEADER) note_offer(i);
             if (s.kind == 'G' && n == HEADER+sizeof(Ready) && pledged(&b.p) && designated(&b.p) == i &&
@@ -496,7 +545,8 @@ void roster_receive(void) {
         }
         if (s.kind == 'S' && n == HEADER && !options.share) {
             if (rev == ours) note_volunteer(i);
-            if (rev == ours && !(streams->active && streams->peer >= 0)) request_observation(i);
+            if (rev == ours && now < sync_state.offered[i] &&
+                !(streams->active && streams->peer >= 0)) request_observation(i);
             volunteer(i);
         }
         if ((s.kind == 'V' || s.kind == 'S') && n == HEADER && rev > ours && sync_state.peer < 0) {

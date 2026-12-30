@@ -397,7 +397,10 @@ static void signal_peer(int i, const void *data, size_t n) {
     memcpy(msg + 32, data, n);
     queue(streams, 'X', msg, 32 + n);
 }
-static void mapped(const uint8_t *endpoint) { queue(streams, 'M', endpoint, 6); }
+static void mapped(const uint8_t *endpoint) {
+    if (relayed()) queue(streams, 'M', endpoint, 6);
+    else paired_mapping(endpoint);
+}
 static void withdrawn(int i) { queue(streams, 'W', members[i].key, 32); }
 static void verified(int i, int f, const Addr *endpoint) {
     cache_verified(i, f, endpoint);
@@ -414,21 +417,26 @@ void node_open(int self) {
     static char turn[512];
     host = (ConnectHost){
         .port = HUB_PORT, .mapping = options.mapping, .gateway = options.gateway, .lease = options.lease,
-        .ice = options.ice, .outbound_only = options.share, .receive = deliver, .other = observation,
+        .ice = options.ice, .no_tcp_offer = options.share, .receive = deliver, .other = observation,
         .signal = signal_peer, .mapped = mapped, .withdrawn = withdrawn,
         .protect = options.selected ? protect_outer : NULL, .verified = verified,
         .uplinks = 1,
+        .paired_offer = paired_offer,
+        .paired_tag = paired_tag,
 #ifndef AXIS_PACKET_FLOW
         .primary_link = options.selected ? &uplink : NULL,
         .pin_link = options.selected ? pin_socket : NULL,
-        .private_tcp = 1,
-        .paired_offer = paired_offer,
-        .paired_tag = paired_tag,
+        .private_tcp = options.share ? PRIVATE_TCP_DIAL : PRIVATE_TCP_LISTEN,
+#else
+        .private_tcp = PRIVATE_TCP_DIAL,
 #endif
     };
 #if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)
     // A managed controller can restrict transport to its chosen NIC.
-    if (mesh_control_fd >= 0) host.uplinks = host.private_tcp = 0;
+    if (mesh_control_fd >= 0) {
+        host.uplinks = 0;
+        host.private_tcp = PRIVATE_TCP_OFF;
+    }
 #endif
     if (options.turn) {
         int fd = input(options.turn, 1);
@@ -452,7 +460,9 @@ void node_open(int self) {
 #ifdef AXIS_PACKET_FLOW
 int flow_latency(int i) {
     double ms = connect_rtt(i);
-    if (ms < 0) return now < links[i].indirect_until ? -1 : 0;
+    // flow.c already requires fresh authenticated data. A stream or ICE
+    // path need not have a UDP RTT to report a live peer.
+    if (ms < 0) return connect_alternate_ready(i) || now < links[i].indirect_until ? -1 : 0;
     return ms > 0 ? (ms < 1 ? 1 : (int)(ms + 0.5)) : -1;
 }
 

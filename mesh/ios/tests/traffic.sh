@@ -35,7 +35,7 @@ admin invite 45 >"$d/invitation" &
 issuer=$!
 wait_for() {
     for i in $(seq 1 200); do
-        if grep -q "$1" "$2" 2>/dev/null; then return; fi
+        if tail -n "+${3:-1}" "$2" 2>/dev/null | grep -q "$1"; then return; fi
         sleep .1
     done
     cat "$d"/peer*.log >&2
@@ -88,13 +88,13 @@ connect /dev/null
 traffic
 # An isolated third network has no path to the phone except through the exit.
 ip link add dev vx$$ netns "$a" type veth peer name vy$$ netns "$c"
-ip -n "$a" addr add 198.51.100.1/24 dev vx$$
-ip -n "$c" addr add 198.51.100.2/24 dev vy$$
+ip -n "$a" addr add 172.28.40.1/24 dev vx$$
+ip -n "$c" addr add 172.28.40.2/24 dev vy$$
 ip -n "$a" link set vx$$ up
 ip -n "$c" link set vy$$ up
-ip -n "$c" route add "$phone/32" via 198.51.100.1
+ip -n "$c" route add "$phone/32" via 172.28.40.1
 ip netns exec "$a" sysctl -qw net.ipv4.ip_forward=1
-probe() { ip netns exec "$b" ping -q -c 3 -i .2 -W 1 198.51.100.2; }
+probe() { ip netns exec "$b" ping -q -c 3 -i .2 -W 1 172.28.40.2; }
 # The signed subnet needs no exit. It is left alone while the phone is on that network.
 ip -n "$a" addr add 192.168.77.1/24 dev vx$$
 ip -n "$c" addr add 192.168.77.2/24 dev vy$$
@@ -118,7 +118,7 @@ lan | grep ' 0% packet loss'
 echo 'subnet without an exit, home and away passed'
 ip -n "$b" route add default dev flow0
 if probe; then exit 1; fi
-admin set-exit "$host" 192.0.2.1
+admin set-exit "$host" 172.28.50.1
 wait_for '^exit ' "$d/peer-b.log"
 choice=$(awk '/^exit /{print $2;exit}' "$d/peer-b.log")
 if probe; then exit 1; fi
@@ -131,9 +131,9 @@ ip -n "$b" route add "$subnet" dev flow0
 traffic
 probe | grep ' 0% packet loss'
 lan | grep ' 0% packet loss'
-# Move off the private link. Only the signed exit address remains reachable.
-ip -n "$a" addr add 192.0.2.1/24 dev va$$
-ip -n "$b" addr add 192.0.2.2/24 dev vb$$
+# Move to a different private link. Only the signed exit address remains reachable.
+ip -n "$a" addr add 172.28.50.1/24 dev va$$
+ip -n "$b" addr add 172.28.50.2/24 dev vb$$
 ip netns exec "$b" iptables -I OUTPUT -d 255.255.255.255 -j DROP
 ip netns exec "$a" iptables -I OUTPUT -d 255.255.255.255 -j DROP
 ip netns exec "$b" iptables -I OUTPUT -o flow0 -p udp --sport 42421
@@ -142,7 +142,7 @@ ip -n "$a" addr del 192.168.91.1/24 dev va$$
 start=$(date +%s)
 # Stay below the old 15-second lease. Each missed ping costs one second.
 for i in $(seq 1 10); do
-    if ip netns exec "$b" ping -q -c 1 -W 1 198.51.100.2 >/dev/null; then break; fi
+    if ip netns exec "$b" ping -q -c 1 -W 1 172.28.40.2 >/dev/null; then break; fi
 done
 elapsed=$(($(date +%s)-start))
 outer=$(ip netns exec "$b" iptables -nvxL OUTPUT | awk '/spt:42421/{print $1}')
@@ -151,13 +151,23 @@ test "$elapsed" -lt 15
 # At most a cadence of stale probes plus the test pings, never a feedback loop.
 test "$outer" -le 64
 probe | grep ' 0% packet loss'
-# Simulate loss of the verified Mesh path while apps continue sending.
-# A managed exit must never send payload to the static engine port.
-ip netns exec "$b" iptables -I INPUT -p udp --sport 42421 -j DROP
+# A lost UDP path must not disconnect a selected private gateway.
+# Require fresh evidence after each cut, even if the log has an older match.
+start_line=$(wc -l <"$d/peer-b.log")
 ip netns exec "$b" iptables -I OUTPUT -p udp --dport 42100 -j DROP
-sleep 3
+ip netns exec "$b" iptables -I INPUT -p udp --sport 42421 -j DROP
+ip netns exec "$b" iptables -I OUTPUT -p udp --dport 42421 -j DROP
+wait_for 'TCP direct' "$d/peer-b.log" "$((start_line+1))"
+probe | grep ' 0% packet loss'
+echo 'Direct TCP to selected exit after both UDP directions were lost'
+# Block both transports. Traffic must pause without switching to the
+# static engine port, another gateway or the physical default route.
+start_line=$(wc -l <"$d/peer-b.log")
+ip netns exec "$b" iptables -I INPUT -p tcp --sport 42421 -j DROP
+ip netns exec "$b" iptables -I OUTPUT -p tcp --dport 42421 -j DROP
+wait_for '^waiting ' "$d/peer-b.log" "$((start_line+1))"
 before=$(awk '/^waiting /{t=$2}END{print t}' "$d/peer-b.log")
-ip netns exec "$b" ping -q -s 1200 -c 32 -i .025 -W 1 198.51.100.2 >/dev/null && exit 1
+ip netns exec "$b" ping -q -s 1200 -c 32 -i .025 -W 1 172.28.40.2 >/dev/null && exit 1
 leaked=$(ip netns exec "$b" iptables -nvxL OUTPUT | awk '/dpt:42100/{print $1}')
 echo "static port packets during outage: $leaked"
 test "$leaked" = 0
@@ -165,9 +175,12 @@ after=$(awk '/^waiting /{t=$2}END{print t}' "$d/peer-b.log")
 test -n "$before" && test "$before" = "$after" || exit 1
 echo 'dashboard transmission paused while offline'
 ip netns exec "$b" iptables -D INPUT -p udp --sport 42421 -j DROP
+ip netns exec "$b" iptables -D OUTPUT -p udp --dport 42421 -j DROP
+ip netns exec "$b" iptables -D INPUT -p tcp --sport 42421 -j DROP
+ip netns exec "$b" iptables -D OUTPUT -p tcp --dport 42421 -j DROP
 ip netns exec "$b" iptables -D OUTPUT -p udp --dport 42100 -j DROP
 for i in $(seq 1 20); do
-    if ip netns exec "$b" ping -q -c 1 -W 1 198.51.100.2 >/dev/null; then break; fi
+    if ip netns exec "$b" ping -q -c 1 -W 1 172.28.40.2 >/dev/null; then break; fi
 done
 probe | grep ' 0% packet loss'
 admin set-exit "$host" off
