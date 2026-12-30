@@ -239,10 +239,16 @@ interface changes. Policy routing can require an explicit source even
 when the default route lookup fails. The signed roster can include a
 unique-local IPv6 address when no global address was found. Never
 publish that address through public discovery or an invitation hint.
+Without a default IPv6 route, a single eligible local network can
+supply this address. Routed replies retain their original local
+destination even if the receiving interface does not own it.
 The bounded candidate slots and periodic checks apply per address family.
 Each path needs its own authenticated round trip. During an overdue
 check, the client can send the same sealed records on a verified second
 path, including at most one recent burst. AXIS discards repeats.
+When a check is overdue, the copy prefers a different verified NIC
+over another address on the same NIC. An explicit host ICE range
+keeps paired checks available even when a member relay is online.
 Rebinding an exit socket invalidates proofs tied to the old ports.
 An already bound auxiliary socket retains its port across a default change.
 Managed Mac sessions keep the controller's interface restrictions.

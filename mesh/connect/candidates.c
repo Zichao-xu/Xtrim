@@ -218,7 +218,7 @@ void candidate_tick(int i, int direct) {
     stream_tick(i, &tcp[i], direct || (lan[i] && lan[i]->ready));
     // An explicit host range can negotiate its own backup while either
     // direct transport still works. Never wait for a relay to come up.
-    ice_tick(i, (direct || connect_tcp_ready(i)) && !(paired_ice(i) && !relay.up));
+    ice_tick(i, (direct || connect_tcp_ready(i)) && !paired_ice(i));
 }
 static int queue_tcp(Direct *p, const void *b, size_t n) {
     if (!p || !p->ready || n > 2048 || p->end + n + 2 > sizeof p->output) return 0;

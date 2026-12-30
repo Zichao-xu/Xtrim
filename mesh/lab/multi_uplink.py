@@ -9,6 +9,7 @@ or --small to limit the standby before cutting the primary.
 Use --loss to lose one primary check while carrying traffic, --rejoin to
 recreate the second NIC at a changed and a reused IP, or --single with
 XTRIM_FLOW_TEST=/path/to/flow-test to use the Linux packet-flow host on B.
+Use --alias-loss to repeat --loss with another address on the first NIC.
 Use --mobile with the same variable for two packet-flow hosts, original
 TCP and simulated bidirectional 20 ms media. Use --download for one file
 transfer on the two native endpoints without reconnecting.
@@ -350,6 +351,16 @@ for source in sys.argv[2:]:
             return sum(mesh.log(n).count("verified alternate uplink active") for n in "ab")
 
         watch(NOTICE)
+        if mode == "--alias-loss":
+            # A second address on the same NIC answers more recently.
+            # Make sure a copy still goes out the independent interface.
+            SRC["alias"] = "172.23.41.3"
+            wire.addresses()
+            wait(lambda: wire.read() and "s_ab" in wire.confirmed)
+            ip("a", "addr", "add", SRC["alias"]+"/24", "dev", "main0")
+            wait(lambda: wire.read() and "alias_ab" in wire.confirmed)
+            assert wire.confirmed["alias_ab"] > wire.confirmed["s_ab"]
+            assert "dev main0" in ip("a","route","get",DST,"from",SRC["alias"])
         initial, before, mark = moves(), wire.read(), len(stamps())
         gate("r", f"add rule ip lab gate ip saddr {SRC['r']} ip daddr {DST} "
              "udp dport 42421 udp length 44 @th,64,32 0x41585033 counter drop\n")
@@ -367,6 +378,7 @@ for source in sys.argv[2:]:
         emit(phase="primary-loss", dropped=lost, burst=burst, settled=settled,
              original_tcp_echoes=len(stamps())-mark, switches=moves()-initial)
         assert burst["s_ab_copy_bytes"] > 0 and burst["r_ab_data"] > burst["s_ab_data"]
+        assert not burst["alias_ab_copy_bytes"]
         assert not settled["s_ab_copy_bytes"] and not settled["r_ab_copy_bytes"]
         assert moves() == initial and len(stamps()) >= mark+5
 
@@ -1081,7 +1093,7 @@ with socket.socket() as s:
             three_links()
         elif mode == "--download":
             download()
-        elif mode == "--loss":
+        elif mode in ("--loss", "--alias-loss"):
             primary_loss()
         elif mode == "--rejoin":
             rejoin()
@@ -1117,6 +1129,6 @@ if __name__ == "__main__":
                                                    ["--exit-move"], ["--small"], ["--loss"], ["--rejoin"], ["--single"],
                                                    ["--mobile"], ["--download"], ["--exit-ice"], ["--three"],
                                                    ["--cold-aux"], ["--sole-aux"], ["--expect-cold-blocked"], ["--two-addresses"],
-                                                   ["--expect-two-blocked"]):
+                                                   ["--alias-loss"], ["--expect-two-blocked"]):
         raise SystemExit(__doc__)
     run(Path(sys.argv[1]).resolve(strict=True), sys.argv[2] if len(sys.argv) > 2 else "")

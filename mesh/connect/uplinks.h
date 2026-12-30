@@ -82,9 +82,6 @@ static void forget_uplinks(int closing) {
     memset(uplink_count,0,sizeof uplink_count);
     local_network = -1;
 }
-static int has_source(int f, const Addr *a) {
-    return f ? !IN6_IS_ADDR_UNSPECIFIED(&a->local6) : a->local.s_addr != 0;
-}
 static int source_matches(int f, const Addr *path, const Addr *src) {
     if (path->link && path->link != src->link) return 0;
     return f ? !memcmp(&path->local6,&src->v6.sin6_addr,16)
@@ -272,19 +269,6 @@ static void maintain_uplinks(int i, int f, Path *p, int moved) {
             size_test(i,f,&s->addr,&s->wire,s->wire.trial,s->rtt);
     }
 }
-static Standby *best_standby(int i, int f) {
-    Standby *best = NULL;
-    for (unsigned j=0; j<occupied[i][f]; j++) {
-        Standby *s = alternatives[i][f]+j;
-        if (!usable_standby(s)) continue;
-        // A remote interface may just have reappeared at a new address.
-        // Prefer a fresh proof when the estimates differ by less than one
-        // check interval. An older, slightly faster address may be gone.
-        if (!best || s->rtt + ACTIVE_INTERVAL < best->rtt ||
-            (s->rtt < best->rtt + ACTIVE_INTERVAL && s->proved > best->proved)) best = s;
-    }
-    return best;
-}
 static int overdue(const Path *p, int checks) {
     // A local RTT can round to zero. Allow one active check interval or
     // two measured RTTs, whichever is longer. Count only overdue probes,
@@ -292,6 +276,27 @@ static int overdue(const Path *p, int checks) {
     if (p->outstanding < checks) return 0;
     int64_t age = now - p->probes[p->outstanding-checks].sent;
     return age >= ACTIVE_INTERVAL && age > 2*p->rtt;
+}
+static Standby *best_standby(int i, int f) {
+    Standby *best = NULL;
+    const Path *p = &links[i].paths[f];
+    unsigned missed = overdue(p,1) ? p->endpoint.link : 0;
+    for (unsigned j=0; j<occupied[i][f]; j++) {
+        Standby *s = alternatives[i][f]+j;
+        if (!usable_standby(s)) continue;
+        // Two addresses on one NIC share its failures. When a check is
+        // overdue, prefer a proved independent NIC for the extra copy.
+        if (missed && best && (s->addr.link == missed) != (best->addr.link == missed)) {
+            if (s->addr.link != missed) best = s;
+            continue;
+        }
+        // A remote interface may just have reappeared at a new address.
+        // Prefer a fresh proof when the estimates differ by less than one
+        // check interval. An older, slightly faster address may be gone.
+        if (!best || s->rtt + ACTIVE_INTERVAL < best->rtt ||
+            (s->rtt < best->rtt + ACTIVE_INTERVAL && s->proved > best->proved)) best = s;
+    }
+    return best;
 }
 static int send_record(int i, int f, Addr *a, WireSize *wire, double rtt, const void *data, size_t n) {
     if (n > SMALL_WIRE && n <= MAX_WIRE) {

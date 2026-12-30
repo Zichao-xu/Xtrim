@@ -151,7 +151,10 @@ static void gather(int i, struct ifaddrs *it) {
     ice[i].lanes = l;
 }
 void ice_start(int i) {
-    if (i == relay.peer || !ice_allowed()) return;
+    if (!ice_allowed()) return;
+    // The volunteer cannot signal itself, but its own paired tunnel
+    // can exchange host candidates under the same explicit permission.
+    if (i == relay.peer && (host->turn || !host->ice || !host->paired_offer)) return;
     if (!host->ice && !host->turn && !usable_v4(peers[i].v4[0])) return;
     ice[i].enabled = 1;
     ice[i].retry = now + 15000;
@@ -237,8 +240,8 @@ void ice_tick(int i, int direct) {
     ice[i].direct = direct;
     // Gather concurrently for an explicitly permitted host network.
     // Candidate credentials still require an authenticated channel.
-    if (!direct && !ice[i].enabled && ice_allowed() && host->paired_offer && !relay.up &&
-        (host->turn ? connect_tcp_ready(i) : host->ice != NULL)) ice_start(i);
+    if (!direct && !ice[i].enabled && host->paired_offer &&
+        (host->turn ? !relay.up && connect_tcp_ready(i) : host->ice != NULL)) ice_start(i);
     if (!ice[i].enabled) return;
     if (direct) {
         if (ice[i].lanes) { ice_close(i); puts("ICE released"); }

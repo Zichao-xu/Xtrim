@@ -6,6 +6,8 @@ Each letter selects TCP or UDP for A-H and B-H respectively. Add --via-member to
 Use --two-relays alone to test split volunteer choice, convergence and failover with UDP legs.
 Use --cold-turn /tmp/xt46-turn (built from turn.c) or --cold-ice to establish
 ICE over H before any application traffic, then stop H and restore fixed UDP.
+--warm-ice first keeps fixed UDP and two live volunteer logins while
+the paired clients validate ICE. Then only high-port UDP can carry data.
 --cold-tcp permits only simultaneous high-port TCP between A and B. Add
 --expect-stall to check the old failure after H stops. Requires tc netem.
 """
@@ -37,6 +39,10 @@ def gate(edges):
             if dst not in edge:
                 continue
             src = edge.replace(dst, "")
+            if mode == "warm":
+                rules.append(f'{on} ip saddr {LAN[src]} ip daddr {LAN[dst]} '
+                             f'udp sport 42421 udp dport 42421 counter accept comment "fixed-{src}{dst}"')
+                mode = "ice"
             if mode in ("ice", "simultaneous", "restore"):
                 proto = "udp" if mode == "ice" else "tcp"
                 # Exclude either fixed port explicitly, before allowing
@@ -80,7 +86,7 @@ def counters(syn=False):
     return result
 
 
-def run(binary, legs, pinned, two, turn=None, ice=False, tcp=False, expect_stall=False):
+def run(binary, legs, pinned, two, turn=None, ice=False, tcp=False, expect_stall=False, warm=False):
     if not __debug__ or os.geteuid() or any(os.readlink(f"/proc/self/ns/{ns}") ==
             os.readlink(f"/proc/1/ns/{ns}") for ns in ("net", "mnt")):
         raise SystemExit("requires root, assertions and private mount and network namespaces")
@@ -308,12 +314,16 @@ def run(binary, legs, pinned, two, turn=None, ice=False, tcp=False, expect_stall
             if turn:
                 assert not allocations("t")
             candidates = {"at": "turn", "bt": "turn"} if turn else {"ab": "ice"}
-            gate({**edges, **candidates})
-            wait(lambda: all("ICE selected " + ("TURN" if turn else n+"0") in mesh.log(n) for n in "ab"))
-            if turn:
-                assert len(allocations("t")) == 2
-            assert common() == "h"
-            print("ICE selected before first application traffic", flush=True)
+            if warm:
+                gate({**edges, "ab": "u"})
+                wait(lambda: path("direct"))
+            else:
+                gate({**edges, **candidates})
+                wait(lambda: all("ICE selected " + ("TURN" if turn else n+"0") in mesh.log(n) for n in "ab"))
+                if turn:
+                    assert len(allocations("t")) == 2
+                assert common() == "h"
+                print("ICE selected before first application traffic", flush=True)
 
         for n, other in ("ab", "ba"):
             live["server"+n] = launch(n, "server"+n+".log", sys.executable, "-B", TRAFFIC,
@@ -329,6 +339,17 @@ def run(binary, legs, pinned, two, turn=None, ice=False, tcp=False, expect_stall
             kind = "relay" if turn else "direct"
             wire = ("at", "ta", "bt", "tb") if turn else ("ab", "ba")
             flowing(kind, wire, extra=helper)
+            if warm:
+                assert common() == "h"
+                marks = {n: len(mesh.log(n)) for n in "ab"}
+                gate({**edges, "ab": "warm"})
+                print("Fixed UDP active with both volunteer logins, waiting for ICE", flush=True)
+                wait(lambda: all("ICE selected "+n+"0" in mesh.log(n)[marks[n]:] for n in "ab"))
+                assert common() == "h"
+                assert all(counters()[e] for e in wire)
+                flowing(kind, ("fixed-ab", "fixed-ba"), extra=helper+wire)
+                assert common() == "h"
+                print("ICE proved while fixed UDP and both volunteer logins stayed up", flush=True)
             if tcp:
                 assert high_ports() == ports
             volunteers.remove("h")
@@ -405,6 +426,7 @@ if __name__ == "__main__":
     mode.add_argument("--two-relays", action="store_true")
     mode.add_argument("--cold-turn", type=Path, metavar="SERVER")
     mode.add_argument("--cold-ice", action="store_true")
+    mode.add_argument("--warm-ice", action="store_true")
     mode.add_argument("--cold-tcp", action="store_true")
     parser.add_argument("--expect-stall", action="store_true")
     args = parser.parse_args()
@@ -412,9 +434,9 @@ if __name__ == "__main__":
         parser.error("--expect-stall requires --cold-tcp")
     if args.two_relays and args.via_member:
         parser.error("--two-relays tests automatic selection")
-    cold = args.cold_turn or args.cold_ice or args.cold_tcp
+    cold = args.cold_turn or args.cold_ice or args.cold_tcp or args.warm_ice
     if cold and (args.legs or args.via_member):
         parser.error("Cold tests use automatic volunteer discovery over UDP legs")
     run(args.binary.resolve(strict=True), args.legs or ("uu" if cold else "tt"),
         args.via_member, args.two_relays, args.cold_turn.resolve(strict=True) if args.cold_turn else None,
-        args.cold_ice, args.cold_tcp, args.expect_stall)
+        args.cold_ice or args.warm_ice, args.cold_tcp, args.expect_stall, args.warm_ice)

@@ -67,10 +67,13 @@ lab relay_legs --legs tt --via-member
 lab relay_legs --two-relays
 lab relay_legs --cold-tcp
 lab relay_legs --cold-ice
+lab relay_legs --warm-ice
 lab private_v6
 lab private_v6 --dual-delay
+lab private_v6 --no-default
+lab private_v6 --asymmetric
 lab multi_uplink
-for mode in exit exit-move exit-ice loss rejoin lose-check slow small download three cold-aux sole-aux two-addresses; do
+for mode in exit exit-move exit-ice loss alias-loss rejoin lose-check slow small download three cold-aux sole-aux two-addresses; do
   lab multi_uplink "--$mode"
 done
 ```
@@ -93,6 +96,11 @@ uplinks first carry the entire connection with outer IPv4 blocked.
 The dual-delay case keeps IPv4 and IPv6 working together, delaying
 one and then the other without dropping packets. Verify that application
 data moves and the slower path continues to receive checks.
+The no-default variant has only specific IPv6 routes at enrollment.
+The asymmetric case delivers packets for a signed ULA via a different
+interface and allows replies only from that signed address. The alias
+loss test adds a second IPv4 address to the first NIC and requires the
+duplicate records to use the other NIC after a missed check.
 
 `--no-stream` blocks both inner TCP logins at a consenting volunteer.
 It checks the rejected connections, the independently witnessed lease,
@@ -101,6 +109,9 @@ other cold-start modes allow the volunteer to establish the original
 pair, then isolate it. Use `lab relay_legs --cold-turn /absolute/path/to/xt46-turn`
 for the same test with an independent private TURN server. None of
 these cases assumes an unpaired device can obtain credentials from MQTT.
+The warm ICE test holds both logins and fixed-port UDP open until the
+clients prove a high-port path. Remove both the volunteer and fixed UDP
+and require fresh data on the same four application sockets.
 
 `discovery` runs each channel alone, then without each channel. Its two
 negative controls require working underlying IP routes and no discovery.

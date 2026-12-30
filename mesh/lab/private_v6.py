@@ -3,6 +3,8 @@
 """Xtrim #47. IPv4 enrollment, then two ULA paths to one fixed peer.
 sudo unshare -m -n --propagation private python3 -B mesh/lab/private_v6.py ./build/xtrim
 Append --dual-delay for a live IPv4/ULA preference test with tc netem.
+Use --no-default for specific ULA routes only or --asymmetric for
+packets reaching a signed ULA owned by another local interface.
 Requires the same isolated Linux guest as multi_uplink.py. All application
 sockets stay on the signed IPv4 member addresses for the entire handoff.
 """
@@ -94,7 +96,8 @@ class Standby(Wire):
                     self.stats[rev+"_replies"] += 1
 
 
-def run(binary, dual):
+def run(binary, mode):
+    dual = mode == "--dual-delay"
     if not __debug__ or os.geteuid() or any(os.readlink(f"/proc/self/ns/{kind}") ==
             os.readlink(f"/proc/1/ns/{kind}") for kind in ("net", "mnt")):
         raise SystemExit("requires root, assertions and private network and mount namespaces")
@@ -136,7 +139,8 @@ def run(binary, dual):
             ip("a", "addr", "add", SRC[n]+"/24", "dev", dev)
             ip(n, "addr", "add", SRC[n][:-1]+"1/24", "dev", "edge")
             ip("a", "route", "add", "default", "via", SRC[n][:-1]+"1")
-            v6("a", "route", "add", "default", "via", NEXT[n], "dev", dev, "src", A[n])
+            target = B+"/128" if mode == "--no-default" else "default"
+            v6("a", "route", "add", target, "via", NEXT[n], "dev", dev, "src", A[n])
         else:
             v6("a", "route", "add", B+"/128", "via", NEXT[n], "dev", dev, "src", A[n], "table", "202")
             v6("a", "rule", "add", "priority", "201", "from", A[n], "lookup", "202")
@@ -270,10 +274,15 @@ def run(binary, dual):
         ip("b", "addr", "add", DST+"/24", "dev", "field0")
         ip("r", "addr", "add", GW["r"]+"/24", "dev", "field0")
         ip("b", "route", "add", "default", "via", GW["r"])
-        v6("b", "route", "add", "default", "via", VIA["r"], "dev", "field0", "src", B)
+        if mode != "--no-default":
+            v6("b", "route", "add", "default", "via", VIA["r"], "dev", "field0", "src", B)
         for n in "rs":
             v6("b", "route", "add", A[n]+"/128", "via", VIA[n], "dev", "field0")
         link("r")
+        if mode == "--no-default":
+            for node in "ab":
+                assert not v6(node, "route", "show", "default").strip()
+            emit(phase="no-ipv6-default")
         gate("r", "add rule ip lab gate counter accept\n")
         mesh = Managed(binary, root, inside, launch, wait)
         mesh.run("b", "create", root/"net", data="fixture\n")
@@ -286,6 +295,17 @@ def run(binary, dual):
         stop(a)
         stop(b)
         emit(phase="enrolled-ipv4", members=pair)
+        if mode == "--asymmetric":
+            # Keep the enrolled destination on B, but deliver packets to
+            # field0. Unbound replies would use a different address and
+            # fail the forwarder's exact source/destination check.
+            via = "fd47:43::55"
+            v6("b", "addr", "add", via+"/64", "dev", "field0", "nodad")
+            v6("b", "addr", "del", B+"/64", "dev", "field0")
+            v6("b", "addr", "add", B+"/128", "dev", "lo", "nodad")
+            v6("r", "route", "replace", B+"/128", "via", via, "dev", "field0")
+            assert "src "+via in v6("b", "route", "get", A["r"])
+            emit(phase="asymmetric", signed=B, default_source=via)
         # Both processes are cold. No IPv6 route was ever usable by Mesh
         # during admission. Require the original, signed ULA hint on A.
         for n in "rs":
@@ -310,6 +330,10 @@ def run(binary, dual):
             dual_delay()
             return
         progress("first-ula", "r")
+        if mode == "--asymmetric":
+            time.sleep(NOTICE)
+            progress("signed-reply-source", "r")
+            return
         wire = Standby(stack)
         permit("s")
         link("s")
@@ -345,6 +369,6 @@ def run(binary, dual):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--dual-delay"]):
+    if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--dual-delay"], ["--no-default"], ["--asymmetric"]):
         raise SystemExit(__doc__)
-    run(Path(sys.argv[1]).resolve(strict=True), len(sys.argv) == 3)
+    run(Path(sys.argv[1]).resolve(strict=True), sys.argv[2] if len(sys.argv) == 3 else "")

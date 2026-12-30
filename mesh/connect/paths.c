@@ -82,13 +82,16 @@ void filter_tag(uint8_t out[32], int peer, const uint8_t token[32], int source) 
     tag(out, peer, msg, sizeof msg);
 }
 static int pinned_socket(Addr *a);
+static int has_source(int f, const Addr *a) {
+    return f ? !IN6_IS_ADDR_UNSPECIFIED(&a->local6) : a->local.s_addr != 0;
+}
 int send_udp(int f, Addr *a, const void *data, size_t len) {
     if (udp[f] < 0) return 0;
     if (!f && a->link && host->primary_link) {
         int fd = pinned_socket(a);
         return fd >= 0 && sendto(fd, data, len, 0, &a->sa, addrsize(0)) == (int)len;
     }
-    if (f ? a->link != 0 : a->local.s_addr != 0) return send_from(f,udp[f],a,data,len);
+    if (has_source(f,a)) return send_from(f,udp[f],a,data,len);
     return sendto(udp[f], data, len, 0, &a->sa, addrsize(f)) == (int)len;
 }
 static void check_send(int f, Addr *a, const void *b, size_t n) {
@@ -285,17 +288,17 @@ static void try_hint(int i, int f, Path *p) {
         if (propose(i, f, a, 0)) return;
     }
 }
+static void retry_source(int f, Path *p) {
+    // A second NIC need not have a route to this peer. Keep the last
+    // usable source while the other interfaces run their own checks.
+    // scan_uplinks drops vanished addresses. No proof is extended here.
+    if (host->uplinks && p->endpoint.link && local_source(f,&p->endpoint)) return;
+    memset(&p->endpoint.local6,0,sizeof p->endpoint.local6);
+    p->endpoint.link = 0;
+    p->endpoint.auxiliary = 0;
+}
 static void probe(int i, int f, Path *p, int moved) {
     uint8_t b[100], msg[192];
-    // A source-only route can outlive a missed check. Keep its binding
-    // when there is no other source. This never extends a proof.
-    int sole = host->uplinks && p->endpoint.link && uplink_count[f] == 1 &&
-               local_source(f,&p->endpoint);
-    if (now >= p->deadline && !sole) {
-        memset(&p->endpoint.local6,0,sizeof p->endpoint.local6);
-        p->endpoint.link = 0;
-        p->endpoint.auxiliary = 0;
-    }
     while (p->outstanding && (p->outstanding == DEADLINE / INTERVAL ||
            now - p->probes[p->outstanding - 1].sent >= DEADLINE)) {
         p->outstanding--;
@@ -341,6 +344,7 @@ void connect_recheck_private(int i, const uint8_t ip[4]) {
         !peer_v4(ip,host->protect) || inner_address(&a)) return;
     Path *p = links[i].paths;
     if (propose(i,0,a,0) && equal(&p->endpoint,&a) && now >= p->deadline) {
+        retry_source(0,p);
         probe(i,0,p,1);
         if (p->probe < now + DEADLINE) p->probe = now + DEADLINE;
     }
@@ -500,6 +504,8 @@ void connect_tick(void) {
                 p->pending_until = 0;
             }
             if (now >= p->expires || now < p->probe) continue;
+            // Apply eligibility checks to the source we will actually send from.
+            if (now >= p->deadline) retry_source(f,p);
             if (!p->mapped && now >= p->deadline && !retry_endpoint(i,f,p)) {
                 p->expires = 0;
                 try_hint(i, f, p);
@@ -641,13 +647,19 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
     if (recent[i] && recent[i]->family == f) recent[i]->count = 0;
     p->urgent = 0;
     // A late reply from the old route must not cancel proof of the new one.
-    if (alt) p->pending_until = 0;
+    if (alt) {
+        p->pending_until = 0;
+        // Complete this authenticated return trip exactly once. The old
+        // route may already have used every ordinary reply in its window.
+        // Only a fresh challenge and its matching proof reach this point.
+        if (p->pending_echo) send_answer(i,f,addr,p->echo);
+        p->pending_echo = 0;
+    }
     int cadence = f || i != relay.peer ? INTERVAL : interval;
     p->deadline = now + cadence + 2 * INTERVAL;
     p->expires = now + LEASE;
     p->probe = (alt ? now : p->probes[0].sent) + cadence;
     select_path(i);
-    if (alt && p->pending_echo) answer(i, f, p, addr, p->echo);
 }
 static void datagram(int f, Addr *a, uint8_t *b, size_t n) {
     if (!f && stun_receive(a, b, n)) return;

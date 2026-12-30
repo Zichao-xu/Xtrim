@@ -67,6 +67,29 @@ static int route_source(Addr *a, int (*protect)(int, int)) {
     return ok;
 }
 // Documentation prefixes keep discovery independent of servers.
+// A disconnected LAN may have only specific routes. Never guess between
+// separate networks or publish a host-only tunnel address.
+static void single_lan(int f, uint8_t *out) {
+    struct ifaddrs *list;
+    if (getifaddrs(&list)) return;
+    int count = 0, bytes = f ? 16 : 4;
+    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
+        if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != family(f) ||
+            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
+        Addr a = {0};
+        memcpy(&a.sa,it->ifa_addr,addrsize(f));
+        if (!valid_address(&a) || (f && !unique_local_v6(ipbytes(&a)))) continue;
+        const uint8_t *mask = f ? ((struct sockaddr_in6 *)it->ifa_netmask)->sin6_addr.s6_addr
+                                : (const uint8_t *)&((struct sockaddr_in *)it->ifa_netmask)->sin_addr;
+        int j = 0;
+        while (j < bytes && mask[j] == 255) j++;
+        if (j == bytes) continue;
+        memcpy(out, ipbytes(&a), bytes);
+        count++;
+    }
+    freeifaddrs(list);
+    if (count != 1) memset(out, 0, bytes);
+}
 void gather_hints(Hints *out) {
     memset(out, 0, sizeof *out);
     for (int f = 0; f < FAMILIES; f++) {
@@ -78,24 +101,7 @@ void gather_hints(Hints *out) {
             else if (!ipv4_only() && global_v6(ipbytes(&a))) memcpy(out->v6, ipbytes(&a), 16);
         }
     }
-    // A disconnected LAN has no default route. Use its only usable
-    // interface, without guessing between multiple isolated interfaces.
-    if (memcmp(out->v4, (uint8_t[4]){0}, 4)) return;
-    struct ifaddrs *list;
-    if (getifaddrs(&list)) return;
-    int count = 0;
-    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
-        // An already connected tunnel adds a host-only /32, not a LAN.
-        if (!it->ifa_addr || !it->ifa_netmask || it->ifa_addr->sa_family != AF_INET ||
-            ((struct sockaddr_in *)it->ifa_netmask)->sin_addr.s_addr == INADDR_BROADCAST ||
-            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
-        Addr a = {.v4 = *(struct sockaddr_in *)it->ifa_addr};
-        if (!valid_address(&a)) continue;
-        memcpy(out->v4, ipbytes(&a), 4);
-        count++;
-    }
-    freeifaddrs(list);
-    if (count != 1) memset(out->v4, 0, 4);
+    if (!memcmp(out->v4, (uint8_t[4]){0}, 4)) single_lan(0,out->v4);
 }
 void member_hints(Hints *out) {
     gather_hints(out);
@@ -106,6 +112,7 @@ void member_hints(Hints *out) {
     inet_pton(AF_INET6,"fd00::1",ipbytes(&a));
     if (route_source(&a,NULL) && unique_local_v6(ipbytes(&a)))
         memcpy(out->v6,ipbytes(&a),16);
+    else single_lan(1,out->v6);
 }
 int member_v6(Addr *a) {
     if (a->sa.sa_family != AF_INET6) return 0;

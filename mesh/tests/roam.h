@@ -137,6 +137,32 @@ static int roam_pair(int rtt, int outage, int event) {
         int64_t back = now + outage;
         for (now++; now < back; now++) connect_tick();
         now = back;
+#if !defined(ROAM_V66) && !defined(ROAM_V67)
+        if (side && event == MOVED && outage == 500) {
+            // Rapid interface notices just before the handoff can use
+            // the old path's whole reply budget. A fourth ordinary
+            // request must still be throttled. A newly proved tuple
+            // must complete in two RTTs despite those earlier replies.
+            Batch old = {.count=WINDOW};
+            for (int j=0; j<WINDOW; j++) {
+                old.length[j] = 36;
+                memcpy(old.payload[j],"AXP3",4);
+                randombytes(old.payload[j]+4,32);
+            }
+            incoming = &old;
+            next_packet = 0;
+            online = 1;
+            connect_read(0);
+            CHECK(outgoing.count == 3, "old path reply limit");
+            outgoing.count = 0;
+            incoming = NULL;
+        } else if (!side && event == MOVED && outage == 500) {
+            // The old interface disappeared. Keep B's address, but
+            // do not count A's proof from that interface after moving.
+            connect_peers(list, 2, 0, NULL);
+            connect_remember(remote_id, 0, &remote);
+        }
+#endif
         if (side) remote.v4.sin_addr.s_addr = inet_addr("198.51.100.1");
     }
 #ifndef ROAM_V66
