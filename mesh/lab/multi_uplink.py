@@ -614,8 +614,10 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         media_stage("mobile-main", "r", wire.read(), time.monotonic_ns())
         uplink("s")
         watch(1)
+        switches = []
         for route, dev in (("s", "aux0"), ("r", "main0")):
             before = wire.read()
+            began = time.monotonic_ns()
             if route == "r":
                 ip("a", "link", "set", "main0", "up")
                 ip("a", "addr", "add", SRC["r"]+"/24", "dev", "main0")
@@ -631,6 +633,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             assert f"via {gateway} dev {dev}" in default and len(default.splitlines()) == 1
             media_stage("mobile-"+dev, route, before, start)
             watch(1)
+            switches.append((dev,began,time.monotonic_ns(),wire.read()-before))
         done.touch()
         for p in tasks.values():
             assert p.wait(timeout=4) == 0
@@ -643,6 +646,21 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                  lost=len(sent-received), duplicates=len(rx)-len(received),
                  max_gap_ms=max(gaps)/1e6, payload_bytes=160*len(received))
             assert len(received) == len(rx), "duplicate delivery to the application"
+        for dev, began, end, counters in switches:
+            directions = {}
+            for src, dst in ("ab","ba"):
+                sent = {q for q,t in events(src,"tx") if began <= t < end}
+                rx = events(dst,"rx")
+                arrivals = [t for q,t in rx if q in sent]
+                # Include the gap that started before the interface moved.
+                gaps = [v-t for (_,t),(_,v) in zip(rx,rx[1:]) if t < end and v >= began]
+                assert arrivals and gaps
+                directions[src+dst] = dict(sent=len(sent), lost=len(sent)-len(arrivals),
+                                            first_fresh_ms=(min(arrivals)-began)/1e6,
+                                            max_gap_ms=max(gaps)/1e6)
+            emit(handoff=dev, directions=directions, duration_ms=(end-began)/1e6,
+                 observed_copy_bytes=sum(v for k,v in counters.items() if k.endswith("_copy_bytes")),
+                 energy_joules=None)  # Network namespaces cannot isolate a radio's battery use.
 
     def download():
         # Pace the sender so both transitions occur during one file. These

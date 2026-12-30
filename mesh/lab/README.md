@@ -59,6 +59,7 @@ lab private_fallback --tcp-roam
 lab private_fallback --ice
 lab private_fallback --ice-udp
 lab private_mapping
+for mode in pmp upnp igd1 auto; do lab private_mapping "--$mode"; done
 for legs in tt tu ut; do lab relay_legs --legs "$legs"; done
 lab relay_legs --legs tt --via-member
 lab relay_legs --two-relays
@@ -94,11 +95,19 @@ For private TURN, build the test server from the already pinned sources
 using the command in `mesh/lab/turn.c`. Run
 `lab private_fallback --turn /absolute/path/to/xt46-turn`. Verify that
 both allocations disappear on the server after direct UDP resumes.
-The PCP case uses an isolated test router. Its rules must also disappear.
+Gateway cases run PCP, NAT-PMP, UPnP IGD 2 and IGD 1 on an isolated
+router. The automatic case offers only IGD 2. It checks that the client
+falls back after both UDP services fail. Each case checks live traffic,
+withdrawal of the volunteer, a subsequent renewal, then removal of
+the mapping and forwarding rules when the client exits.
 For the mobile transport, set `XTRIM_FLOW_TEST` to an absolute Linux
 packet-flow test executable matching the guest. Run `lab multi_uplink --single`
 and `lab multi_uplink --mobile`. The latter runs the common C transport at
 both ends, with numbered 160-byte datagrams every 20 ms in each direction.
+Each `handoff` row covers one switch from the first route edit through
+the settling interval. It includes the gap across the switch boundary,
+directional loss and duplicate bytes observed at the switch. Energy
+stays null because this guest cannot measure a phone radio.
 The download case uses one TCP connection and compares all 16 MiB.
 The three-link case verifies all routes before separately leaving
 each one available. It checks the two closed routes independently.
