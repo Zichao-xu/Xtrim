@@ -249,6 +249,9 @@ path, including at most one recent burst. AXIS discards repeats.
 When a check is overdue, the copy prefers a different verified NIC
 over another address on the same NIC. An explicit host ICE range
 keeps paired checks available even when a member relay is online.
+When direct UDP is unavailable, a paired TCP stream can also
+negotiate a locally configured TURN path regardless of which member
+relay is online. Direct UDP recovery releases the allocations.
 Rebinding an exit socket invalidates proofs tied to the old ports.
 An already bound auxiliary socket retains its port across a default change.
 Managed Mac sessions keep the controller's interface restrictions.

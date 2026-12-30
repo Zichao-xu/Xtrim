@@ -112,6 +112,10 @@ these cases assumes an unpaired device can obtain credentials from MQTT.
 The warm ICE test holds both logins and fixed-port UDP open until the
 clients prove a high-port path. Remove both the volunteer and fixed UDP
 and require fresh data on the same four application sockets.
+Run `lab relay_legs --warm-turn /absolute/path/to/xt46-turn` to keep
+private TCP and both logins live during allocation. Only TURN can
+carry the same four flows after the cut. Both allocations must be
+released when direct UDP returns.
 
 `discovery` runs each channel alone, then without each channel. Its two
 negative controls require working underlying IP routes and no discovery.

@@ -24,7 +24,7 @@ static void offer_key(axis_aead *a, int i, const uint8_t *from, const uint8_t *t
 }
 static int paired_ice(int i) {
     if (!ice_allowed() || !host->paired_offer) return 0;
-    if (host->turn) return !relay.up && connect_rtt(i) < 0 && connect_tcp_ready(i);
+    if (host->turn) return connect_rtt(i) < 0 && connect_tcp_ready(i);
     return host->ice && (connect_rtt(i) >= 0 || connect_tcp_ready(i));
 }
 void connect_paired_offer(int i, const uint8_t *data, size_t n) {
@@ -93,7 +93,7 @@ static void prepare(int i) {
 }
 static void start_offers(int i) {
     // The paired relay channel can carry ICE offers before any user
-    // packets. Do not allocate TURN while a direct route is working.
+    // packets. A paired TCP stream can negotiate TURN on its own.
     if (!host->turn || (relay.up && !connect_reachable(i))) ice_start(i);
     if (i != relay.peer && !host->no_tcp_offer) prepare(i);
 }

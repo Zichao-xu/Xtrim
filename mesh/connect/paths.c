@@ -830,9 +830,8 @@ int connect_send(int i, uint8_t *data, size_t n) {
     if (sent == 1 && n && data[0]==AXIS_MSG_DATA && f >= 0 && (alternatives[i][f] || host->ice))
         remember_record(i,f,links[i].paths+f,data,n);
     if (sent) return sent;
-    // A paired stream can negotiate TURN without a member relay.
-    return host->turn && (links[i].known || (host->paired_offer && !relay.up))
-        ? ice_send(i,data,n) : 0;
+    // Another member's login cannot invalidate a verified TURN path.
+    return host->turn ? ice_send(i,data,n) : 0;
 }
 double connect_rtt(int i) {
     const Link *l = links + i;

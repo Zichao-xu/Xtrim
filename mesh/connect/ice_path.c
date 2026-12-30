@@ -152,9 +152,9 @@ static void gather(int i, struct ifaddrs *it) {
 }
 void ice_start(int i) {
     if (!ice_allowed()) return;
-    // The volunteer cannot signal itself, but its own paired tunnel
-    // can exchange host candidates under the same explicit permission.
-    if (i == relay.peer && (host->turn || !host->ice || !host->paired_offer)) return;
+    // The volunteer cannot signal itself. Its own paired tunnel can
+    // exchange explicitly permitted candidates like any other peer.
+    if (i == relay.peer && (!host->paired_offer || (host->turn ? !connect_tcp_ready(i) : !host->ice))) return;
     if (!host->ice && !host->turn && !usable_v4(peers[i].v4[0])) return;
     ice[i].enabled = 1;
     ice[i].retry = now + 15000;
@@ -241,7 +241,7 @@ void ice_tick(int i, int direct) {
     // Gather concurrently for an explicitly permitted host network.
     // Candidate credentials still require an authenticated channel.
     if (!direct && !ice[i].enabled && host->paired_offer &&
-        (host->turn ? !relay.up && connect_tcp_ready(i) : host->ice != NULL)) ice_start(i);
+        (host->turn ? connect_tcp_ready(i) : host->ice != NULL)) ice_start(i);
     if (!ice[i].enabled) return;
     if (direct) {
         if (ice[i].lanes) { ice_close(i); puts("ICE released"); }
@@ -296,8 +296,8 @@ int ice_direct(int i) {
     return !host->turn && ice[i].best && now < ice[i].best->alive;
 }
 int ice_send(int i, const uint8_t *b, size_t n) {
-    if (host->turn && !ice[i].enabled && relay.up) ice_start(i);
+    if (host->turn && !ice[i].enabled && relay.up && connect_known(i)) ice_start(i);
     Lane *l = ice[i].best;
-    if (!l || juice_send(l->agent, (const char *)b, n)) return 0;
+    if (!l || now >= l->alive || juice_send(l->agent, (const char *)b, n)) return 0;
     return host->turn ? CONNECT_RELAY : 1;
 }
