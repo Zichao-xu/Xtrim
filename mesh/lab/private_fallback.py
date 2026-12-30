@@ -3,6 +3,9 @@
 """Xtrim #46. Run in a disposable Linux guest with TUN, iproute2 and nftables:
 sudo unshare -m -n --propagation private python3 -B mesh/lab/private_fallback.py ./build/xtrim
 Append --expect-blocked for 5c506d0, or --stress 46 for seeded faults on the new binary.
+Use --shuffle 46 for two permutations of renumbering, loss, blackout and UDP blocking.
+Use --turn /tmp/xt46-turn to test TCP -> private TURN only -> fixed-port UDP.
+Build the temporary server with the command at the top of turn.c.
 """
 import argparse
 import json
@@ -24,6 +27,7 @@ HERE = Path(__file__).resolve()
 TRAFFIC = HERE.with_name("traffic.py")
 LEASE = 15  # PATH_LEASE_MS, seconds
 LAN = {"a": "172.23.45.1", "b": "172.23.45.2"}
+TURN, TURN_PORT = "172.23.45.3", 3478
 
 
 def datagrams(src, dst):
@@ -35,7 +39,7 @@ def datagrams(src, dst):
         peer = (dst, 28001)
         pending = deque(maxlen=5*LEASE)  # five application requests per second
         while True:
-            payload = os.urandom(1024)
+            payload = time.monotonic_ns().to_bytes(8, "big") + os.urandom(1016)
             pending.append(payload)
             s.sendto(b"?" + payload, peer)
             end = clock() + .2
@@ -50,7 +54,7 @@ def datagrams(src, dst):
                     s.sendto(b"!" + msg[1:], peer)
                 elif msg.startswith(b"!") and msg[1:] in pending:
                     pending.remove(msg[1:])
-                    print(time.monotonic_ns(), flush=True)
+                    print(time.monotonic_ns(), int.from_bytes(msg[1:9], "big"), flush=True)
                 elif not msg.startswith(b"!"):
                     raise ValueError("unexpected UDP record")
 
@@ -63,14 +67,23 @@ def inside(n, *args):
     return "ip", "netns", "exec", n, *args
 
 
-def gate(mode, admission=False, loss=0):
+def gate(mode, admission=False, loss=0, addresses=None, turn=False):
     # Swap the whole ingress policy atomically in each namespace. Only the
     # veth is filtered, never the inner application or engine loopback.
     for n in LAN:
         rule = f'add rule inet lab wire iifname "{n}0" '
         rules = ["flush chain inet lab wire"]
+        if addresses:
+            if mode is None:
+                rules.append(rule + "meta l4proto tcp counter drop")
+            else:
+                other = "b" if n == "a" else "a"
+                rules += [rule + f"ip saddr != {addresses[other]} drop",
+                          rule + f"ip daddr != {addresses[n]} drop"]
         if admission:
             rules += [rule + f"tcp {field} 42420 accept" for field in ("sport", "dport")]
+        if turn:
+            rules.append(rule + f"ip saddr {TURN} udp sport {TURN_PORT} counter accept")
         if loss:
             rules += [rule + f"udp dport 42421 numgen inc mod {loss} == 0 counter drop"]
         if mode in ("warm", "ice"):
@@ -78,6 +91,8 @@ def gate(mode, admission=False, loss=0):
                       rule + "udp sport 1024-65535 udp dport 1024-65535 counter accept"]
         if mode == "warm":
             rules += [rule + f"tcp {field} 42421 counter accept" for field in ("sport", "dport")]
+        elif mode == "warm-udp":
+            rules += [rule + "udp sport 1024-65535 udp dport 1024-65535 counter accept"]
         elif mode and mode != "ice":
             fields = ("sport", "dport") if mode == "tcp" else ("dport",)
             rules += [rule + f"{mode} {field} 42421 counter accept" for field in fields]
@@ -106,7 +121,63 @@ def stop(p):
             p.wait()
 
 
-def run(binary, negative, seed, ice):
+def shuffle_plan(seed):
+    """Keep an already verified endpoint reachable across renumberings."""
+    if seed == "tcp":
+        # Neither side has ever exchanged UDP. Move each endpoint while
+        # retaining an already paired, unchanged destination at the other.
+        return [dict(fault="ip", via="tcp", node=node, address=f"172.23.45.{suffix}")
+                for node, suffix in (("a", 21), ("b", 22), ("a", 1), ("b", 2), ("b", 23), ("a", 24))] + [
+                    dict(fault="roster",via="tcp"), dict(fault="both-return",via="tcp")]
+    rng = random.Random(seed)
+    moving = rng.choice("ab")
+    modes = ["udp", "tcp"]
+    rng.shuffle(modes)
+    addresses = rng.sample(range(3, 255), len(modes))
+    plan = []
+    for net, suffix in zip(modes, addresses):
+        events = [
+            dict(fault="ip", via=net, node=moving, address=f"172.23.45.{suffix}"),
+            dict(fault="outage", via=rng.choice(("udp", "tcp")),
+                 seconds=round(rng.uniform(.4, .9), 3)),
+            dict(fault="loss", via="udp", period=rng.randint(11, 17)),
+            dict(fault="block-udp", via="tcp"),
+        ]
+        rng.shuffle(events)
+        plan.extend(events)
+    return plan
+
+
+def turn_network(stack):
+    # H is only a private switch and TURN server, never a Mesh member.
+    cmd("ip", "netns", "add", "h")
+    stack.callback(cmd, "ip", "netns", "del", "h")
+    cmd("ip", "-n", "h", "link", "add", "lan", "type", "bridge")
+    for n in LAN:
+        cmd("ip", "link", "add", n+"0", "netns", n, "type", "veth", "peer", "h"+n, "netns", "h")
+        cmd("ip", "-n", "h", "link", "set", "h"+n, "master", "lan")
+        cmd("ip", "-n", "h", "link", "set", "h"+n, "up")
+    for dev in ("lo", "lan"):
+        cmd("ip", "-n", "h", "link", "set", dev, "up")
+    cmd("ip", "-n", "h", "addr", "add", TURN+"/24", "dev", "lan")
+    assert not cmd("ip", "-n", "h", "route", "show", "default")
+    # The allocated ports can talk to each other over H's loopback only.
+    # The listener stays closed to the two clients until TCP carries traffic.
+    cmd(*inside("h", "nft", "-f", "-"), data="add table inet turn\n"
+        "add chain inet turn inbound { type filter hook input priority filter; policy drop; }\n"
+        'add rule inet turn inbound iifname "lo" accept\n')
+
+
+def allocations():
+    # H has no other UDP process. Confirm the server actually closes both
+    # relayed sockets, independently of each client's request to release.
+    rows = cmd(*inside("h", "cat", "/proc/net/udp")).splitlines()[1:]
+    ports = {int(row.split()[1].split(":")[1], 16) for row in rows}
+    assert TURN_PORT in ports, "TURN listener exited"
+    return ports - {TURN_PORT}
+
+
+def run(binary, negative, seed, ice, warm_udp, shuffle=None, turn=None):
     if not __debug__ or os.geteuid() or any(os.readlink(f"/proc/self/ns/{ns}") ==
             os.readlink(f"/proc/1/ns/{ns}") for ns in ("net", "mnt")):
         raise SystemExit("requires root, assertions and private mount and network namespaces")
@@ -137,10 +208,25 @@ def run(binary, negative, seed, ice):
                 raise TimeoutError({n: mesh.log(n)[-400:] for n in live})
             time.sleep(.05)
 
+    def fresh(key, begin):
+        # Skip a possibly outstanding TCP echo. UDP records include their original send time.
+        times = []
+        for line in mesh.log(key).splitlines():
+            fields = line.split()
+            if len(fields) != (1 if key.startswith("tcp") else 2):
+                continue
+            if all(f.isdecimal() for f in fields) and int(fields[-1]) >= begin:
+                times.append(int(fields[0]))
+        return times[1:] if key.startswith("tcp") else times
+
     def flowing(label, loss=False):
         start = clock()
         before = {name: len(mesh.log(name).splitlines()) for name in streams}
-        wait(lambda: all(len(mesh.log(k).splitlines()) >= v+5 for k, v in before.items()))
+        if turn:
+            begin = time.monotonic_ns()
+            wait(lambda: all(len(fresh(k, begin)) >= 5 for k in streams))
+        else:
+            wait(lambda: all(len(mesh.log(k).splitlines()) >= v+5 for k, v in before.items()))
         stats = {n: counters(n) for n in LAN}
         assert all(v["accept"] for v in stats.values()), stats
         if loss:
@@ -149,13 +235,86 @@ def run(binary, negative, seed, ice):
         counts = {k: len(mesh.log(k).splitlines())-v for k, v in before.items()}
         print(label, "new echoes", counts, "outer", stats, "seconds", round(clock()-start, 3), flush=True)
 
+    def shuffled(seed):
+        plan = shuffle_plan(seed)
+        current = LAN.copy()
+        print(json.dumps(dict(shuffle=seed, plan=plan)), flush=True)
+        via = "tcp"
+        for step, event in enumerate(plan, 1):
+            fault = event["fault"]
+            if seed != "tcp" and via == "tcp" and (fault == "block-udp" or step == 1):
+                # Exercise an actual UDP -> TCP transition, not a no-op rule reload.
+                gate("udp", addresses=current)
+                flowing(f"Seed {seed} before step {step}: UDP verified")
+            via = event["via"]
+            row = dict(shuffle=seed, step=step, **event)
+            print(json.dumps(dict(row, state="starting")), flush=True)
+            if fault == "outage":
+                gate(None, addresses=current)
+                down = clock()
+                time.sleep(event["seconds"])
+                row["blocked"] = {n: counters(n)["drop"] for n in LAN}
+                assert all(row["blocked"].values()), row
+            if fault == "ip":
+                node = event["node"]
+                old, current[node] = current[node], event["address"]
+            if fault == "roster":
+                # Both primary addresses are stale. Keep the same admissions
+                # but change a route without changing either host address.
+                subnet = "172.25.189.0/24"
+                mesh.run("b","set-subnet",ips["b"],subnet,data="fixture\n")
+                wait(lambda: all(any(p["ip"] == ips["b"] and p["subnet"] == subnet
+                                     for p in mesh.members(n)) for n in LAN))
+            if fault == "both-return":
+                gate(None, addresses=current)
+                for node in LAN:
+                    cmd("ip","-n",node,"addr","del",current[node]+"/24","dev",node+"0")
+                current = LAN.copy()
+                for node in LAN:
+                    cmd("ip","-n",node,"addr","add",current[node]+"/24","dev",node+"0")
+            # Filter before renumbering: no old-source stream or unplanned
+            # UDP discovery window can make a TCP-only move pass.
+            gate(via, loss=event.get("period", 0), addresses=current)
+            if fault == "ip":
+                cmd("ip", "-n", node, "addr", "del", old+"/24", "dev", node+"0")
+                cmd("ip", "-n", node, "addr", "add", current[node]+"/24", "dev", node+"0")
+            begin = time.monotonic_ns()
+            if fault == "outage":
+                row["blocked_s"] = round(clock()-down, 3)
+            row.update(addresses=current.copy(), echoes={}, first_fresh_s={})
+
+            def advanced():
+                for key in streams:
+                    times = fresh(key, begin)
+                    row["echoes"][key] = len(times)
+                    if times:
+                        row["first_fresh_s"][key] = round((times[0]-begin)/1e9, 4)
+                return min(row["echoes"].values()) >= 5
+
+            row["state"] = "failed"
+            try:
+                wait(advanced)
+                assert all(set(mesh.handshakes(n)) == {ips[other]} for n, other in ("ab", "ba"))
+                row["outer"] = {n: counters(n) for n in LAN}
+                assert all(t["accept"] for t in row["outer"].values())
+                if fault in ("loss", "block-udp"):
+                    assert all(t["drop"] for t in row["outer"].values())
+                row["state"] = "passed"
+            finally:
+                row["elapsed_s"] = round((time.monotonic_ns()-begin)/1e9, 3)
+                print(json.dumps(row), flush=True)
+        print(json.dumps(dict(shuffle=seed, passed=len(plan), streams=len(streams))), flush=True)
+
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         for n in LAN:
             cmd("ip", "netns", "add", n)
             stack.callback(cmd, "ip", "netns", "del", n)
             (root/(n+"-run")).mkdir()
-        cmd("ip", "link", "add", "a0", "netns", "a", "type", "veth", "peer", "b0", "netns", "b")
+        if turn:
+            turn_network(stack)
+        else:
+            cmd("ip", "link", "add", "a0", "netns", "a", "type", "veth", "peer", "b0", "netns", "b")
         for n, address in LAN.items():
             for dev in ("lo", n+"0"):
                 cmd("ip", "-n", n, "link", "set", dev, "up")
@@ -163,17 +322,25 @@ def run(binary, negative, seed, ice):
             assert not cmd("ip", "-n", n, "route", "show", "default")
             cmd(*inside(n, "nft", "-f", "-"), data="add table inet lab\n"
                 "add chain inet lab wire { type filter hook input priority filter; policy accept; }\n")
-        gate("tcp", admission=True)
+        gate("udp" if warm_udp else "tcp", admission=True)
         mesh = Managed(binary, root, inside, launch, wait)
         mesh.run("b", "create", root/"net", data="fixture\n")
-        options = ("--ice-net", "172.23.45.0/24") if ice else ()
+        options = ("--ice-net", "172.23.45.0/24") if ice or warm_udp else ()
+        if turn:
+            credentials = root/"turn.credentials"
+            credentials.write_text(f"{TURN} {TURN_PORT} fixture {os.urandom(32).hex()}\n")
+            live["turn"] = launch("h", "turn.log", turn, credentials)
+            wait(lambda: "ready" in mesh.log("turn"))
+            options = ("--ice-net", TURN+"/32", "--turn-file", credentials)
         live["b"] = mesh.tunnel("b", "connect", *options)
         wait(lambda: "Signed peer routes ready" in mesh.log("b"))
         live["a"] = mesh.enroll("a", "b", *options)
         assert "Invitation delivered over TCP" in mesh.log("a")
         wait(lambda: all(len(mesh.members(n)) == 2 for n in LAN))
         ips = {n: mesh.address(n) for n in LAN}
-        if negative:
+        if warm_udp:
+            gate("warm-udp")
+        elif negative:
             time.sleep(LEASE)
             for n in LAN:
                 assert live[n].poll() is None and not mesh.handshakes(n)
@@ -183,7 +350,7 @@ def run(binary, negative, seed, ice):
         else:
             wait(lambda: all("TCP direct" in mesh.log(n) and counters(n)["drop"] for n in LAN))
         wait(lambda: all(ips[other] in mesh.handshakes(n) for n, other in ("ab", "ba")))
-        gate("udp" if negative else "tcp")
+        gate("warm-udp" if warm_udp else "udp" if negative else "tcp")
         streams = []
         for n, other in ("ab", "ba"):
             live["server"+other] = launch(other, "server"+other+".log", sys.executable, "-B",
@@ -199,10 +366,35 @@ def run(binary, negative, seed, ice):
         if negative:
             flowing("Old binary: UDP restored")
             return
-        flowing("TCP only from first pairing")
-        if ice:
-            gate("warm")
+        flowing("UDP only before handoff" if warm_udp else "TCP only from first pairing")
+        if turn:
+            assert not allocations()
+            gate("tcp", turn=True)
+            cmd(*inside("h", "nft", "add", "rule", "inet", "turn", "inbound",
+                        "udp", "dport", str(TURN_PORT), "accept"))
+            wait(lambda: all("ICE selected TURN" in mesh.log(n) for n in LAN))
+            assert len(allocations()) == len(LAN)
+            gate(None, turn=True)
+            time.sleep(5)  # outlast TCP's two-notice silent-stream timeout
+            flowing("Only private TURN, no direct TCP or UDP")
+            assert all("ICE received ciphertext relay to relay" in mesh.log(n) for n in LAN)
+            before = {n: len(mesh.log(n)) for n in LAN}
+            gate("udp", turn=True)
+            wait(lambda: all(all(text in mesh.log(n)[before[n]:] for text in
+                                ("TURN release requested", "ICE released")) for n in LAN))
+            wait(lambda: not allocations())
+            gate("udp", addresses=LAN)
+            flowing("Both allocations released; only fixed-port UDP")
+            return
+        if shuffle is not None:
+            shuffled(shuffle)
+            return
+        if ice or warm_udp:
+            if not warm_udp:
+                gate("warm")
             wait(lambda: all("ICE selected" in mesh.log(n) for n in LAN))
+            if warm_udp:
+                assert all("TCP direct" not in mesh.log(n) for n in LAN)
             gate("ice")
             time.sleep(5)  # outlast TCP's two-notice silent-stream timeout
             flowing("ICE only, no fixed UDP port, TCP, relay or public discovery")
@@ -229,8 +421,28 @@ def run(binary, negative, seed, ice):
                 cmd("ip", "-n", "b", "addr", "del", old+"/24", "dev", "b0")
                 cmd("ip", "-n", "b", "addr", "add", new+"/24", "dev", "b0")
                 flowing("UDP after change to "+new)
+                if new != LAN["b"]:
+                    gate("tcp")
+                    flowing("TCP on freshly verified address absent from roster")
+                    gate("udp")
+                    flowing("UDP on that same new address")
+            # The larger identity normally listens. An unrelated service
+            # already on that port must keep it, including through recovery.
+            ids = {n: next(x["id"] for x in mesh.members(n) if x["self"]) for n in LAN}
+            owner = max(ids, key=ids.get)
+            live["occupied"] = launch(owner, "occupied.log", sys.executable, "-B", "-c", """
+import signal, socket, sys
+with socket.socket() as s:
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind((sys.argv[1], 42421))
+    s.listen()
+    print("ready", flush=True)
+    signal.pause()
+""", LAN[owner])
+            wait(lambda: "ready" in mesh.log("occupied"))
             gate("tcp")
-            flowing("TCP after restoring the signed address")
+            flowing("Reverse TCP while the preferred listener port is occupied on "+owner)
+            assert live["occupied"].poll() is None
 
 
 if __name__ == "__main__":
@@ -242,6 +454,11 @@ if __name__ == "__main__":
         mode = parser.add_mutually_exclusive_group()
         mode.add_argument("--expect-blocked", action="store_true")
         mode.add_argument("--stress", type=int, metavar="SEED")
+        mode.add_argument("--shuffle", type=int, metavar="SEED")
+        mode.add_argument("--tcp-roam", dest="shuffle", action="store_const", const="tcp")
         mode.add_argument("--ice", action="store_true")
+        mode.add_argument("--ice-udp", action="store_true")
+        mode.add_argument("--turn", type=Path, metavar="SERVER")
         args = parser.parse_args()
-        run(args.binary.resolve(strict=True), args.expect_blocked, args.stress, args.ice)
+        run(args.binary.resolve(strict=True), args.expect_blocked, args.stress, args.ice, args.ice_udp,
+            args.shuffle, args.turn.resolve(strict=True) if args.turn else None)

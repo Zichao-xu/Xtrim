@@ -58,6 +58,28 @@ ssize_t wire_recvmsg(int fd, struct msghdr *msg, int flags) {
 int main(void) { test_roam(); }
 #else
 static int received, relay_fd;
+#ifndef ROAM_V67
+#include "udp.h"
+static int refused_fd = -1;
+static int refuse_pin(int fd, unsigned link) {
+    CHECK(link == 1 && fcntl(fd,F_GETFD) >= 0, "pin must see an open socket");
+    refused_fd = fd;
+    return 0;
+}
+static int refuse_default(int fd, int f) { return 0; }
+static void test_ice_binding(void) {
+    unsigned link = 1;
+    ConnectHost local = {.protect=refuse_default, .primary_link=&link, .uplinks=1,
+                         .pin_link=refuse_pin, .ice="172.23.0.0/16"};
+    host = &local;
+    udp_socket_config_t cfg = {.bind_address="127.0.0.1"};
+    CHECK(udp_create_socket(&cfg) == INVALID_SOCKET && refused_fd >= 0,
+          "unprotected ICE socket escaped");
+    CHECK(fcntl(refused_fd,F_GETFD) < 0 && errno == EBADF, "unprotected socket left open");
+    host = NULL;
+    puts("ICE discarded the socket when physical binding failed");
+}
+#endif
 static void receive(int peer, const uint8_t *data, size_t n) {
     received += n == 4 && data[0] == 1 && data[1] == 'p' && data[2] == peer;
 }
@@ -153,6 +175,9 @@ int main(int argc, char **argv) {
         return 0;
     }
     test_hints();
+#ifndef ROAM_V67
+    test_ice_binding();
+#endif
     if (argc > 1) return argc != 2 || strcmp(argv[1], "--hints-only") != 0;
     // ICE uses real sockets. A tunnel address would not carry packets back to this host.
     char net[INET_ADDRSTRLEN + 3] = "";

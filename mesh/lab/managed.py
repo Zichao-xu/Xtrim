@@ -62,10 +62,18 @@ class Managed:
         assert data.endswith(b"errno=0\n\n")
         result = {}
         for block in data.decode().split("\npublic_key=")[1:]:
-            fields = dict(line.split("=", 1) for line in block.splitlines()[1:] if line)
+            entries = [line.split("=", 1) for line in block.splitlines()[1:] if line]
+            fields = dict(entries)
             stamp = int(fields["last_handshake_time_sec"]), int(fields["last_handshake_time_nsec"])
             if stamp[0]:
-                result[fields["allowed_ip"].split("/")[0]] = stamp
+                # A signed subnet and exit routes repeat allowed_ip. They
+                # are not the member's own /32 and must not replace it.
+                owners = [v[:-3] for k,v in entries if k == "allowed_ip" and v.endswith("/32")]
+                if len(owners) > 1:  # also allow a signed single-host subnet
+                    members = {row["ip"] for row in self.members(n)}
+                    owners = [ip for ip in owners if ip in members]
+                assert len(owners) == 1, owners
+                result[owners[0]] = stamp
         return result
 
     def members(self, n):

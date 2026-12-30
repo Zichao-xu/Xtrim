@@ -9,6 +9,9 @@
 #endif
 #include <signal.h>
 #include <time.h>
+#ifdef AXIS_PACKET_FLOW
+#include "uplink.h"
+#endif
 char **mesh_argv;
 uint16_t tunnel_port;
 static const char *userspace; // why this network needs userspace: a reason name from core/tools/conf.h
@@ -428,16 +431,12 @@ void start_tunnel(const Card *self, const char *priv) {
         launch(self, priv);
 }
 static void exit_tick(void);
-#ifndef _WIN32
 static void status_tick(void);
-#endif
 int running(void) {
     if (stopping)
         return 0;
     exit_tick();
-#ifndef _WIN32
     status_tick();
-#endif
 #ifdef _WIN32
     if (!engine || alive()) return 1;
     DWORD code;
@@ -528,21 +527,14 @@ void routes(const Policy *p, int me, char *private_seed) {
 // The exit's default routes and DNS, once its pair answers a DNS query through the tunnel.
 // Non-blocking: Mesh forwards that query itself.
 static struct { int fd, done; int64_t next, warn; unsigned char q[17]; } dns = {.fd = -1};
+static int live_fd = -1;
+static LiveStatus published;
+static int64_t update_at;
 #ifndef _WIN32
 #include "exit_tcp.h"
-static int live_fd = -1, check_fd = -1;
-static LiveStatus published;
+static int check_fd = -1;
 static ExitCheck internet;
 static ExitTCP tcp_check;
-static int64_t update_at;
-static void close_status(void) {
-    if (live_fd >= 0) {
-        unlink(live_file);
-        close(live_fd);
-    }
-    if (check_fd >= 0) close(check_fd);
-    end_tcp_check(&tcp_check);
-}
 static int send_check(Addr *to, const uint8_t *data, size_t n) {
     if (check_fd < 0) check_fd = tunnel_socket(device, SOCK_DGRAM);
     return check_fd >= 0 && sendto(check_fd, data, n, 0, &to->sa, addrsize(0)) == (ssize_t)n;
@@ -551,8 +543,25 @@ void exit_traffic(int i) {
     if (i == exit_gateway && dns.done && !internet.round && now >= internet.next)
         internet.demand = 1;
 }
+#endif
+static void close_live(void) {
+    if (live_fd < 0) return;
+#ifndef _WIN32
+    unlink(live_file);
+#endif
+    close(live_fd);
+    live_fd = -1;
+}
+static void close_status(void) {
+    close_live();
+#ifndef _WIN32
+    if (check_fd >= 0) close(check_fd);
+    end_tcp_check(&tcp_check);
+#endif
+}
 static void status_tick(void) {
     if (!network || now < update_at) return;
+    if (!update_at) atexit(close_status);
     update_at = now + RETRY_MS;
     LiveStatus s = {0};
     s.local_network = connect_local_network();
@@ -562,6 +571,7 @@ static void status_tick(void) {
         if (i != local_id) s.path[i] = member_path(i);
     int target = exit_gateway;
     if (target >= 0) memcpy(s.selected, network->nodes[target].key, sizeof s.selected);
+#ifndef _WIN32
     if (memcmp(s.selected, published.selected, sizeof s.selected) ||
         memcmp(s.revision, published.revision, sizeof s.revision)) internet = (ExitCheck){0};
     if (target >= 0 && dns.done &&
@@ -580,18 +590,12 @@ static void status_tick(void) {
         end_tcp_check(&tcp_check);
         if (check_fd >= 0) { close(check_fd); check_fd = -1; }
     }
-    if (live_fd < 0) {
-        unlink(live_file);
-        int fd = open(live_file, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-        if (fd < 0) return;
-        if (flock(fd, LOCK_EX | LOCK_NB)) { close(fd); return; }
-        live_fd = fd;
-        atexit(close_status);
-    }
-    if (memcmp(&s, &published, sizeof s) && pwrite(live_fd, &s, sizeof s, 0) == sizeof s)
-        published = s;
-}
 #endif
+    if (live_fd >= 0 && !memcmp(&s, &published, sizeof s)) return;
+    if (live_fd < 0 && (live_fd = open_live()) < 0) return;
+    if (write_live(live_fd, &s)) published = s;
+    else close_live(); // Don't present a previous sample after a failed update.
+}
 static void exit_tick(void) {
     if (exit_gateway < 0 || dns.done || !has_pair(exit_gateway) || millis() < dns.next) return;
     const char *ip = network->nodes[exit_gateway].ip;

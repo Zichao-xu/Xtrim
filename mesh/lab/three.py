@@ -14,7 +14,8 @@ os.environ.setdefault("AXIS_HINT_MQTT", "")
 
 modes = (["--scale"], ["--exit"], ["--managed"], ["--managed-v6"], ["--managed-offline"],
          ["--restart"], ["--private-routes"], ["--private-intro"])
-if not __debug__ or len(sys.argv) != 3 or sys.argv[2:] not in modes:
+trial = sys.argv[3] if len(sys.argv) == 4 and sys.argv[2] == "--discovery" else None
+if not __debug__ or (not trial and sys.argv[2:] not in modes):
     raise SystemExit("Run python3 lab/three.py PATH_TO_AXIS_MESH " + "|".join(m[0] for m in modes))
 axis = Path(sys.argv[1]).resolve(strict=True)
 prefix = f"mesh{os.getpid()}"
@@ -100,19 +101,27 @@ with ExitStack() as stack:
         from private_routes import exercise
         exercise(axis, tmp, ns, cmd, inside, launch, stop, ping)
         sys.exit(0)
+    if trial and trial.startswith("routed-"):
+        from discovery import exercise
+        exercise(axis, tmp, ns, cmd, inside, launch, stop, ping, trial)
+        sys.exit(0)
     # A bridge entirely inside A's isolated namespace. No uplink.
     cmd("ip", "-n", ns["a"], "link", "add", "br0", "type", "bridge")
     interfaces = {"a": "br0"}
     for n in nodes[1:]:
         cmd("ip", "-n", ns["a"], "link", "set", "a"+n, "master", "br0")
         interfaces[n] = n+"a"
-    subnet = "172.28.9" if sys.argv[2] == "--private-intro" else "192.0.2"
+    subnet = "172.28.9" if trial or sys.argv[2] == "--private-intro" else "192.0.2"
     for i, (node, dev) in enumerate(interfaces.items(), 1):
         ip = ("ip", "-n", ns[node])
         cmd(*ip, "addr", "add", f"{subnet}.{i}/24", "dev", dev)
         cmd(*ip, "link", "set", dev, "up")
         for family in ("-4", "-6"):
             assert not cmd(*ip, family, "route", "show", "default")
+    if trial:
+        from discovery import exercise
+        exercise(axis, tmp, ns, cmd, inside, launch, stop, ping, trial, subnet)
+        sys.exit(0)
     if sys.argv[2:] == ["--private-intro"]:
         from private_routes import introduce
         introduce(axis, tmp, ns, cmd, inside, launch, stop, ping, interfaces, subnet)

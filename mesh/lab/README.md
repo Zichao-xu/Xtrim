@@ -44,7 +44,7 @@ mount namespace. Each command below creates its own test network.
 
 ```sh
 lab() {
-  sudo unshare -m -n --propagation private sh -ec '
+  sudo env XTRIM_FLOW_TEST="${XTRIM_FLOW_TEST:-}" unshare -m -n --propagation private sh -ec '
     mount -t tmpfs tmpfs /run
     mkdir /run/axis /run/netns
     ip link set lo up
@@ -52,10 +52,20 @@ lab() {
   ' lab "mesh/lab/$1.py" "$app" "${@:2}"
 }
 lab three --private-intro
+lab discovery
 lab private_fallback --stress 46
+lab private_fallback --shuffle 46
+lab private_fallback --tcp-roam
 lab private_fallback --ice
+lab private_fallback --ice-udp
+lab private_mapping
+for legs in tt tu ut; do lab relay_legs --legs "$legs"; done
+lab relay_legs --legs tt --via-member
+lab relay_legs --two-relays
 lab multi_uplink
-for mode in exit exit-move lose-check slow small; do lab multi_uplink "--$mode"; done
+for mode in exit exit-move exit-ice loss rejoin lose-check slow small download three; do
+  lab multi_uplink "--$mode"
+done
 ```
 
 Use Bash and set `app` to an absolute binary path. The introduction case
@@ -68,6 +78,32 @@ requires an independent answer on the second path before the cut.
 TCP echo gaps include test pacing. Ping losses, on-wire bytes and
 changes to the physical default are separate measurements. These
 checks do not measure power or exercise a phone radio.
+
+`discovery` runs each channel alone, then without each channel. Its two
+negative controls require working underlying IP routes and no discovery.
+The routed case keeps the same admissions on two private subnets and
+disables broadcasts, public services and TCP. `--tcp-roam` keeps external
+UDP blocked from the start, moves both endpoints, changes the signed
+roster and returns both endpoints to the original addresses at once.
+`--shuffle` records the seed, actual addresses and fresh echo times for
+two shuffled rounds. The uninterrupted endpoints are checked in both
+directions. `--two-relays` forces separate initial logins and removes
+the first shared volunteer while the same four application flows run.
+
+For private TURN, build the test server from the already pinned sources
+using the command in `mesh/lab/turn.c`. Run
+`lab private_fallback --turn /absolute/path/to/xt46-turn`. Verify that
+both allocations disappear on the server after direct UDP resumes.
+The PCP case uses an isolated test router. Its rules must also disappear.
+For the mobile transport, set `XTRIM_FLOW_TEST` to an absolute Linux
+packet-flow test executable matching the guest. Run `lab multi_uplink --single`
+and `lab multi_uplink --mobile`. The latter runs the common C transport at
+both ends, with numbered 160-byte datagrams every 20 ms in each direction.
+The download case uses one TCP connection and compares all 16 MiB.
+The three-link case verifies all routes before separately leaving
+each one available. It checks the two closed routes independently.
+Cross-path copy counters count only records observed on both paths at
+the private switch, excluding copies lost before that point.
 
 From the repository root, `sh mesh/tests/connect.sh --roam-only` runs two
 copies of the real Connect scheduler with a simulated clock and wire.

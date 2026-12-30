@@ -403,24 +403,27 @@ static void verified(int i, int f, const Addr *endpoint) {
     cache_verified(i, f, endpoint);
     member_moved(i, f);
 }
+static int paired_tag(int i, const void *message, size_t n, uint8_t out[32]) {
+    if (!has_pair(i)) return 0;
+    static const char context[] = "Xtrim private stream return";
+    axis_hmac(out,psk[i],32,context,sizeof context-1,message,n);
+    return 1;
+}
 void node_open(int self) {
     static ConnectHost host;
     static char turn[512];
     host = (ConnectHost){
         .port = HUB_PORT, .mapping = options.mapping, .gateway = options.gateway, .lease = options.lease,
-        .ice = options.ice, .no_tcp = options.share, .receive = deliver, .other = observation,
+        .ice = options.ice, .outbound_only = options.share, .receive = deliver, .other = observation,
         .signal = signal_peer, .mapped = mapped, .withdrawn = withdrawn,
         .protect = options.selected ? protect_outer : NULL, .verified = verified,
-#ifndef AXIS_PACKET_FLOW
         .uplinks = 1,
+#ifndef AXIS_PACKET_FLOW
         .primary_link = options.selected ? &uplink : NULL,
         .pin_link = options.selected ? pin_socket : NULL,
         .private_tcp = 1,
         .paired_offer = paired_offer,
-#else
-        // Mobile providers own interface permissions. Use the ordinary
-        // socket and detect address changes without binding another NIC.
-        .uplinks = 0,
+        .paired_tag = paired_tag,
 #endif
     };
 #if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)

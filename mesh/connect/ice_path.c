@@ -9,6 +9,7 @@
 
 #include <juice/juice.h>
 #include "agent.h"
+#include <limits.h>
 
 typedef struct {
     char kind, host[16], service[6], user[64], password[128];
@@ -31,6 +32,22 @@ static struct {
 } ice[SLOTS];
 static uint32_t prefix, mask;
 static juice_turn_server_t turn;
+static unsigned ice_link;
+int ice_allowed(void) {
+    return !host->protect || (host->uplinks && host->primary_link && *host->primary_link &&
+           host->pin_link && (host->ice || host->turn));
+}
+int ice_protect_socket(uintptr_t fd, int family) {
+    if (!host) return 0;
+    if (!host->protect) return 1;
+    return family == AF_INET && fd <= INT_MAX && ice_allowed() &&
+           host->pin_link((int)fd,*host->primary_link);
+}
+void ice_rebind(void) {
+    if (!host->primary_link || ice_link == *host->primary_link) return;
+    ice_link = *host->primary_link;
+    for (int i=0; i<npeers; i++) ice_close(i);
+}
 static const char *type(void) { return host->turn ? "relay" : "host"; }
 static int allowed(const char *address) {
     Addr a = {0};
@@ -40,6 +57,7 @@ static int allowed(const char *address) {
     return !inner_address(&a);
 }
 void ice_init(void) {
+    ice_link = host->primary_link ? *host->primary_link : 0;
     if (!host->ice && !host->turn) {
         juice_set_log_level(JUICE_LOG_LEVEL_NONE);
         return;
@@ -79,7 +97,7 @@ static void relinquish(juice_agent_t *agent) {
         randombytes(msg.transaction_id, sizeof msg.transaction_id);
         char b[1232];
         int n = stun_write(b, sizeof b, &msg, e->turn->password);
-        if (n > 0 && !agent_direct_send(agent, &e->record, b, n, 0))
+        if (n > 0 && agent_direct_send(agent, &e->record, b, n, 0) == n)
             puts("TURN release requested");
     }
     conn_unlock(agent);
@@ -117,6 +135,7 @@ static void gather(int i, struct ifaddrs *it) {
     } else {
         cfg.turn_servers = &turn;
         cfg.turn_servers_count = 1;
+        if (host->protect) cfg.bind_address = "0.0.0.0"; // IPv4-only protected exit
     }
     snprintf(l->name, sizeof l->name, "%s", it ? it->ifa_name : "TURN");
     if (channel_pair(l->channel, 0)) { free(l); return; }
@@ -132,8 +151,7 @@ static void gather(int i, struct ifaddrs *it) {
     ice[i].lanes = l;
 }
 void ice_start(int i) {
-    // libjuice owns its sockets and cannot protect them.
-    if (i == relay.peer || host->protect) return;
+    if (i == relay.peer || !ice_allowed()) return;
     if (!host->ice && !host->turn && !usable_v4(peers[i].v4[0])) return;
     ice[i].enabled = 1;
     ice[i].retry = now + 15000;
@@ -141,9 +159,19 @@ void ice_start(int i) {
     if (host->turn) { gather(i, NULL); return; }
     struct ifaddrs *list;
     if (getifaddrs(&list)) return;
-    for (struct ifaddrs *p = list; p; p = p->ifa_next)
-        if (p->ifa_addr && p->ifa_netmask && p->ifa_addr->sa_family == AF_INET &&
-            (p->ifa_flags & IFF_UP) && !(p->ifa_flags & IFF_LOOPBACK)) gather(i, p);
+    for (struct ifaddrs *p = list; p; p = p->ifa_next) {
+        if (!p->ifa_addr || !p->ifa_netmask || p->ifa_addr->sa_family != AF_INET ||
+            !(p->ifa_flags & IFF_UP) || (p->ifa_flags & IFF_LOOPBACK)) continue;
+        if (host->protect) {
+#ifdef _WIN32
+            unsigned index = p->index;
+#else
+            unsigned index = if_nametoindex(p->ifa_name);
+#endif
+            if (index != *host->primary_link) continue;
+        }
+        gather(i,p);
+    }
     freeifaddrs(list);
 }
 static int parse(const char *line, Candidate *c, int *reflexive) {
@@ -207,10 +235,10 @@ static int selected(Lane *l) {
 }
 void ice_tick(int i, int direct) {
     ice[i].direct = direct;
-    // Only an explicit host range permits gathering through a paired
-    // private stream. TURN allocations keep their on-demand policy.
-    if (!direct && !ice[i].enabled && host->ice && !host->turn &&
-        !host->protect && host->paired_offer && connect_tcp_ready(i)) ice_start(i);
+    // Gather concurrently for an explicitly permitted host network.
+    // Candidate credentials still require an authenticated channel.
+    if (!direct && !ice[i].enabled && ice_allowed() && host->paired_offer && !relay.up &&
+        (host->turn ? connect_tcp_ready(i) : host->ice != NULL)) ice_start(i);
     if (!ice[i].enabled) return;
     if (direct) {
         if (ice[i].lanes) { ice_close(i); puts("ICE released"); }

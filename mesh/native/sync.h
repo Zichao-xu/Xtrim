@@ -19,6 +19,8 @@ static struct {
     int64_t notify, retry, expires;
     int missing, via[SLOTS];
     int64_t asked[SLOTS];
+    int64_t offered[SLOTS];
+    struct { int via; uint8_t nonce[16]; int64_t forwarded, answered; } contact[SLOTS];
     int64_t suggested[SLOTS][FAMILIES];
     struct { int other; int64_t at; } query[SLOTS];
     int observer;
@@ -64,6 +66,8 @@ static void sync_reset(void) {
     sync_state.missing = 0;
     memset(sync_state.via, 0, sizeof sync_state.via);
     memset(sync_state.asked, 0, sizeof sync_state.asked);
+    memset(sync_state.offered, 0, sizeof sync_state.offered);
+    memset(sync_state.contact, 0, sizeof sync_state.contact);
     sync_state.changed = 0;
     sync_state.observe_until = 0;
     memset(sync_state.query, 0, sizeof sync_state.query);
@@ -105,10 +109,10 @@ static void sync_write(int i, Sync *s, size_t n) {
     sendto(sync_fd, (const char *)s, n, 0, (struct sockaddr *)&dest, sizeof dest);
 #endif
 }
-// A local host candidate may travel over an already paired tunnel.
-// Do not relay credentials, accept an arbitrary address or open a new listener.
+// Carry only the ICE description over the paired tunnel. TURN account
+// credentials stay local. Each end checks its own allowed range.
 void paired_offer(int i, const void *data, size_t n) {
-    if (!has_pair(i) || !options.ice || options.turn || n > BLOCK) return;
+    if (!has_pair(i) || (!options.ice && !options.turn) || n > BLOCK) return;
     Sync s = {.magic = {'A','X','S','6'}, .kind = 'C'};
     uint64_t rev = version(b.p.version);
     for (int j = 0; j < 8; j++) s.rev[j] = rev >> (8*j);
@@ -169,6 +173,63 @@ static void sync_request(void) {
 }
 static void apply_update(int valid);
 static void relay_tick(void);
+// Across two private networks, never accept the helper's word alone.
+// Only an already paired peer may answer a fresh question about its own
+// address. The helper also checks that address against a live round trip.
+// These small notices never relay application packets or grant a role.
+_Static_assert(SLOTS <= 256, "one-byte member index");
+typedef struct { uint8_t from, to, nonce[16], ip[4], proof[32]; } Contact;
+static int private_leg(int i, Addr *a) {
+    return observed_peer(i,0,a) && private_v4(ntohl(a->v4.sin_addr.s_addr)) &&
+           private_v4(ntohl(a->local.s_addr)) && ntohs(*port(a)) == members[i].port;
+}
+static void contact_send(int via, int other, const uint8_t nonce[16], const struct in_addr *local) {
+    Sync s = {.magic = {'A','X','S','6'}, .kind = 'P'};
+    uint64_t rev = version(b.p.version);
+    for (int j = 0; j < 8; j++) s.rev[j] = rev >> (8*j);
+    Contact c = {.from=current, .to=other};
+    memcpy(c.nonce,nonce,sizeof c.nonce);
+    if (local) memcpy(c.ip,local,4);
+    memcpy(s.data,&c,sizeof c);
+    sync_mac(s.data+offsetof(Contact,proof),other,&s,HEADER+offsetof(Contact,proof));
+    sync_write(via,&s,HEADER+sizeof c);
+}
+static void contact_receive(int sender, Sync *s) {
+    Contact c;
+    memcpy(&c,s->data,sizeof c);
+    int src = c.from, dst = c.to;
+    if (src >= b.p.count || dst >= b.p.count || src == dst || src == current) return;
+    int reply = memcmp(c.ip,(uint8_t[4]){0},4) != 0;
+    Addr peer, via;
+    if (!private_leg(sender,&via)) return;
+    if (dst != current) {
+        if (src != sender || !has_pair(dst) || !private_leg(dst,&peer) || same_lan_v4(&peer,&via)) return;
+        if (reply) {
+            if (memcmp(c.ip,ipbytes(&via),4) || sync_state.query[dst].other != src ||
+                now >= sync_state.query[dst].at + PATH_LEASE_MS) return;
+        } else {
+            if (now < sync_state.contact[src].forwarded) return;
+            sync_state.contact[src].forwarded = now + NOTICE_MS;
+            sync_state.query[src].other = dst;
+            sync_state.query[src].at = now;
+        }
+        sync_write(dst,s,HEADER+sizeof c);
+        return;
+    }
+    if (src == sender || !has_pair(src) || !connect_private_history(src)) return;
+    uint8_t proof[32];
+    sync_mac(proof,src,s,HEADER+offsetof(Contact,proof));
+    if (axis_ct_compare(proof,c.proof,sizeof proof)) return;
+    if (!reply) {
+        if (now < sync_state.contact[src].answered) return;
+        sync_state.contact[src].answered = now + NOTICE_MS;
+        contact_send(sender,src,c.nonce,&via.local);
+    } else if (now < sync_state.asked[src] && sync_state.contact[src].via == sender &&
+               !axis_ct_compare(c.nonce,sync_state.contact[src].nonce,sizeof c.nonce)) {
+        sync_state.contact[src].via = -1;
+        connect_recheck_private(src,c.ip);
+    }
+}
 // At most one request per notice, regardless of roster size. Rotate helpers
 // independently per missing member. Older peers ignore these optional kinds.
 static void ask_member(void) {
@@ -185,6 +246,12 @@ static void ask_member(void) {
             if (via == current || via == i || !has_pair(via) || !connect_reachable(via)) continue;
             sync_send(via, 'Q', version(b.p.version), i);
             sync_state.asked[i] = now + PATH_LEASE_MS;
+            Addr a;
+            if (has_pair(i) && connect_private_history(i) && private_leg(via,&a)) {
+                sync_state.contact[i].via = via;
+                randombytes(sync_state.contact[i].nonce,sizeof sync_state.contact[i].nonce);
+                contact_send(via,i,sync_state.contact[i].nonce,NULL);
+            }
             return;
         }
         return; // No direct pair can help any other missing member either.
@@ -252,6 +319,19 @@ static void request_observation(int i) {
     sync_state.observe_until = now + NOTICE_MS;
     sync_send(i,'Q',version(b.p.version),current);
 }
+// A newly reachable volunteer may be the first one that can see both
+// ends. Use the ordinary single-question budget at the next notice.
+static void note_volunteer(int via) {
+    if (options.member || !connect_reachable(via)) return;
+    if (now >= sync_state.offered[via]) {
+        for (int i=0; i<b.p.count; i++) {
+            if (i == current || i == via || connect_reachable(i)) continue;
+            sync_state.asked[i] = 0;
+            sync_state.via[i] = via;
+        }
+    }
+    sync_state.offered[via] = now + 3*NOTICE_MS;
+}
 static void introduction(int sender, int other, int kind, const uint8_t *data, int len) {
     if (kind == 'Q' && !len && other == sender && options.share) {
         Addr a;
@@ -281,6 +361,10 @@ static void introduction(int sender, int other, int kind, const uint8_t *data, i
         sync_state.query[sender].at = now;
         sync_state.query[sender].other = other;
         introduce_pair(sender, other, (1u << FAMILIES) - 1);
+        if (options.share && connect_reachable(sender) && connect_reachable(other)) {
+            sync_send(sender,'H',version(b.p.version),other);
+            sync_send(other,'H',version(b.p.version),sender);
+        }
     } else if ((kind == '4' && len == 6) || (kind == '6' && len == 18)) {
         int f = kind == '6', bytes = len - 2;
         if (now < sync_state.suggested[other][f]) return;
@@ -385,7 +469,10 @@ void roster_receive(void) {
             n = HEADER;
         }
         if (rev == ours) {
-            if (s.kind == 'C' && !j && n > HEADER && options.ice && !options.turn)
+            if (s.kind == 'H' && n == HEADER && j < b.p.count && j != current && j != i)
+                shared_volunteer(i,j);
+            if (s.kind == 'P' && !j && n == HEADER+sizeof(Contact)) contact_receive(i,&s);
+            if (s.kind == 'C' && !j && n > HEADER && (options.ice || options.turn))
                 connect_paired_offer(i,s.data,n-HEADER);
             if (s.kind == 'Q' || s.kind == '4' || s.kind == '6')
                 introduction(i, j, s.kind, s.data, n - HEADER);
@@ -408,6 +495,7 @@ void roster_receive(void) {
             s.kind = 'S';
         }
         if (s.kind == 'S' && n == HEADER && !options.share) {
+            if (rev == ours) note_volunteer(i);
             if (rev == ours && !(streams->active && streams->peer >= 0)) request_observation(i);
             volunteer(i);
         }

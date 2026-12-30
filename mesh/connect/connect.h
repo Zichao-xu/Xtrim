@@ -30,7 +30,7 @@ typedef struct {
     const char *mapping, *gateway; // "auto", "pcp", "pmp" or "upnp" at this router, or NULL
     int lease;                     // seconds
     const char *ice, *turn;        // permitted CIDR; "IPv4 port user password"; or NULL
-    int no_tcp;                    // offer no TCP candidates
+    int outbound_only;             // no private listener or TCP simultaneous-open offer
     void (*receive)(int peer, const uint8_t *, size_t); // a packet arrived
     int (*other)(int f, Addr *from, uint8_t *, size_t); // 32 or 33 bytes Connect did not ask for; 1: taken
     void (*signal)(int peer, const void *, size_t);     // carry this to the peer's connect_signal; the
@@ -44,6 +44,7 @@ typedef struct {
     const unsigned *primary_link; // externally pinned primary, if any
     int (*pin_link)(int fd, unsigned link); // protect an extra outer socket
     void (*paired_offer)(int peer, const void *, size_t); // authenticated tunnel only
+    int (*paired_tag)(int peer, const void *, size_t, uint8_t out[32]); // active pair only
 } ConnectHost;
 
 extern int64_t now; // the poll loop's clock (millis), set by the program before each call
@@ -81,6 +82,9 @@ void connect_signal(int peer, uint8_t *, size_t);
 void connect_paired_offer(int peer, const uint8_t *, size_t);
 void connect_suggest(int peer, int f, const uint8_t *endpoint, int mapped);
 int connect_familiar_v4(int peer, const uint8_t endpoint[6]);
+// Only for an end-to-end authenticated reply witnessed on the member tunnel.
+int connect_private_history(int peer);
+void connect_recheck_private(int peer, const uint8_t ip[4]);
 void connect_witness(const uint8_t *external); // our IPv4 as confirmed from outside, or NULL
 void connect_cadence(int ms);                  // the relay peer's NAT allows this keepalive
 void mapping_refresh(void);

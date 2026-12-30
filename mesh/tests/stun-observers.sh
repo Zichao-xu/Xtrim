@@ -35,9 +35,9 @@ C
     sed -n '/^int valid_address(/,/^}/p; /^int private_v4(/,/^}/p; /^int public_ipv4(/,/^}/p' ../connect/net.c
     sed -n '/^static int preset_address(/,/^}/p; /^static int select_service(/,/^}/p' ../connect/stun.c
     sed -n '/^static void add_observer/,/^}/p' ../connect/stun.c
-    echo 'static Addr discovery[4]; static int nservers;'
+    echo 'static Addr discovery[4], brokers[2]; static int nservers, nbrokers;'
     sed -n '/^static void binding_request/,/^}/p; /^void stun_tick/,/^}/p; /^static void load_observers/,/^}/p' ../connect/stun.c
-    sed -n '/^static unsigned word(/p; /^static int untranslated(/,/^}/p; /^static int consensus(/,/^}/p' ../connect/stun.c
+    sed -n '/^static unsigned word(/p; /^static int untranslated(/,/^}/p; /^static int private_exchange(/,/^}/p; /^static int consensus(/,/^}/p' ../connect/stun.c
     echo 'static struct { int mapping; } config, *host = &config;'
     echo 'static struct { uint8_t endpoint[6]; } current;'
     echo 'static uint8_t external[4]; static int64_t witness_until, expires;'
@@ -97,6 +97,19 @@ static void test_consensus(void) {
     CHECK(!agree(fd, same, moved, 2, out), "never publish a port nobody saw as ours");
     memset(uplink, 0, 4);
     CHECK(agree(fd, two, mixed, 2, out) && !memcmp(out, want, 6), "two exits keep the port-preserving one");
+    uint32_t local[] = {0xac140002};
+    memcpy(uplink, (uint8_t[]){172,20,0,2}, 4);
+    CHECK(!agree(fd, local, &bound, 1, out), "no private hint to default brokers");
+    nbrokers = 1;
+    brokers[0] = address(0xac140003);
+    CHECK(!consensus(fd,out,0), "no private hint from an unknown observer");
+    observers[0].server = address(0xac140001);
+    CHECK(consensus(fd,out,0) && !memcmp(out+2,uplink,4), "private deployment on matching LAN");
+    CHECK(!consensus(fd,out,1), "no private hint in a public ticket field");
+    brokers[1] = address(0xc0000201);
+    nbrokers = 2;
+    CHECK(!consensus(fd,out,0), "no private hint to mixed broker set");
+    nbrokers = 0;
     count = 0;
 }
 int main(void) {

@@ -17,7 +17,7 @@ typedef struct {
 static Observer observers[4];
 static int count, attempt, configured;
 static int64_t next;
-static int started_pair, transient;
+static int started_pair, fixed_observers;
 
 static int parse_service(const char *spec, Addr *out) {
     char host[INET_ADDRSTRLEN];
@@ -47,6 +47,7 @@ void stun_add(const char *spec) {
     Addr a;
     CHECK(parse_service(spec, &a), "invalid STUN address");
     add_observer(a);
+    fixed_observers = configured;
 }
 
 // Two independent providers suffice to tolerate a single outage.
@@ -271,8 +272,8 @@ static void report(void) {
 }
 void stun_reset(void) {
     signal_stop();
-    if (transient) configured = 0;
-    transient = started_pair = 0;
+    configured = fixed_observers;
+    started_pair = 0;
     attempt = 0;
     next = 0;
     count = configured;
@@ -343,6 +344,14 @@ static int untranslated(const uint8_t ip[4]) {
     gather_hints(&own);
     return !memcmp(own.v4, ip, 4);
 }
+// Preset DNS only admits public addresses. Never export a LAN hint to a
+// public or mixed set of brokers. Tickets keep their public-only format.
+static int private_exchange(void) {
+    if (!nbrokers) return 0;
+    for (int i = 0; i < nbrokers; i++)
+        if (!private_v4(ntohl(brokers[i].v4.sin_addr.s_addr))) return 0;
+    return 1;
+}
 static int consensus(int fd, uint8_t endpoint[6], int report_result) {
     // Policy routing can produce two consistent answers for different exits,
     // and a proxy on this device a second port on the same one. Only break a
@@ -359,7 +368,11 @@ static int consensus(int fd, uint8_t endpoint[6], int report_result) {
         for (int j = 0; j < 6; j++) value[j] = o->mapping[j] ^ o->request[j < 2 ? 4+j : 2+j];
         Addr a = {.v4.sin_family = AF_INET};
         memcpy(ipbytes(&a), value + 2, 4);
-        if (!public_ipv4(&a) || word(value) < 1024) continue;
+        if (word(value) < 1024) continue;
+        if (!public_ipv4(&a) && (report_result || !private_exchange() ||
+            !private_v4(ntohl(o->server.v4.sin_addr.s_addr)) ||
+            !private_v4(ntohl(a.v4.sin_addr.s_addr)) || word(value) != (unsigned)bound ||
+            !untranslated(value+2))) continue;
         if (found) {
             changed |= memcmp(endpoint, value, 6) != 0;
             split |= memcmp(endpoint+2, value+2, 4) != 0;
@@ -424,7 +437,6 @@ void signal_paths(int moved) {
     if (started_pair == 2 && discovery_refresh()) started_pair = 0; // skipped before the names resolved
     if (!started_pair) {
         started_pair = 1;
-        if (configured) return;
         if (!nservers) discovery_refresh();
         if (!nbrokers) { started_pair = 2; return; }
         // Neighbors in the shared order agree on the same edges. Bound
@@ -440,7 +452,7 @@ void signal_paths(int moved) {
             if (!moved && observed_peer(peer, 0, &verified)) continue;
             start_channels(peer, peers[peer].secret, self > peer, now + 2 * PATH_LEASE_MS, 0);
         }
-        if (signal_active()) { load_observers(); transient = 1; }
+        if (signal_active()) load_observers();
     }
     if (!signal_active()) return;
     HintMessage msg = {0}, other;
@@ -463,7 +475,9 @@ void signal_paths(int moved) {
         int peer = c->peer;
         Addr a = {.v4.sin_family = AF_INET};
         memcpy(ipbytes(&a), other.mapped + 2, 4);
-        if (public_ipv4(&a) && word(other.mapped) >= 1024) {
+        int lan = private_exchange() && private_v4(ntohl(a.v4.sin_addr.s_addr)) &&
+            word(other.mapped) == peers[peer].port && usable_v4(ipbytes(&a));
+        if ((public_ipv4(&a) || lan) && word(other.mapped) >= 1024) {
             uint8_t candidate[6];
             memcpy(candidate, other.mapped + 2, 4);
             memcpy(candidate + 4, other.mapped, 2);
@@ -472,7 +486,8 @@ void signal_paths(int moved) {
     }
     if (!signal_active()) {
         signal_stop();
-        configured = transient = count = attempt = 0;
+        count = configured = fixed_observers;
+        attempt = 0;
         next = 0;
     }
 }

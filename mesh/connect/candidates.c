@@ -8,7 +8,8 @@ typedef struct {
     uint8_t boot[16], key[32], keyed;
     uint64_t received;
     int64_t attempt;
-    int backoff;
+    struct in_addr listening[2]; // one proved and one signed source
+    int backoff, alternate;
 } Remote;
 static Remote remote[SLOTS];
 static uint64_t serial;
@@ -22,13 +23,15 @@ static void offer_key(axis_aead *a, int i, const uint8_t *from, const uint8_t *t
     axis_wipe(key, sizeof key);
 }
 static int paired_ice(int i) {
-    return host->ice && !host->turn && !host->protect && host->paired_offer && connect_tcp_ready(i);
+    if (!ice_allowed() || !host->paired_offer) return 0;
+    if (host->turn) return !relay.up && connect_rtt(i) < 0 && connect_tcp_ready(i);
+    return host->ice && (connect_rtt(i) >= 0 || connect_tcp_ready(i));
 }
 void connect_paired_offer(int i, const uint8_t *data, size_t n) {
     if (paired_ice(i)) ice_receive(i,data,n);
 }
 void offer(int i, const void *data, size_t n) {
-    if (n && *(const uint8_t *)data == 'I' && paired_ice(i)) {
+    if (n && *(const uint8_t *)data == (host->turn ? 'R' : 'I') && paired_ice(i)) {
         host->paired_offer(i,data,n);
         return;
     }
@@ -46,21 +49,23 @@ void offer(int i, const void *data, size_t n) {
 
 typedef struct {
     int fd, connecting, ready, step; // step 0: relay-signalled, otherwise private TCP
+    struct in_addr initiator, listener; // only for a paired return after renumbering
     int64_t expires, last_frame;
     size_t used, off, end;
     uint8_t request[35], input[4096], output[8192];
 } Direct;
-static Direct *tcp[SLOTS];
-static void release(int i) {
-    Direct *p = tcp[i];
+// A pending relay offer must not occupy the private path's slot.
+static Direct *tcp[SLOTS], *lan[SLOTS];
+static void release(Direct **slot) {
+    Direct *p = *slot;
     if (!p) return;
     socket_close(p->fd);
     axis_wipe(p, sizeof *p);
     free(p);
-    tcp[i] = NULL;
+    *slot = NULL;
 }
-static Direct *stream(int i, int fd) {
-    Direct *p = tcp[i] = calloc(1, sizeof *p);
+static Direct *stream(Direct **slot, int fd) {
+    Direct *p = *slot = calloc(1, sizeof *p);
     if (!p) { socket_close(fd); return NULL; }
     p->fd = fd;
     return p;
@@ -78,7 +83,7 @@ static void prepare(int i) {
         socket_close(fd);
         return;
     }
-    Direct *p = stream(i, fd);
+    Direct *p = stream(&tcp[i], fd);
     if (!p) return;
     p->expires = now + 10000;
     p->request[0] = 'T';
@@ -88,13 +93,13 @@ static void prepare(int i) {
 }
 static void start_offers(int i) {
     if (!host->turn) ice_start(i);
-    if (i != relay.peer && !host->no_tcp) prepare(i);
+    if (i != relay.peer && !host->outbound_only) prepare(i);
 }
 void candidate_start(int i, const uint8_t *boot, const uint8_t *key) {
     memcpy(remote[i].key, key, 32);
     remote[i].keyed = 1;
     if (memcmp(remote[i].boot, boot, 16)) {
-        if (tcp[i] && !tcp[i]->step) release(i);
+        release(&tcp[i]);
         ice_close(i);
         remote[i].received = 0;
         memcpy(remote[i].boot, boot, 16);
@@ -127,7 +132,7 @@ void connect_signal(int i, uint8_t *b, size_t n) {
         if (!valid_address(&addr) || ntohs(*port(&addr)) < 1024 || inner_address(&addr)) return;
         int one = 1;
         setsockopt(p->fd, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof one);
-        if (connect(p->fd, &addr.sa, addrsize(0)) && !socket_connecting()) { release(i); return; }
+        if (connect(p->fd, &addr.sa, addrsize(0)) && !socket_connecting()) { release(&tcp[i]); return; }
         p->connecting = 1;
         // Prove receipt of the encrypted one-time challenge on this socket.
         memcpy(p->output, data + 3, 32);
@@ -155,6 +160,13 @@ static int pump(int i, Direct *p) {
             if (p->used < sizeof(TcpProof)) return 1;
             if (!private_proof(i, p)) return 0;
             if (p->step == 3) { p->used = 0; return 1; } // waiting for the final answer
+            Addr local = {0}, peer = {0};
+            socklen_t len = addrsize(0);
+            if (getsockname(p->fd,&local.sa,&len) || getpeername(p->fd,&peer.sa,&len)) return 0;
+            peer.local = local.v4.sin_addr;
+            *port(&peer) = htons(peers[i].port);
+            candidate_stream_proved(i,&peer);
+            remote[i].attempt = 0;
             off = sizeof(TcpProof);
         } else {
             if (p->used < 32) return 1;
@@ -177,21 +189,36 @@ static int pump(int i, Direct *p) {
     p->used -= off;
     return 1;
 }
-void candidate_tick(int i, int direct) {
-    Direct *p = tcp[i];
-    if (p && ((!p->ready && (now >= p->expires || (!p->step && !relay.up))) || !pump(i, p))) release(i);
-    p = tcp[i];
+static void stream_tick(int i, Direct **slot, int direct) {
+    Direct *p = *slot;
+    if (!p) return;
+    if ((!p->ready && (now >= p->expires || (!p->step && !relay.up))) || !pump(i, p)) {
+        release(slot);
+        return;
+    }
     // A writable TCP socket can silently buffer data long after a route
     // disappears. Managed peers exchange notices even when apps are idle.
     // With a live relay, stop using an unresponsive candidate after two
     // missed notices. Retire redundant standby streams like ICE lanes.
-    if (p && (relay.up || p->step) &&
+    if ((relay.up || p->step) &&
         (direct || (p->ready && now - p->last_frame >= 2 * NOTICE_MS))) {
         if (!direct) puts("TCP candidate silent, returning to discovery");
-        release(i);
-        p = NULL;
+        release(slot);
     }
-    ice_tick(i, direct || (p && p->ready && !paired_ice(i)));
+}
+void candidate_tick(int i, int direct) {
+    stream_tick(i, &lan[i], direct);
+    stream_tick(i, &returning[i], direct);
+    if (returning[i] && returning[i]->ready) {
+        release(&lan[i]);
+        lan[i] = returning[i];
+        returning[i] = NULL;
+    }
+    stream_tick(i, &tcp[i], direct || connect_tcp_ready(i));
+    int ready = connect_tcp_ready(i) || (tcp[i] && tcp[i]->ready);
+    // An explicit host range can negotiate its own backup while either
+    // direct transport still works. Never wait for a relay to come up.
+    ice_tick(i, (direct || ready) && !(paired_ice(i) && !relay.up));
 }
 static int queue_tcp(Direct *p, const void *b, size_t n) {
     if (!p || !p->ready || n > 2048 || p->end + n + 2 > sizeof p->output) return 0;
@@ -202,14 +229,14 @@ static int queue_tcp(Direct *p, const void *b, size_t n) {
     return 1;
 }
 int connect_tcp_ready(int i) {
-    return i >= 0 && i < npeers && tcp[i] && tcp[i]->step && tcp[i]->ready;
+    return i >= 0 && i < npeers && lan[i] && lan[i]->ready;
 }
 int connect_alternate_ready(int i) {
     return connect_tcp_ready(i) || (host->ice && ice_direct(i));
 }
 int candidate_direct_send(int i, const void *b, size_t n) {
     if (host->ice && ice_direct(i) && ice_send(i,b,n)) return 1;
-    return connect_tcp_ready(i) && queue_tcp(tcp[i], b, n);
+    return queue_tcp(lan[i], b, n);
 }
 int candidate_send(int i, uint8_t *b, size_t n) {
     return queue_tcp(tcp[i], b, n) ? 1 : ice_send(i, b, n);
@@ -218,19 +245,19 @@ int candidate_send(int i, uint8_t *b, size_t n) {
 // paths on other interfaces. Their own liveness checks retire dead lanes.
 void candidate_refresh(void) {
     private_reset(1);
+    ice_rebind();
     if (!relay.up) return;
     for (int i = 0; i < npeers; i++) {
         if (!remote[i].keyed || i == relay.peer) continue;
-        if (tcp[i] && !tcp[i]->ready) release(i);
+        if (tcp[i] && !tcp[i]->ready) release(&tcp[i]);
         start_offers(i);
     }
 }
 void candidate_close(void) {
     private_reset(0);
     for (int i = 0; i < npeers; i++) {
-        release(i);
+        release(&tcp[i]);
         ice_close(i);
-        remote[i].keyed = 0;
-        axis_wipe(remote[i].key, sizeof remote[i].key);
+        axis_wipe(&remote[i], sizeof remote[i]);
     }
 }

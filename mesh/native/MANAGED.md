@@ -83,15 +83,19 @@ Acceptance generates a device identity, checks the administrator pin
 and signed enrollment and saves the roster. Start the tunnel with
 `xtrim mesh --home ./bob connect`. A joined device may still lack a
 verified path. Check actual application traffic.
-`peers` lists signed membership. A live Linux or macOS writer adds
-optional connection information to `peers --json`. To withdraw a member use
+`peers` lists signed membership. Linux, macOS and Windows also show
+live connection information when the service is running. A missing
+sample cannot establish that another member is offline. To withdraw a member use
 `xtrim mesh --home ./alice revoke MEMBER_IP`. Offline members enforce the
 withdrawal only after receiving a newer roster. A disconnected subgroup
 can retain stale permissions.
 
 For relay consent, a member can start its own connection with
 `--share-relay`. Clients discover the offer over an existing authenticated
-tunnel and use the existing member relay. Internet discovery is on by default.
+tunnel and use the existing member relay. When two devices choose different
+volunteers, an introduction can name a volunteer currently reaching both.
+That suggestion cannot displace an active relay flow or an explicit choice.
+Internet discovery is on by default.
 All members need direct or relayed reachability to exchange changes.
 Use one administrator writer at a time. There is no distributed fork
 resolution. `create OUTPUT` also exports the first roster; that copy does not track later revisions.
@@ -191,16 +195,20 @@ only permits a probe. Overlapping LAN addresses do not identify a peer.
 Unsolicited private suggestions remain limited to the local subnet.
 On a host with multiple addresses, IPv4 path replies use the private
 address that received the check when the socket supplies packet info.
-The local address expires with the path proof and is never
-published or saved in the path cache.
+The last verified local and remote addresses remain paired in memory
+for a possible TCP return. Local interface details stay out of the disk cache.
 
 When a direct path is missing, members try LAN broadcast alongside cached
 addresses, paired-member queries and the encrypted address exchange.
 An ordinary member can introduce two verified peers. It coalesces address
 changes and announces at most one changed pair per notice, giving recent
-requests priority. Private observations stay within one verified LAN.
-A new private hint needs a local helper, a target on that subnet and
-the signed service port. No notice grants relay, subnet or exit permissions.
+requests priority. A helper's own private observations stay within one
+verified LAN. Across routed private networks, previously paired peers
+can also exchange their own addresses through a mutual member. The
+request and response use a fresh challenge and the existing end-to-end
+pair key. The helper checks the sender's reported address against its
+live observation. Only the signed service port is probed.
+No notice grants relay, subnet or exit permissions.
 Older peers ignore these optional notices. If both ends move and neither
 has a working hint, a mutual member or an external channel, discovery
 has to wait until one of those becomes available.
@@ -213,24 +221,30 @@ when neither a direct path nor a relay is usable. It discards the record
 on a roster change, timeout or shutdown. The sender's TCP implementation
 still controls retransmission of application data.
 
-Standalone desktop clients also try an authenticated TCP stream when
-both signed primary addresses are RFC 1918 addresses. One end dials
-and the other listens on its exact local address and Mesh port. The
-listener rejects an ambiguous or unlisted source. A private stream
-can carry the normal signed pairing even when UDP has never worked.
-It cannot discover a changed address on its own. A member volunteering
-as a relay retains its tunnel-only listener. A Mac control session and
-mobile packet providers do not open this extra listener.
+Standalone desktop clients race UDP with private TCP over signed or
+previously proved RFC 1918 address pairs. Only exact local addresses
+and the signed service port can listen. A busy port allows a reverse
+dial. Initial pairing still uses the signed exchange. A new source on
+the same LAN can return to an unchanged destination using the existing
+pair key and a fresh three-step proof bound to both IPs. A half-complete
+proof cannot replace a working stream. The device remembers the last
+proved pair across roster edits for the same admission. Revocation
+discards it. A volunteer may dial out but listens only on the tunnel.
+Mac control sessions and mobile providers do not add a TCP listener.
 
-For multiple IPv4 uplinks with packet information, the standalone
-desktop client probes alternative sources on the existing notice cadence.
+For multiple IPv4 uplinks with packet information, desktop and mobile
+hosts probe eligible alternative sources on the existing notice cadence.
 Each path needs its own authenticated round trip. During an overdue
 check, the client can send the same sealed records on a verified second
 path, including at most one recent burst. AXIS discards repeats.
 Rebinding an exit socket invalidates proofs tied to the old ports.
+An already bound auxiliary socket retains its port across a default change.
 Managed Mac sessions keep the controller's interface restrictions.
-Mobile hosts recheck interface addresses on the existing notice timer
-and accept host notifications. This does not request a cellular route.
+The mobile C transport listens for system network changes and checks
+interfaces on the existing notice timer as a fallback. It cannot force
+the OS to bring up a cellular route. A dropped path check can trigger
+copies even if payloads still arrive. Losing only application data while
+all checks succeed need not trigger this mechanism.
 
 ### Constrained UDP paths
 
@@ -324,7 +338,10 @@ export AXIS_HINT_MQTT=203.0.113.1:1883
   Each publication carries the sender's random 16-byte challenge in
   the salt and echoes the peer challenge inside the encrypted payload.
   Without a usable STUN observation a member can still echo the challenge
-  with no address. An older peer that stays silent under these conditions
+  with no address. With exclusively private brokers, a private observer
+  can supply a matching local address and bound port for an on-link
+  recheck. A public broker, mixed broker set or invitation cannot use
+  this private observation. An older peer that stays silent under these conditions
   can still prevent the exchange.
   Accept a hint only after seeing the local challenge echoed. This
   exchange uses a local deadline and tolerates skewed clocks. Only

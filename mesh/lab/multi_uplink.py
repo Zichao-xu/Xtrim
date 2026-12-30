@@ -6,6 +6,14 @@ Append --expect-single for the pre-multipath binary (5c506d0), --lose-check
 for one missed standby probe or --slow for two links above 350 ms RTT.
 Use --exit-move to replace the underlying default twice with an exit selected,
 or --small to limit the standby before cutting the primary.
+Use --loss to lose one primary check while carrying traffic, --rejoin to
+recreate the second NIC at a changed and a reused IP, or --single with
+XTRIM_FLOW_TEST=/path/to/flow-test to use the Linux packet-flow host on B.
+Use --mobile with the same variable for two packet-flow hosts, original
+TCP and simulated bidirectional 20 ms media. Use --download for one file
+transfer on the two native endpoints without reconnecting.
+Use --exit-ice to force host ICE through R while the chosen exit owns
+the remote host's IPv4 route. No secondary uplink is provided in that mode.
 Requires TUN, iproute2, tc netem, nftables and iputils ping.
 """
 import json
@@ -76,12 +84,15 @@ class Wire:
         self.confirmed = {}
         self.sock.bind(("b0", 3))  # ETH_P_ALL sees both directions
         self.sock.setblocking(False)
-        self.tuples = {}
+        self.stats = Counter()
+        self.addresses()
+
+    def addresses(self):
+        self.tuples, self.sent, self.records = {}, {}, OrderedDict()
+        self.confirmed.clear()
         for n, host in SRC.items():
             a, b = socket.inet_aton(host), socket.inet_aton(DST)
             self.tuples[a+b], self.tuples[b+a] = (n, "ab"), (n, "ba")
-        self.sent, self.stats = {}, Counter()
-        self.records = OrderedDict()
 
     def read(self):
         while True:
@@ -99,7 +110,9 @@ class Wire:
             prefix = n+"_"+direction
             self.stats[prefix+"_bytes"] += int.from_bytes(packet[2:4], "big")
             msg = packet[28:]
-            if msg[:4] in (b"AXQ7", b"AXR3"):
+            if direction == "ba" and int.from_bytes(packet[20:22], "big") != 42421:
+                self.stats["b_other_source_port"] += 1
+            if msg[0] == 4 or msg[:4] in (b"AXQ7", b"AXR3"):
                 stamp = next(v for level, kind, v in control
                              if level == socket.SOL_SOCKET and kind == self.timestamp)
                 sec, ns = struct.unpack("=qq" if len(stamp) == 16 else "=ii", stamp)
@@ -108,13 +121,13 @@ class Wire:
                 self.stats[prefix+"_data"] += 1
                 # Only compare sealed prefixes seen at this switch. A copy
                 # dropped upstream is not measurable here. Log totals only.
-                while self.records and next(iter(self.records.values()))[0] + CHECK < now():
+                while self.records and next(iter(self.records.values()))[0] + CHECK < at:
                     self.records.popitem(last=False)
                 key = direction, msg[:32]
                 prior = self.records.pop(key, None)
                 if prior and prior[1] != n:
                     self.stats[prefix+"_copy_bytes"] += int.from_bytes(packet[2:4], "big")
-                self.records[key] = now(), n
+                self.records[key] = at, n
                 if (int.from_bytes(packet[2:4], "big") > 1380 and
                         (int.from_bytes(packet[6:8], "big") & 0x3fff) == 0):
                     self.stats[prefix+"_large"] += 1
@@ -144,6 +157,8 @@ def stop(proc):
 
 def run(binary, mode):
     negative = mode == "--expect-single"
+    if mode == "--three":
+        SRC["t"], GW["t"] = "172.23.44.2", "172.23.43.4"
     if not __debug__ or os.geteuid() or any(
         os.readlink(f"/proc/self/ns/{kind}") == os.readlink(f"/proc/1/ns/{kind}") for kind in ("net", "mnt")
     ):
@@ -173,7 +188,7 @@ def run(binary, mode):
             time.sleep(.02)
 
     def uplink(n):
-        dev = "main0" if n == "r" else "aux0"
+        dev = {"r":"main0", "s":"aux0", "t":"third0"}[n]
         src = SRC[n]
         gw = src[:-1]+"1"
         cmd("ip", "link", "add", dev, "netns", "a", "type", "veth", "peer", "edge", "netns", n)
@@ -185,22 +200,26 @@ def run(binary, mode):
             ip("a", "route", "add", "default", "via", gw, "dev", dev)
         else:
             # Never replace or add a second default route.
-            ip("a", "route", "replace", DST+"/32", "via", gw, "dev", dev, "src", src, "table", "202")
-            ip("a", "rule", "add", "priority", "201", "from", src, "lookup", "202")
-            ip("a", "rule", "add", "priority", "202", "oif", dev, "lookup", "202")
+            table = "202" if n == "s" else "204"
+            ip("a", "route", "replace", DST+"/32", "via", gw, "dev", dev, "src", src, "table", table)
+            ip("a", "rule", "add", "priority", str(int(table)-1), "from", src, "lookup", table)
+            ip("a", "rule", "add", "priority", table, "oif", dev, "lookup", table)
             for selector in (("from", src), ("oif", dev)):
-                assert "dev aux0" in ip("a", "route", "get", DST, *selector)
+                assert "dev "+dev in ip("a", "route", "get", DST, *selector)
 
     def stamps():
         return [int(x) for x in mesh.log("stream").splitlines() if x.isdecimal()]
 
     def confirm_route():
         assert ip("a", "route", "show", "default") == default
-        if mode in ("--exit", "--exit-move"):
+        if mode in ("--exit", "--exit-move", "--exit-ice"):
             assert "dev axis0" in ip("a", "route", "get", DST)
             assert "dev main0" in ip("a","route","get",DST,"oif","main0")
             assert selected == (root/"a/exit-node").read_bytes()
             assert dns == (root/"test.dns").read_bytes()
+        elif mode == "--mobile":
+            dev = default.split(" dev ")[1].split()[0]
+            assert "dev "+dev in ip("a", "route", "get", DST)
         else:
             assert "dev main0" in ip("a", "route", "get", DST)
         assert all(p.poll() is None for p in (a, b, server, stream))
@@ -216,8 +235,11 @@ def run(binary, mode):
         # A random request must have its own answer from B on S. An outbound
         # probe, or an unrelated inbound packet, is not evidence of readiness.
         try:
-            wait(lambda: wire.read()["s_ab_proved"] > before["s_ab_proved"] and
-                 now() - wire.confirmed["s_ab"] < CHECK)
+            def reciprocal():
+                after = wire.read()
+                return all(after[key+"_proved"] > before[key+"_proved"] and
+                           now()-wire.confirmed[key] < CHECK for key in ("s_ab", "s_ba"))
+            wait(reciprocal)
         except TimeoutError:
             if not negative:
                 raise
@@ -226,6 +248,42 @@ def run(binary, mode):
         delta = wire.read()-before
         emit(phase="added", wire=delta, original_tcp_echoes=len(stamps())-mark)
         assert bool(delta["s_ab_proved"]) != negative
+
+    def three_links():
+        uplink("t")
+        # Require both reciprocal proofs before denying two links. In each
+        # round keep the original application stream, even on the way back.
+        for survivor in "str":
+            before = wire.read()
+            for n in routers:
+                gate(n)
+            def warm():
+                counters = wire.read()
+                return all((flowing(n,before) or all(counters[n+d+"_proved"] > before[n+d+"_proved"]
+                            and now()-wire.confirmed[n+d] < NOTICE+CHECK for d in ("_ab","_ba")))
+                           for n in routers)
+            wait(warm)
+            blocked = [n for n in routers if n != survivor]
+            for n in blocked:
+                gate(n, "add rule ip lab gate counter drop\n")
+            cut = time.monotonic_ns()
+            before, mark = wire.read(), len(stamps())
+            # Prove both gates independently of the scheduler. It may
+            # already be sending all its payload on the surviving link.
+            cmd(*inside("a",sys.executable,"-c", """
+import socket, sys
+for source in sys.argv[2:]:
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe:
+        probe.bind((source,0))
+        probe.sendto(b'lab gate check',(sys.argv[1],42421))
+""",DST,*(SRC[n] for n in blocked)))
+            wait(lambda: len(stamps()) >= mark+8 and flowing(survivor,before)
+                 and all(dropped(n)>0 for n in blocked))
+            ts = [t for t in stamps()[mark:] if t >= cut]
+            assert len(ts) >= 8
+            confirm_route()
+            emit(phase="only-"+survivor, first_echo_ms=(ts[0]-cut)/1e6,
+                 original_tcp_echoes=len(ts), wire=wire.read()-before)
 
     def failover():
         # Keep S data-only during the cut, shorter than the existing proof
@@ -251,14 +309,59 @@ def run(binary, mode):
         # Verify the original link is actually usable before removing S.
         wait(lambda: sp.run(inside("a", "ping", "-n", "-I", "main0", "-c1", "-W1", DST),
                             stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=3).returncode == 0)
-        ip("a", "link", "del", "aux0")
-        for pref in ("201", "202"):
-            ip("a", "rule", "del", "priority", pref)
+        remove_aux()
         before, mark = wire.read(), len(stamps())
         wait(lambda: len(stamps()) >= mark+5 and flowing("r", before))
         confirm_route()
         emit(phase="returned", wire=wire.read()-before)
         add_aux()
+
+    def remove_aux():
+        ip("a", "link", "del", "aux0")
+        for pref in ("201", "202"):
+            ip("a", "rule", "del", "priority", pref)
+
+    def rejoin():
+        original = SRC["s"]
+        for address in ("172.23.42.3", original):
+            remove_aux()
+            mark = len(stamps())
+            wait(lambda: len(stamps()) >= mark+5)
+            ip("b", "route", "del", SRC["s"]+"/32")
+            SRC["s"] = address
+            ip("b", "route", "add", address+"/32", "via", GW["s"])
+            wire.read()
+            wire.addresses()
+            emit(phase="rejoin", reused=address == original)
+            add_aux()
+            failover()
+
+    def primary_loss():
+        # Lose one A -> B reachability check, never block primary payloads.
+        # The same sealed record must traverse both paths before any switch.
+        def moves():
+            return sum(mesh.log(n).count("verified alternate uplink active") for n in "ab")
+
+        watch(NOTICE)
+        initial, before, mark = moves(), wire.read(), len(stamps())
+        gate("r", f"add rule ip lab gate ip saddr {SRC['r']} ip daddr {DST} "
+             "udp dport 42421 udp length 44 @th,64,32 0x41585033 counter drop\n")
+        try:
+            wait(lambda: dropped("r") > 0, NOTICE+CHECK)
+            lost = dropped("r")
+        finally:
+            gate("r")
+        assert lost == 1, lost
+        watch(CHECK)
+        burst = wire.read()-before
+        before = wire.read()
+        watch(NOTICE)
+        settled = wire.read()-before
+        emit(phase="primary-loss", dropped=lost, burst=burst, settled=settled,
+             original_tcp_echoes=len(stamps())-mark, switches=moves()-initial)
+        assert burst["s_ab_copy_bytes"] > 0 and burst["r_ab_data"] > burst["s_ab_data"]
+        assert not settled["s_ab_copy_bytes"] and not settled["r_ab_copy_bytes"]
+        assert moves() == initial and len(stamps()) >= mark+5
 
     def watch(seconds):
         until = now()+seconds
@@ -290,6 +393,77 @@ def run(binary, mode):
         emit(phase="lost-check", dropped=lost, since_previous_proof_s=round(elapsed, 3),
              refreshed=wire.confirmed["s_ab"] > last, wire=wire.read()-before)
 
+    def exit_traffic():
+        for i, node in enumerate("ab"):
+            cmd(*inside(node, "ping", "-n", "-c2", "-W1", "-I", pair[i], pair[1-i]))
+        cmd(*inside("a", sys.executable, "-B", "-c", r"""
+import os, socket, sys
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    s.settimeout(3)
+    s.connect((sys.argv[1], 53))
+    q = os.urandom(2) + bytes.fromhex("010000010000000000000000020001")
+    s.send(q)
+    r = s.recv(512)
+    assert r[:8] == q[:2]+bytes.fromhex("818000010001") and r[12:17] == q[12:]
+""", pair[1]))
+        confirm_route()
+
+    def exit_ice_gate(ice):
+        # A and B have one physical address apiece. Count actual AXIS data
+        # separately from STUN, ICE keepalives and fixed-port reachability.
+        rules = []
+        if ice:
+            rules += ["udp sport 42421 counter drop", "udp dport 42421 counter drop"]
+        ports = "1024-65535" if ice else "42421"
+        allowed = f"udp sport {ports} udp dport {ports}"
+        for src, dst in ((SRC["r"], DST), (DST, SRC["r"])):
+            rules.append(f"ip saddr {src} ip daddr {dst} {allowed} @th,64,8 4 counter accept")
+        rules += [allowed+" counter accept", "counter drop"]
+        gate("r", "".join("add rule ip lab gate "+rule+"\n" for rule in rules))
+
+    def count_rules(n, table, chain):
+        data = json.loads(cmd(*inside(n, "nft", "-j", "list", "chain", "ip", table, chain)))
+        return [field["counter"]["packets"] for row in data["nftables"]
+                for field in row.get("rule", {}).get("expr", []) if "counter" in field]
+
+    def check_exit_ice():
+        def direct():
+            return all(any(peer["ip"] == pair[1-i] and peer.get("path") == "direct"
+                           for peer in mesh.members(n)) for i, n in enumerate("ab"))
+
+        def check(phase, ice=False):
+            mark = len(stamps())
+            # Outlast the old UDP path proof. No new connection is opened.
+            watch(CHECK+NOTICE)
+            wait(lambda: len(stamps()) >= mark+10 and direct())
+            exit_traffic()
+            assert direct()
+            values = count_rules("r", "lab", "gate")
+            assert len(values) == (6 if ice else 4), values
+            ab, ba, control, other = values[-4:]
+            blocked = sum(values[:2]) if ice else 0
+            loops = {n: sum(count_rules(n, "outer_check", chain)[0] for chain in ("rx", "tx"))
+                     for n in "ab"}
+            emit(phase=phase, forwarded_data_ab=ab, forwarded_data_ba=ba, control=control,
+                 blocked_fixed=blocked, blocked_other=other, outer_on_axis0=loops,
+                 original_tcp_echoes=len(stamps())-mark, dns_reply=True, member_path="direct")
+            assert ab and ba and not any(loops.values())
+            if ice:
+                assert blocked and all("ICE received ciphertext host to " in mesh.log(n) for n in "ab")
+
+        check("fixed-before-ice")
+        # The initial fixed-only policy forbade early ICE selection. Require
+        # both peers to select their host path with the exit already installed.
+        starts = {n: len(mesh.log(n)) for n in "ab"}
+        gate("r", "add rule ip lab gate udp sport 1024-65535 udp dport 1024-65535 accept\n"
+                  "add rule ip lab gate drop\n")
+        wait(lambda: all("ICE selected " in mesh.log(n)[starts[n]:] for n in "ab"), 2*LEASE)
+        confirm_route()
+        exit_ice_gate(True)
+        check("ice-only", True)
+        exit_ice_gate(False)
+        check("fixed-after-ice")
+
     def move_exit():
         nonlocal default
         # A bound packet must still be able to reach B through R when S
@@ -315,19 +489,7 @@ def run(binary, mode):
                 cut = len(stamps())
                 before = wire.read()
                 wait(lambda: len(stamps()) >= cut+5 and flowing(new, before))
-                for i, node in enumerate("ab"):
-                    cmd(*inside(node, "ping", "-n", "-c2", "-W1", "-I", pair[i], pair[1-i]))
-                cmd(*inside("a", sys.executable, "-B", "-c", r"""
-import os, socket, sys
-with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-    s.settimeout(3)
-    s.connect((sys.argv[1], 53))
-    q = os.urandom(2) + bytes.fromhex("010000010000000000000000020001")
-    s.send(q)
-    r = s.recv(512)
-    assert r[:8] == q[:2]+bytes.fromhex("818000010001") and r[12:17] == q[12:]
-""", pair[1]))
-                confirm_route()
+                exit_traffic()
                 emit(phase="exit-move", physical=dev, dns_reply=True,
                      first_confirmed_echo_ms=(stamps()[cut]-start)/1e6,
                      original_tcp_echoes=len(stamps())-mark, wire=wire.read()-before)
@@ -389,6 +551,174 @@ else:
                 assert dropped("s") > 0, "no oversize UDP packet hit the limit"
         gate("r")
 
+    def mobile():
+        # 160-byte numbered frames at 20 ms intervals, sent independently in
+        # both directions. This simulates media cadence, not a voice call.
+        nonlocal default
+        worker = """
+import os, select, socket, struct, sys, time
+local, remote, go, done = sys.argv[1:]
+peer = (remote, 28002)
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    s.bind((local, 28002))
+    print("ready", flush=True)
+    while not os.path.exists(go):
+        time.sleep(.01)
+    due, seq, drain = time.monotonic(), 0, None
+    while True:
+        t = time.monotonic()
+        if drain is None and os.path.exists(done):
+            drain = t + 1
+        if drain is not None and t >= drain:
+            break
+        if drain is None and t >= due:
+            s.sendto(struct.pack("!I", seq)*40, peer)
+            print("tx", seq, time.monotonic_ns(), flush=True)
+            seq += 1
+            due = max(due+.02, t)  # never replay a long backlog of scheduled frames
+        if select.select([s], [], [], max(0, (drain or due)-time.monotonic()))[0]:
+            data, source = s.recvfrom(2048)
+            stamp = time.monotonic_ns()
+            assert source == peer and len(data) == 160 and data == data[:4]*40
+            print("rx", int.from_bytes(data[:4], "big"), stamp, flush=True)
+"""
+        go, done = root/"go", root/"done"
+        tasks = {n: launch(n, n+"-media.log", sys.executable, "-B", "-c", worker,
+                           pair[i], pair[1-i], go, done) for i, n in enumerate("ab")}
+        wait(lambda: all("ready" in mesh.log(n+"-media") for n in tasks))
+
+        def events(n, kind):
+            return [(int(row[1]), int(row[2])) for row in
+                    (line.split() for line in mesh.log(n+"-media").splitlines())
+                    if len(row) == 3 and row[0] == kind]
+
+        def media_stage(label, route, before, start):
+            mark = len(stamps())
+
+            def fresh():
+                assert all(t.poll() is None for t in tasks.values())
+                if not flowing(route, before) or len(stamps()) < mark+3:
+                    return False
+                for src, dst in ("ab", "ba"):
+                    sent = {q for q, t in events(src, "tx") if t >= start}
+                    if len(sent.intersection(q for q, _ in events(dst, "rx"))) < 10:
+                        return False
+                return True
+
+            wait(fresh)
+            confirm_route()
+            emit(phase=label, transport="flow-test", original_tcp_echoes=len(stamps())-mark,
+                 wire=wire.read()-before)
+
+        go.touch()
+        media_stage("mobile-main", "r", wire.read(), time.monotonic_ns())
+        uplink("s")
+        watch(1)
+        for route, dev in (("s", "aux0"), ("r", "main0")):
+            before = wire.read()
+            if route == "r":
+                ip("a", "link", "set", "main0", "up")
+                ip("a", "addr", "add", SRC["r"]+"/24", "dev", "main0")
+            gateway = SRC[route][:-1]+"1"
+            ip("a", "route", "replace", "default", "via", gateway, "dev", dev)
+            if route == "s":
+                ip("a", "addr", "del", SRC["r"]+"/24", "dev", "main0")
+                ip("a", "link", "set", "main0", "down")
+            else:
+                remove_aux()
+            start = time.monotonic_ns()
+            default = ip("a", "route", "show", "default")
+            assert f"via {gateway} dev {dev}" in default and len(default.splitlines()) == 1
+            media_stage("mobile-"+dev, route, before, start)
+            watch(1)
+        done.touch()
+        for p in tasks.values():
+            assert p.wait(timeout=4) == 0
+        for src, dst in ("ab", "ba"):
+            tx, rx = events(src, "tx"), events(dst, "rx")
+            sent, received = {q for q, _ in tx}, {q for q, _ in rx}
+            assert received and received <= sent and len(sent) == len(tx)
+            gaps = [v-t for (_, t), (_, v) in zip(rx, rx[1:])]
+            emit(simulated_udp=src+dst, cadence_ms=20, sent=len(tx), received=len(received),
+                 lost=len(sent-received), duplicates=len(rx)-len(received),
+                 max_gap_ms=max(gaps)/1e6, payload_bytes=160*len(received))
+            assert len(received) == len(rx), "duplicate delivery to the application"
+
+    def download():
+        # Pace the sender so both transitions occur during one file. These
+        # sizes control test duration only, not the application's rate.
+        import filecmp
+        source, target = root/"source.bin", root/"download.bin"
+        block = 65536
+        with source.open("wb") as f:
+            for _ in range(256):
+                f.write(os.urandom(block))
+        worker = """
+import socket, sys, time
+role, ip, filename, block = sys.argv[1:]
+address = ip, 28003
+with socket.socket() as s:
+    s.settimeout(30)
+    if role == "serve":
+        s.bind(address)
+        s.listen(1)
+        print("ready", flush=True)
+        peer, _ = s.accept()
+        s.close()
+        with peer, open(filename, "rb") as f:
+            peer.settimeout(15)
+            while data := f.read(int(block)):
+                peer.sendall(data)
+                print(f.tell(), flush=True)
+                time.sleep(.05)
+    else:
+        s.connect(address)
+        with open(filename, "wb") as f, s.makefile("rb") as stream:
+            while data := stream.read(int(block)):
+                f.write(data)
+                print(f.tell(), time.monotonic_ns(), flush=True)
+"""
+        sender = launch("b", "send.log", sys.executable, "-B", "-c", worker, "serve", pair[1], source, str(block))
+        wait(lambda: "ready" in mesh.log("send"))
+        receiver = launch("a", "receive.log", sys.executable, "-B", "-c", worker, "get", pair[1], target, str(block))
+
+        def positions():
+            return [tuple(map(int, line.split())) for line in mesh.log("receive").splitlines()
+                    if re.fullmatch(r"\d+ \d+", line)]
+
+        def progress(phase, route):
+            mark, before = len(stamps()), wire.read()
+            # Exclude any data already in flight, including one partially
+            # queued block. Read at least two more sent after this cut.
+            sent = max([0]+[int(x) for x in mesh.log("send").splitlines() if x.isdecimal()])
+
+            def advanced():
+                assert sender.poll() is None and receiver.poll() is None, "file ended before both handoffs"
+                rows = positions()
+                return flowing(route, before) and rows and rows[-1][0] >= sent+3*block and len(stamps()) >= mark+5
+            wait(advanced)
+            confirm_route()
+            emit(phase=phase, queued_before=sent, received=positions()[-1][0], wire=wire.read()-before)
+
+        progress("download-main", "r")
+        gate("r", "add rule ip lab gate counter drop\n")
+        progress("download-aux", "s")
+        assert dropped("r") > 0
+        watch(1)
+        gate("r")
+        remove_aux()
+        progress("download-return", "r")
+        def finished():
+            wire.read()
+            return sender.poll() is not None and receiver.poll() is not None
+        wait(finished, 2*LEASE)
+        assert sender.returncode == receiver.returncode == 0
+        rows = positions()
+        assert target.stat().st_size == source.stat().st_size and filecmp.cmp(source, target, shallow=False)
+        assert rows[-1][0] == target.stat().st_size
+        emit(phase="download-complete", connections=1, bytes=rows[-1][0], identical=True,
+             max_block_gap_ms=max(v-t for (_, t), (_, v) in zip(rows, rows[1:]))/1e6)
+
     def slow():
         # Apply one-way delay on each router *after* admission. Each round
         # trip crosses one delayed egress. Neither path should lose packets.
@@ -418,12 +748,13 @@ else:
 
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        for n in "abrs":
+        routers = "r" if mode == "--exit-ice" else "rst" if mode == "--three" else "rs"
+        for n in "ab"+routers:
             cmd("ip", "netns", "add", n)
             stack.callback(cmd, "ip", "netns", "del", n)
             (root/(n+"-run")).mkdir()
             ip(n, "link", "set", "lo", "up")
-            if n in "rs":
+            if n in routers:
                 cmd(*inside(n, "sysctl", "-qw", "net.ipv4.ip_forward=1"))
                 cmd(*inside(n, "nft", "add", "table", "ip", "lab"))
                 cmd(*inside(n, "nft", "add", "chain", "ip", "lab", "gate",
@@ -436,9 +767,10 @@ else:
                 ip(n, "addr", "add", (DST if n == "b" else GW[n])+"/24", "dev", "field0")
         cmd(*inside("a", "sysctl", "-qw", "net.ipv4.conf.all.rp_filter=0", "net.ipv4.conf.default.rp_filter=0"))
         # Keep the first uplink preferable while both are available.
-        cmd(*inside("s", "tc", "qdisc", "add", "dev", "field0", "root", "netem", "delay", "10ms"))
+        if "s" in routers:
+            cmd(*inside("s", "tc", "qdisc", "add", "dev", "field0", "root", "netem", "delay", "10ms"))
         uplink("r")
-        for n in "rs":
+        for n in routers:
             ip("b", "route", "add", SRC[n]+"/32", "via", GW[n])
         ip("b", "route", "add", "default", "via", GW["r"])
         default = ip("a", "route", "show", "default")
@@ -449,7 +781,25 @@ else:
         wait(lambda: "Signed peer routes ready" in mesh.log("b"))
         a = mesh.enroll("a", "b")
         pair = [mesh.address(n) for n in "ab"]
-        if mode in ("--exit", "--exit-move"):
+        if mode in ("--single", "--mobile"):
+            # Only enrollment used the CLI. Reuse each enrolled test home in
+            # the real PacketFlow adapter with Linux TUN standing in for OS I/O.
+            flow = Path(os.environ["XTRIM_FLOW_TEST"]).resolve(strict=True)
+
+            def replace(n, proc, index):
+                stop(proc)
+                p = launch(n, n+".log", "sh", "-ec", 'exec "$1" "$2" </dev/null',
+                           "flow", flow, root/n)
+                wait(lambda: "routes "+pair[index] in mesh.log(n))
+                ip(n, "addr", "add", pair[index]+"/32", "dev", "flow0")
+                ip(n, "link", "set", "flow0", "mtu", "1420", "up")
+                ip(n, "route", "add", pair[1-index]+"/32", "dev", "flow0")
+                return p
+
+            b = replace("b", b, 1)
+            if mode == "--mobile":
+                a = replace("a", a, 0)
+        if mode in ("--exit", "--exit-move", "--exit-ice"):
             from exit_routes import resolver_tools, start_exit_dns
             os.environ.update(PATH=str(resolver_tools(root))+os.pathsep+os.environ["PATH"],
                               AXIS_TEST_DNS=str(root/"test.dns"))
@@ -459,7 +809,23 @@ else:
             wait(lambda: any(r["exit"] and r["ip"]==pair[1] for r in mesh.members("a")))
             stop(a)
             mesh.run("a","exit",pair[1])
-            a = mesh.tunnel("a","connect")
+            options = ()
+            if mode == "--exit-ice":
+                stop(b)
+                # Monitor both ends for an outer UDP packet escaping into
+                # the inner interface. Member addresses and exit DNS differ.
+                for n in "ab":
+                    rules = ["add table ip outer_check"]
+                    for chain, hook, iface in (("rx", "prerouting", "iifname"), ("tx", "output", "oifname")):
+                        rules += [f"add chain ip outer_check {chain} {{ type filter hook {hook} priority raw; }}",
+                                  f'add rule ip outer_check {chain} {iface} "axis0" '
+                                  f'ip daddr {{ {SRC["r"]}, {DST} }} ip protocol udp counter']
+                    cmd(*inside(n, "nft", "-f", "-"), data="\n".join(rules)+"\n")
+                exit_ice_gate(False)
+                options = ("--ice-net", "172.23.0.0/16")
+                b = mesh.tunnel("b", "connect", *options)
+                wait(lambda: "Signed peer routes ready" in mesh.log("b"))
+            a = mesh.tunnel("a","connect", *options)
             wait(lambda: "Routing IPv4 and system DNS via "+pair[1] in mesh.log("a"))
             selected = (root/"a/exit-node").read_bytes()
             dns = (root/"test.dns").read_bytes()
@@ -476,7 +842,8 @@ else:
         emit(phase="single", wire=wire.read())
         if mode == "--small":
             gate("s", "add rule ip lab gate ip protocol udp ip length > 1380 counter drop\n")
-        add_aux()
+        if mode not in ("--mobile", "--exit-ice"):
+            add_aux()
         if negative:
             emit(baseline="no completed secondary proof, primary TCP still active")
             return
@@ -484,14 +851,29 @@ else:
         if mode == "--lose-check":
             lose_check()
 
-        if mode == "--slow":
+        if mode == "--mobile":
+            mobile()
+        elif mode == "--three":
+            three_links()
+        elif mode == "--download":
+            download()
+        elif mode == "--loss":
+            primary_loss()
+        elif mode == "--rejoin":
+            rejoin()
+        elif mode == "--slow":
             slow()
+        elif mode == "--exit-ice":
+            check_exit_ice()
         elif mode == "--exit-move":
             move_exit()
         elif mode == "--small":
             small()
         else:
             failover()
+        if mode == "--single":
+            stats = wire.read()
+            assert stats["s_ba_proved"] and not stats["b_other_source_port"], stats
         losses = {}
         for n, p in pings.items():
             p.send_signal(signal.SIGINT)
@@ -508,6 +890,7 @@ else:
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--expect-single"], ["--lose-check"], ["--slow"], ["--exit"],
-                                                   ["--exit-move"], ["--small"]):
+                                                   ["--exit-move"], ["--small"], ["--loss"], ["--rejoin"], ["--single"],
+                                                   ["--mobile"], ["--download"], ["--exit-ice"], ["--three"]):
         raise SystemExit(__doc__)
     run(Path(sys.argv[1]).resolve(strict=True), sys.argv[2] if len(sys.argv) > 2 else "")

@@ -77,6 +77,13 @@ static inline const char *path_label(int kind) {
         default: return "unknown";
     }
 }
+static inline const char *connection_label(int path, int local_network, int json) {
+    if (path == PATH_DIRECT) return json ? "connected" : "Connected (direct)";
+    if (path == PATH_RELAY) return json ? "connected" : "Connected (relay)";
+    if (!local_network) return json ? "no-uplink" : "No local network";
+    if (local_network > 0) return json ? "searching" : "Searching";
+    return json ? "unknown" : "Unknown";
+}
 void member_heard(int i);
 void member_moved(int i, int f);
 void member_notice(int i, size_t bytes);
@@ -88,6 +95,7 @@ int tunnel_socket(const char *device, int kind);
 #endif
 int retained(const Policy *, int, const Policy *);
 void volunteer(int);
+void shared_volunteer(int helper, int other);
 void paired_offer(int, const void *, size_t);
 void reset_controls(const Policy *next);
 void remap_links(const Policy *, const Policy *, int);

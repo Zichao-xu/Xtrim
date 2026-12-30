@@ -99,15 +99,15 @@ static void roster(const Policy *p, const SigningKey *k, int json, const char *e
     hex(key, id, 32);
     axis_sha3(digest, p->admin, sizeof p->admin);
     hex(network, digest, 32);
-#if !defined(AXIS_PACKET_FLOW) && !defined(_WIN32)
+#ifndef AXIS_PACKET_FLOW
     LiveStatus live;
-    int available = json && read_live(&live, digest, p);
+    int available = read_live(&live, digest, p);
 #endif
     if (json)
         printf("{\"format\":7,\"network\":\"%s\",\"admin\":%s,\"exit\":\"%s\",\"members\":[", network,
                admin ? "true" : "false", exit);
     else
-        puts("Signed members (availability not checked)");
+        puts("Signed members (IP  identity  name  role  subnet  member ID  connection)");
     for (int i = 0; i < p->count; i++) {
         const Card *c = p->nodes + i;
         const MemberInfo *m = p->info + i;
@@ -117,19 +117,23 @@ static void roster(const Policy *p, const SigningKey *k, int json, const char *e
             printf("%s{\"id\":\"%s\",\"ip\":\"%s\",\"name\":\"%s\",\"self\":%s,\"exit\":%s,\"subnet\":\"%s\",\"subnetLocal\":%s",
                    i ? "," : "", c->key, c->ip, m->name, self ? "true" : "false", exit_ok ? "true" : "false", m->subnet,
                    local_subnet(m->subnet) ? "true" : "false");
-#if !defined(AXIS_PACKET_FLOW) && !defined(_WIN32)
+#ifndef AXIS_PACKET_FLOW
             if (available && !self) {
                 int path = live.path[i];
-                const char *state = path == PATH_DIRECT || path == PATH_RELAY ? "connected" :
-                    !live.local_network ? "no-uplink" : live.local_network > 0 ? "searching" : "unknown";
-                printf(",\"path\":\"%s\",\"connection\":\"%s\"", path_label(path), state);
+                printf(",\"path\":\"%s\",\"connection\":\"%s\"", path_label(path),
+                       connection_label(path, live.local_network, 1));
                 if (exit_ok && !strcmp(live.selected, c->key) && (!strcmp(exit, c->key) || !strcmp(exit, c->ip)))
                     printf(",\"internet\":\"%s\"", internet_label(live.internet));
             }
 #endif
             putchar('}');
-        } else
-            printf("%s  %s  %s  %s  %s  %s\n", c->ip, self ? "self" : "peer", m->name, m->role, m->subnet, c->key);
+        } else {
+            const char *state = self ? "This device" : "Unknown";
+#ifndef AXIS_PACKET_FLOW
+            if (available && !self) state = connection_label(live.path[i], live.local_network, 0);
+#endif
+            printf("%s  %s  %s  %s  %s  %s  %s\n", c->ip, self ? "self" : "peer", m->name, m->role, m->subnet, c->key, state);
+        }
     }
     if (json) {
 #if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)

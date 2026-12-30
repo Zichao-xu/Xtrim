@@ -4,6 +4,23 @@
 // for an arbitrary Internet address would therefore select our own tunnel.
 // Observe the underlying default route, on the same loop as path discovery.
 #pragma once
+#if defined(AXIS_PACKET_FLOW) && defined(__APPLE__)
+#include <notify.h>
+#include <notify_keys.h>
+static int config_token;
+int watch_network(void) {
+    int fd = -1;
+    return notify_register_file_descriptor(kNotifySCNetworkChange, &fd, 0, &config_token)
+           == NOTIFY_STATUS_OK ? fd : -1;
+}
+void network_event(int fd) {
+    int tokens[WINDOW];
+    if (read(fd,tokens,sizeof tokens) > 0) connect_network_changed();
+}
+void unwatch_network(int fd) {
+    if (fd >= 0) notify_cancel(config_token); // closes its descriptor too
+}
+#else
 #ifdef _WIN32
 static HANDLE route_notice, address_notice;
 static int wake[2] = {-1, -1};
@@ -72,6 +89,7 @@ static int changed(const char *buf, int size) {
 }
 #else
 #include <net/route.h>
+#ifndef AXIS_PACKET_FLOW
 static unsigned default_link(void) {
     FILE *routes = fopen("/proc/net/route", "r");
     if (!routes) return 0;
@@ -96,6 +114,7 @@ static unsigned default_link(void) {
     fclose(routes);
     return link;
 }
+#endif
 int watch_network(void) {
     struct sockaddr_nl addr = {
         .nl_family = AF_NETLINK,
@@ -137,6 +156,7 @@ void network_event(int fd) {
         refresh |= changed(buf.data, n);
     }
     if (!refresh) return;
+#ifndef AXIS_PACKET_FLOW
     if (options.selected) {
         unsigned link = default_link();
         // Do not unbind first: no usable route during handoff is normal.
@@ -145,5 +165,7 @@ void network_event(int fd) {
             filter_rebind();
         }
     }
+#endif
     connect_network_changed();
 }
+#endif

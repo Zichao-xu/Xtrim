@@ -24,9 +24,16 @@ if [[ $(uname -s) == Linux ]]; then
   lab python3 mesh/lab/three.py "$client/xtrim" --managed
   lab python3 mesh/lab/three.py "$client/xtrim" --private-routes
   lab python3 mesh/lab/three.py "$client/xtrim" --private-intro
+  lab python3 mesh/lab/discovery.py "$client/xtrim" only-service routed-member
   lab python3 mesh/lab/private_fallback.py "$client/xtrim" --stress 46
+  lab python3 mesh/lab/private_fallback.py "$client/xtrim" --shuffle 46
+  lab python3 mesh/lab/private_fallback.py "$client/xtrim" --tcp-roam
   lab python3 mesh/lab/private_fallback.py "$client/xtrim" --ice
+  lab python3 mesh/lab/relay_legs.py "$client/xtrim" --two-relays
+  lab python3 mesh/lab/private_mapping.py "$client/xtrim"
   lab python3 mesh/lab/multi_uplink.py "$client/xtrim"
+  lab python3 mesh/lab/multi_uplink.py "$client/xtrim" --loss
+  lab python3 mesh/lab/multi_uplink.py "$client/xtrim" --exit-ice
   lab python3 mesh/lab/path_service.py "$client/xtrim" --mtu
   lab python3 mesh/lab/path_service.py "$client/xtrim" --recovery
   lab python3 mesh/lab/wan.py "$client/xtrim" --invite-private

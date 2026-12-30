@@ -17,6 +17,10 @@ static int uplink_count;
 static int local_network = -1;
 int connect_local_network(void) { return local_network; }
 static Standby *alternatives[SLOTS];
+// Scan the slots actually used by this peer, not every possible interface
+// for every packet. A removed address leaves a reusable slot.
+static unsigned occupied[SLOTS];
+enum { ACTIVE_INTERVAL = INTERVAL/2 }; // two active checks per ordinary interval
 
 // The only records eligible for a second path are already sealed data on
 // a live connection. Keep at most one existing burst between path proofs.
@@ -65,6 +69,7 @@ static void forget_uplinks(int closing) {
     for (int i=0; i<npeers; i++) {
         free(alternatives[i]);
         alternatives[i] = NULL;
+        occupied[i] = 0;
         free(recent[i]);
         recent[i] = NULL;
     }
@@ -81,8 +86,8 @@ static int local_source(struct in_addr local, unsigned link) {
     return 0;
 }
 static int same_route(Addr *a, Addr *b) {
-    return equal(a,b) && a->local.s_addr == b->local.s_addr &&
-           a->link == b->link && a->auxiliary == b->auxiliary;
+    return equal(a,b) && (!host->uplinks || (a->local.s_addr == b->local.s_addr &&
+           a->link == b->link && a->auxiliary == b->auxiliary));
 }
 static int scan_uplinks(void) {
     struct ifaddrs *list;
@@ -136,7 +141,7 @@ static int scan_uplinks(void) {
             p->endpoint.auxiliary = 0;
             p->endpoint.link = p->endpoint.local.s_addr = 0;
         }
-        for (int j=0; alternatives[i] && j<ALTERNATES; j++) {
+        for (unsigned j=0; j<occupied[i]; j++) {
             Standby *s = alternatives[i]+j;
             if (s->addr.link && ((rebound && !s->addr.auxiliary) ||
                 !local_source(s->addr.local,s->addr.link))) *s = (Standby){0};
@@ -150,25 +155,38 @@ static int usable_standby(const Standby *s) {
 static Standby *standby_slot(int i, Addr *a) {
     if (!alternatives[i] && !(alternatives[i] = calloc(ALTERNATES, sizeof(Standby)))) return NULL;
     Standby *slot = NULL;
-    for (int j=0; j<ALTERNATES; j++) {
+    for (unsigned j=0; j<occupied[i]; j++) {
         Standby *s = alternatives[i]+j;
         if (same_route(&s->addr, a)) return s;
-        if (!slot && (!s->addr.link || now >= s->used + LEASE)) slot = s;
+        if (!slot && (!s->addr.sa.sa_family || now >= s->used + LEASE)) slot = s;
     }
+    if (!slot && occupied[i] < ALTERNATES) slot = alternatives[i]+occupied[i]++;
     if (slot) *slot = (Standby){.addr=*a, .used=now};
     return slot;
 }
 static void check_standby(int i, Standby *s) {
     if (now < s->next) return;
     // A lost warm check gets another chance within the proof lifetime.
-    s->next = now + (usable_standby(s) ? INTERVAL : s->cursor >= BACKOFF_AFTER ? LEASE : DEADLINE);
+    // Link-up can precede the route or the source rule. Use the ordinary
+    // probe cadence through the first check window, retaining every nonce.
+    s->next = now + (usable_standby(s) || s->cursor < DEADLINE/INTERVAL ? INTERVAL :
+                     s->cursor >= BACKOFF_AFTER ? LEASE : DEADLINE);
     Challenge *check = &s->checks[s->cursor++ % (DEADLINE/INTERVAL)];
     randombytes(check->nonce, sizeof check->nonce);
     check->sent = now;
     tagged_probe(i, 0, &s->addr, check->nonce, 1);
 }
 static void offered_uplink(int i, Path *p, Addr *a, const uint8_t *nonce) {
-    if (!host->uplinks || inner_address(a) || !a->link || !local_source(a->local,a->link)) return;
+    if (inner_address(a)) return;
+    if (host->uplinks) {
+        if (!a->link || !local_source(a->local,a->link)) return;
+    } else {
+        // The OS owns our only uplink. An authenticated peer may have more
+        // than one address. Reply and prove its return path exclusively on
+        // the existing socket, without a bind, interface override or new fd.
+        if (a->link || a->auxiliary || udp[0] < 0) return;
+        a->local.s_addr = 0;
+    }
     if (same_route(a,&p->endpoint)) {
         answer(i,0,p,a,nonce);
         return;
@@ -177,13 +195,16 @@ static void offered_uplink(int i, Path *p, Addr *a, const uint8_t *nonce) {
     if (!s || now < s->answered) return;
     s->answered = now + INTERVAL;
     s->used = now;
-    answer(i,0,p,a,nonce);
+    // This tuple already has its own per-interval bound. A different
+    // NIC must not spend its response while an address is being replaced.
+    send_answer(i,0,a,nonce);
     // An authenticated request proves identity, not the return route.
     check_standby(i,s);
 }
 static void maintain_uplinks(int i, Path *p, int moved) {
-    if (!host->uplinks || !uplink_count || !pktinfo) return;
-    if (uplink_count > 1 && p->endpoint.sa.sa_family == AF_INET && now < p->expires &&
+    // Rebuild the local cross-product on changes and probe ticks only.
+    if (host->uplinks && pktinfo && uplink_count > 1 && (moved || !occupied[i] || now >= p->probe) &&
+        p->endpoint.sa.sa_family == AF_INET && now < p->expires &&
         (p->proved || p->misses)) {
         for (int k=0; k<uplink_count; k++) {
             Local u = uplinks[k];
@@ -198,14 +219,14 @@ static void maintain_uplinks(int i, Path *p, int moved) {
             if (s) s->used = now;
         }
     }
-    for (int j=0; alternatives[i] && j<ALTERNATES; j++) {
+    for (unsigned j=0; j<occupied[i]; j++) {
         Standby *s = alternatives[i]+j;
-        if (!s->addr.link) continue;
+        if (!s->addr.sa.sa_family) continue;
         if (same_route(&s->addr,&p->endpoint) || now >= s->used+LEASE) {
             *s = (Standby){0};
             continue;
         }
-        if (moved && !usable_standby(s)) s->next = 0;
+        if (moved && !usable_standby(s) && s->next > now+INTERVAL) s->next = s->cursor = 0;
         check_standby(i,s);
         if (usable_standby(s) && size_retry(&s->wire))
             size_test(i,0,&s->addr,&s->wire,s->wire.trial,s->rtt);
@@ -213,16 +234,24 @@ static void maintain_uplinks(int i, Path *p, int moved) {
 }
 static Standby *best_standby(int i) {
     Standby *best = NULL;
-    for (int j=0; alternatives[i] && j<ALTERNATES; j++) {
+    for (unsigned j=0; j<occupied[i]; j++) {
         Standby *s = alternatives[i]+j;
-        if (usable_standby(s) && (!best || s->rtt < best->rtt)) best = s;
+        if (!usable_standby(s)) continue;
+        // A remote interface may just have reappeared at a new address.
+        // Prefer a fresh proof when the estimates differ by less than one
+        // check interval. An older, slightly faster address may be gone.
+        if (!best || s->rtt + ACTIVE_INTERVAL < best->rtt ||
+            (s->rtt < best->rtt + ACTIVE_INTERVAL && s->proved > best->proved)) best = s;
     }
     return best;
 }
-static int overdue(const Path *p) {
-    // Allow two measured round trips and at least one clock tick. A
-    // single delayed reply need not evict the active path.
-    return p->outstanding && now-p->probes[p->outstanding-1].sent > 2*p->rtt+1;
+static int overdue(const Path *p, int checks) {
+    // A local RTT can round to zero. Allow one active check interval or
+    // two measured RTTs, whichever is longer. Count only overdue probes,
+    // not a second check that has just been sent.
+    if (p->outstanding < checks) return 0;
+    int64_t age = now - p->probes[p->outstanding-checks].sent;
+    return age >= ACTIVE_INTERVAL && age > 2*p->rtt;
 }
 static int send_record(int i, int f, Addr *a, WireSize *wire, double rtt, const void *data, size_t n) {
     if (n > SMALL_WIRE && n <= MAX_WIRE) {
@@ -236,21 +265,24 @@ static void carry_recent(int i, Standby *s) {
     if (!r || !r->count) return;
     for (unsigned k=0; k<r->count; k++) {
         unsigned j = (r->head+WINDOW-r->count+k)%WINDOW;
-        if (now-r->packet[j].sent <= INTERVAL)
-            send_record(i,0,&s->addr,&s->wire,s->rtt,r->packet[j].data,r->packet[j].len);
+        if (now-r->packet[j].sent > INTERVAL) continue;
+        if (s) send_record(i,0,&s->addr,&s->wire,s->rtt,r->packet[j].data,r->packet[j].len);
+        else ice_send(i,r->packet[j].data,r->packet[j].len);
     }
     r->count = 0;
 }
 static void remember_record(int i, Path *p, const uint8_t *data, size_t n) {
     Standby *s = best_standby(i);
-    if (n > MAX_WIRE || !s) return;
+    if (n > MAX_WIRE || (!s && !(host->ice && ice_direct(i)))) return;
     // Probe the alternate for actual large traffic. Never continue
     // sending full-size checks on an idle path after a transfer.
-    if (n > SMALL_WIRE) size_test(i,0,&s->addr,&s->wire,n,s->rtt);
+    if (s && n > SMALL_WIRE) size_test(i,0,&s->addr,&s->wire,n,s->rtt);
     if (!recent[i] && !(recent[i]=calloc(1,sizeof(Recent)))) return;
     Recent *r = recent[i];
-    if (overdue(p)) return; // already sent on both paths
+    if (overdue(p,1)) return; // already sent on both paths
     unsigned j = r->head;
+    // Bound copies during a large send burst in one poll-loop clock tick.
+    if (r->count == WINDOW && r->packet[j].sent == now) return;
     r->packet[j].sent = now;
     r->packet[j].len = n;
     memcpy(r->packet[j].data,data,n);
@@ -258,34 +290,53 @@ static void remember_record(int i, Path *p, const uint8_t *data, size_t n) {
     if (r->count < WINDOW) r->count++;
     // More frequent checks only during traffic with a verified second
     // path. Two per interval fit inside the existing three-answer budget.
-    if (!p->outstanding && p->probe > now+INTERVAL/2) p->probe = now+INTERVAL/2;
+    if (!p->outstanding && p->probe > now+ACTIVE_INTERVAL) p->probe = now+ACTIVE_INTERVAL;
 }
 static void choose_uplink(int i, Path *p) {
     Standby *s = best_standby(i);
     if (!s) {
+        if (host->ice && ice_direct(i)) {
+            if (overdue(p,1)) carry_recent(i,NULL);
+            return;
+        }
         if (recent[i]) { free(recent[i]); recent[i]=NULL; }
         return;
     }
-    if (overdue(p)) carry_recent(i,s);
+    if (overdue(p,1)) {
+        // Two previously verified alternatives can fail together. Ask
+        // which one still answers while the primary is being retried.
+        // A pending check or a proof newer than the loss needs no repeat.
+        int64_t missed = p->probes[p->outstanding-1].sent;
+        for (unsigned j=0; occupied[i]>1 && j<occupied[i]; j++) {
+            Standby *other = alternatives[i]+j;
+            if (!usable_standby(other) || other->cursor || other->proved >= missed) continue;
+            other->next = now;
+            check_standby(i,other);
+        }
+        carry_recent(i,s);
+    }
     int live = now < p->deadline && now < p->expires;
-    if (live && (p->misses < 2 || !overdue(p)) && p->rtt < s->rtt + INTERVAL) return;
+    if (live && !overdue(p,2) && p->rtt < s->rtt + INTERVAL) return;
     carry_recent(i,s);
     Standby old = {.addr=p->endpoint, .used=now, .next=now+INTERVAL, .wire=p->wire};
     *p = (Path){.endpoint=s->addr, .last=s->addr, .proved=s->proved, .rtt=s->rtt, .wire=s->wire,
                 .expires=s->proved+LEASE, .deadline=s->proved+NOTICE_MS+DEADLINE};
-    p->last.link = p->last.local.s_addr = 0;
+    p->last.link = 0;
     p->last.auxiliary = 0;
-    *s = old;
+    // A disappearing device may have invalidated the local source. Do not
+    // resurrect an unbound record as a second path on a multi-uplink host.
+    if (!host->uplinks) old.addr.local.s_addr = 0;
+    *s = host->uplinks && !old.addr.link ? (Standby){0} : old;
     if (host->verified) host->verified(i,0,&p->endpoint);
     printf("%s verified alternate uplink active\n",peers[i].inner);
 }
 static int uplink_input(Addr *a, uint8_t *b, size_t n) {
-    if (!host->uplinks || !a->local.s_addr) return 0;
+    if (host->uplinks && !a->local.s_addr) return 0;
     for (int i=0; i<npeers; i++) {
         if (!alternatives[i]) continue;
-        for (int j=0; j<ALTERNATES; j++) {
+        for (unsigned j=0; j<occupied[i]; j++) {
             Standby *s = alternatives[i]+j;
-            if (!s->addr.link || !same_route(&s->addr,a)) continue;
+            if (!s->addr.sa.sa_family || !same_route(&s->addr,a)) continue;
             if (n==68 && !memcmp(b,"AXR3",4)) {
                 Challenge *check = NULL;
                 for (int k=0; k<DEADLINE/INTERVAL; k++) {

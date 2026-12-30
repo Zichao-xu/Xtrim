@@ -80,9 +80,12 @@ handoff it looks up the underlying default route, rebinds the data socket
 and revalidates paths without changing the selected member, DNS or tunnel.
 It keeps the old binding while no usable replacement exists. Socket binding
 uses `SO_BINDTODEVICE` on Linux, `IP_BOUND_IF` on macOS and `IP_UNICAST_IF`
-on Windows. ICE stays off with an exit selected because libjuice owns its
-sockets. This watcher belongs to the standalone binary. Embedded hosts
-share the retry and proof logic but supply their own system integration.
+on Windows. In standalone sessions, an explicit ICE range or private
+TURN server can also use a selected exit. Connect wraps the pinned
+library's UDP socket factory and binds each IPv4 transport to the physical
+uplink before the library can send. Binding failure discards that candidate.
+When the default changes the protected allocations are retired and
+gathered again. Controller and mobile restrictions still apply.
 
 ## Additional paths
 
@@ -91,12 +94,13 @@ These options are opt-in. The tunnel still authenticates all data.
 - `--ice-net 10.8.0.0/16` selects local and remote IPv4 host candidates
   for ICE. Choose a narrow, trusted range. Each peer checks the selected
   tuple and a pair-key challenge. With the same host range enabled at both
-  ends, a paired private TCP path can carry ICE offers without a relay.
+  ends, a paired UDP or private TCP path can carry ICE offers without a relay.
 - To use TURN, set `--ice-net` to the allowed relay range and add
   `--turn-file /absolute/path` on each endpoint. Use a private file
   owned by the running user (0600) containing one line of four fields
   `SERVER_IPV4 PORT USER PASSWORD`. Use a trusted UDP TURN server with
-  long-term credentials. A verified direct path releases the allocation.
+  long-term credentials. With fixed UDP unavailable, a paired TCP stream
+  can negotiate the allocation. A verified UDP return releases it.
 - A member can use `--share-relay` to accept authenticated streams at its
   signed tunnel address. Others add `--via-member MEMBER_IP` as a backup.
   They need working direct paths to the volunteer. An explicit choice

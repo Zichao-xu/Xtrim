@@ -14,6 +14,7 @@ uint8_t instance[16];
 int local_id;
 Stream *streams;
 static int listener[2] = {-1, -1};
+static int monitor = -1;
 int slots, upstream = -1;
 int inner_seed = -1; // the selected member, remapped on every verified roster change
 static Addr overlay(int i) {
@@ -24,6 +25,7 @@ static Addr overlay(int i) {
     return a;
 }
 static int64_t retry_at;
+static int64_t shared_until;
 
 int lookup(const uint8_t *key) {
     for (int i = 0; i < network->count; i++)
@@ -97,6 +99,7 @@ static void drop(Stream *s) {
         connect_relay(-1, 0);
         connect_witness(NULL);
         if (!options.member) inner_seed = -1; // wait for a fresh offer
+        shared_until = 0;
         retry_at = now + NOTICE_MS;
         puts("Seed unavailable, retrying");
     }
@@ -292,6 +295,23 @@ static void connect_seed(int i) {
 void volunteer(int i) {
     if (!options.member && !options.share && network->count >= 3) connect_seed(i);
 }
+// Two members may hear different volunteers first. A fresh introduction
+// from a volunteer reaching both ends lets them rendezvous on the same
+// stream. Resolve competing offers in the common signed roster order.
+void shared_volunteer(int via, int other) {
+    if (options.member || options.share || !has_pair(via) || !connect_reachable(via) ||
+        connect_reachable(other) || now < retry_at) return;
+    if (streams->active && via != inner_seed) {
+        if (now < shared_until && inner_seed < via) return;
+        // A helper's suggestion must not displace a working relay flow.
+        for (int i = 0; i < network->count; i++)
+            if (i != local_id && member_path(i) == PATH_RELAY) return;
+        drop(streams);
+        retry_at = 0;
+    }
+    if (!streams->active) connect_seed(via);
+    if (inner_seed == via) shared_until = now + PATH_LEASE_MS;
+}
 void reset_controls(const Policy *next) {
     for (int i = 0; i < slots; i++)
         if (streams[i].active) drop(streams + i);
@@ -302,7 +322,7 @@ void reset_controls(const Policy *next) {
         if (inner_seed < 0) puts("Selected relay withdrawn; automatic relay selection stays off");
     } else inner_seed = -1;
     upstream = -1;
-    retry_at = 0;
+    retry_at = shared_until = 0;
 }
 static void accept_hub(int f) {
     Addr addr = {0};
@@ -334,10 +354,8 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
 #ifndef _WIN32
     signal(SIGPIPE, SIG_IGN);
 #endif
-#ifndef AXIS_PACKET_FLOW
-    int monitor = watch_network();
+    monitor = watch_network();
     if (monitor < 0) fprintf(stderr, "Network notifications unavailable; using path probes\n");
-#endif
     if (options.share) filter_init();
     randombytes(instance, 16);
     node_open(local);
@@ -352,7 +370,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         local = local_id;
         if (options.member) connect_seed(inner_seed);
         node_tick();
-        struct pollfd pf[CHANNELS + 2 + ALTERNATES];
+        struct pollfd pf[CHANNELS + 3 + ALTERNATES];
         int n = 0, delay = 50;
         for (int i = 0; i < slots; i++) {
             Stream *s = streams + i;
@@ -381,18 +399,16 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         pf[n++] = (struct pollfd){sync_fd, POLLIN, 0};
         int extra = connect_watches(pf + n);
         n += extra;
+        int change = n;
+        pf[n++] = (struct pollfd){monitor, POLLIN, 0};
 #ifdef AXIS_PACKET_FLOW
         extern int flow_poll(struct pollfd *, int);
         delay = flow_poll(pf+n, delay);
         n += 2;
-#else
-        int change = n;
-        pf[n++] = (struct pollfd){monitor, POLLIN, 0};
-#ifdef __APPLE__
+#elif defined(__APPLE__)
         // The session socket is idle until the controller releases Mesh.
         // Observe it alongside transport events, without a poll per packet.
         if (mesh_control_fd >= 0) pf[n++] = (struct pollfd){mesh_control_fd, POLLIN, 0};
-#endif
 #endif
         if (poll(pf, n, delay) < 0) {
             CHECK(errno == EINTR, "poll failed");
@@ -403,9 +419,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
 #endif
         now = millis();
         connect_ready(pf + sync + 1, extra);
-#ifndef AXIS_PACKET_FLOW
         if (pf[change].revents & POLLIN) network_event(monitor);
-#endif
         for (int i = 0; i < slots; i++) {
             Stream *s = streams + i;
             if (s->active && !s->fail && pf[i].revents)
@@ -433,6 +447,8 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
 }
 #ifdef AXIS_PACKET_FLOW
 void flow_transport_close(void) {
+    unwatch_network(monitor);
+    monitor = -1;
     if (streams) reset_controls(NULL);
     free(streams);
     streams = NULL;

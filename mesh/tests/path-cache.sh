@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-cases='path-cache exit-check path-size introduction relay-choice'
+cases='path-cache exit-check path-size introduction relay-choice live-status'
 if [ "${1:-}" = --intro-only ]; then cases=introduction; fi
 for name in $cases; do
     set --

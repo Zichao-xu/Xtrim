@@ -23,6 +23,12 @@ once after `xtrim join` ([exits and gateway subnets](../mesh/native/README.md#ex
 
 ## Mesh on Linux, macOS and Windows
 
+`xtrim peers` appends a connection description after the six signed
+membership columns. `No local network` means no usable local interface.
+`Searching` means no current path has been proved. `Connected` includes
+the direct or relay path. A stopped service leaves the state unknown.
+Use `xtrim peers --json` for the optional `connection` and `path` fields.
+
 Run `xtrim mesh` for usage and see the [Mesh guide](../mesh/native/README.md).
 The dashboard menu verifies a signed network, connects Mesh in the
 foreground and chooses this device's exit. On Windows keep `wintun.dll`

@@ -120,10 +120,10 @@ int outer_socket(int, int);
 extern unsigned uplink;
 int pin_socket(int fd, unsigned link);
 static inline int protect_outer(int fd, int f) { return outer_socket(fd, f); }
+#endif
 int watch_network(void);
 void network_event(int fd);
 void unwatch_network(int fd);
-#endif
 int pair_installed(int);
 void pair_roster(const Policy *, int);
 int worker_running(int);

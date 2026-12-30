@@ -28,7 +28,7 @@ typedef struct {
     Challenge probes[DEADLINE / INTERVAL];
     uint8_t extra[32], echo[32];
     int64_t expires, deadline, probe, answer_until, next_hint, pending_until;
-    int64_t proved;
+    int64_t proved, moved_probe;
     uint64_t received, seq;
     int mapped, outstanding, answers, misses, cursor, pending_echo, pending_map, urgent;
     WireSize wire;
@@ -36,7 +36,9 @@ typedef struct {
 } Path;
 typedef struct {
     int known, active;
-    int64_t last_demand;
+    int64_t last_demand, retry_lan;
+    int64_t tcp_proved;
+    Addr tcp_pair; // moves with the authenticated identity on roster edits
     uint8_t boot[16];
     Path paths[FAMILIES];
 } Link;
@@ -76,7 +78,7 @@ void filter_tag(uint8_t out[32], int peer, const uint8_t token[32], int source) 
 static int pinned_socket(Addr *a);
 int send_udp(int f, Addr *a, const void *data, size_t len) {
     if (udp[f] < 0) return 0;
-    if (!f && a->link && host->protect) {
+    if (!f && a->link && host->primary_link) {
         int fd = pinned_socket(a);
         return fd >= 0 && sendto(fd, data, len, 0, &a->sa, addrsize(0)) == (int)len;
     }
@@ -114,6 +116,27 @@ int observed_peer(int i, int f, Addr *out) {
     return 1;
 }
 static void answer(int i, int f, Path *p, Addr *to, const uint8_t *nonce);
+static void send_answer(int i, int f, Addr *to, const uint8_t *nonce);
+void candidate_stream_proved(int i, const Addr *pair) {
+    links[i].tcp_pair = *pair;
+    links[i].tcp_proved = now;
+}
+int candidate_verified_v4(int i, Addr *pair) {
+    if (i < 0 || i >= npeers || i == self || !pair) return 0;
+    Path *p = links[i].paths;
+    if (links[i].tcp_proved > p->proved) {
+        *pair = links[i].tcp_pair;
+        return 1;
+    }
+    if (!p->proved || !p->last.local.s_addr || !valid_address(&p->last)) return 0;
+    *pair = p->last;
+    return 1;
+}
+int connect_private_history(int i) {
+    Addr a;
+    return candidate_verified_v4(i,&a) && private_v4(ntohl(a.local.s_addr)) &&
+        private_v4(ntohl(a.v4.sin_addr.s_addr));
+}
 #include "uplinks.h"
 static void select_path(int i) {
     Link *l = links + i;
@@ -228,6 +251,9 @@ static void try_hint(int i, int f, Path *p) {
         if (!slot) {
             if (!p->last.sa.sa_family) continue;
             a = p->last;
+            // A previous local source is evidence for the private stream,
+            // never an instruction to pin new UDP traffic after a move.
+            a.local.s_addr = 0;
         } else {
             a.sa.sa_family = family(f);
             memcpy(ipbytes(&a), f ? peer->v6 : peer->v4[slot-1], f ? 16 : 4);
@@ -255,6 +281,7 @@ static void probe(int i, int f, Path *p, int moved) {
     memmove(p->probes + 1, p->probes, p->outstanding * sizeof(Challenge));
     p->outstanding++;
     p->probes[0].sent = now;
+    p->moved_probe = moved ? now : 0;
     p->misses++;
     p->probe = now + (p->misses >= BACKOFF_AFTER ? 5000 : INTERVAL);
     randombytes(p->probes[0].nonce, 32);
@@ -278,6 +305,21 @@ static void probe(int i, int f, Path *p, int moved) {
         memcpy(msg + o + 16, b, 60);
         tag(b + 60, i, msg, o + 76);
         check_send(f, &p->endpoint, b, 92);
+    }
+}
+// A paired member supplied its own address. Send just one authenticated
+// return check, never replace a working route or cache an unproved hint.
+void connect_recheck_private(int i, const uint8_t ip[4]) {
+    if (!connect_private_history(i) || udp[0] < 0 || links[i].active >= 0) return;
+    Addr a = {.v4.sin_family=AF_INET};
+    memcpy(ipbytes(&a),ip,4);
+    *port(&a) = htons(peers[i].port);
+    if (peers[i].port < 1024 || !private_v4(ntohl(a.v4.sin_addr.s_addr)) ||
+        !peer_v4(ip,host->protect) || inner_address(&a)) return;
+    Path *p = links[i].paths;
+    if (propose(i,0,a,0) && equal(&p->endpoint,&a) && now >= p->deadline) {
+        probe(i,0,p,1);
+        if (p->probe < now + DEADLINE) p->probe = now + DEADLINE;
     }
 }
 // Offline LAN discovery: send one authenticated request to every private on-link
@@ -340,9 +382,17 @@ void connect_demand(int i) {
     l->last_demand = now;
 }
 static void refresh_paths(int i) {
+    // A remote alternative on a single-socket provider belongs to the
+    // previous OS route. Require fresh reciprocal checks after a handoff.
+    if (!host->uplinks) occupied[i] = 0;
     for (int f = 0; f < FAMILIES; f++) {
         Path *p = &links[i].paths[f];
         size_clear(i, f, &p->wire);
+        // One physical handoff may report route, address and link changes
+        // in separate polls. A removed source has already lost its proofs
+        // in scan_uplinks. Keep the fresh challenge on an unchanged tuple.
+        if (p->outstanding && p->moved_probe && now < p->moved_probe+INTERVAL &&
+            now < p->expires && (f || retry_v4(i,p))) continue;
         // A notice received by this same poll may be our only new address.
         int untried = !p->probe && !p->outstanding && now < p->expires;
         p->cursor = p->misses = p->outstanding = 0;
@@ -358,7 +408,7 @@ void connect_tick(void) {
 #ifdef AXIS_PACKET_FLOW
     // Embedded hosts may not forward network notifications. Reuse the
     // existing member notice cadence, without waking an idle provider.
-    if (now >= next_interfaces) {
+    if (moved || now >= next_interfaces) {
         if (scan_uplinks() && next_interfaces) moved = 1;
         next_interfaces = now + NOTICE_MS;
     }
@@ -382,7 +432,10 @@ void connect_tick(void) {
                     printf("%s unreachable: no verified direct path or connected relay\n", peers[i].inner);
                     signal_retry();
                 }
-                if (udp[0] >= 0) seek(i);
+                if (udp[0] >= 0) {
+                    seek(i);
+                    if (moved || !retry_hints) links[i].retry_lan = now + DEADLINE;
+                }
             }
             for (int f = 0; f < FAMILIES; f++) {
                 Path *p = &links[i].paths[f];
@@ -398,6 +451,12 @@ void connect_tick(void) {
     for (int i = 0; i < npeers; i++) {
         if (i == self) continue;
         select_path(i);
+        // The other application may not yet have bound its socket when
+        // we broadcast at startup. Retry once, then use the normal lease.
+        if (links[i].retry_lan && now >= links[i].retry_lan) {
+            links[i].retry_lan = 0;
+            if (udp[0] >= 0 && !connect_reachable(i)) seek(i);
+        }
         maintain_uplinks(i, &links[i].paths[0], moved);
         candidate_tick(i, links[i].active >= 0);
         for (int f = 0; f < FAMILIES; f++) {
@@ -441,6 +500,9 @@ static void answer(int i, int f, Path *p, Addr *to, const uint8_t *nonce) {
     // trip may renew it. Leave a live path's measured cadence alone.
     if (now >= p->deadline && p->probe > now + INTERVAL)
         p->probe = now + INTERVAL;
+    send_answer(i,f,to,nonce);
+}
+static void send_answer(int i, int f, Addr *to, const uint8_t *nonce) {
     uint8_t msg[128], out[68];
     size_t o = prefix(msg);
     memcpy(msg + o, peers[i].key, 32);
@@ -539,13 +601,14 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
     if (!equal(&p->last, addr)) {
         if (p->last.sa.sa_family) printf("%s verified endpoint change\n", peers[i].inner);
         p->last = *addr;
-        p->last.local.s_addr = p->last.link = 0;
+        p->last.link = 0;
         p->last.auxiliary = 0;
         if (host->verified) host->verified(i, f, addr);
     }
     // Retire the authenticated challenge and all older ones. A changed
     // endpoint must never inherit pending challenges from its predecessor.
     p->outstanding = alt ? 0 : match;
+    if (!f) p->last.local = addr->local;
     p->misses = 0;
     p->proved = now;
     if (!f && recent[i]) recent[i]->count = 0;
@@ -579,17 +642,24 @@ static void datagram(int f, Addr *a, uint8_t *b, size_t n) {
         memcpy(msg + 68, peers[self].key, 32);
         for (int i = 0; i < npeers; i++) {
             Path *p = &links[i].paths[f];
-            if (i == self || (!parallel && now < p->next_hint) || !valid_tag(b + 68, i, msg, sizeof msg)) continue;
+            if (i == self || (local && links[i].active >= 0)) continue;
+            // A default-route change can precede the old address going
+            // away. A recheck on that still-live route already has its
+            // own reply limit. Do not spend the new-source opportunity.
+            int current = !local && !parallel && now < p->deadline && now < p->expires &&
+                          equal(a,&p->endpoint);
+            if ((!parallel && !current && now < p->next_hint) ||
+                !valid_tag(b + 68, i, msg, sizeof msg)) continue;
             if (parallel) {
                 offered_uplink(i, p, a, b+4);
                 return;
             }
-            p->next_hint = now + INTERVAL;
+            if (!current) p->next_hint = now + INTERVAL;
             if (local) { // a peer on this network: probe its source like a signed hint
                 uint8_t candidate[6];
                 memcpy(candidate, ipbytes(a), 4);
                 memcpy(candidate + 4, port(a), 2);
-                if (links[i].active < 0) connect_suggest(i, 0, candidate, 0);
+                connect_suggest(i, 0, candidate, 0);
             } else check_source(i, f, p, a, b + 4);
             return;
         }
@@ -688,12 +758,13 @@ int connect_direct(int i, const void *data, size_t n) {
             if (sent) {
                 // Only during an overdue check. The same opaque record
                 // arrives at most once at the application (AXIS replay window).
-                if (host->uplinks && n && *(const uint8_t *)data == AXIS_MSG_DATA && overdue(p)) {
+                if (n && *(const uint8_t *)data == AXIS_MSG_DATA && overdue(p,1)) {
                     Standby *s = !f ? best_standby(i) : NULL;
                     Path *other = &l->paths[1-f];
                     if (s) send_record(i,f,&s->addr,&s->wire,s->rtt,data,n);
-                    else if (now < other->deadline && now < other->expires)
+                    else if (host->uplinks && now < other->deadline && now < other->expires)
                         send_record(i,1-f,&other->endpoint,&other->wire,other->rtt,data,n);
+                    else if (host->ice && ice_direct(i)) ice_send(i,data,n);
                 }
                 return 1;
             }
@@ -715,15 +786,25 @@ int connect_direct(int i, const void *data, size_t n) {
 }
 int connect_send(int i, uint8_t *data, size_t n) {
     int sent = connect_direct(i, data, n);
-    if (sent == 1 && n && data[0]==AXIS_MSG_DATA && links[i].active == 0 && alternatives[i])
+    if (sent == 1 && n && data[0]==AXIS_MSG_DATA && links[i].active == 0 && (alternatives[i] || host->ice))
         remember_record(i,links[i].paths,data,n);
-    return sent || !links[i].known ? sent : candidate_send(i, data, n);
+    if (sent) return sent;
+    if (links[i].known) return candidate_send(i,data,n);
+    // A paired private stream may have negotiated a TURN allocation
+    // without a member relay ever advertising this peer.
+    return host->turn && host->paired_offer && !relay.up ? ice_send(i,data,n) : 0;
 }
 double connect_rtt(int i) {
     const Link *l = links + i;
     return l->active < 0 ? -1 : l->paths[l->active].rtt;
 }
-void connect_relay(int peer, int up) { relay = (Relay){peer, up}; }
+void connect_relay(int peer, int up) {
+    // A previous relay's list of online peers cannot authorize forwarding
+    // through the next one. Keep direct path proofs and established pairs.
+    if (peer != relay.peer)
+        for (int i=0; i<npeers; i++) links[i].known = 0;
+    relay = (Relay){peer, up};
+}
 void connect_available(int i, const uint8_t *instance) {
     memcpy(links[i].boot, instance, 16);
     links[i].known = 1;

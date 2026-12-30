@@ -21,6 +21,8 @@ void mapping_tick(void);
 void mapping_close(void);
 void mapping_hint(uint8_t endpoint[6]);
 void candidate_start(int, const uint8_t *boot, const uint8_t *key);
+void candidate_stream_proved(int, const Addr *);
+int candidate_verified_v4(int, Addr *); // proved in this process, never a disk hint
 void candidate_poll(void);
 int connect_tcp_ready(int);
 int candidate_direct_send(int, const void *, size_t);
@@ -30,6 +32,8 @@ void candidate_close(void);
 void candidate_refresh(void);
 void offer(int, const void *, size_t);
 void ice_init(void);
+int ice_allowed(void);
+void ice_rebind(void);
 void ice_start(int);
 int ice_direct(int);
 void ice_close(int);

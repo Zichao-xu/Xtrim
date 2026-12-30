@@ -147,7 +147,10 @@ def introduce(binary, root, ns, cmd, inside, launch, stop, ping, devices, subnet
     assert all("member relay received ciphertext" not in mesh.log(n) for n in "bc")
     print("50 TCP echoes after the ordinary helper exited, without public discovery or LAN broadcast")
     def status(peer):
-        return next(row.get("connection") for row in mesh.members("c") if row["ip"] == addresses[peer])
+        code = next(row.get("connection") for row in mesh.members("c") if row["ip"] == addresses[peer])
+        row = next(line for line in mesh.run("c","peers").splitlines() if line.startswith(addresses[peer]+" "))
+        expected = {"searching":"Searching", "connected":"Connected (direct)", "no-uplink":"No local network"}
+        return code if code in expected and row.endswith(expected[code]) else None
 
     wait(lambda: status("a") == "searching" and status("b") == "connected")
     cmd("ip", "-n", ns["c"], "link", "set", devices["c"], "down")
