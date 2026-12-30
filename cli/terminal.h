@@ -236,6 +236,8 @@ static void action(const Action *m, int json, char *iface, Peer *p) {
     }
     if (json && strchr(m->flags, 'J'))
         v[n++] = "--json";
+    else if (eq(m->command, "mesh peers"))
+        v[n++] = "--brief";
     v[n] = NULL;
     char *out = resize(NULL, OUTPUT + 1);
     out[0] = 0;

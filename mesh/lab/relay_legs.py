@@ -9,6 +9,7 @@ ICE over H before any application traffic, then stop H and restore fixed UDP.
 --warm-ice first keeps fixed UDP and two live volunteer logins while
 the paired clients validate ICE. Then only high-port UDP can carry data.
 --warm-turn /tmp/xt46-turn repeats this with private TCP and TURN.
+--gateway-down gives A an explicitly configured but unroutable gateway.
 --cold-tcp permits only simultaneous high-port TCP between A and B. Add
 --expect-stall to check the old failure after H stops. Requires tc netem.
 """
@@ -95,7 +96,8 @@ def counters(syn=False):
     return result
 
 
-def run(binary, legs, pinned, two, turn=None, ice=False, tcp=False, expect_stall=False, warm=False):
+def run(binary, legs, pinned, two, turn=None, ice=False, tcp=False, expect_stall=False, warm=False,
+        gateway_down=False):
     if not __debug__ or os.geteuid() or any(os.readlink(f"/proc/self/ns/{ns}") ==
             os.readlink(f"/proc/1/ns/{ns}") for ns in ("net", "mnt")):
         raise SystemExit("requires root, assertions and private mount and network namespaces")
@@ -286,7 +288,12 @@ def run(binary, legs, pinned, two, turn=None, ice=False, tcp=False, expect_stall
             args = ("--ice-net", "172.23.46.0/24")
         start = clock()
         for n in "ab":
-            live[n] = mesh.tunnel(n, "connect", *args)
+            extra = ()
+            if gateway_down and n == "a":
+                gateway = "172.23.47.1"  # not on this LAN, no default route
+                assert sp.run(inside(n,"ip","route","get",gateway), capture_output=True).returncode != 0
+                extra = ("--mapping", "auto", "--gateway", gateway, "--lease", str(LEASE))
+            live[n] = mesh.tunnel(n, "connect", *args, *extra)
         if two:
             wait(lambda: logged_in() == {"a": "h", "b": "j"})
             assert all(ips[other] not in mesh.handshakes(n) for n, other in ("ab", "ba"))
@@ -430,6 +437,10 @@ def run(binary, legs, pinned, two, turn=None, ice=False, tcp=False, expect_stall
             print("Stopped", active, "both logged in to", other, round(clock()-start, 3), flush=True)
             flowing("relay", legs_of(other), via=other)
             return
+        if gateway_down:
+            wait(lambda: "Mapping gateway unavailable" in mesh.log("a"))
+            assert "outbound and return confirmed" in mesh.log("a")
+            print("Unroutable gateway, authenticated relay still active", flush=True)
         flowing("relay", ("ah", "ha", "bh", "hb"))
         # Allow direct UDP to prove itself, then isolate H completely. These
         # same application processes and sockets must keep delivering bytes.
@@ -446,6 +457,7 @@ if __name__ == "__main__":
     parser.add_argument("--via-member", action="store_true")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--two-relays", action="store_true")
+    mode.add_argument("--gateway-down", action="store_true")
     mode.add_argument("--cold-turn", type=Path, metavar="SERVER")
     mode.add_argument("--warm-turn", type=Path, metavar="SERVER")
     mode.add_argument("--cold-ice", action="store_true")
@@ -461,6 +473,9 @@ if __name__ == "__main__":
     cold = turn or args.cold_ice or args.cold_tcp or args.warm_ice
     if cold and (args.legs or args.via_member):
         parser.error("Cold tests use automatic volunteer discovery over UDP legs")
-    run(args.binary.resolve(strict=True), args.legs or ("uu" if cold else "tt"),
+    if args.gateway_down and args.legs:
+        parser.error("--gateway-down requires UDP legs")
+    run(args.binary.resolve(strict=True), args.legs or ("uu" if cold or args.gateway_down else "tt"),
         args.via_member, args.two_relays, turn.resolve(strict=True) if turn else None,
-        args.cold_ice or args.warm_ice, args.cold_tcp, args.expect_stall, bool(args.warm_ice or args.warm_turn))
+        args.cold_ice or args.warm_ice, args.cold_tcp, args.expect_stall, bool(args.warm_ice or args.warm_turn),
+        args.gateway_down)

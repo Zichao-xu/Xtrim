@@ -46,6 +46,7 @@ static const Action menu[] = {
     {'V', "Version", "version", "", {NULL}},
     {'?', "Command help", "help", "", {NULL}},
     {'M', "Mesh commands", "mesh", "", {NULL}},
+    {'O', "Mesh member connections", "mesh peers", "J", {NULL}},
     {'C', "Verify Mesh network", "mesh verify", "", {"Signed network directory", NULL}},
     {'L', "Connect Mesh in the foreground", "mesh connect", "!T", {NULL}},
     {'E', "Choose this device's exit", "exit", "!", {"Signed exit member IP, or off", NULL}},

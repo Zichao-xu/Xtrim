@@ -92,7 +92,7 @@ static void check_info(const Policy *p, int i) {
         CHECK(strcmp(m->endpoint, p->info[j].endpoint), "duplicate endpoint");
 }
 #include "live_status.h"
-static void roster(const Policy *p, const SigningKey *k, int json, const char *exit, int admin) {
+static void roster(const Policy *p, const SigningKey *k, int json, int brief, const char *exit, int admin) {
     uint8_t id[32], digest[32];
     char key[65], network[65];
     axis_node_id(id, k->seed);
@@ -106,6 +106,8 @@ static void roster(const Policy *p, const SigningKey *k, int json, const char *e
     if (json)
         printf("{\"format\":7,\"network\":\"%s\",\"admin\":%s,\"exit\":\"%s\",\"members\":[", network,
                admin ? "true" : "false", exit);
+    else if (brief)
+        printf("%-15s  %-18s  %s\n", "Member IP", "Connection", "Name");
     else
         puts("Signed members (IP  identity  name  role  subnet  member ID  connection)");
     for (int i = 0; i < p->count; i++) {
@@ -132,7 +134,8 @@ static void roster(const Policy *p, const SigningKey *k, int json, const char *e
 #ifndef AXIS_PACKET_FLOW
             if (available && !self) state = connection_label(live.path[i], live.local_network, 0);
 #endif
-            printf("%s  %s  %s  %s  %s  %s  %s\n", c->ip, self ? "self" : "peer", m->name, m->role, m->subnet, c->key, state);
+            if (brief) printf("%-15s  %-18s  %s\n", c->ip, state, m->name);
+            else printf("%s  %s  %s  %s  %s  %s  %s\n", c->ip, self ? "self" : "peer", m->name, m->role, m->subnet, c->key, state);
         }
     }
     if (json) {

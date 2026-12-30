@@ -61,6 +61,7 @@ lab private_fallback --ice-udp
 lab private_mapping
 lab private_mapping --no-stream
 lab private_mapping --no-stream --via-member
+lab private_mapping --rotate --no-stream
 for mode in pmp upnp igd1 auto; do lab private_mapping "--$mode"; done
 for legs in tt tu ut; do lab relay_legs --legs "$legs"; done
 lab relay_legs --legs tt --via-member
@@ -68,6 +69,7 @@ lab relay_legs --two-relays
 lab relay_legs --cold-tcp
 lab relay_legs --cold-ice
 lab relay_legs --warm-ice
+lab relay_legs --gateway-down
 lab private_v6
 lab private_v6 --dual-delay
 lab private_v6 --no-default
@@ -81,6 +83,13 @@ done
 Use Bash and set `app` to an absolute binary path. The introduction case
 blocks LAN broadcast and external services, changes both addresses, then
 removes the helper and checks the original client during a link outage.
+It exercises the interactive terminal through a pseudo-terminal with
+the isolated member home mounted privately. The discovery cases
+`silent-b` and `silent-c` drop one side's STUN requests. Both require
+the peer hint to be verified before the observer times out. The
+`late-service` case makes one side supply the only address after two
+lost queries. Set `XTRIM_PREVIOUS` to a compatible previous binary to
+test the receiving side with an older client.
 The fallback case starts over TCP with UDP blocked. ICE uses the signed
 private path for the initial exchange, then loses both fixed ports.
 The dual-link case captures both directions at a private switch and
@@ -137,6 +146,12 @@ router. The automatic case offers only IGD 2. It checks that the client
 falls back after both UDP services fail. Each case checks live traffic,
 withdrawal of the volunteer, a subsequent renewal, then removal of
 the mapping and forwarding rules when the client exits.
+The rotation case stops answering PCP on renewal. After the original
+lease expires, NAT-PMP assigns a different port. An independent packet
+must be dropped on the retired port. Verify the same TCP and UDP sockets
+carry traffic through the new mapping in a fresh connection tracking zone.
+The gateway-down case keeps the member relay and direct recovery usable
+with no route to an authorized mapping gateway.
 For the mobile transport, set `XTRIM_FLOW_TEST` to an absolute Linux
 packet-flow test executable matching the guest. Run
 `lab private_fallback --mobile-tcp "$XTRIM_FLOW_TEST"` for an initial

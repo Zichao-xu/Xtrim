@@ -84,8 +84,13 @@ and signed enrollment and saves the roster. Start the tunnel with
 `xtrim mesh --home ./bob connect`. A joined device may still lack a
 verified path. Check actual application traffic.
 `peers` lists signed membership. Linux, macOS and Windows also show
-live connection information when the service is running. A missing
-sample cannot establish that another member is offline. To withdraw a member use
+live connection information when the service is running. `peers --brief`
+keeps the connection next to each IP and omits the full identifier.
+The shared mobile core reports activity and counts outgoing bytes for
+the display only while a direct or relayed member path is confirmed.
+If member notices stop, this display can pause even while data still
+flows. It never gates forwarding or recovery. A missing sample cannot
+establish that another member is offline. To withdraw a member use
 `xtrim mesh --home ./alice revoke MEMBER_IP`. Offline members enforce the
 withdrawal only after receiving a newer roster. A disconnected subgroup
 can retain stale permissions.
@@ -352,8 +357,11 @@ export AXIS_HINT_MQTT=203.0.113.1:1883
   remaining lifetime drops to at most two notice intervals (4 seconds). Each end observes its actual transport socket separately.
   Each publication carries the sender's random 16-byte challenge in
   the salt and echoes the peer challenge inside the encrypted payload.
-  Without a usable STUN observation a member can still echo the challenge
-  with no address. With exclusively private brokers, a private observer
+  When a peer supplies an address, echo its challenge even if the local
+  STUN round is still running. If neither end supplied an address yet,
+  wait for the local result before using the first reply accepted by older
+  clients. An empty acknowledgement can precede a usable hint in the
+  same exchange. With exclusively private brokers, a private observer
   can supply a matching local address and bound port for an on-link
   recheck. A public broker, mixed broker set or invitation cannot use
   this private observation. An older peer that stays silent under these conditions
@@ -442,7 +450,7 @@ independent field certifications.
 | B2 NAT-PMP | Tried when PCP fails. |
 | B3 PCP | First authorized lease provider. |
 | B4 Lease lifetime | Renew at half the shorter granted or requested lifetime. Release on clean shutdown. |
-| B5 Mapping failure | Failed paths request refresh. A previously selected gateway protocol can remain pinned. |
+| B5 Mapping failure | A missing gateway leaves other paths usable. Automatic mode tries the next approved protocol after a failed renewal and lease expiry. An explicit protocol stays fixed. |
 | B6 Nested verification | Compare gateway and witness addresses. Still require an authenticated peer response. |
 | C1 STUN | Optional external observers use the relevant bound socket. Member observations require a verified path and a pair tag. |
 | C2 Multiple observers | At most four current IPv4 tuples. Distinct network ownership cannot be assumed. |

@@ -174,12 +174,18 @@ int main(void) {
     assert(!endpoint("x:0", h, s) && !endpoint("host:1\n", h, s) && !endpoint("x:65536", h, s));
     assert(pubhex("qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo=", hex) && eq(hex, KEY));
     assert(!pubhex("bad", hex));
+    int connections = 0;
     for (size_t i = 0; i < lenof(menu); i++) {
         const Action *m = menu + i;
+        if (eq(m->command, "mesh peers")) {
+            assert(!m->fields[0] && eq(m->flags, "J"));
+            connections++;
+        }
         for (size_t j = 0; j < i; j++)
             assert(menu[j].key != m->key && !eq(menu[j].command, m->command));
         if (strchr("uxrfa zeIgGPNHSLB", m->key))
             assert(strchr(m->flags, '!'));
     }
+    assert(connections == 1);
     puts("Client parser, profiles and menu checks passed");
 }

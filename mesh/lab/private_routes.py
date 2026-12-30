@@ -152,11 +152,49 @@ def introduce(binary, root, ns, cmd, inside, launch, stop, ping, devices, subnet
         expected = {"searching":"Searching", "connected":"Connected (direct)", "no-uplink":"No local network"}
         return code if code in expected and row.endswith(expected[code]) else None
 
+    def menu(*expected):
+        # Enter the binary's actual terminal UI. Bind the existing test
+        # home inside a new private mount namespace only.
+        import fcntl, pty, select, struct, subprocess, termios
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 80, 0, 0))
+        command = inside("c", "unshare", "--mount", "--propagation", "private", "sh", "-ec",
+                         'mount -t tmpfs tmpfs /var/lib; mkdir /var/lib/xtrim; '
+                         'mount --bind "$1" /var/lib/xtrim; exec "$2" tui',
+                         "lab", root/"c", binary)
+        proc = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave)
+        try:
+            for keys, text in ((b"", "m Menu"), (b"m", "Mesh member connections"),
+                               (b"O", "Enter Back"), (b"\r", "Mesh member connections"),
+                               (b"b", "m Menu"), (b"q", "\x1b[?1049l")):
+                os.write(master, keys)
+                screen = b""
+                end = time.monotonic()+4
+                while text.encode() not in screen and time.monotonic() < end:
+                    if select.select([master], [], [], .1)[0]:
+                        screen += os.read(master, 8192)
+                assert text.encode() in screen, text
+                if keys == b"O":
+                    assert b"Action complete" in screen and b"offline" not in screen.lower()
+                    assert b"Member IP" in screen and b"member ID" not in screen
+                    assert all(s.encode() in screen for s in expected), expected
+            assert proc.wait(timeout=4) == 0
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            os.close(master)
+            os.close(slave)
+        print("Mesh member connections menu verified", *expected, flush=True)
+
     wait(lambda: status("a") == "searching" and status("b") == "connected")
+    menu("Searching", "Connected (direct)")
     cmd("ip", "-n", ns["c"], "link", "set", devices["c"], "down")
     wait(lambda: all(status(n) == "no-uplink" for n in "ab"))
+    menu("No local network")
     stamp = len(mesh.log("stream").splitlines())
     cmd("ip", "-n", ns["c"], "link", "set", devices["c"], "up")
     wait(lambda: status("b") == "connected" and len(mesh.log("stream").splitlines()) > stamp)
+    menu("Connected (direct)")
     assert flow.poll() is None
     print("Live peers distinguished searching, no-uplink and connected on the same stream")

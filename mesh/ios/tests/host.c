@@ -22,6 +22,7 @@ static int settings(const char *ip,const FlowMember *peers,int count,const char 
 static void snapshot(const char *ip,const FlowMember *peers,int count,uint64_t rx,uint64_t tx,
                      const char *selected,const char *version) {
     if (count && peers[0].exit) printf("exit %s\n",peers[0].exit);
+    if (count) printf("connection %s %d\n",peers[0].path,peers[0].active != 0);
     if (count) printf("hostname %s\n",peers[0].name);
     if (selected && count && !peers[0].active) printf("waiting %llu\n",(unsigned long long)tx);
     if (count && peers[0].active) printf("verified %llu %llu\n",(unsigned long long)rx,(unsigned long long)tx);

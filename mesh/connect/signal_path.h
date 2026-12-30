@@ -13,7 +13,8 @@ typedef struct {
 } Publication;
 _Static_assert(sizeof(Publication) - 2 < 128, "one-byte MQTT length");
 typedef struct {
-    int peer, fd, state, role, sent, used, received, answering;
+    int peer, fd, state, role, sent, used, received;
+    enum { NO_QUESTION, NEEDS_ADDRESS, HAS_ADDRESS } reply;
     int64_t end, publish;
     uint64_t ticket_expiry;
     uint8_t challenge[16], echo[16];
@@ -147,14 +148,16 @@ static int channel_tick(Channel *bus, const HintMessage *local, HintMessage *rem
             if (stamp) return 0;
             // Answer the first authenticated peer message on the next tick.
             // Further messages cannot reset the normal publication cadence.
-            if (!bus->answering) {
-                bus->answering = 1;
-                bus->publish = 0;
-            }
+            int offered = msg.mapped[0] || msg.mapped[1];
+            if (bus->reply == NO_QUESTION) bus->publish = 0;
+            bus->reply = offered ? HAS_ADDRESS : NEEDS_ADDRESS;
             memcpy(bus->echo, p.box.salt, 16);
             if (axis_ct_compare(msg.v6, bus->challenge, 16)) return 0;
             // Leave two opportunities to echo the peer's challenge.
             if (bus->end > t + 2 * NOTICE_MS) bus->end = t + 2 * NOTICE_MS;
+            // An acknowledgement may precede the actual address. Keep
+            // the same exchange open for the first nonempty hint.
+            if (!offered) return 0;
         }
         *remote = msg;
         bus->received = 1;

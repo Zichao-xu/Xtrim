@@ -4,6 +4,7 @@
 sudo unshare -m -n --propagation private python3 -B mesh/lab/private_mapping.py ./build/xtrim
 Append --pmp, --upnp (IGD 2), --igd1 or --auto (only IGD 2 responds). Default: PCP.
 Add --no-stream to any mode to reject relay TCP before either client starts.
+--rotate --no-stream starts with PCP, then only NAT-PMP on a new port.
 """
 import argparse
 import json
@@ -27,7 +28,7 @@ A, INNER = "172.23.41.2", "172.23.41.1"
 OUTER, B, H = "172.23.42.1", "172.23.42.2", "172.23.42.3"
 HUB, OBSERVED, LIFE = 42421, 41046, 12  # same lease as the existing WAN lab
 SSDP = "239.255.255.250"  # UPnP discovery group, scoped to A-R
-MODES = ("pcp", "pmp", "upnp", "igd1", "auto")
+MODES = ("pcp", "pmp", "upnp", "igd1", "auto", "rotate")
 V4 = bytes(10) + b"\xff\xff"
 
 
@@ -46,13 +47,44 @@ add rule ip lab mapped iifname "inside" ip saddr {A} ip daddr {B} udp sport {HUB
 def udp_mapping(mode, port, apply):
     nonce = None
     started = clock()
+    expiry = None
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.bind((INNER, 5351))
         print("ready", flush=True)
         while True:
-            data, sender = s.recvfrom(1024)
+            rotating = mode == "rotate" and expiry is not None
+            if rotating:
+                s.settimeout(max(0, expiry-clock()))
+            try:
+                request = s.recvfrom(1024)
+            except (BlockingIOError, socket.timeout):
+                if not rotating:
+                    raise
+                request = None
+            # recvfrom may wake for the new request and the expiry in
+            # the same tick. Honor the deadline before parsing that packet.
+            if rotating and clock() >= expiry:
+                apply(0)
+                assert "accept" not in cmd("nft", "list", "chain", "ip", "lab", "mapped")
+                print("PCP expired", port, flush=True)
+                port ^= 1
+                # No existing NAT tuple may carry traffic after the cut.
+                # Give only the new port and its return path a fresh zone.
+                cmd("nft", "-f", "-", data=f'''add chain ip lab fresh {{ type filter hook prerouting priority raw; policy accept; }}
+add rule ip lab fresh ip saddr {B} ip daddr {OUTER} udp dport != {port} counter drop
+add rule ip lab fresh ip saddr {B} ip daddr {OUTER} udp dport {port} ct zone set 1
+add rule ip lab fresh ip saddr {A} ip daddr {B} udp dport {HUB} ct zone set 1
+''')
+                mode = "pmp"
+                s.settimeout(2*LEASE)
+            if not request:
+                continue
+            data, sender = request
             assert sender[0] == A
             epoch = int(clock()-started)
+            if expiry is not None and data[:2] == bytes((2, 1)):
+                print("PCP unavailable", flush=True)
+                continue
             if mode == "pmp":
                 if data == bytes(2):  # NAT-PMP external address request
                     s.sendto(struct.pack("!BBHI4s", 0, 128, 0, epoch, socket.inet_aton(OUTER)), sender)
@@ -74,7 +106,9 @@ def udp_mapping(mode, port, apply):
                 reply[8:24] = struct.pack("!I12x", epoch)
                 reply[42:60] = struct.pack("!H", port) + V4 + socket.inet_aton(OUTER)
             assert internal == HUB and suggested in (0, port)
-            apply(life)
+            apply(life, port)
+            if mode == "rotate":
+                expiry = clock()+life
             s.sendto(reply, sender)
             if not life:
                 return
@@ -163,11 +197,11 @@ def router(mode):
     assert {x["ifname"] for x in json.loads(cmd("ip", "-j", "link"))} == {"lo", "inside", "outside"}
     # AddPortMapping asks for an exact external port. PCP and NAT-PMP
     # can assign a different one. All three differ from the witness.
-    udp = mode in ("pcp", "pmp")
+    udp = mode in ("pcp", "pmp", "rotate")
     port = 49152 + secrets.randbelow(16384) if udp else HUB
     active = False
 
-    def apply(life):
+    def apply(life, port=port):
         nonlocal active
         assert life in (0, LIFE) and (life or active)
         if bool(life) != active:
@@ -185,7 +219,7 @@ def gateway(mode):
     # A can invite through H's TCP listener and exchange UDP with H.
     # Only B can initiate the mapped flow. No outbound A-B hole punching.
     cmd(*inside("r", "sysctl", "-qw", "net.ipv4.ip_forward=1"))
-    request = f"{INNER} udp dport 5351" if mode in ("pcp", "pmp") else f"{SSDP} udp dport 1900"
+    request = f"{INNER} udp dport 5351" if mode in ("pcp", "pmp", "rotate") else f"{SSDP} udp dport 1900"
     cmd(*inside("r", "nft", "-f", "-"), data=f'''add table ip lab
 add chain ip lab map_in {{ type nat hook prerouting priority dstnat; policy accept; }}
 add chain ip lab post {{ type nat hook postrouting priority srcnat; policy accept; }}
@@ -230,6 +264,8 @@ def listening(ip):
 def run(binary, mode, no_stream, pinned):
     method = "upnp" if mode == "igd1" else mode
     result = "upnp" if mode == "auto" else method
+    if mode == "rotate":
+        method, result = "auto", "pcp"
     assert len(cmd("ip", "-o", "link").splitlines()) == 1 and not cmd("ip", "-4", "route")
     os.umask(0o077)
     os.environ.update(AXIS_HINT_MQTT="", AXIS_INVITE_STUN="", AXIS_MESH_IPV4_ONLY="1",
@@ -347,6 +383,25 @@ def run(binary, mode, no_stream, pinned):
             assert all(ips["h"] in mesh.handshakes(n) for n in "ab")
             no_relay()
             print(witness, "H rejected inner TCP SYNs from A and B", hits, flush=True)
+        if mode == "rotate":
+            assert "PCP expired" not in mesh.log("router")
+            wait(lambda: "PCP expired" in mesh.log("router"))
+            assert "PCP unavailable" in mesh.log("router").split("PCP expired")[0]
+            print("Old PCP mapping gone, waiting for NAT-PMP", flush=True)
+            result = "pmp"
+            wait(lambda: "pmp lease obtained" in mesh.log("a"))
+            ports = [int(s.split()[1]) for s in mesh.log("router").splitlines() if s.startswith("granted ")]
+            assert len(ports) == 2 and ports[0] != ports[1], ports
+            # A fast handoff can stop using the old port immediately.
+            # Prove the old route is blocked with our own test datagram.
+            retired = counts("fresh")[0]
+            cmd(*inside("b", sys.executable, "-c",
+                        "import socket,sys; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); "
+                        "s.sendto(b'retired',(sys.argv[1],int(sys.argv[2])))", OUTER, str(ports[0])))
+            assert counts("fresh")[0] > retired
+            progress("NAT-PMP replaced PCP")
+            assert counts("map_in")[0] > 0
+            print("Two distinct grants, old port blocked", ports, flush=True)
         stop(live.pop("h"))
         if not no_stream:
             wait(lambda: all("Seed unavailable" in mesh.log(n) for n in "ab"))

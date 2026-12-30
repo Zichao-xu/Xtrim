@@ -353,7 +353,7 @@ int mesh_main(int argc, char **argv) {
         puts("  exit MEMBER_IP_OR_ID|off (this device's exit) | internet on|off (public STUN and address exchange, on by default)");
         puts("  connect [--redeem | --share-invites | --share-relay | --via-member MEMBER_IP]");
         puts("  --ice-net CIDR [--turn-file ABSOLUTE_PATH] | --stun IPv4:PORT");
-        puts("  --mapping auto|pcp|pmp|upnp --gateway IPv4 --lease SECONDS\n  peers [--json]");
+        puts("  --mapping auto|pcp|pmp|upnp --gateway IPv4 --lease SECONDS\n  peers [--brief | --json]");
         return 0;
     }
     if (!strcmp(argv[1], "verify") && argc == 3) {
@@ -374,14 +374,16 @@ int mesh_main(int argc, char **argv) {
           "use a private home owned by this user (0700)");
 #define enter_home() fchdir(root)
 #endif
-    if (!strcmp(argv[1], "peers") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "--json")))) {
+    int brief = argc == 3 && !strcmp(argv[2], "--brief");
+    int json = argc == 3 && !strcmp(argv[2], "--json");
+    if (!strcmp(argv[1], "peers") && (argc == 2 || brief || json)) {
         static Bundle b;
         CHECK(!enter_home(), "cannot enter private home");
         read_bundle("network", &b, 1);
         verify(&b);
         SigningKey k;
         credentials("node.pq", &k, 0);
-        roster(&b.p, &k, argc == 3, exit_choice(), !access("admin.vault", F_OK));
+        roster(&b.p, &k, json, brief, exit_choice(), !access("admin.vault", F_OK));
         axis_wipe(&k, sizeof k);
         return 0;
     }

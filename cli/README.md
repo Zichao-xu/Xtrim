@@ -28,6 +28,10 @@ membership columns. `No local network` means no usable local interface.
 `Searching` means no current path has been proved. `Connected` includes
 the direct or relay path. A stopped service leaves the state unknown.
 Use `xtrim peers --json` for the optional `connection` and `path` fields.
+Use `xtrim peers --brief` for a compact view of each member's address,
+connection and name. In the terminal, press `m` and then uppercase `O`
+to see the same information. The regular six-column identity data and
+JSON format are unchanged.
 
 Run `xtrim mesh` for usage and see the [Mesh guide](../mesh/native/README.md).
 The dashboard menu verifies a signed network, connects Mesh in the
@@ -60,6 +64,7 @@ Press `m` on the dashboard or in a peer view, even when no tunnel is running. Ch
 | c / e / I | Preview, edit, initialize configuration |
 | g / y / G | Generate private key, read public key, generate preshared key |
 | V / ? | Version, help |
+| M / O / C / L / E | Mesh commands, member connections, verify network, connect, choose exit |
 
 The selected interface, peer key and first allowed host address are suggestions. Ctrl+U clears a field. Leave the interface blank to query every tunnel. J toggles JSON for supported queries. Installed services have separate names. Check the service name or file and type y then Enter to confirm changes. Only enter file paths for private keys.
 

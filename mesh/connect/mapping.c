@@ -10,6 +10,7 @@
 typedef struct {
     uint8_t endpoint[6];
     uint32_t seconds;
+    int64_t held_until; // latest end of an acknowledged automatic lease
 } Lease;
 static struct {
     Addr router, local;
@@ -113,16 +114,34 @@ static void *worker(void *unused) {
     Lease l = {0};
     char op;
     const char *modes[] = {"pcp", "pmp", "upnp"};
+    const int providers = sizeof modes / sizeof *modes;
     int chosen = -1;
+    int automatic = !strcmp("auto", host->mapping);
     while (recv(gw.channel[1], &op, 1, 0) == 1) {
         if (!op && chosen < 0) break;
+        // Renew with the same protocol while the gateway may still hold
+        // our lease. Once it expires, retry the authorized providers.
+        int first = 0;
+        if (op && automatic && chosen >= 0 && millis() >= l.held_until) {
+            // A failed renewal already tried this provider. Give the
+            // next one a chance before retrying the failed protocol.
+            if (!l.seconds) first = (chosen + 1) % providers;
+            chosen = -1;
+            l = (Lease){0};
+            FreeUPNPUrls(&gw.urls);
+            memset(&gw.urls, 0, sizeof gw.urls);
+        }
         unsigned life = op ? host->lease : 0;
         l.seconds = 0;
-        for (int i = 0; i < 3; i++) {
-            if (chosen >= 0 ? chosen != i : strcmp(modes[i], host->mapping) && strcmp("auto", host->mapping))
+        for (int j = 0; j < providers; j++) {
+            int i = (first+j) % providers;
+            if (chosen >= 0 ? chosen != i : !automatic && strcmp(modes[i], host->mapping))
                 continue;
             if (i == 2 ? upnp(&l, life) : map_udp(&l, life, i == 0)) {
                 chosen = i;
+                // millis() rounds down. Use the next whole tick as the
+                // upper bound on receipt before switching providers.
+                if (automatic) l.held_until = millis() + 1 + l.seconds * 1000LL;
                 printf("%s %s (%u s)\n", modes[i], op ? "lease obtained" : "release acknowledged", l.seconds);
                 break;
             }
@@ -140,6 +159,7 @@ static Lease current;
 static uint8_t external[4];
 static int64_t witness_until;
 void connect_witness(const uint8_t *address) {
+    if (!address && !started) renew = 0;
     witness_until = !address ? 0 : relay.up ? INT64_MAX : now + PATH_LEASE_MS;
     if (address) memcpy(external, address, 4);
 }
@@ -157,6 +177,7 @@ void mapping_hint(uint8_t endpoint[6]) {
 }
 void mapping_close(void) {
     witness_until = 0;
+    renew = expires = next = 0;
     if (!started) return;
     send(gw.channel[0], "", 1, 0);
     pthread_join(gw.thread, NULL);
@@ -164,7 +185,6 @@ void mapping_close(void) {
     socket_close(gw.channel[0]);
     socket_close(gw.channel[1]);
     started = busy = 0;
-    renew = expires = next = 0;
 }
 void mapping_refresh(void) {
     if (!started || busy) return;
@@ -175,31 +195,48 @@ void mapping_tick(void) {
     if (!host->mapping) return;
     if (!started) {
         // An approved gateway is useful only with an outside witness.
-        if (now >= witness_until) return;
+        if (now >= witness_until || now < renew || udp[0] < 0) return;
         gw.router.v4.sin_family = AF_INET;
         gw.router.v4.sin_port = htons(5351);
+        CHECK(inet_pton(AF_INET, host->gateway, ipbytes(&gw.router)) == 1 && valid_address(&gw.router),
+              "invalid mapping gateway");
         socklen_t n = addrsize(0);
         Addr data;
         gw.fd = socket(AF_INET, SOCK_DGRAM, 0);
-        CHECK(inet_pton(AF_INET, host->gateway, ipbytes(&gw.router)) == 1 && valid_address(&gw.router) &&
-              gw.fd >= 0 && !connect(gw.fd, &gw.router.sa, n) && !getsockname(gw.fd, &gw.local.sa, &n) &&
-              !getsockname(udp[0], &data.sa, &n), "cannot reach mapping gateway");
+        if (gw.fd < 0 || connect(gw.fd, &gw.router.sa, n) || getsockname(gw.fd, &gw.local.sa, &n) ||
+            getsockname(udp[0], &data.sa, &n)) {
+            if (gw.fd >= 0) socket_close(gw.fd);
+            renew = now + PATH_LEASE_MS;
+            puts("Mapping gateway unavailable, keeping other paths active");
+            return;
+        }
         memcpy(gw.internal, port(&data), 2);
         randombytes(gw.nonce, 12);
-        CHECK(!channel_pair(gw.channel, 1) &&
-              !pthread_create(&gw.thread, NULL, worker, NULL), "cannot start gateway worker");
+        int pair = !channel_pair(gw.channel, 1);
+        if (!pair || pthread_create(&gw.thread, NULL, worker, NULL)) {
+            socket_close(gw.fd);
+            if (pair) {
+                socket_close(gw.channel[0]);
+                socket_close(gw.channel[1]);
+            }
+            renew = now + PATH_LEASE_MS;
+            puts("Mapping worker unavailable, keeping other paths active");
+            return;
+        }
         started = 1;
     }
     Lease result;
     if (busy && recv(gw.channel[0], (char *)&result, sizeof result, MSG_DONTWAIT) == sizeof result) {
         busy = 0;
-        renew = now + 15000;
+        renew = now + PATH_LEASE_MS;
         if (result.seconds) {
             current = result;
             renew = requested + (result.seconds < (unsigned)host->lease ? result.seconds : (unsigned)host->lease) * 500LL;
+            // Stop advertising at the earliest possible expiry. Switching
+            // protocols waits for the later bound measured at receipt.
             expires = requested + result.seconds * 1000LL;
             next = 0;
-        }
+        } else if (result.held_until && result.held_until < renew) renew = result.held_until;
     }
     if (!busy && now >= renew && send(gw.channel[0], "R", 1, MSG_DONTWAIT) == 1) {
         requested = now;

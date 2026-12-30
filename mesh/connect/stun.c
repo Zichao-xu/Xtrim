@@ -456,7 +456,7 @@ void signal_paths(int moved) {
     }
     if (!signal_active()) return;
     HintMessage msg = {0}, other;
-    // Wait for all configured observers or the final STUN timeout.
+    // Wait for the full observation round only before offering our address.
     int complete = configured > 0;
     for (int i = 0; i < configured; i++) complete &= observers[i].received;
     int ready = !configured || complete || (!attempt && next);
@@ -465,8 +465,12 @@ void signal_paths(int moved) {
     int mapped = 0;
     for (int i = 0; i < channels; i++) {
         Channel *c = &channel[i];
-        int publish = ready && c->state == 2 && !c->size && now >= c->publish;
-        if (publish && !mapped) {
+        // If the peer supplied an address, echo immediately. Otherwise
+        // our own hint may be the only one. An early empty answer would
+        // consume the only response accepted by an older client.
+        int reply = c->reply == HAS_ADDRESS && !c->publish;
+        int publish = (ready || reply) && c->state == 2 && !c->size && now >= c->publish;
+        if (publish && ready && !mapped) {
             if (configured) consensus(udp[0], msg.mapped, 0);
             mapping_hint(msg.mapped);
             mapped = 1;

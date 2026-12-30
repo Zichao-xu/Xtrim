@@ -187,9 +187,17 @@ static int lane_packet(const uint8_t *b, size_t n) {
     uint32_t index;
     return !axis_peek_index(b, n, &index) && b[15] && b[15] < AXIS_LANES;
 }
+#ifdef AXIS_PACKET_FLOW
+// A writable socket can still buffer records after member notices have
+// stopped. Use the same current path for the activity flag and TX display.
+static int flow_connected(int i) {
+    int path = member_path(i);
+    return path == PATH_DIRECT || path == PATH_RELAY;
+}
+#endif
 static void accounted(int i, size_t bytes, int demand) {
 #ifdef AXIS_PACKET_FLOW
-    flow_sent += bytes;
+    if (bytes && flow_connected(i)) flow_sent += bytes;
 #elif !defined(_WIN32)
     if (options.selected && demand) exit_traffic(i);
 #endif
@@ -459,10 +467,11 @@ void node_open(int self) {
 
 #ifdef AXIS_PACKET_FLOW
 int flow_latency(int i) {
+    // A traffic sample can outlive both the last member notice and the
+    // interface it arrived on. Use the same liveness decision as peers.
+    if (!flow_connected(i)) return 0;
     double ms = connect_rtt(i);
-    // flow.c already requires fresh authenticated data. A stream or ICE
-    // path need not have a UDP RTT to report a live peer.
-    if (ms < 0) return connect_alternate_ready(i) || now < links[i].indirect_until ? -1 : 0;
+    // A verified stream or relay may have no UDP round-trip sample.
     return ms > 0 ? (ms < 1 ? 1 : (int)(ms + 0.5)) : -1;
 }
 

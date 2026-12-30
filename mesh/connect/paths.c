@@ -838,6 +838,9 @@ double connect_rtt(int i) {
     return l->active < 0 ? -1 : l->paths[l->active].rtt;
 }
 void connect_relay(int peer, int up) {
+    // Only an established relay provided a stream-bound observation.
+    // A failed login must not erase a fresh, independent member reply.
+    if (relay.up && (!up || peer != relay.peer)) connect_witness(NULL);
     // A previous relay's list of online peers cannot authorize forwarding
     // through the next one. Keep direct path proofs and established pairs.
     if (peer != relay.peer)

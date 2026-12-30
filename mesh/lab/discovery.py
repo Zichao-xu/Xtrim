@@ -20,10 +20,13 @@ CASES = {"all": set(CHANNELS), "none": set()}
 CASES.update({"without-"+key: set(CHANNELS)-{key} for key in CHANNELS})
 CASES.update({"only-"+key: {key} for key in CHANNELS})
 CASES.update({"routed-none": set(), "routed-member": {"member"}})
+CASES.update({"silent-"+node: {"service"} for node in "bc"})
+CASES["late-service"] = {"service"}
 
 
 def exercise(binary, root, ns, cmd, inside, launch, stop, ping, trial, subnet=None):
     enabled = CASES[trial]
+    silent = trial[-1] if trial.startswith("silent-") else None
     routed = subnet is None
     nets = {"b": "172.28.8", "c": "172.28.9"} if routed else dict.fromkeys("bc", subnet)
     os.environ.update(AXIS_INVITE_STUN="", AXIS_HINT_MQTT="", AXIS_MESH_IPV4_ONLY="1",
@@ -101,6 +104,12 @@ def exercise(binary, root, ns, cmd, inside, launch, stop, ping, trial, subnet=No
             cmd(*inside(n, "nft", *args))
         nft("add", "table", "ip", "discovery")
         nft("add", "chain", "ip", "discovery", "out", "{ type filter hook output priority filter; }")
+        if n == silent:
+            nft("add", "rule", "ip", "discovery", "out", "udp", "dport", "3478", "counter", "drop")
+        if trial == "late-service" and n == "c":
+            # Delay C's only usable address until the third observation.
+            nft("add", "rule", "ip", "discovery", "out", "udp", "dport", "3478",
+                "numgen", "inc", "mod", "3", "<", "2", "counter", "drop")
         for field in ("sport", "dport"):
             nft("add", "rule", "ip", "discovery", "out", "tcp", field, "42421", "drop")
         for net in set(nets.values()):
@@ -123,8 +132,17 @@ def exercise(binary, root, ns, cmd, inside, launch, stop, ping, trial, subnet=No
         os.environ.update(AXIS_INVITE_STUN=host+":3478", AXIS_HINT_MQTT=host+":1883")
     if not routed:
         started = time.monotonic()
-        for n in "bc":
-            live[n] = mesh.tunnel(n, "connect")
+        if trial == "late-service":
+            # B has no observer. It may be an older binary which takes
+            # the first authenticated answer even if it has no address.
+            live["c"] = mesh.tunnel("c", "connect")
+            wait(lambda: mesh.log("c").count("Encrypted address channel ready") == 2)
+            os.environ["AXIS_INVITE_STUN"] = ""
+            prior = Path(os.environ.get("XTRIM_PREVIOUS", binary)).resolve(strict=True)
+            live["b"] = Managed(prior, root, inside, launch, wait).tunnel("b", "connect")
+        else:
+            for n in "bc":
+                live[n] = mesh.tunnel(n, "connect")
         phase = "restart with stale roster"
         wait(lambda: all("Signed peer routes ready" in mesh.log(n) for n in "bc"))
     if not enabled:
@@ -142,10 +160,29 @@ def exercise(binary, root, ns, cmd, inside, launch, stop, ping, trial, subnet=No
     phase = "both directions over Mesh"
     wait(lambda: both(ips))
     elapsed = time.monotonic() - started
+    if trial == "late-service":
+        assert physical["b"]+" " not in mesh.log("observer")
+        assert physical["c"]+" " in mesh.log("observer")
+        assert "Authenticated address hint received" in mesh.log("b")
+        assert "STUN 0 responses" not in mesh.log("c")
+        assert mesh.log("broker").count("hint") >= 2
     if trial == "only-service":
         assert "hint" in mesh.log("broker") and all(
             f"{subnet}.{i} " in mesh.log("observer") for i in (12, 13))
         assert any("Authenticated address hint received" in mesh.log(n) for n in "bc")
+    if silent:
+        other = "b" if silent == "c" else "c"
+        table = json.loads(cmd(*inside(silent, "nft", "-j", "list", "chain", "ip", "discovery", "out")))
+        drops = next(e["counter"]["packets"] for r in table["nftables"]
+                     for e in r.get("rule", {}).get("expr", ()) if "counter" in e)
+        assert drops and physical[silent]+" " not in mesh.log("observer")
+        assert physical[other]+" " in mesh.log("observer") and "hint" in mesh.log("broker")
+        log = mesh.log(silent)
+        assert "Authenticated address hint received" in log
+        # Require an authenticated remote hint before the observer timeout.
+        # Compare event order in one process, not a wall-clock threshold.
+        print(trial, "observer drops", drops, "both reachable", round(elapsed, 3), flush=True)
+        assert "STUN 0 responses" not in log.split("Authenticated address hint received")[0], log[-1200:]
     if trial == "only-lan":
         def broadcasts(n):
             table = json.loads(cmd(*inside(n, "nft", "-j", "list", "chain", "ip", "discovery", "out")))

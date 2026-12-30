@@ -24,7 +24,7 @@ if [[ $(uname -s) == Linux ]]; then
   lab python3 mesh/lab/three.py "$client/xtrim" --managed
   lab python3 mesh/lab/three.py "$client/xtrim" --private-routes
   lab python3 mesh/lab/three.py "$client/xtrim" --private-intro
-  lab python3 mesh/lab/discovery.py "$client/xtrim" only-service routed-member
+  lab python3 mesh/lab/discovery.py "$client/xtrim" only-service routed-member silent-b silent-c late-service
   lab python3 mesh/lab/private_fallback.py "$client/xtrim" --stress 46
   lab python3 mesh/lab/private_fallback.py "$client/xtrim" --shuffle 46
   lab python3 mesh/lab/private_fallback.py "$client/xtrim" --tcp-roam
@@ -32,8 +32,10 @@ if [[ $(uname -s) == Linux ]]; then
   lab python3 mesh/lab/relay_legs.py "$client/xtrim" --two-relays
   lab python3 mesh/lab/relay_legs.py "$client/xtrim" --cold-tcp
   lab python3 mesh/lab/relay_legs.py "$client/xtrim" --warm-ice
+  lab python3 mesh/lab/relay_legs.py "$client/xtrim" --gateway-down
   lab python3 mesh/lab/private_mapping.py "$client/xtrim"
   lab python3 mesh/lab/private_mapping.py "$client/xtrim" --no-stream
+  lab python3 mesh/lab/private_mapping.py "$client/xtrim" --rotate --no-stream
   lab python3 mesh/lab/private_v6.py "$client/xtrim" --dual-delay
   lab python3 mesh/lab/private_v6.py "$client/xtrim" --no-default
   lab python3 mesh/lab/private_v6.py "$client/xtrim" --asymmetric

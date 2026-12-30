@@ -97,7 +97,6 @@ static void drop(Stream *s) {
     axis_wipe(s, sizeof *s);
     if (outbound) {
         connect_relay(-1, 0);
-        connect_witness(NULL);
         if (!options.member) inner_seed = -1; // wait for a fresh offer
         shared_until = 0;
         retry_at = now + NOTICE_MS;

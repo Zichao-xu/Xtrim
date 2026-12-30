@@ -71,6 +71,31 @@ wait_for '^hostname edge-one$' "$d/peer-b.log"
 nsenter -t "$gateway_pid" -u hostname edge-two
 wait_for '^hostname edge-two$' "$d/peer-b.log"
 echo 'automatic hostname and live rename passed'
+# Old, still valid encrypted traffic must not keep a stale member
+# reported as connected. Leave the outer paths and pings untouched.
+snapshot() {
+    mark=$(wc -l <"$d/peer-b.log")
+    wait_for "^connection $1 " "$d/peer-b.log" "$((mark+1))"
+    row=$(tail -n "+$((mark+1))" "$d/peer-b.log" | grep "^connection $1 " | head -1)
+    echo "$row"
+    test "$row" = "connection $1 $2"
+}
+snapshot direct 1
+notice() {
+    ip netns exec "$a" iptables "$1" OUTPUT -d "$phone" -p udp --sport 42420 --dport 42420 -j DROP
+}
+notice -I
+snapshot recovering 0
+traffic
+snapshot recovering 0
+notice -D
+snapshot direct 1
+ip -n "$b" addr del 192.168.91.2/24 dev vb$$
+snapshot unknown 0
+ip -n "$b" addr add 192.168.91.2/24 dev vb$$
+snapshot direct 1
+traffic
+echo 'Mobile connection status follows member notices and network availability'
 # Reproduce a one-way 500 ms Wi-Fi delay, longer than one 350 ms probe.
 # The outer network drops no packets. Require continuous inner delivery.
 ip netns exec "$a" tc qdisc add dev va$$ root netem delay 500ms
