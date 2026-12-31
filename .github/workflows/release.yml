@@ -122,6 +122,17 @@ jobs:
           if ((Get-FileHash "$dir\Xtrim.exe").Hash -ne (Get-FileHash "root\Xtrim.exe").Hash) { throw 'Host mismatch' }
           $state = & "$dir\bin\xtrim.exe" state | Out-String | ConvertFrom-Json
           if ($state.api -ne 1 -or $state.version -ne (Get-Content Release.cs | Select-String 'Version="(\d+)"').Matches[0].Groups[1].Value) { throw 'Invalid installed state' }
+          # A retained service may hold its executable open after GUI removal.
+          $core = "$dir\bin\xtrim.exe"
+          $held = [IO.File]::Open($core,'Open','Read','Read')
+          try {
+            foreach ($removed in @($false,$true)) {
+              if ($removed) { Remove-Item -LiteralPath "$dir\Xtrim.exe" }
+              $reinstall = Start-Process .\Xtrim-Windows-universal-Setup.exe -ArgumentList '/S' -Wait -PassThru
+              if ($reinstall.ExitCode -or !(Test-Path "$dir\Xtrim.exe")) { throw 'Reinstall with open core failed' }
+            }
+          } finally { $held.Dispose() }
+          if ((Get-FileHash $core).Hash -ne (Get-FileHash "root\amd64\xtrim.exe").Hash) { throw 'Core changed on reinstall' }
           Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
           if (Test-Path "$dir\Xtrim.exe") { throw 'Uninstall failed' }
       - uses: actions/upload-artifact@v4
