@@ -33,7 +33,7 @@ static void gather_hints(Hints *out) { memset(out, 0, sizeof *out); memcpy(out->
 C
     sed -n '/^typedef struct {$/,/^static int64_t next;/p; /^static int64_t next;/q' ../connect/stun.c
     sed -n '/^int valid_address(/,/^}/p; /^int private_v4(/,/^}/p; /^int public_ipv4(/,/^}/p' ../connect/net.c
-    sed -n '/^static int preset_address(/,/^}/p; /^static int select_service(/,/^}/p' ../connect/stun.c
+    sed -n '/^static int synthetic(/,/^}/p; /^static int preset_address(/p; /^static int select_service(/,/^}/p' ../connect/stun.c
     sed -n '/^static void add_observer/,/^}/p' ../connect/stun.c
     echo 'static Addr discovery[4], brokers[2]; static int nservers, nbrokers;'
     sed -n '/^static void binding_request/,/^}/p; /^void stun_tick/,/^}/p; /^static void load_observers/,/^}/p' ../connect/stun.c
@@ -97,6 +97,14 @@ static void test_consensus(void) {
     CHECK(!agree(fd, same, moved, 2, out), "never publish a port nobody saw as ours");
     memset(uplink, 0, 4);
     CHECK(agree(fd, two, mixed, 2, out) && !memcmp(out, want, 6), "two exits keep the port-preserving one");
+    // One service through a proxy, by its rules. The NAT keeps one endpoint for all others.
+    uint32_t ruled[] = {OWN, OTHER, OWN, OWN}, halves[] = {OWN, OTHER, OWN, OTHER}, apart[] = {OWN, OTHER, OWN};
+    int steady[] = {proxied, proxied + 1, proxied, proxied}, pairs[] = {proxied, proxied + 1, proxied, proxied + 1};
+    int random[] = {proxied, proxied + 1, proxied + 2};
+    uint8_t most[6] = {proxied >> 8, proxied, 8, 8, 1, 1};
+    CHECK(agree(fd, ruled, steady, 4, out) && !memcmp(out, most, 6), "one proxied service must not hide the common endpoint");
+    CHECK(!agree(fd, halves, pairs, 4, out), "an even split proves no endpoint");
+    CHECK(!agree(fd, apart, random, 3, out), "a port per destination proves no endpoint");
     uint32_t local[] = {0xac140002};
     memcpy(uplink, (uint8_t[]){172,20,0,2}, 4);
     CHECK(!agree(fd, local, &bound, 1, out), "no private hint to default brokers");
@@ -119,14 +127,17 @@ int main(void) {
     struct addrinfo last = {.ai_addr = &real.sa};
     struct addrinfo middle = {.ai_addr = &lan.sa, .ai_next = &last};
     struct addrinfo first = {.ai_addr = &fake.sa, .ai_next = &middle};
-    CHECK(select_service(&first, 1, &selected) && equal(&selected, &real), "skip fake and private answers for public discovery");
-    CHECK(select_service(&first, 0, &selected) && equal(&selected, &fake), "preserve explicit address choice");
-    CHECK(select_service(&middle, 0, &selected) && equal(&selected, &lan), "allow explicit LAN services");
+    CHECK(select_service(&first, 1, 0, &selected) && equal(&selected, &real), "skip fake and private answers for public discovery");
+    CHECK(select_service(&first, 1, 1, &selected) && equal(&selected, &real), "a broker prefers its real address");
+    CHECK(select_service(&first, 0, 0, &selected) && equal(&selected, &fake), "preserve explicit address choice");
+    CHECK(select_service(&middle, 0, 0, &selected) && equal(&selected, &lan), "allow explicit LAN services");
     middle.ai_next = NULL;
     fake = address(0xc613ffff);
-    CHECK(!select_service(&first, 1, &selected), "no usable public answer");
+    CHECK(!select_service(&first, 1, 0, &selected), "no usable public answer");
+    CHECK(select_service(&first, 1, 1, &selected) && equal(&selected, &fake), "a proxy may carry a broker");
+    CHECK(!select_service(&middle, 1, 1, &selected), "no private answer for a preset broker");
     fake = address(0xc6140000);
-    CHECK(select_service(&first, 1, &selected) && equal(&selected, &fake), "outside the proxy range");
+    CHECK(select_service(&first, 1, 0, &selected) && equal(&selected, &fake), "outside the proxy range");
     stun_tick();
     CHECK(count == 4 && observers[3].peer, "members fill the free places");
     for (nservers = 0; nservers < 4; nservers++) discovery[nservers] = address(1 + nservers);
