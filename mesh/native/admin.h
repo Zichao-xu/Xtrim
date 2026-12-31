@@ -37,13 +37,19 @@ static void password(char *s, size_t cap, const char *prompt) {
     s[strcspn(s, "\r\n")] = 0;
     CHECK(*s, "empty passphrase");
 }
-static Vault admin_key(SigningKey *k, const char *source, int create) {
-    Vault v = {.magic = "AXVLT01"};
-    if (create) randombytes(v.salt, sizeof v.salt);
-    else {
-        read_exact(source, &v, sizeof v, 1);
-        CHECK(!memcmp(v.magic, "AXVLT01", 8), "invalid admin backup");
-    }
+#ifdef AXIS_PACKET_FLOW
+// The phone keeps a random key in its system keychain. There is no passphrase to
+// guess, and the memory-hard step below exceeds what iOS lets an extension use.
+#define VAULT "AXVLT02"
+static const uint8_t *host_key;
+static int vault_key(uint8_t key[32], const Vault *v, int create) {
+    CHECK(host_key, "administrator locked: the device key is unavailable");
+    axis_hmac(key, host_key, 32, VAULT, sizeof VAULT, v->salt, sizeof v->salt);
+    return 0;
+}
+#else
+#define VAULT "AXVLT01"
+static int vault_key(uint8_t key[32], const Vault *v, int create) {
     char pass[1024], repeat[sizeof pass];
     password(pass, sizeof pass, create ? "New admin passphrase: " : "Unlock administrator: ");
     if (create && isatty(0)) {
@@ -51,11 +57,22 @@ static Vault admin_key(SigningKey *k, const char *source, int create) {
         CHECK(!strcmp(pass, repeat), "passphrases differ");
         axis_wipe(repeat, sizeof repeat);
     }
+    // Vault v1: 64 MiB, three passes, one lane for the portable serial build.
+    int rc = argon2id_hash_raw(3, 64*1024, 1, pass, strlen(pass), v->salt, sizeof v->salt, key, 32);
+    axis_wipe(pass, sizeof pass);
+    return rc;
+}
+#endif
+static Vault admin_key(SigningKey *k, const char *source, int create) {
+    Vault v = {.magic = VAULT};
+    if (create) randombytes(v.salt, sizeof v.salt);
+    else {
+        read_exact(source, &v, sizeof v, 1);
+        CHECK(!memcmp(v.magic, VAULT, 8), "invalid admin backup");
+    }
     uint8_t key[32];
     axis_aead a;
-    // Vault v1: 64 MiB, three passes, one lane for the portable serial build.
-    int rc = argon2id_hash_raw(3, 64*1024, 1, pass, strlen(pass), v.salt, sizeof v.salt, key, sizeof key);
-    axis_wipe(pass, sizeof pass);
+    int rc = vault_key(key, &v, create);
     CHECK(!rc && !axis_aead_init(&a, key), "admin key derivation failed");
     axis_wipe(key, sizeof key);
     if (create) {

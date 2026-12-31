@@ -102,6 +102,12 @@ static void add_member(const Application *app, SigningKey *admin) {
     Policy *p = &next.p;
     Card card = {.auth = app->auth};
     hex(card.key, app->id, sizeof app->id);
+    // Admitted before, but the reply was lost. Send the same signed roster again.
+    for (int i = 0; i < p->count; i++)
+        if (!strcmp(p->nodes[i].key, card.key) && !memcmp(&p->nodes[i].auth, &card.auth, sizeof card.auth)) {
+            axis_wipe(admin, sizeof *admin);
+            return;
+        }
     card.hints = app->hints;
     assign_ip(card.ip, p);
     int i = p->count++;
@@ -172,6 +178,26 @@ static void change_member(const char *ip, int busy, const char *field, const cha
                : "Signed withdrawal. Offline peers must receive the update before they can enforce it.");
 }
 #include "offline.h"
+// Two TCP listeners, one volunteer, two UDP sockets and one
+// pending direct stream per family. An idle dial cannot block UDP.
+enum { DIRECT = 5, EVENTS = DIRECT + FAMILIES };
+static struct pollfd listeners[EVENTS] = {[0 ... EVENTS - 1] = {-1, POLLIN, 0}};
+static void stop_listening(int except) {
+    for (int i = 0; i < EVENTS; i++) {
+        if (i == except || (int)listeners[i].fd < 0) continue;
+        socket_close(listeners[i].fd);
+        listeners[i].fd = -1;
+    }
+}
+#ifdef AXIS_PACKET_FLOW
+// A provider's own sockets bypass the tunnel, and it hands out one kind of
+// invitation. It neither asks another member to forward nor to redeem.
+enum { HELPERS = 0 };
+#define offer_text(s) flow_ticket(s)
+#else
+enum { HELPERS = 1 };
+#define offer_text(s) (puts(s), fflush(stdout))
+#endif
 static void invite(int64_t seconds, int busy, int offline, int worker) {
     CHECK(access("proposal", F_OK) && errno == ENOENT, "an admission is pending");
     read_bundle("network", &b, 1);
@@ -193,17 +219,14 @@ static void invite(int64_t seconds, int busy, int offline, int worker) {
         CHECK(busy, "redeemer must be connected");
         open_grant(&t, &admin);
         until = expiry(&t);
-    } else if (offline || (busy && !access("redeemer", F_OK))) {
+    } else if (offline || (HELPERS && busy && !access("redeemer", F_OK))) {
         CHECK(busy, "connect before issuing an offline invitation");
         reserve(&t, &admin);
         return;
     }
-    // Two TCP listeners, one volunteer, two UDP sockets and one
-    // pending direct stream per family. An idle dial cannot block UDP.
-    enum { DIRECT = 5, EVENTS = DIRECT + FAMILIES };
-    struct pollfd listeners[EVENTS] = {{listener_for(0), POLLIN, 0}, {ipv4_only() ? -1 : listener_for(1), POLLIN, 0},
-        {busy && !worker ? register_invite(&t, &admin) : -1, POLLIN, 0}, {-1, POLLIN, 0},
-        {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}};
+    listeners[0].fd = listener_for(0);
+    listeners[1].fd = ipv4_only() ? -1 : listener_for(1);
+    listeners[2].fd = HELPERS && busy && !worker ? register_invite(&t, &admin) : -1;
     Upload upload = {0};
     randombytes(upload.secret, sizeof upload.secret);
     int available = 0;
@@ -228,8 +251,7 @@ static void invite(int64_t seconds, int busy, int offline, int worker) {
         ready_proof(ready.proof,&t,&ready);
         local_record("ready",&ready,sizeof ready);
     } else {
-        puts(text);
-        fflush(stdout);
+        offer_text(text);
     }
     axis_wipe(text, sizeof text);
     int64_t deadline[FAMILIES] = {0};
@@ -239,6 +261,9 @@ static void invite(int64_t seconds, int busy, int offline, int worker) {
     int64_t punch = 0, stop_at = 0;
     int64_t refresh_at = millis() + PATH_LEASE_MS; // ICE keepalive interval, RFC 8445 §11
     while ((uint64_t)time(NULL) < until) {
+#ifdef AXIS_PACKET_FLOW
+        CHECK(!flow_stopping(), "invitation withdrawn");
+#endif
         if ((worker || t.magic[3] == '8') && millis() >= refresh_at) {
             refresh_mapping(listeners[3].fd);
             refresh_at = millis() + PATH_LEASE_MS;
@@ -321,8 +346,7 @@ static void invite(int64_t seconds, int busy, int offline, int worker) {
             else memset(upload.have, 0, sizeof upload.have);
             continue;
         }
-        for (int j = 0; j < EVENTS; j++)
-            if (j != selected && (int)listeners[j].fd >= 0) socket_close(listeners[j].fd);
+        stop_listening(selected);
         signal_stop();
         if (!worker) add_member(&app, &admin);
         else axis_wipe(&admin, sizeof admin);
@@ -333,7 +357,7 @@ static void invite(int64_t seconds, int busy, int offline, int worker) {
                                    transfer(fd, &box, sizeof box, 1, UINT64_MAX);
         axis_wipe(&t, sizeof t);
         axis_wipe(&upload, sizeof upload);
-        socket_close(fd);
+        stop_listening(-1);
         CHECK(delivered, "admitted but delivery unconfirmed; check signed members");
         puts("Member admitted. Invitation consumed. Administrator locked.");
         return;

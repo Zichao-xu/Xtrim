@@ -167,6 +167,8 @@ void main() {
       }
 
       await press('select');
+      await press('down');
+      await press('select');
       expect(find.text('加入并连接'), findsOneWidget);
       await press('up');
       expect(

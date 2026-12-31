@@ -58,7 +58,7 @@ static void report(const char *local, const FlowMember *members, int count, uint
 }
 
 JNIEXPORT void JNICALL Java_org_axisnetwork_xtrim_MeshService_runMesh(
-    JNIEnv *e, jobject self, jstring home, jstring invite, jstring selected) {
+    JNIEnv *e, jobject self, jstring home, jstring invite, jstring selected, jbyteArray founder) {
     jclass cls = (*e)->GetObjectClass(e, self);
     worker.env = e;
     worker.service = self;
@@ -69,15 +69,19 @@ JNIEXPORT void JNICALL Java_org_axisnetwork_xtrim_MeshService_runMesh(
     const char *path = (*e)->GetStringUTFChars(e, home, NULL);
     const char *ticket = invite ? (*e)->GetStringUTFChars(e, invite, NULL) : NULL;
     const char *exit_id = selected ? (*e)->GetStringUTFChars(e, selected, NULL) : NULL;
+    jbyte key[32];
+    int found = founder && (*e)->GetArrayLength(e, founder) == sizeof key;
+    if (found) (*e)->GetByteArrayRegion(e, founder, 0, sizeof key, key);
     // flow_run changes the process working directory and owns its fd.
     int cwd = open(".", O_PATH | O_DIRECTORY | O_CLOEXEC);
     if (cwd >= 0 && path && (!invite || ticket) && (!selected || exit_id)) {
         worker.fd = open("/dev/null", O_RDWR | O_CLOEXEC);
         if (worker.fd >= 0) {
-            flow_run((PacketFlow){worker.fd, routes, report, exit_id}, path, ticket);
+            flow_run((PacketFlow){worker.fd, routes, report, exit_id, found ? (const uint8_t *)key : NULL}, path, ticket);
             fchdir(cwd);
         }
     }
+    memset(key, 0, sizeof key);
     if (cwd >= 0) close(cwd);
     if (exit_id) (*e)->ReleaseStringUTFChars(e, selected, exit_id);
     if (ticket) (*e)->ReleaseStringUTFChars(e, invite, ticket);

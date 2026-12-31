@@ -165,7 +165,24 @@ accepts route changes or administrative commands.
 
 ## First connection
 
-On an administrator machine use a matching `xtrim`. Use the
+Two phones need no computer. On the first tap **开始使用**, then
+**是，从这台开始**. It creates the network, connects and holds the
+administrator key. Tap **添加设备** and send the code to the second
+phone, which taps **不是，加入网络** and pastes it. The VPN extension
+offers the code, so switching to another app keeps it valid. Going back
+withdraws it. A code works once, for ten minutes. If the second phone
+loses the reply, it can join again with a new code.
+
+- Only the founding device can invite. The key stays in its keychain and
+  in private storage excluded from backup. Removing the app loses it,
+  and nobody can invite to that network any more. A phone cannot
+  remove a member yet.
+- A television only joins, since it cannot pass a code on.
+- An invitation from a phone needs a direct path between the two, on one
+  LAN or through public discovery. It does not use another member as
+  a [relay or redeemer](../../mesh/native/MANAGED.md).
+
+To start from a computer instead, use the desktop app or a matching `xtrim`. Use the
 existing network home if one exists. For a fresh test network only,
 create a private home and protect the administrator password.
 
@@ -175,7 +192,7 @@ sudo xtrim mesh --home ./alice invite 300
 ```
 
 Keep the invite command open. Privately transfer the single hex string to
-Xtrim, tap the join button, paste the invitation and approve the VPN and
+Xtrim on the phone, choose to join, paste the invitation and approve the VPN and
 local network prompts if shown. After admission run the administrator
 node and leave it online.
 

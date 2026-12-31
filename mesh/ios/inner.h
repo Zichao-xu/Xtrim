@@ -9,4 +9,6 @@ extern uint64_t flow_sent;
 int flow_latency(int i);
 void flow_node_close(void);
 void flow_transport_close(void);
-void flow_member(const char *invitation);
+void flow_member(const char *invitation, const uint8_t *founder);
+void flow_admit(const uint8_t *key, int seconds);
+void flow_admit_close(void);

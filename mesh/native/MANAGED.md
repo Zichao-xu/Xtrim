@@ -165,7 +165,8 @@ TCP. Each datagram authenticates its kind, index, salt, cookie and body.
 The largest datagram payload is 1123 bytes. The recipient pulls missing
 1024-byte roster blocks with a four-block window. There is no separate
 UDP membership authority. The first valid application consumes the
-invitation. If delivery is unconfirmed, check membership before retrying.
+invitation. If delivery is unconfirmed, let the same device join again with
+a new invitation. An identity that is already a member gets the current roster.
 A delivery acknowledgement confirms receipt of the encrypted response.
 The recipient still checks the administrator, signature and member key.
 
@@ -361,8 +362,11 @@ export AXIS_HINT_MQTT=203.0.113.1:1883
 - The invitation socket sends STUN Binding requests. A usable observation
   adds an IPv4 UDP endpoint to an AXI8 ticket, preserving LAN, IPv6 and
   optional helper hints. AXI8 requires an updated recipient. When observed IPs differ and exactly one tuple
-  preserves the bound port, try that tuple. Other disagreements and
-  silence leave AXI6/7 intact. A single response is only a hint.
+  preserves the bound port, try that tuple. Otherwise try the tuple that a
+  strict majority reports, since proxy rules can divert a single service.
+  Other disagreements and silence leave AXI6/7 intact.
+  A preset broker without a real DNS answer may use a proxy's synthetic
+  address, STUN never does. A single response is only a hint.
   An inviter refreshes its binding every 15 seconds. An existing ticket
   cannot reflect subsequent mapping changes. Reissue it after roaming.
 - Both ends try the same local discovery port. A busy recipient can

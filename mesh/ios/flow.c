@@ -34,7 +34,9 @@ static uint64_t now_ns(void) {
 }
 
 _Noreturn void flow_fail(void) { longjmp(failed, 1); }
-int flow_stopping(void) { return atomic_load(&stopped); }
+static FlowOffer offer; // set in the copy that invites
+int flow_stopping(void) { return offer ? !offer(NULL) : atomic_load(&stopped); }
+void flow_ticket(const char *text) { offer(text); }
 void flow_stop(void) { atomic_store(&stopped, 1); }
 void flow_refresh(void) { dirty = 1; }
 int flow_poll(struct pollfd *p, int delay) {
@@ -407,7 +409,7 @@ int flow_run(PacketFlow callbacks,const char *home,const char *invitation) {
     io=callbacks;
     if (!setjmp(failed)) {
         CHECK(!chdir(home) && nonblock(io.fd)>=0,"private home unavailable");
-        flow_member(invitation);
+        flow_member(invitation,io.founder);
     }
     meter_close(&score_meter,millis());
     flow_node_close();
@@ -424,6 +426,21 @@ int flow_run(PacketFlow callbacks,const char *home,const char *invitation) {
     selected_member = -1;
     selected_dns = 0;
     int rc = atomic_exchange(&stopped,0) ? 0 : -1;
+    atomic_store(&used,0);
+    return rc;
+}
+int flow_invite(const char *home,const uint8_t key[32],int seconds,FlowOffer callback) {
+    if (atomic_exchange(&used,1)) return -1;
+    time_t start=time(NULL);
+    volatile int rc=-1;
+    offer=callback;
+    if (!setjmp(failed)) {
+        CHECK(!chdir(home),"private home unavailable");
+        flow_admit(key,seconds);
+        rc=0;
+    } else if (time(NULL)-start>=seconds) rc=1;
+    flow_admit_close();
+    offer=NULL;
     atomic_store(&used,0);
     return rc;
 }

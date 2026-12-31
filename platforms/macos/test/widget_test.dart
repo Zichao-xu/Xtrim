@@ -437,6 +437,14 @@ void main() {
     expect(Status(state(running: false)).devices.last.online, false);
   });
 
+  test('an invitation without a public address is complete', () {
+    for (final size in [96, 122]) {
+      expect(inviteCode.hasMatch('41584936${'ab' * (size - 4)}'), isTrue);
+    }
+    expect(inviteCode.hasMatch('41584936${'ab' * 90}'), isFalse);
+    expect(inviteCode.hasMatch('ab' * 122), isFalse);
+  });
+
   test('the socket reply is split into output and exit code', () async {
     final path = '${Directory.systemTemp.createTempSync('xt').path}/s';
     final server = await ServerSocket.bind(InternetAddress(path, type: InternetAddressType.unix), 0);

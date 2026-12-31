@@ -1,17 +1,48 @@
 // SPDX-FileCopyrightText: 2026 NERV Systems Lab
 // SPDX-License-Identifier: AGPL-3.0-only
 // Build the provider on macOS and exercise its actual JSON encoder.
-#import "../AxisTunnel.m"
+#import <Foundation/Foundation.h>
+#import <Security/Security.h>
 #include <assert.h>
+// A keychain of one item, so that the test leaves the Mac's alone.
+static NSData *stored;
+static OSStatus fakeCopy(CFDictionaryRef query, CFTypeRef *out) {
+    if (!stored) return errSecItemNotFound;
+    *out = CFBridgingRetain(stored);
+    return errSecSuccess;
+}
+static OSStatus fakeAdd(CFDictionaryRef item, CFTypeRef *out) {
+    stored = ((__bridge NSDictionary *)item)[(id)kSecValueData];
+    return errSecSuccess;
+}
+#define SecItemCopyMatching fakeCopy
+#define SecItemAdd fakeAdd
+#import "../AxisTunnel.m"
 
 int flow_run(PacketFlow io, const char *home, const char *invitation) { abort(); }
 void flow_stop(void) { abort(); }
+// The engine's second copy: one offer, then whatever the test decided.
+static int outcome = 1, rounds;
+int flow_invite(const char *home, const uint8_t key[32], int seconds, FlowOffer offer) {
+    rounds++;
+    if (!offer("ticket")) return -1;
+    while (outcome == 1 && offer(NULL)) usleep(1000);
+    return outcome == 1 ? -1 : outcome;
+}
 
 @interface Receiver : NSObject
 @property(atomic,copy) NSData *snapshot;
 @end
 @implementation Receiver
 @end
+
+static BOOL reaches(NSString *state) {
+    for (int i=0;i<2000;i++) {
+        @synchronized (invitationLock()) { if ([invitation[@"state"] isEqual:state]) return YES; }
+        usleep(1000);
+    }
+    return NO;
+}
 
 int main(void) {
     // Exercise Darwin's datagram accounting with both readers paused.
@@ -90,5 +121,19 @@ int main(void) {
         s = [NSJSONSerialization JSONObjectWithData:receiver.snapshot options:0 error:NULL];
         assert([s[@"peers"][0][@"connection"] isEqual:@"no-uplink"] && !s[@"peers"][0][@"exitMetrics"]);
         puts("Provider JSON: activity, path, connection, exit status and metrics passed");
+        NSData *key = deviceKey();
+        assert(key.length == 32 && [key isEqual:deviceKey()]);
+        invite(60);
+        invite(60); // replaces the first, which must end before this one starts
+        assert(reaches(@"ready") && [invitation[@"code"] isEqual:@"ticket"]);
+        withdraw();
+        assert(!invitation);
+        outcome = 0;
+        invite(60);
+        assert(reaches(@"joined") && !invitation[@"code"]);
+        outcome = -1;
+        invite(60);
+        assert(reaches(@"failed") && rounds >= 3);
+        puts("Provider invitations: replaced, withdrawn, joined and failed passed");
     }
 }

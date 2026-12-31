@@ -28,7 +28,8 @@ Future<void> main() async {
 String t(String zh, String en) => WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'zh' ? zh : en;
 
 /// The program prints an invitation as one long line of hexadecimal digits.
-final inviteCode = RegExp(r'^[0-9a-f]{200,}$');
+/// The shortest, without a public address or a helper, has 192 characters.
+final inviteCode = RegExp(r'^4158493[6-9][0-9a-f]{184,}$');
 
 
 class XtrimApp extends StatelessWidget {

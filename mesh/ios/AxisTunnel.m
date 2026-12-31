@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 NERV Systems Lab
 // SPDX-License-Identifier: AGPL-3.0-only
 #import <NetworkExtension/NetworkExtension.h>
+#import <Security/Security.h>
 #if TARGET_OS_IOS
 #import <UserNotifications/UserNotifications.h>
 #endif
@@ -33,6 +34,66 @@
 static __weak AxisTunnel *provider;
 static NSError *tunnelError(void) {
     return [NSError errorWithDomain:@"Xtrim" code:1 userInfo:nil];
+}
+static NSURL *meshHome(void) {
+    NSURL *root = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
+                                                       inDomains:NSUserDomainMask].firstObject;
+    return [root URLByAppendingPathComponent:@"Mesh" isDirectory:YES];
+}
+// Unlocks the administrator key of a network this phone started. It never leaves the device.
+static NSData *deviceKey(void) {
+    NSMutableDictionary *item = [@{(id)kSecClass:(id)kSecClassGenericPassword,
+        (id)kSecAttrService:@"Xtrim", (id)kSecAttrAccount:@"administrator"} mutableCopy];
+    NSMutableDictionary *query = [item mutableCopy];
+    query[(id)kSecReturnData] = @YES;
+    CFTypeRef found = NULL;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &found);
+    NSData *key = CFBridgingRelease(found);
+    if (status == errSecSuccess) return key.length == 32 ? key : nil;
+    if (status != errSecItemNotFound) return nil;
+    NSMutableData *fresh = [NSMutableData dataWithLength:32];
+    if (SecRandomCopyBytes(kSecRandomDefault, fresh.length, fresh.mutableBytes)) return nil;
+    item[(id)kSecValueData] = fresh;
+    item[(id)kSecAttrAccessible] = (id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
+    return SecItemAdd((__bridge CFDictionaryRef)item, NULL) ? nil : fresh;
+}
+
+// One invitation at a time, on its own queue. A later round withdraws the earlier one.
+static NSDictionary *invitation;
+static int currentRound;
+static _Thread_local int ownRound;
+static NSObject *invitationLock(void) { return (id)AxisTunnel.class; }
+static int offer(const char *text) {
+    @autoreleasepool {
+        @synchronized (invitationLock()) {
+            if (ownRound != currentRound) return 0;
+            if (text) invitation = @{@"state":@"ready", @"code":@(text)};
+            return 1;
+        }
+    }
+}
+static void withdraw(void) {
+    @synchronized (invitationLock()) { currentRound++; invitation = nil; }
+}
+static void invite(int seconds) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = dispatch_queue_create("Xtrim.invite", DISPATCH_QUEUE_SERIAL); });
+    int round;
+    @synchronized (invitationLock()) {
+        round = ++currentRound;
+        invitation = @{@"state":@"preparing"};
+    }
+    dispatch_async(queue, ^{
+        ownRound = round;
+        if (!offer(NULL)) return;
+        NSData *key = deviceKey();
+        int rc = key ? flow_invite(meshHome().fileSystemRepresentation, key.bytes, seconds, offer) : -1;
+        @synchronized (invitationLock()) {
+            if (round == currentRound)
+                invitation = @{@"state":!rc ? @"joined" : rc > 0 ? @"expired" : @"failed"};
+        }
+    });
 }
 // "address/bits", or a host address
 static NEIPv4Route *route(const char *cidr) {
@@ -114,7 +175,8 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
         }
         NSDictionary *status = @{@"state":@"up", @"saved":@YES, @"ip":@(ip), @"peers":peers,
             @"core":@(version), @"selected":selected ? @(selected) : @"",
-            @"rx":@(rx), @"tx":@(tx), @"time":@(NSProcessInfo.processInfo.systemUptime)};
+            @"rx":@(rx), @"tx":@(tx), @"time":@(NSProcessInfo.processInfo.systemUptime),
+            @"admin":@([[meshHome() URLByAppendingPathComponent:@"admin.vault"] checkResourceIsReachableAndReturnError:NULL])};
 #if TARGET_OS_IOS
         NSString *internet = nil;
         for (NSDictionary *peer in peers)
@@ -130,7 +192,15 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
 - (void)handleAppMessage:(NSData *)message completionHandler:(void (^)(NSData *))completion {
     NSString *state = [[NSString alloc] initWithData:message encoding:NSUTF8StringEncoding];
     if ([state isEqual:@"visible"] || [state isEqual:@"hidden"]) self.appVisible = [state isEqual:@"visible"];
-    if (completion) completion(nil);
+    NSData *reply = nil;
+    if ([state hasPrefix:@"invite "] && !self.stopping) invite([state substringFromIndex:7].intValue);
+    if ([state isEqual:@"withdraw"]) withdraw();
+    if ([state isEqual:@"invitation"]) {
+        @synchronized (invitationLock()) {
+            reply = [NSJSONSerialization dataWithJSONObject:invitation ?: @{@"state":@"none"} options:0 error:NULL];
+        }
+    }
+    if (completion) completion(reply);
 }
 
 // Only an explicit recovery, withdrawal or stop ends an incident. The extension
@@ -192,8 +262,7 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
 }
 - (void)startTunnelWithOptions:(NSDictionary *)options completionHandler:(void (^)(NSError *))completion {
     NSFileManager *fm = NSFileManager.defaultManager;
-    NSURL *root = [fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
-    NSURL *home = [root URLByAppendingPathComponent:@"Mesh" isDirectory:YES];
+    NSURL *home = meshHome();
     NSDictionary *attrs = @{NSFilePosixPermissions:@0700,
                             NSFileProtectionKey:NSFileProtectionCompleteUntilFirstUserAuthentication};
     int pair[2];
@@ -247,9 +316,13 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
     dispatch_resume(self.reader);
     NSString *ticket = options[@"invitation"];
     if (![ticket isKindOfClass:NSString.class]) ticket = nil;
+    BOOL create = !ticket && [options[@"create"] isEqual:@YES];
     [NSThread detachNewThreadWithBlock:^{
         @autoreleasepool {
-            int rc = flow_run((PacketFlow){worker,settings,report,selected.UTF8String},home.fileSystemRepresentation,ticket.UTF8String);
+            NSData *founder = create ? deviceKey() : nil;
+            int rc = flow_run((PacketFlow){worker,settings,report,selected.UTF8String,founder.bytes},
+                              home.fileSystemRepresentation,ticket.UTF8String);
+            withdraw();
             void (^complete)(NSError *) = self.started;
             self.started = nil;
             BOOL unexpected = rc && !self.stopping;
