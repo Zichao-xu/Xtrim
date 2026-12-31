@@ -637,6 +637,33 @@ void main() {
     });
   }
 
+  testWidgets('authenticated names follow the device across search, exit and rename', (tester) async {
+    final data = report('direct','online',connection:'connected');
+    data['network']['members'][0]['name'] = 'BPI-R4';
+    final service = await show(tester,data);
+    final d = service.status!.gateway!;
+    expect(find.text('BPI-R4'), findsWidgets);
+    await tester.enterText(find.byType(TextField), 'bpi');
+    await tester.pumpAndSettle();
+    expect(find.text('10.0.0.2'), findsOneWidget);
+    await tester.tap(find.text('出口节点'));
+    await tester.pumpAndSettle();
+    expect(find.text('BPI-R4'), findsWidgets);
+    expect(find.text('未命名设备'), findsNothing);
+    await service.rename(d,'工作室');
+    await tester.pumpAndSettle();
+    expect(find.text('工作室'),findsWidgets);
+    await service.rename(d,'');
+    await tester.pumpAndSettle();
+    expect(find.text('BPI-R4'), findsWidgets);
+    final lost = report('recovering','unknown',connection:'searching');
+    service.status=Status(lost);
+    expect(service.nameOf(service.status!.gateway!), 'BPI-R4');
+    lost['network']['network']='another';
+    service.status=Status(lost);
+    expect(service.nameOf(service.status!.gateway!), isNull);
+  });
+
   testWidgets('devices can be read, found and removed', (tester) async {
     await show(tester, state());
     expect(find.text('1 / 1 在线'), findsOneWidget);
@@ -652,7 +679,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('移除设备'));
     await tester.pumpAndSettle();
-    expect(find.text('移除“未命名设备”？'), findsOneWidget);
+    expect(find.text('移除“10.0.0.2”？'), findsOneWidget);
   });
 
   testWidgets('the menu of a device, and its filter on every page', (tester) async {

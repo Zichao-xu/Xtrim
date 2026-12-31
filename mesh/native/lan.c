@@ -518,6 +518,9 @@ void routes(const Policy *p, int me, char *private_seed) {
         add_route(host);
     }
     subnet_routes(p, me);
+#ifdef _WIN32
+    if (exit_gateway >= 0) protect_dns(p->nodes[exit_gateway].ip);
+#endif
 #ifdef __APPLE__
     if (mesh_control_fd >= 0)
         CHECK(!startup_interrupted() && alive() && !mesh_host->ready(mesh_control_fd, device), "controller disconnected");
@@ -566,7 +569,12 @@ static void status_tick(void) {
     memcpy(s.network, digest, sizeof s.network);
     memcpy(s.revision, network->version, sizeof s.revision);
     for (int i = 0; i < network->count; i++)
-        if (i != local_id) s.path[i] = member_path(i);
+        if (i != local_id) {
+            s.path[i] = member_path(i);
+            const char *name=member_name(i);
+            if (strcmp(name,network->info[i].name))
+                snprintf(s.hosts[i],sizeof s.hosts[i],"%s",name);
+        }
     int target = exit_gateway;
     if (target >= 0) memcpy(s.selected, network->nodes[target].key, sizeof s.selected);
     int changed = memcmp(s.selected, published.selected, sizeof s.selected) ||

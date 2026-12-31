@@ -33,20 +33,10 @@ static struct {
 } sync_state = {.peer = -1, .witness = -1};
 // Only paired format 7 peers can advertise names. The signed directory
 // remains immutable. Forget index-based state whenever membership changes.
-typedef char Hostname[sizeof(((MemberInfo *)0)->name)];
 static Hostname local_host, peer_host[SLOTS];
 static uint8_t accepts_host[SLOTS];
 const char *member_name(int i) {
     return peer_host[i][0] ? peer_host[i] : b.p.info[i].name;
-}
-static int valid_host(const uint8_t *s, size_t n) {
-    if (!n || n >= sizeof(Hostname)) return 0;
-    for (size_t i = 0; i < n; i++) {
-        unsigned c = s[i];
-        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-              (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_')) return 0;
-    }
-    return 1;
 }
 static int heartbeat(int kind) { return kind == 'V' || kind == 'S' || kind == 'I'; }
 static int sync_fd = -1;

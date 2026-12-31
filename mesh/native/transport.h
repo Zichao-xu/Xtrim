@@ -67,6 +67,16 @@ void hub_frame(Stream *, uint8_t *, size_t);
 void hub_udp(int, Addr *, uint8_t *, size_t);
 int roster_poll(void);
 void roster_receive(void);
+typedef char Hostname[sizeof(((MemberInfo *)0)->name)];
+static inline int valid_host(const uint8_t *s, size_t n) {
+    if (!n || n >= sizeof(Hostname)) return 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned c = s[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+              (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_')) return 0;
+    }
+    return 1;
+}
 const char *member_name(int i);
 enum { PATH_UNKNOWN, PATH_DIRECT, PATH_RELAY, PATH_RECOVERING };
 static inline const char *path_label(int kind) {

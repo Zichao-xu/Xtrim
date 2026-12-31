@@ -3,8 +3,17 @@
 #include <iphlpapi.h>
 #include <process.h>
 #include <netioapi.h>
-static HANDLE engine, engine_input;
+#include "win_dns.h"
 static NET_LUID adapter;
+static HANDLE dns_guard;
+static void protect_dns(const char *ip) {
+    struct in_addr dst;
+    CHECK(inet_pton(AF_INET, ip, &dst)==1, "invalid DNS destination");
+    DWORD rc=dns_guard_open(&dns_guard,adapter.Value,ntohl(dst.s_addr),NULL);
+    if (rc) fprintf(stderr,"Xtrim DNS guard failed: 0x%08lx\n",rc);
+    CHECK(!rc,"cannot constrain DNS to the selected exit");
+}
+static HANDLE engine, engine_input;
 static MIB_UNICASTIPADDRESS_ROW added_address;
 static MIB_IPFORWARD_ROW2 installed_routes[3*SLOTS + 2];
 static size_t route_count;
@@ -45,6 +54,7 @@ static int alive(void) { return WaitForSingleObject(engine, 0) == WAIT_TIMEOUT; 
 static void cleanup(void) {
     while (route_count) DeleteIpForwardEntry2(&installed_routes[--route_count]);
     if (added_address.InterfaceLuid.Value) DeleteUnicastIpAddressEntry(&added_address);
+    if (dns_guard) FwpmEngineClose0(dns_guard);
     if (!engine) return;
     CloseHandle(engine_input);
     if (WaitForSingleObject(engine, 10000) == WAIT_TIMEOUT) TerminateProcess(engine, 1);

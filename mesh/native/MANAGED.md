@@ -15,7 +15,10 @@ Xtrim displays the live name and falls back to the roster when none is
 available. Hostnames are self-reported labels, never identities or exit
 permissions. Only ASCII letters, digits, dots, underscores and hyphens
 fit this display field, up to 63 bytes. Renames propagate automatically.
-The in-memory labels reset on a roster change or tunnel restart.
+The core resets its in-memory labels on a roster change or tunnel restart.
+Desktop apps prefer a local nickname, then the reported name. They remember
+the last name during temporary loss of contact while the app is open, keyed
+by network and member. A peer without a name is identified by its address.
 
 ## Exit and subnet authorization
 
@@ -179,6 +182,16 @@ Signed address hints disclose local interface addresses to members.
 The creator also signs additional non-private IPv4 addresses at creation.
 Hints can go stale. Only fresh authenticated answers validate paths.
 Default routes and DNS change only for a chosen exit.
+
+On Windows the client first resolves the configured discovery hosts.
+After installing the signed member routes, a dynamic Windows Filtering
+Platform session restricts outbound TCP and UDP ports 53 and 853 to the
+selected IPv4 member on the tunnel interface. This also blocks parallel
+queries to physical adapters and IPv6 DNS servers. DNS can be unavailable
+while the exit is unreachable. The session ends with the tunnel process.
+The client does not change physical adapter DNS settings. Browser-managed
+DNS over HTTPS on port 443, ordinary IPv6 traffic and the exit's choice of
+upstream DNS providers are outside this policy.
 
 ## Automatic paths
 

@@ -271,7 +271,12 @@ static void up(void) {
         // A saved IP may be reassigned during a roster update. Pin the member.
         if (target >= 0) options.selected = expected_exit;
     }
+#ifdef _WIN32
+    // Resolve discovery services before restricting DNS to the tunnel.
+    discover(target >= 0);
+#else
     discover(0);
+#endif
     CHECK(!options.turn || options.ice || !strcmp(options.turn, "allow-turn"), "--turn-file requires --ice-net");
     CHECK(!options.share || !options.member, "choose one relay role");
     CHECK(options.mapping ? (options.gateway && options.lease) : (!options.gateway && !options.lease),

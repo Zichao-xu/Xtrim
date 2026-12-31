@@ -60,10 +60,11 @@ def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
     tools = resolver_tools(root)
 
     def tunnel(n, *args, ticket="/dev/null"):
-        return launch(n, n+".log", "unshare", "--mount", "--propagation", "private", "sh", "-ec",
+        return launch(n, n+".log", "unshare", "--mount", "--uts", "--propagation", "private", "sh", "-ec",
+                      'hostname "lab-$1"; shift; '
                       'mount --bind "$1" /run/axis; export PATH="$2:$PATH" AXIS_TEST_DNS="$3"; shift 3; '
                       'if [ "$5" = accept ]; then "$@" < "$0"; set -- "$1" "$2" "$3" "$4" connect; fi; exec "$@"',
-                      ticket, root/(n+"-run"), tools, root/(n+".dns"), binary, "mesh", "--home", root/n, *args)
+                      ticket, n, root/(n+"-run"), tools, root/(n+".dns"), binary, "mesh", "--home", root/n, *args)
 
     def member_ip(n):
         rows = json.loads(run(n, "peers", "--json"))["members"]
@@ -130,6 +131,10 @@ def exercise(binary, root, devices, ips, ns, cmd, launch, stop, ping):
 
         b = admit("b")
         admit("c")
+        for client in "bc":
+            wait(lambda: any(row["ip"] == ips["a"] and row["name"] == "lab-a"
+                             for row in json.loads(run(client, "peers", "--json"))["members"]))
+        print("Both clients display the authenticated gateway hostname", flush=True)
         print("Two members joined; B reaches A only through its default route", flush=True)
 
         run("b", "exit", ips["a"], ok=False)  # not yet a signed exit

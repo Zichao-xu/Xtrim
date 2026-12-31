@@ -33,6 +33,10 @@ int main(void) {
     int fd = open_live();
     CHECK(fd >= 0, "obtain publisher lifetime lock");
     CHECK(!read_live(&got,id,&policy), "empty record must not be live");
+    strcpy(s.hosts[1],"lab-gateway.local");
+    CHECK(valid_host((const uint8_t *)s.hosts[1],strlen(s.hosts[1])) &&
+          !valid_host((const uint8_t *)"bad\"name",8) &&
+          !valid_host((const uint8_t *)s.hosts[1],sizeof s.hosts[1]),"hostname validation");
     CHECK(write_live(fd,&s), "initial publish");
     CHECK(read_live(&got,id,&policy) && !memcmp(&got,&s,sizeof s), "fresh locked read");
     CHECK(!strcmp(connection_label(got.path[1],1,0),"Connected (direct)") &&
@@ -60,7 +64,9 @@ int main(void) {
     id[0]--;
     puts("PASS changed states, network and revision isolation");
 #ifndef _WIN32
-    CHECK(!ftruncate(fd,sizeof s - 1) && !read_live(&got,id,&policy), "truncated metrics");
+    CHECK(!ftruncate(fd,sizeof s - 1) && !read_live(&got,id,&policy), "truncated names");
+    CHECK(!ftruncate(fd,offsetof(LiveStatus,hosts)) && read_live(&got,id,&policy) &&
+          !got.hosts[1][0], "previous live view has no hostname");
     uint8_t old_score[648];
     memset(old_score,1,sizeof old_score);
     CHECK(!ftruncate(fd,offsetof(LiveStatus,metrics)) &&

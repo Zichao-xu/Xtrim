@@ -214,7 +214,7 @@ class _HomeState extends State<Home> {
 
 Future<void> open(BuildContext context, Widget page) => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
 
-String nameOf(Service service, Device d) => service.nameOf(d) ?? t('未命名设备', 'Unnamed device');
+String nameOf(Service service, Device d) => service.nameOf(d) ?? d.ip;
 
 /// The same words as on the phone.
 String stateText(Status s, [bool? target]) {
@@ -631,7 +631,7 @@ class _NetworkPageState extends State<NetworkPage> {
         Line(
           nameOf(service, d),
           key: ValueKey(d.id),
-          text: d.ip,
+          text: service.nameOf(d) == null ? '' : d.ip,
           mark: d.self ? !s.noUplink : d.online,
           chosen: !_exits && (d.id == _selected || d.self && _selected == null),
           value: d.self
@@ -700,7 +700,7 @@ class _NetworkPageState extends State<NetworkPage> {
         for (final d in all)
           Line(
             nameOf(service, d),
-            text: d.ip,
+            text: service.nameOf(d) == null ? '' : d.ip,
             mark: d.online,
             on: !service.busy && (d.online || isExit(s, d)),
             value: isExit(s, d)
