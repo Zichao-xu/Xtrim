@@ -217,17 +217,16 @@ class Result {
 
 /// A running command. Closing it stops the command.
 class Command {
-  Command._(this._socket, this.lines, this.result);
-  final Socket _socket;
+  Command._(this.stop, this.lines, this.result);
+  final VoidCallback stop;
   final Stream<String> lines;
   final Future<Result> result;
-  void stop() => _socket.destroy();
 }
 
 /// The xtrim programs, reached through the socket that "xtrim install" sets up.
 class Service extends ChangeNotifier {
   Service({String? socket, this.host = const MethodChannel('xtrim/host')})
-      : socket = socket ?? Platform.environment['XTRIM_SOCKET'] ?? '/var/run/xtrim.sock';
+      : socket = socket ?? (kIsWeb ? '' : Platform.environment['XTRIM_SOCKET'] ?? '/var/run/xtrim.sock');
 
   final String socket;
   final MethodChannel host;
@@ -263,11 +262,15 @@ class Service extends ChangeNotifier {
     _polling = true;
     computer = await host.invokeMethod<String>('computer') ?? computer;
     names = (await host.invokeMapMethod<String, String>('names')) ?? {};
-    try {
-      final version = await Process.run('${await _programs()}/xtrim', ['version']);
-      _bundled = (version.stdout as String).split(' ').elementAtOrNull(1);
-    } on ProcessException {
-      _bundled = null; // a development run without the programs
+    if (kIsWeb) {
+      _bundled = await host.invokeMethod<String>('version');
+    } else {
+      try {
+        final version = await Process.run('${await _programs()}/xtrim', ['version']);
+        _bundled = (version.stdout as String).split(' ').elementAtOrNull(1);
+      } on ProcessException {
+        _bundled = null; // a development run without the programs
+      }
     }
     if (_polling) await refresh();
   }
@@ -290,7 +293,36 @@ class Service extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _sequence = 0;
+
+  // Windows uses one cancellable child per command. Keep invitations streaming
+  // while polling state independently, as with the Unix socket.
+  Command _windows(String verb, String secret) {
+    final id = ++_sequence;
+    final channel = MethodChannel('xtrim/lines/$id');
+    final lines = StreamController<String>.broadcast();
+    channel.setMethodCallHandler((call) async => lines.add(call.arguments as String));
+    Future<Result> execute() async {
+      try {
+        final reply = await host.invokeMapMethod<String, dynamic>('execute', {
+          'verb': verb, 'secret': secret, 'id': id,
+        });
+        return Result(reply!['code'] as int, reply['text'] as String);
+      } on PlatformException {
+        return Result(1, '');
+      } finally {
+        channel.setMethodCallHandler(null);
+        lines.close();
+      }
+    }
+    return Command._(() => host.invokeMethod<void>('stop', id).ignore(), lines.stream, execute());
+  }
+
   Future<Command> open(String verb, [String secret = '']) async {
+    if (kIsWeb) {
+      if (verb != 'state' && loaded && !ready) throw const SocketException('State unavailable');
+      return _windows(verb, secret);
+    }
     final link = await Socket.connect(InternetAddress(socket, type: InternetAddressType.unix), 0, timeout: _interval);
     if (verb != 'state' && loaded && !ready) {
       link.destroy();
@@ -317,7 +349,7 @@ class Service extends ChangeNotifier {
         link.destroy();
       },
     );
-    return Command._(link, lines.stream, done.future);
+    return Command._(link.destroy, lines.stream, done.future);
   }
 
   Future<Result> run(String verb, [String secret = '']) async {
@@ -339,6 +371,7 @@ class Service extends ChangeNotifier {
         command.stop();
         return Result(1, '');
       });
+      missing = kIsWeb && result.code == -2;
       next = readStatus(result);
     } on SocketException catch (e) {
       // Only ENOENT means there is no installation socket. Busy, denied,
@@ -400,6 +433,11 @@ class Service extends ChangeNotifier {
   /// macOS asks for the administrator password itself.
   Future<Result> install() async {
     if (!loaded || (installed && !outdated)) return Result(1, '');
+    if (kIsWeb) {
+      final result = await _windows('install', '').result;
+      await refresh();
+      return result;
+    }
     final run = await Process.run('/usr/bin/osascript', [
       '-e', 'on run argv',
       '-e', 'do shell script quoted form of (item 1 of argv) & " install 2>&1" with administrator privileges',

@@ -5,6 +5,7 @@
 // docs/control-api.md is the contract. Raise API only for a change that breaks existing clients.
 // A request is two lines, a command and its secret (a passphrase, a ticket or nothing). The reply is
 // the command's own output and a last line "exit N". Hanging up stops the command.
+#define API 1
 #ifdef __APPLE__
 #include <grp.h>
 #include <poll.h>
@@ -15,7 +16,6 @@
 #ifndef CONTROL_LOCK
 #define CONTROL_LOCK "/var/run/xtrim.control.lock"
 #endif
-#define API 1
 
 // Byte 0 covers a managed connection, byte 1 a change to the saved exit.
 // A normal service transition needs both. The native Mesh home lock still
@@ -129,6 +129,8 @@ static int request_line(char *s, size_t cap) {
         }
     return 0;
 }
+#endif
+#if defined(__APPLE__) || defined(_WIN32)
 static int state_reply(const Snapshot *s, const char *network, int running, int active) {
     // Unknown ownership or failed discovery cannot be presented as idle.
     if (!s || !*network || active < 0)
@@ -140,17 +142,39 @@ static int state_reply(const Snapshot *s, const char *network, int running, int 
     puts("}");
     return ferror(stdout) != 0;
 }
+#ifdef _WIN32
+static int windows_running(void) {
+    SC_HANDLE scm = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT);
+    if (!scm) return -1;
+    SC_HANDLE unit = OpenServiceW(scm, L"xtrim", SERVICE_QUERY_STATUS);
+    SERVICE_STATUS status;
+    int result = !unit ? (GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST ? 0 : -1)
+                       : QueryServiceStatus(unit, &status) ? status.dwCurrentState != SERVICE_STOPPED : -1;
+    if (unit) CloseServiceHandle(unit);
+    CloseServiceHandle(scm);
+    return result;
+}
+#endif
 static int state(void) {
     static char members[1 << 20];
-    int null = open("/dev/null", O_WRONLY); // the reply is the object alone, without diagnostics
+#ifdef _WIN32
+    int running = windows_running(), active = 0;
+    if (running < 0) return 1;
+    int null = open("NUL", O_WRONLY);
+#else
+    int running = loaded("system/xtrim"), active = session_active();
+    int null = open("/dev/null", O_WRONLY);
+#endif // the reply is the object alone, without diagnostics
     if (null >= 0)
         dup2(null, 2);
     int member = !child(args(self, "mesh", "peers", "--json"), members, sizeof members, 0, -1);
     Snapshot s = {0};
-    int rc = state_reply(snapshot(&s, "") ? NULL : &s, member ? trim(members) : "null", loaded("system/xtrim"), session_active());
+    int rc = state_reply(snapshot(&s, "") ? NULL : &s, member ? trim(members) : "null", running, active);
     release_snapshot(&s);
     return rc;
 }
+#endif
+#ifdef __APPLE__
 static int relay(char **v, const char *secret) {
     int in[2], rc;
     if (pipe(in) || fcntl(in[1], F_SETFD, FD_CLOEXEC))

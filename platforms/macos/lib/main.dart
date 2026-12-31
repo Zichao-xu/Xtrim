@@ -9,6 +9,7 @@ import 'package:xtrim_ui/frame.dart';
 import 'package:xtrim_ui/look.dart';
 import 'package:xtrim_ui/stage.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -45,7 +46,7 @@ class XtrimApp extends StatelessWidget {
     supportedLocales: const [Locale('en'), Locale('zh')],
     // The window has no title bar, only its buttons at the top left.
     builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(padding: const EdgeInsets.only(top: 28)),
+      data: MediaQuery.of(context).copyWith(padding: const EdgeInsets.only(top: kIsWeb ? 0 : 28)),
       child: Stage(child: child!),
     ),
     home: Home(service: service),
@@ -377,7 +378,7 @@ class InstallPage extends StatelessWidget {
     shot: Shot.alone,
     bar: const Place('Xtrim'),
     lead: Lead(t('连接你的设备', 'Connect your devices')),
-    note: t('安装后台服务，让这台 Mac 保持连接。\n安装时，Mac 会请你输入登录密码。', 'Install the background service to stay connected.\nYour Mac will ask for your login password.'),
+    note: kIsWeb ? t('安装 Windows 后台服务，关闭窗口后仍保持连接。', 'Install the Windows service to stay connected after closing the window.') : t('安装后台服务，让这台 Mac 保持连接。\n安装时，Mac 会请你输入登录密码。', 'Install the background service to stay connected.\nYour Mac will ask for your login password.'),
     plate: Step(t('安装', 'Install'), run: () => attempt(context, service.install())),
     rows: const [SourceLink(translate: t)],
   );
@@ -634,7 +635,7 @@ class _NetworkPageState extends State<NetworkPage> {
           mark: d.self ? !s.noUplink : d.online,
           chosen: !_exits && (d.id == _selected || d.self && _selected == null),
           value: d.self
-              ? t('本机', 'This Mac')
+              ? t('本机', kIsWeb ? 'This PC' : 'This Mac')
               : isExit(s, d)
               ? d.hasReport ? "${t('出口', 'Exit')}\n${_pathLabel(d)}" : t('出口节点', 'Exit')
               : d.hasReport || !d.online
@@ -660,7 +661,7 @@ class _NetworkPageState extends State<NetworkPage> {
       shot: Shot.home,
       side: _side(s),
       bar: _bar(s),
-      heading: Place(nameOf(service, self), state: t('本机', 'This Mac')),
+      heading: Place(nameOf(service, self), state: t('本机', kIsWeb ? 'This PC' : 'This Mac')),
       tools: _gear,
       lead: Rates((t('接收', 'In'), t('发送', 'Out')), down: service.rate?.down, up: service.rate?.up),
       note: exit?.hasReport == true || s.noUplink ? _exitNote(s) : '',
@@ -739,7 +740,7 @@ class _NetworkPageState extends State<NetworkPage> {
         if (d.canExit)
           Line(
             used ? t('停用出口', 'Stop using this exit') : t('设为出口节点', 'Use as exit'),
-            text: used ? '' : t('这台 Mac 将通过该设备上网。', 'This Mac will reach the internet through it.'),
+            text: used ? '' : t('本机将通过该设备上网。', 'This computer will reach the internet through it.'),
             icon: Icons.arrow_forward_rounded,
             on: !service.busy && (used || d.online),
             onTap: () => _exit(s, d),
@@ -830,7 +831,7 @@ class _NameFormState extends State<NameForm> {
         onSubmitted: (_) => _done(),
         decoration: InputDecoration(
           border: const OutlineInputBorder(),
-          helperText: widget.secret ? t('建立这个网络时设置的口令', 'The passphrase chosen when this network was made') : t('只在这台 Mac 上显示', 'Shown on this Mac only'),
+          helperText: widget.secret ? t('建立这个网络时设置的口令', 'The passphrase chosen when this network was made') : t('只在本机显示', 'Shown on this computer only'),
         ),
       ),
       const SizedBox(height: 16),

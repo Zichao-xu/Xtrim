@@ -2,7 +2,7 @@
 
 Use the installed `xtrim` program for membership, connection, routes and the chosen exit. The command line and the Mac app share one network service. The ordinary startup job survives closing an app. A controller can also ask Xtrim for a connection that lasts only while it holds a socket open.
 
-This page is the contract for `api` 1. Linux, OpenWrt and Windows have the same service but no socket yet: use the [command line](../cli/README.md) there.
+The Mac app uses the Unix socket below. The [Windows app](../platforms/macos/windows/README.md) reads the same API 1 state object from `xtrim.exe state`. It invokes the installed Windows commands with private input on stdin. The Windows service manager reports whether the service is active. Linux and OpenWrt use the [command line](../cli/README.md).
 
 ## Connect
 

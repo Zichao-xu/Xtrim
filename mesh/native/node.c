@@ -198,7 +198,7 @@ static int flow_connected(int i) {
 static void accounted(int i, size_t bytes, int demand) {
 #ifdef AXIS_PACKET_FLOW
     if (bytes && flow_connected(i)) flow_sent += bytes;
-#elif !defined(_WIN32)
+#else
     if (options.selected && demand) exit_traffic(i);
 #endif
 }

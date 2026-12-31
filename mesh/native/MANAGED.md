@@ -306,7 +306,7 @@ membership schedules are independent of dashboard use.
 
 An authenticated member notice must arrive during two unanswered rounds
 before the check can report failure. An idle phone does not start another
-round. A matching reply restores the observation. On macOS and Linux,
+round. A matching reply restores the observation. On macOS, Windows and Linux,
 the second round also tries TCP handshakes through the selected tunnel
 to the existing public discovery brokers, without sending application
 data. A completed handshake establishes reachability. When UDP is silent

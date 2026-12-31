@@ -530,7 +530,6 @@ static struct { int fd, done; int64_t next, warn; unsigned char q[17]; } dns = {
 static int live_fd = -1;
 static LiveStatus published;
 static int64_t update_at;
-#ifndef _WIN32
 #include "exit_tcp.h"
 static int check_fd = -1;
 static ExitCheck internet;
@@ -544,7 +543,6 @@ void exit_traffic(int i) {
     if (i == exit_gateway && dns.done && !internet.round && now >= internet.next)
         internet.demand = 1;
 }
-#endif
 static void close_live(void) {
     if (live_fd < 0) return;
 #ifndef _WIN32
@@ -555,11 +553,9 @@ static void close_live(void) {
 }
 static void close_status(void) {
     close_live();
-#ifndef _WIN32
     meter_close(&score_meter,millis());
-    if (check_fd >= 0) close(check_fd);
+    if (check_fd >= 0) socket_close(check_fd);
     end_tcp_check(&tcp_check);
-#endif
 }
 static void status_tick(void) {
     if (!network || now < update_at) return;
@@ -573,7 +569,6 @@ static void status_tick(void) {
         if (i != local_id) s.path[i] = member_path(i);
     int target = exit_gateway;
     if (target >= 0) memcpy(s.selected, network->nodes[target].key, sizeof s.selected);
-#ifndef _WIN32
     int changed = memcmp(s.selected, published.selected, sizeof s.selected) ||
         memcmp(s.revision, published.revision, sizeof s.revision);
     if (changed) {
@@ -604,9 +599,8 @@ static void status_tick(void) {
     }
     if (!internet.round) {
         end_tcp_check(&tcp_check);
-        if (check_fd >= 0) { close(check_fd); check_fd = -1; }
+        if (check_fd >= 0) { socket_close(check_fd); check_fd = -1; }
     }
-#endif
     if (live_fd >= 0 && !memcmp(&s, &published, sizeof s)) return;
     if (live_fd < 0 && (live_fd = open_live()) < 0) return;
     if (write_live(live_fd, &s)) published = s;

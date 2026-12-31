@@ -12,7 +12,7 @@ typedef struct {
 } ExitTCP;
 
 static inline void end_tcp_check(ExitTCP *tcp) {
-    for (int i = 0; i < tcp->count; i++) close(tcp->sockets[i].fd);
+    for (int i = 0; i < tcp->count; i++) socket_close(tcp->sockets[i].fd);
     tcp->count = 0;
 }
 
@@ -27,12 +27,12 @@ static inline void check_desktop_exit(ExitCheck *c, ExitTCP *tcp, int64_t t,
             int fd = tunnel_socket(device, SOCK_STREAM);
             if (fd < 0) continue;
             if (!connect(fd, &services[i].sa, addrsize(0))) {
-                close(fd);
+                socket_close(fd);
                 exit_success(c, t);
                 break;
             }
             if (socket_connecting()) tcp->sockets[tcp->count++] = (struct pollfd){fd, POLLOUT, 0};
-            else close(fd);
+            else socket_close(fd);
         }
     }
     if (c->round && tcp->count && heard && t - heard < PATH_LEASE_MS) {
@@ -43,12 +43,12 @@ static inline void check_desktop_exit(ExitCheck *c, ExitTCP *tcp, int64_t t,
             if (!p->revents) continue;
             int error;
             socklen_t len = sizeof error;
-            if ((p->revents & POLLOUT) && !getsockopt(p->fd, SOL_SOCKET, SO_ERROR, &error, &len) && !error) {
+            if ((p->revents & POLLOUT) && !getsockopt(p->fd, SOL_SOCKET, SO_ERROR, (void *)&error, &len) && !error) {
                 exit_success(c, t);
                 break;
             }
             // A refusal or local policy failure does not prove an outage.
-            close(p->fd);
+            socket_close(p->fd);
             *p = tcp->sockets[--tcp->count];
         }
     }

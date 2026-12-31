@@ -455,6 +455,9 @@ static int onboard(int n, char **v) {
 }
 #include "control.h"
 static int cli(int n, char **v) {
+#ifdef _WIN32
+    if (n == 1 && eq(*v, "state")) return state();
+#endif
 #ifdef __APPLE__
     if (n == 1 && eq(*v, "control"))
         return control();
