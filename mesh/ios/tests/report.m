@@ -33,9 +33,11 @@ int main(void) {
         Receiver *receiver = [Receiver new];
         provider = (id)receiver;
         FlowMember members[] = {
-            {.ip="192.0.2.2", .name="direct", .active=4, .path="direct", .internet="offline", .exit="test-id", .subnet="192.168.1.0/24"},
-            {.ip="192.0.2.3", .name="authenticated", .active=-1, .path="relay", .subnet="172.16.0.0/12", .local=1},
-            {.ip="192.0.2.4", .name="inactive", .path="recovering"}};
+            {.ip="192.0.2.2", .name="direct", .active=4, .path="direct", .connection="connected",
+             .internet="offline", .exit="test-id", .subnet="192.168.1.0/24"},
+            {.ip="192.0.2.3", .name="authenticated", .active=-1, .path="relay", .connection="connected",
+             .subnet="172.16.0.0/12", .local=1},
+            {.ip="192.0.2.4", .name="inactive", .path="recovering", .connection="searching"}};
         report("192.0.2.1",members,3,1024,512,members[0].exit,"test");
         NSDictionary *s = [NSJSONSerialization JSONObjectWithData:receiver.snapshot options:0 error:NULL];
         NSArray *p = s[@"peers"];
@@ -43,6 +45,8 @@ int main(void) {
         assert([p[0][@"path"] isEqual:@"direct"] && [p[0][@"internet"] isEqual:@"offline"]);
         assert([p[1][@"path"] isEqual:@"relay"] && !p[1][@"internet"]);
         assert([p[2][@"path"] isEqual:@"recovering"] && !p[2][@"internet"]);
+        assert([p[0][@"connection"] isEqual:@"connected"] && [p[1][@"connection"] isEqual:@"connected"]);
+        assert([p[2][@"connection"] isEqual:@"searching"]);
         assert([p[0][@"exitId"] isEqual:s[@"selected"]] && !p[1][@"exitId"]);
         assert([s[@"core"] isEqual:@"test"]);
         for (NSDictionary *peer in p)
@@ -57,6 +61,11 @@ int main(void) {
         for (int i=0;i<4;i++) assert([route(cidr[i]).destinationSubnetMask isEqual:masks[i]]);
         assert([route(cidr[1]).destinationAddress isEqual:@"192.168.1.0"]);
         puts("Provider routes: hosts and subnets passed");
-        puts("Provider JSON: direct, authenticated and inactive flags passed");
+        members[2].path = "unknown";
+        members[2].connection = "no-uplink";
+        report("192.0.2.1",members+2,1,1024,512,NULL,"test");
+        s = [NSJSONSerialization JSONObjectWithData:receiver.snapshot options:0 error:NULL];
+        assert([s[@"peers"][0][@"connection"] isEqual:@"no-uplink"]);
+        puts("Provider JSON: activity, path, connection and exit status passed");
     }
 }

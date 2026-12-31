@@ -78,22 +78,22 @@ snapshot() {
     wait_for "^connection $1 " "$d/peer-b.log" "$((mark+1))"
     row=$(tail -n "+$((mark+1))" "$d/peer-b.log" | grep "^connection $1 " | head -1)
     echo "$row"
-    test "$row" = "connection $1 $2"
+    test "$row" = "connection $1 $2 $3"
 }
-snapshot direct 1
+snapshot direct 1 connected
 notice() {
     ip netns exec "$a" iptables "$1" OUTPUT -d "$phone" -p udp --sport 42420 --dport 42420 -j DROP
 }
 notice -I
-snapshot recovering 0
+snapshot recovering 0 searching
 traffic
-snapshot recovering 0
+snapshot recovering 0 searching
 notice -D
-snapshot direct 1
+snapshot direct 1 connected
 ip -n "$b" addr del 192.168.91.2/24 dev vb$$
-snapshot unknown 0
+snapshot unknown 0 no-uplink
 ip -n "$b" addr add 192.168.91.2/24 dev vb$$
-snapshot direct 1
+snapshot direct 1 connected
 traffic
 echo 'Mobile connection status follows member notices and network availability'
 # Reproduce a one-way 500 ms Wi-Fi delay, longer than one 350 ms probe.
@@ -190,7 +190,7 @@ echo 'Direct TCP to selected exit after both UDP directions were lost'
 start_line=$(wc -l <"$d/peer-b.log")
 ip netns exec "$b" iptables -I INPUT -p tcp --sport 42421 -j DROP
 ip netns exec "$b" iptables -I OUTPUT -p tcp --dport 42421 -j DROP
-wait_for '^waiting ' "$d/peer-b.log" "$((start_line+1))"
+wait_for '^waiting [0-9][0-9]* unknown$' "$d/peer-b.log" "$((start_line+1))"
 before=$(awk '/^waiting /{t=$2}END{print t}' "$d/peer-b.log")
 ip netns exec "$b" ping -q -s 1200 -c 32 -i .025 -W 1 172.28.40.2 >/dev/null && exit 1
 leaked=$(ip netns exec "$b" iptables -nvxL OUTPUT | awk '/dpt:42100/{print $1}')

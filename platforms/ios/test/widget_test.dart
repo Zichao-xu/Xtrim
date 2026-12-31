@@ -356,7 +356,7 @@ void main() {
     await shows('走本地', '如果不在家');
     local = active = false;
     await tester.pump(const Duration(seconds: 1));
-    await shows('离线', '上线后');
+    await shows('待确认', '连接恢复后');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

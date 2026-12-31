@@ -191,8 +191,11 @@ separately. Never publish an invitation, identity file or vault.
 
 ## Connection and exit reports
 
-The shared C worker publishes the optional member fields `path` and
-`internet` described in the [control contract](../../docs/control-api.md#live-member-and-exit-state).
+The shared C worker publishes the optional member fields `connection`,
+`path` and `internet` described in the [control contract](../../docs/control-api.md#live-member-and-exit-state).
+Use `connection` for local network loss, searching and confirmed contact.
+Keep direct or relayed path details for connected members. Missing or
+unknown evidence cannot establish that another device is offline.
 The hosts pass them through the existing status channel. If background
 delivery was scheduled, `notifiedExit` identifies that exit so resuming
 does not show a second alert. The host requests notification permission

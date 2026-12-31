@@ -89,6 +89,7 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
                                             @"active":m.active ? @YES : @NO} mutableCopy];
             if (m.exit) peer[@"exitId"] = @(m.exit);
             if (m.path) peer[@"path"] = @(m.path);
+            if (m.connection) peer[@"connection"] = @(m.connection);
             if (m.internet) peer[@"internet"] = @(m.internet);
             if (m.active > 0) peer[@"rtt"] = @(m.active);
             if (m.subnet) peer[@"subnet"] = @(m.subnet), peer[@"subnetLocal"] = m.local ? @YES : @NO;

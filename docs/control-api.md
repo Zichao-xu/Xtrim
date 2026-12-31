@@ -85,6 +85,11 @@ and the current network to associate a report with a selection.
 | `connection` | `connected`, `no-uplink`, `searching`, `unknown` | A verified path, no usable local network interface, a local network with no verified path yet, or insufficient information. A LAN without Internet counts as a local network. None of these establishes that a remote device is powered off. |
 | `internet` | `online`, `checking`, `offline`, `unknown` | A recent exit check succeeded, a check is in flight, repeated checks failed while the peer remained reachable, or there is insufficient evidence. Only the selected, still authorized member can have this field. |
 
+The mobile VPN hosts use the same member fields in their status reports.
+When present, `connection` takes precedence over cached handshakes,
+latency and older path labels. Missing fields allow a legacy display.
+Treat an unrecognized connection value as unknown. A missing local
+interface must not trigger an exit internet warning.
 Older services omit these fields. Unknown values must never cause an alert.
 Show a fault only for `offline` on the selected reachable exit. A missing
 sample cannot establish recovery. A fresh `online` result, changing the

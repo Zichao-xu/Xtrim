@@ -5,11 +5,11 @@ set -eu
 cd "$(dirname "$0")/../.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-cases='path-cache exit-check path-size introduction relay-choice live-status packet-info'
+cases='path-cache exit-check path-size introduction relay-choice live-status packet-info hidden-index'
 if [ "${1:-}" = --intro-only ]; then cases=introduction; fi
 for name in $cases; do
     set --
-    if [ "$name" = introduction ] || [ "$name" = relay-choice ]; then
+    if [ "$name" = introduction ] || [ "$name" = relay-choice ] || [ "$name" = hidden-index ]; then
         # Keep the actual candidate or roster checks, without opening sockets.
         case "$(uname -s)" in Darwin) gc=-Wl,-dead_strip ;; *) gc=-Wl,--gc-sections ;; esac
         set -- -ffunction-sections -fdata-sections "$gc" -Wno-unused-function -Wno-unused-parameter

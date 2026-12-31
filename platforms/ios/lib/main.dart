@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'package:xtrim_ui/connection.dart';
 import 'package:xtrim_ui/frame.dart';
 import 'package:xtrim_ui/look.dart';
 import 'package:xtrim_ui/stage.dart';
@@ -92,6 +93,7 @@ typedef Device = ({
   bool active,
   int? latency,
   String? exitId,
+  MemberConnection? connection,
   String? path,
   String? internet,
 
@@ -129,12 +131,20 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   Device? get gateway => selected.isEmpty
       ? null
       : devices.where((d) => d.exitId == selected).firstOrNull;
+  bool get noUplink =>
+      connected &&
+      devices.any((d) => d.connection == MemberConnection.noUplink);
+  bool get searching =>
+      devices.any((d) => d.connection == MemberConnection.searching);
   String? get internet {
     final peer = gateway;
     if (!connected ||
+        noUplink ||
         peer == null ||
         !peer.active ||
-        (peer.path != 'direct' && peer.path != 'relay')) {
+        (peer.connection == null &&
+            peer.path != 'direct' &&
+            peer.path != 'relay')) {
       return null;
     }
     return peer.internet;
@@ -149,8 +159,16 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   String? get exitStatus {
     final peer = gateway;
     if (!connected || peer == null) return null;
-    if (peer.path == 'recovering') return '正在恢复与出口的连接，已保留当前选择。';
-    if (!peer.active && peer.path != null) return '暂时无法确认出口是否在线。';
+    if (noUplink) return '本机没网，已保留当前出口。网络恢复后会自动重连。';
+    if (peer.connection == MemberConnection.searching) {
+      return '正在寻找出口设备，已保留当前选择。';
+    }
+    if (peer.connection == null && peer.path == 'recovering') {
+      return '正在恢复与出口的连接，已保留当前选择。';
+    }
+    if (!peer.active) {
+      return purity ? '纯良正在等待出口恢复，国内外访问均可能中断。' : '暂时无法确认与出口的连接。';
+    }
     return switch (internet) {
       'offline' => '出口在线，但无法上网。$exitAdvice',
       'checking' => '正在检查出口能否上网。',
@@ -174,37 +192,46 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       !purity &&
       !guardInactive &&
       trusted.isNotEmpty;
-  String get label => purity && !strict
-      ? '请检查设置'
-      : standby
-      ? '守护待命'
-      : switch (state) {
-          'up' =>
-            missingReport
-                ? 'VPN 已启动'
-                : internet == 'offline'
-                ? '出口无法上网'
-                : gateway?.path == 'recovering'
-                ? '正在恢复'
-                : selected.isNotEmpty && gateway?.active != true
-                ? '等待出口'
-                : online
-                ? '已连接'
-                : '等待其他设备',
-          'starting' => '连接中',
-          'stopping' => '断开中',
-          _ => '未连接',
-        };
+  String get label {
+    if (purity && !strict) return '请检查设置';
+    if (standby) return '守护待命';
+    if (state != 'up') {
+      return switch (state) {
+        'starting' => '连接中',
+        'stopping' => '断开中',
+        _ => '未连接',
+      };
+    }
+    if (missingReport) return 'VPN 已启动';
+    if (noUplink) return '本机没网';
+    if (internet == 'offline') return '出口无法上网';
+    final peer = gateway;
+    if (peer?.connection == MemberConnection.searching) return '正在寻找出口';
+    if (peer?.connection == MemberConnection.unknown) return '连接待确认';
+    if (peer?.connection == null && peer?.path == 'recovering') return '正在恢复';
+    if (selected.isNotEmpty && peer?.active != true) return '等待出口';
+    if (!online) {
+      if (searching) return '正在寻找设备';
+      if (devices.any((d) => d.connection == MemberConnection.unknown)) {
+        return '连接待确认';
+      }
+      return '等待其他设备';
+    }
+    return devices.any((d) => d.connection == MemberConnection.connected)
+        ? '已接通'
+        : '已连接';
+  }
+
   String get hint {
     if (guardInactive) return '自动守护未运行，可能已切换到其他 VPN。请在设置中关闭后重新开启。';
     if (purity && !strict) return '纯良设置未生效。请退出纯良模式，再从出口节点重新开启。';
     if (message.isNotEmpty) return message;
     if (exitStatus case final status?) return status;
+    if (noUplink) return '请检查本机网络，恢复后会自动重连。';
     if (purity) {
       if (state != 'up') return '纯良尚未连接，当前无法确认防泄漏保护。';
       if (missingReport) return '等待纯良隧道确认，暂时无法核实出口状态。';
       if (gateway == null) return '出口授权已失效。纯良保留全局路由，暂停上网。';
-      if (!gateway!.active) return '纯良正在等待出口恢复，国内外访问均可能中断。';
       return '纯良模式 · 国内外 IPv4 和系统 DNS 经 ${gateway!.name}。IPv6 不转发。';
     }
     if (state == 'starting') return '正在验证网络身份并启动 VPN。';
@@ -212,7 +239,6 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     if (state == 'up' && selected.isNotEmpty) {
       final peer = gateway;
       if (peer == null) return '出口授权已失效，已暂停外网 IPv4 转发。';
-      if (!peer.active) return '等待出口节点上线，外网 IPv4 暂不可用。';
       return 'IPv4 和系统 DNS 经 ${peer.name}（${peer.ip}），IPv6 仍走本地。';
     }
     if (state == 'up' && !online) return 'VPN 已启动，等待收到设备的认证数据。';
@@ -222,24 +248,30 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     return joined ? '连接后就能访问你的其他设备。' : '在已连接的设备上生成邀请，再粘贴到这里。';
   }
 
-  // Older hosts don't send a path. Only those reports use latency as a hint.
-  String route(Device d) => switch (d.path) {
-    'recovering' => '正在恢复',
-    _ when !d.active => d.path == null ? '离线' : '等待连接',
-    'relay' => '中继',
-    'direct' => '直连',
-    null when d.latency != null => '直连',
-    _ => '已连接',
+  String route(Device d) => switch (d.connection) {
+    MemberConnection.noUplink => '本机没网',
+    MemberConnection.searching => '正在寻找',
+    MemberConnection.unknown => '待确认',
+    _ => switch (d.path) {
+      'recovering' when d.connection == null => '正在恢复',
+      _ when !d.active => d.path == null ? '待确认' : '等待连接',
+      'relay' => '中继',
+      'direct' => '直连',
+      null when d.connection == null && d.latency != null => '直连',
+      _ => d.connection == null ? '已连接' : '已接通',
+    },
   };
 
   String memberValue(Device d) {
     if (d.exitId == selected) {
-      return d.path == null ? '出口节点' : '出口 · ${route(d)}';
+      return d.path == null && d.connection == null
+          ? '出口节点'
+          : '出口 · ${route(d)}';
     }
     if (d.active && d.path == 'direct' && d.latency != null) {
       return '直连 · ${d.latency} ms';
     }
-    if (!d.active || d.path != null) return route(d);
+    if (!d.active || d.path != null || d.connection != null) return route(d);
     return d.latency == null ? '' : '${d.latency} ms';
   }
 
@@ -255,7 +287,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
 
   void updateExitNotice({Object? notifiedExit, bool switched = false}) {
     final failed = internet == 'offline';
-    if (!running || switched || failed) {
+    if (!running || switched || failed || noUplink || gateway?.active != true) {
       restored?.close();
       restored = null;
     }
@@ -405,20 +437,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         core = s['core'] as String? ?? '';
         joined = next == 'up' || s['saved'] == true;
         address = s['ip'] as String? ?? '';
-        devices = [
-          for (final p in (s['peers'] as List? ?? []))
-            (
-              name: memberName(p['name']),
-              ip: p['ip'] as String,
-              active: p['active'] == true,
-              exitId: p['exitId'] as String?,
-              path: p['path'] as String?,
-              internet: p['internet'] as String?,
-              latency: p['rtt'] as int?,
-              subnet: p['subnet'] as String?,
-              subnetLocal: p['subnetLocal'] == true,
-            ),
-        ];
+        devices = [for (final p in (s['peers'] as List? ?? [])) readDevice(p)];
         if (!connected || !devices.any((d) => d.ip == inspected)) {
           inspected = null;
         }
@@ -461,6 +480,25 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       if (managed) pendingExit = null;
       if (mounted && state == 'off' && pendingExit != null) await toggle();
     }
+  }
+
+  Device readDevice(Map<Object?, Object?> p) {
+    final connection = MemberConnection.read(p);
+    final active = connection == null
+        ? p['active'] == true
+        : connection == MemberConnection.connected;
+    return (
+      name: memberName(p['name'] as String),
+      ip: p['ip'] as String,
+      active: active,
+      exitId: p['exitId'] as String?,
+      connection: connection,
+      path: p['path'] as String?,
+      internet: p['internet'] as String?,
+      latency: active ? p['rtt'] as int? : null,
+      subnet: p['subnet'] as String?,
+      subnetLocal: p['subnetLocal'] == true,
+    );
   }
 
   String memberName(String name) {
@@ -814,7 +852,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     ),
   );
 
-  String get exitName => selected.isEmpty ? '不使用出口' : gateway?.name ?? '出口已失效';
+  String get exitName => selected.isEmpty
+      ? '不使用出口'
+      : gateway?.name ?? (missingReport ? '等待确认' : '出口已失效');
 
   Future<void> chooseExit() async {
     final choice = await open<String>((page) {
@@ -843,7 +883,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
               d.name,
               text: d.ip,
               mark: d.active,
-              value: d.path == null && d.active ? '' : route(d),
+              value: d.path == null && d.connection == null && d.active
+                  ? ''
+                  : route(d),
               icon: selected == d.exitId ? Icons.check_rounded : null,
               on: d.active && free,
               onTap: () => Navigator.pop(page, d.exitId),
@@ -887,8 +929,6 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             ? '当前网络也用这个网段，因此直接走本地网络。如果不在家，请换用蜂窝等其他网络再访问。'
             : d.active
             ? '可直接输入这个网段里设备的局域网 IP 访问。'
-            : d.path == null
-            ? '这台设备上线后，可直接输入局域网 IP 访问。'
             : '连接恢复后，可直接输入局域网 IP 访问。',
         value: d.subnetLocal
             ? '走本地'
@@ -927,7 +967,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     List<Widget>? side,
     required void Function(String) act,
   }) {
-    final ms = online && d.active && (d.path == null || d.path == 'direct')
+    final ms =
+        online &&
+            d.active &&
+            (d.path == 'direct' || (d.connection == null && d.path == null))
         ? d.latency
         : null;
     final current = d.exitId == selected;
@@ -962,7 +1005,15 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   Future<void> details(Device d) async {
     final action = await open<String>((page) {
       final now = devices.where((other) => other.ip == d.ip).firstOrNull;
-      return device(now ?? d, act: (action) => Navigator.pop(page, action));
+      if (!connected || now == null) {
+        return Frame(
+          shot: Shot.close,
+          bar: Place(d.name, back: true),
+          lead: const Lead('连接待确认'),
+          note: '暂时没有这台设备的连接信息。',
+        );
+      }
+      return device(now, act: (action) => Navigator.pop(page, action));
     });
     if (mounted && action != null) await deviceAction(d, action);
   }
@@ -1047,12 +1098,12 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       '网络设备',
       value: devices.isEmpty
           ? ''
-          : '${devices.where((d) => d.active).length} / ${devices.length} 在线',
+          : '${devices.where((d) => d.active).length} / ${devices.length} ${devices.any((d) => d.connection != null) ? '已接通' : '在线'}',
     ),
     Line(
       '这台设备',
       text: address,
-      mark: true,
+      mark: !noUplink,
       chosen: split && inspected == null,
       onTap: split
           ? () => setState(() => inspected = null)
@@ -1076,6 +1127,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final list = members(split: split);
     final important =
         selected.isNotEmpty ||
+        noUplink ||
         purity ||
         guardInactive ||
         message.isNotEmpty ||

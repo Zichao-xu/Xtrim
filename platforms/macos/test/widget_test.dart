@@ -74,12 +74,13 @@ void main() {
     return service;
   }
 
-  Map<String, dynamic> report(Object? path, Object? internet, {String selected = 'b'}) {
+  Map<String, dynamic> report(Object? path, Object? internet, {String selected = 'b', String? connection}) {
     final json = state();
     final network = json['network'] as Map;
     network['exit'] = selected;
     final d = network['members'][0] as Map;
     if (path != null) d['path'] = path;
+    if (connection != null) d['connection'] = connection;
     if (internet != null) d['internet'] = internet;
     return json;
   }
@@ -98,7 +99,95 @@ void main() {
     expect(Status(report('direct', 'offline', selected: '')).gateway, isNull);
   });
 
+  test('connection overrides stale path and handshake, including malformed reports', () {
+    for (final connection in ['no-uplink', 'searching', 'unknown', 'future', 42, null, 'connected']) {
+      for (final path in ['direct', 'relay', 'recovering', 'unknown', null]) {
+        final json = jsonDecode(jsonEncode(report(path, 'offline')));
+        json['network']['members'][0]['connection'] = connection;
+        json['tunnels'].last['peers'][0]['last_handshake_time_sec'] = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        final d = readStatus(Result(0, jsonEncode(json)))!.gateway!;
+        final connected = connection == 'connected';
+        expect(d.online, connected, reason: 'connection=$connection path=$path');
+        expect(d.internet, connected ? 'offline' : 'unknown');
+        expect(d.milliseconds, connected && path == 'direct' ? 4.2 : null);
+      }
+    }
+  });
+
   for (final language in ['zh', 'en']) {
+    testWidgets('a searching member cannot become an exit through an old path ($language)', (tester) async {
+      final json = report('direct', 'offline', selected: '', connection: 'searching');
+      final service = await show(tester, json, language: language);
+      expect(find.text(t('正在寻找设备', 'Searching for devices')), findsOneWidget);
+      expect(find.text(t('正在寻找', 'Searching')), findsOneWidget);
+      await tester.tap(find.text('10.0.0.2'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text(t('复制地址', 'Copy address')), findsOneWidget);
+      expect(find.text(t('设为出口节点', 'Use as exit')), findsNothing);
+      await tester.tapAt(const Offset(5, 400));
+      await tester.pumpAndSettle();
+      final mixed = report('direct', 'offline', connection: 'connected');
+      final members = mixed['network']['members'] as List;
+      members.add({...members.first as Map<String, Object>, 'id': 'c', 'ip': '10.0.0.3', 'connection': 'no-uplink'});
+      service.status = Status(mixed);
+      service.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.text(t('本机没网', 'No local network')), findsWidgets);
+      expect(find.text(t('1 / 2 已接通', '1 / 2 connected')), findsOneWidget);
+      expect(find.byType(Sheet), findsNothing);
+      expect(service.status!.exitInternet, isNull);
+    });
+
+    testWidgets('member states follow the selected exit in the window and menu ($language)', (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      late Map menu;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(host, (call) async {
+        if (call.method == 'menu') menu = call.arguments;
+        return null;
+      });
+      final service = await show(tester, report('direct', 'online', connection: 'connected'), language: language);
+      Future<void> update(String connection, String? path, String title, String label, {String internet = 'offline'}) async {
+        service.status = Status(report(path, internet, connection: connection));
+        service.notifyListeners();
+        await tester.pumpAndSettle();
+        expect(menu['title'], title);
+        expect(menu['devices'].last['name'], contains(label));
+        expect(menu['devices'].last['ip'], '10.0.0.2');
+        expect(find.text(title), findsWidgets);
+        expect(find.text(t('出口\n$label', 'Exit\n$label')), findsOneWidget);
+        expect(find.byType(Sheet), findsNothing);
+        expect(service.status!.exit, 'b');
+        final n = connection == 'connected' ? 1 : 0;
+        expect(find.text(t('$n / 1 已接通', '$n / 1 connected')), findsOneWidget);
+      }
+
+      final noNetwork = t('本机没网', 'No local network');
+      final searching = t('正在寻找出口', 'Searching for exit');
+      final connected = t('已接通', 'Connected');
+      await update('no-uplink', 'direct', noNetwork, t('本机没网', 'No network'));
+      expect(find.text(t('本机没网，已保留所选出口。', 'No local network. Your exit selection is saved.')), findsOneWidget);
+      await tester.tap(find.widgetWithText(Plate, t('出口节点', 'Exit')));
+      await tester.pumpAndSettle();
+      await update('searching', 'relay', searching, t('正在寻找', 'Searching'));
+      expect(find.text(t('已选择', 'Selected')), findsOneWidget);
+      expect(tester.widget<Plate>(find.widgetWithText(Plate, t('不使用出口', 'No exit'))).onTap, isNotNull);
+      await tester.tap(find.text('10.0.0.2').first);
+      await tester.pumpAndSettle();
+      expect(find.text(t('停用出口', 'Stop using this exit')), findsOneWidget);
+      expect(find.text(t('往返延迟', 'Round trip')), findsNothing);
+      await update('unknown', 'direct', t('连接待确认', 'Connection unconfirmed'), t('待确认', 'Unknown'));
+      await update('connected', null, connected, connected, internet: 'checking');
+      await update('connected', 'relay', connected, t('中继', 'Relayed'), internet: 'online');
+      await update('connected', 'direct', connected, t('直连', 'Direct'), internet: 'online');
+      service.status = Status(report('direct', 'offline', connection: 'connected'));
+      service.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.byType(Sheet), findsOneWidget);
+      await update('no-uplink', 'direct', noNetwork, t('本机没网', 'No network'));
+      await update('connected', 'relay', t('出口无法上网', 'Exit has no internet access'), t('中继', 'Relayed'));
+      expect(tester.takeException(), isNull);
+    });
+
     for (final plain in [false, true]) {
       testWidgets('manual exit warning and recovery ($language, plain=$plain)', (tester) async {
         plainLook.value = plain;

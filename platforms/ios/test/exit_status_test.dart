@@ -30,7 +30,7 @@ Map<String, dynamic> status({
   'purity': purity,
   'strict': purity,
   'notifiedExit': notified,
-  'peers': [
+  'peers': <Map<String, dynamic>>[
     {
       'ip': '10.77.0.2',
       'name': '家里网关',
@@ -62,7 +62,11 @@ Future<void> pump(WidgetTester t) async {
   await t.pumpAndSettle();
 }
 
-Future<void> open(WidgetTester t, Map<String, dynamic> sample) async {
+Future<void> open(
+  WidgetTester t,
+  Map<String, dynamic> sample, {
+  bool tv = false,
+}) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = const Size(390, 844);
   addTearDown(t.view.reset);
@@ -73,7 +77,12 @@ Future<void> open(WidgetTester t, Map<String, dynamic> sample) async {
       return sample;
     },
   );
-  await t.pumpWidget(const RepaintBoundary(key: screen, child: XtrimApp()));
+  await t.pumpWidget(
+    RepaintBoundary(
+      key: screen,
+      child: XtrimApp(tv: tv),
+    ),
+  );
   await t.pumpAndSettle();
 }
 
@@ -103,6 +112,9 @@ void main() {
         await (FontLoader(
           'Roboto',
         )..addFont(Future.value(ByteData.sublistView(font)))).load();
+        await (FontLoader(
+          'MaterialIcons',
+        )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
       });
     }
     final sample = status();
@@ -145,6 +157,124 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     await t.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final plain in [false, true]) {
+    testWidgets(
+      'live connection overrides stale path, latency and exit warning (plain=$plain)',
+      (t) async {
+        plainLook.value = plain;
+        addTearDown(() => plainLook.value = false);
+        final sample = status(internet: 'offline');
+        final peers = sample['peers'] as List;
+        final gateway = peers.first as Map<String, dynamic>;
+        for (final peer in peers) {
+          peer['connection'] = 'no-uplink';
+        }
+        await open(t, sample);
+        t.view.physicalSize = const Size(320, 568);
+        await pump(t);
+        expect(find.text('出口 · 本机没网'), findsOneWidget);
+        expect(find.text('0 / 3 已接通'), findsOneWidget);
+        expect(find.textContaining('已保留当前出口'), findsOneWidget);
+        expect(find.textContaining(' ms'), findsNothing);
+        expect(find.byType(AlertDialog), findsNothing);
+        await capture(t, 'mobile-no-uplink-$plain');
+        await t.tap(find.byType(Plate));
+        await t.pumpAndSettle();
+        expect(find.text('本机没网'), findsWidgets);
+        expect(t.widget<Line>(find.widgetWithText(Line, '办公电脑')).on, isFalse);
+        expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+        for (final peer in peers) {
+          peer['connection'] = 'searching';
+        }
+        await pump(t);
+        expect(find.textContaining('正在寻找出口设备'), findsOneWidget);
+        expect(find.byType(AlertDialog), findsNothing);
+        await capture(t, 'mobile-exit-search-$plain');
+        await t.tap(find.byType(BackButton));
+        await t.pumpAndSettle();
+        expect(find.text('正在寻找出口'), findsOneWidget);
+        expect(find.text('出口 · 正在寻找'), findsOneWidget);
+        await t.ensureVisible(find.byKey(const ValueKey('10.77.0.2')));
+        await t.tap(find.byKey(const ValueKey('10.77.0.2')));
+        await t.pumpAndSettle();
+        expect(find.text('往返延迟'), findsNothing);
+        expect(find.text('停用出口并重新连接'), findsOneWidget);
+        expect(find.text('开启纯良并重连'), findsNothing);
+        gateway['connection'] = 'future-value';
+        await pump(t);
+        expect(find.text('出口 · 待确认', findRichText: true), findsOneWidget);
+        expect(find.textContaining('future-value'), findsNothing);
+        expect(find.byType(AlertDialog), findsNothing);
+        gateway.addAll({
+          'connection': 'connected',
+          'internet': 'online',
+          'active': false,
+        });
+        await pump(t);
+        expect(find.text('往返延迟'), findsOneWidget);
+        await capture(t, 'mobile-connected-$plain');
+        sample.remove('ip');
+        sample.remove('peers');
+        await pump(t);
+        expect(find.text('连接待确认', findRichText: true), findsOneWidget);
+        expect(find.text('往返延迟'), findsNothing);
+        expect(find.text('离线'), findsNothing);
+        await t.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
+  for (final tv in [false, true]) {
+    testWidgets('member connection changes in place without an exit (TV=$tv)', (
+      t,
+    ) async {
+      final sample = status(selected: '', path: null);
+      final peers = sample['peers'] as List;
+      for (final peer in peers) {
+        peer['connection'] = 'searching';
+      }
+      await open(t, sample, tv: tv);
+      t.view.physicalSize = tv ? const Size(960, 540) : const Size(1180, 820);
+      await pump(t);
+      expect(find.text('正在寻找设备'), findsOneWidget);
+      expect(find.text('0 / 3 已接通'), findsOneWidget);
+      if (tv) {
+        for (final key in [
+          LogicalKeyboardKey.arrowDown,
+          LogicalKeyboardKey.arrowDown,
+          LogicalKeyboardKey.gameButtonA,
+        ]) {
+          await t.sendKeyEvent(key);
+          await t.pumpAndSettle();
+        }
+      } else {
+        await t.tap(find.text('家里网关'));
+        await t.pumpAndSettle();
+      }
+      expect(find.text('网络地址'), findsOneWidget);
+      expect(find.text('正在寻找', findRichText: true), findsWidgets);
+      expect(
+        t.widget<Line>(find.widgetWithText(Line, '设为出口节点并重连')).on,
+        isFalse,
+      );
+      peers.first['connection'] = 'connected';
+      await pump(t);
+      expect(find.text('已接通', findRichText: true), findsWidgets);
+      expect(t.widget<Line>(find.widgetWithText(Line, '设为出口节点并重连')).on, isTrue);
+      await capture(t, tv ? 'mobile-tv' : 'mobile-tablet');
+      if (tv) {
+        await t.sendKeyEvent(LogicalKeyboardKey.gameButtonB);
+        await t.pumpAndSettle();
+      }
+      expect(find.text('1 / 3 已接通'), findsOneWidget);
+      peers.first['connection'] = null;
+      await pump(t);
+      expect(find.text('0 / 3 已接通'), findsOneWidget);
+      expect(find.text('离线'), findsNothing);
+      await t.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets(
     'confirmed outage is shown once until the selected exit recovers',

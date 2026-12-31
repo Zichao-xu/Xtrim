@@ -44,3 +44,6 @@ TUN substitutes for the Apple packet interface. The test covers invalid
 input, admission, bidirectional traffic, restart and recovery, a gateway
 subnet at home and away, exit forwarding, handover, packet feedback, offline accounting, exit withdrawal
 and revocation.
+It also checks the member connection field while interrupting member
+notices, removing the local uplink and bringing it back. Loss of a
+member path must not generate an exit Internet failure.

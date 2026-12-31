@@ -109,10 +109,20 @@ Future<void> main() async {
     await wait(1600);
     if (service.status!.exit != 'b') throw StateError('enable');
     await capture('08-on');
-    Future<void> report(String path, String internet, String name) async {
+    Future<void> report(String? path, String internet, String name, {String? connection}) async {
       final json = service.status!.json;
       final device = json['network']['members'][0] as Map;
-      device['path'] = path;
+      if (path == null) {
+        device.remove('path');
+      } else {
+        device['path'] = path;
+      }
+      if (connection != null) {
+        device['connection'] = connection;
+        for (final peer in (json['network']['members'] as List).skip(1)) {
+          if (peer['self'] != true) peer['connection'] = connection == 'no-uplink' ? 'no-uplink' : 'searching';
+        }
+      }
       device['internet'] = internet;
       service.status = Status(json);
       await service.refresh();
@@ -128,6 +138,10 @@ Future<void> main() async {
     }
     await report('direct', 'online', '08d-recovered');
     if (find.byType(Sheet).evaluate().isNotEmpty) throw StateError('stale exit warning');
+    await report('recovering', 'unknown', '08e-no-uplink', connection: 'no-uplink');
+    await report('recovering', 'unknown', '08f-searching', connection: 'searching');
+    await report(null, 'checking', '08g-connected', connection: 'connected');
+    if (service.status!.exit != 'b' || find.byType(Sheet).evaluate().isNotEmpty) throw StateError('lost exit selection');
     await driver.tap(find.text(t('不使用出口', 'No exit')));
     await wait(1600);
     if (service.status!.exit != '') throw StateError('disable');

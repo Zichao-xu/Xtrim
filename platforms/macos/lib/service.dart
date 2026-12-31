@@ -8,6 +8,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:xtrim_ui/connection.dart';
 
 /// One device of the network, joined from its membership and its tunnel state.
 class Device {
@@ -24,8 +25,8 @@ class Device {
   String? get subnet => member['subnet'] == '-' ? null : member['subnet'] as String?;
   bool get subnetLocal => member['subnetLocal'] == true;
 
-  /// A missing path means an older service. An explicit unknown supersedes
-  /// even a recent engine handshake, which can belong to a local bridge.
+  MemberConnection? get connection => MemberConnection.read(member);
+
   String? get path => !member.containsKey('path') ? null : switch (member['path']) {
     'direct' => 'direct',
     'relay' => 'relay',
@@ -33,7 +34,10 @@ class Device {
     _ => 'unknown',
   };
 
-  bool get reachable => path == 'direct' || path == 'relay';
+  bool get hasReport => connection != null || path != null;
+  bool get reachable => connection == null
+      ? path == 'direct' || path == 'relay'
+      : connection == MemberConnection.connected;
   String get internet => !reachable ? 'unknown' : switch (member['internet']) {
     'online' => 'online',
     'offline' => 'offline',
@@ -46,15 +50,17 @@ class Device {
       .where((p) => p['state'] == 'up')
       .firstOrNull;
 
-  /// A working path, or a handshake within the engine's three-minute session life.
+  /// Only old services without a member report need the engine fallback.
+  /// Even a recent handshake can belong to the local bridge.
   bool get online {
-    if (path != null) return reachable;
+    if (hasReport) return reachable;
     final last = peer?['last_handshake_time_sec'] as int? ?? 0;
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     return _path != null || (last > 0 && now - last < 180);
   }
 
   double? get milliseconds {
+    if (hasReport && (!reachable || path != 'direct')) return null;
     final us = _path?['rtt_usec'] as int? ?? 0;
     return us == 0 ? null : us / 1000;
   }
@@ -83,6 +89,9 @@ class Status {
   Device? get self => devices.where((d) => d.self).firstOrNull;
   late final Device? gateway = devices.where((d) =>
       !d.self && d.canExit && exit.isNotEmpty && (exit == d.id || exit == d.ip)).firstOrNull;
+  // A local network loss is reported on members but applies to the whole Mac.
+  late final bool noUplink = devices.any((d) => !d.self && d.connection == MemberConnection.noUplink);
+  String? get exitInternet => noUplink ? null : gateway?.internet;
   bool get connected => running && _tunnel != null;
   // A session owns the network before the interface exists. Older services
   // can only report the matching address once the tunnel has appeared.

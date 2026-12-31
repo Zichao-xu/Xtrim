@@ -328,6 +328,7 @@ static void report(void) {
         m->name=member_name(i);
         int path = member_path(i);
         m->path = path_label(path);
+        m->connection = connection_label(path,connect_local_network(),1);
         if (!strcmp(network->info[i].role,"exit")) m->exit=network->nodes[i].key;
         if (strcmp(network->info[i].subnet,"-")) {
             m->subnet=network->info[i].subnet;
@@ -340,7 +341,7 @@ static void report(void) {
                 m->active=flow_latency(i);
         }
         if (i == selected_member)
-            m->internet = internet_label(m->active && (path==PATH_DIRECT || path==PATH_RELAY)
+            m->internet = internet_label(m->active && !strcmp(m->connection,"connected")
                                          ? internet.state : INTERNET_UNKNOWN);
     }
     if (dirty) {

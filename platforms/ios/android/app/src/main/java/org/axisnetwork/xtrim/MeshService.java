@@ -277,12 +277,13 @@ public final class MeshService extends VpnService {
 
     private List<Map<String, Object>> peers = new ArrayList<>();
     private void peer(String ip, String name, int latency, String exit, String subnet, boolean local,
-                      String path, String internet) {
+                      String path, String internet, String connection) {
         Map<String, Object> item = new HashMap<>();
         item.put("ip", ip);
         item.put("name", name);
         item.put("active", latency != 0);
         if (path != null) item.put("path", path);
+        if (connection != null) item.put("connection", connection);
         if (internet != null) item.put("internet", internet);
         if (latency > 0) item.put("rtt", latency);
         if (exit != null) item.put("exitId", exit);

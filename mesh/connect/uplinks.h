@@ -119,7 +119,9 @@ static int scan_uplinks(void) {
 #else
             src.link = if_nametoindex(it->ifa_name);
 #endif
-            if (!src.link) continue;
+            // Some mobile hosts list an address but withhold its interface
+            // index. Keep it for unbound source matching. A missing index
+            // must not invalidate the same verified path on every scan.
             int duplicate = 0;
             for (int k=0; k<uplink_count[f]; k++) {
                 Addr *a = &uplinks[f][k].source;
@@ -127,7 +129,7 @@ static int scan_uplinks(void) {
             }
             if (duplicate) continue;
             Local *u = &uplinks[f][uplink_count[f]++];
-            *u = (Local){src, -1, !f && host->primary_link && src.link == *host->primary_link};
+            *u = (Local){src, -1, !f && src.link && host->primary_link && src.link == *host->primary_link};
             for (int k=0; k<count; k++) {
                 if (previous[k].source.link != src.link || !same_ip(&src,&previous[k].source)) continue;
                 matched++;
@@ -176,7 +178,8 @@ static Standby *standby_slot(int i, int f, Addr *a) {
     return slot;
 }
 static void try_source(int i, int f, Path *p, Local *u, Addr a) {
-    if (same_ip(&u->source,&a) || source_matches(f,&p->endpoint,&u->source)) return;
+    // Only an address with an actual interface can be a pinned alternative.
+    if (!u->source.link || same_ip(&u->source,&a) || source_matches(f,&p->endpoint,&u->source)) return;
     if (f) {
         if (unique_local_v6(ipbytes(&a)) != unique_local_v6(ipbytes(&u->source))) return;
         a.local6 = u->source.v6.sin6_addr;
