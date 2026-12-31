@@ -61,6 +61,18 @@ class Downloads(unittest.TestCase):
         for zh in (False, True):
             self.assertIn("/v65/Xtrim-Source.tar.gz", downloads("v65", names, zh))
 
+    def test_windows_installers(self):
+        base = [n.replace("62.0.0", "69.0.0") for n in self.assets] + ["Xtrim-Source.tar.gz"]
+        setup = [f"Xtrim-Windows-{a}-Setup.exe" for a in ("amd64", "arm64", "universal")]
+        for zh in (False, True):
+            text = downloads("v69", base + setup, zh)
+            apps = text.split("## 二进制下载" if zh else "## Binaries")[0]
+            for name in setup:
+                self.assertEqual(apps.count(name), 1)
+                with self.assertRaises(ValueError):
+                    downloads("v69", base + [v for v in setup if v != name], zh)
+            self.assertIn("xtrim-windows-amd64.zip", text)
+
     def test_next(self):
         names = [n.replace("62.0.0", "63.0.0") for n in self.assets]
         result = render("v63", names, "# Xtrim v63\n\nChanges")

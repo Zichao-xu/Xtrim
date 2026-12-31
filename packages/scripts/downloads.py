@@ -44,11 +44,15 @@ def downloads(tag, names, zh=False, home=False):
         sums = sums.replace("[SHA256SUMS]", f"[Xtrim {tag}]") + f" · [Xtrim Pro]({PRO}/SHA256SUMS)"
     driver = "\n- Xtrim Pro · " + link(label("Optional Apple Silicon kernel extension", "Apple 芯片可选内核扩展"),
                                        "axis-kext-darwin-arm64.zip")
+    windows = ""
+    if int(tag[1:]) >= 69:
+        recommended = link(label("Universal setup (recommended)", "通用安装向导（推荐）"), "Xtrim-Windows-universal-Setup.exe")
+        windows = f"- Windows 10/11 · **{recommended}** · {pair('Xtrim-Windows-{}-Setup.exe', ('AMD64', 'ARM64'))}\n"
     guide = f"""## {label("Apps", "应用下载")}
 
 - Android 9+ ({label("64-bit", "64 位")}) · **{link(label("Universal (recommended)", "通用版（推荐）"), "Xtrim-Android.apk")}** · {link("ARM64", "Xtrim-Android-arm64.apk")} · {link("x86_64", "Xtrim-Android-x86_64.apk")}
 - iPhone / iPad (iOS 15+) · {link("IPA", "Xtrim-iOS.ipa")} · {label("Self-signing required", "需自签")}
-{mac}
+{windows}{mac}
 ## {label("Binaries", "二进制下载")}
 
 **{label("Command line", "命令行")} (ZIP)**

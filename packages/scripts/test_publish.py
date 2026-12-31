@@ -17,6 +17,8 @@ CERT = re.search(r"cert=(\w+)", (ROOT / "packages/publish.sh").read_text())[1]
 NAMES = [n.replace("62.0.0", VERSION + ".0.0") for n in re.findall(
     r"/releases/download/v62/([^)]*)\)", (ROOT / "docs/releases/v62.md").read_text()) if n != "SHA256SUMS"]
 NAMES.append("Xtrim-Source.tar.gz")
+if int(VERSION) >= 69:
+    NAMES.extend(f"Xtrim-Windows-{arch}-Setup.exe" for arch in ("amd64", "arm64", "universal"))
 PHONE = ["app-release", "app-arm64-v8a-release", "app-x86_64-release"]
 
 GH = r'''

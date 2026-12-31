@@ -65,8 +65,73 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: programs, path: out/* }
 
+  desktop:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with: { version: 0.15.2 }
+      - uses: actions/checkout@v4
+        with:
+          repository: flutter/flutter
+          ref: 00b0c91f06209d9e4a41f71b7a512d6eb3b9c694 # same SDK as ci.yml
+          path: flutter-sdk
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Stage both native engines and the shared desktop UI
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends nasm imagemagick
+          export PATH="$PWD/flutter-sdk/bin:$PATH" FLUTTER_SUPPRESS_ANALYTICS=true
+          flutter precache --web
+          sh platforms/macos/windows/prepare.sh
+          mv build/windows-app/stage.* windows-stage
+          cd platforms/macos
+          dart analyze lib test
+          flutter test --no-pub
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-stage
+          path: windows-stage/
+          if-no-files-found: error
+
+  installers:
+    needs: desktop
+    runs-on: windows-2022
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: windows-stage }
+      - name: Compile Windows host and build three setup wizards
+        shell: pwsh
+        run: |
+          .\compile.cmd
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          choco install nsis -y --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH = "C:\Program Files (x86)\NSIS;" + $env:PATH
+          python package.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-ChildItem Xtrim-Windows-*-Setup.exe).Count -ne 3) { throw 'Missing Windows installers' }
+          $setup = Start-Process .\Xtrim-Windows-universal-Setup.exe -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode) { throw 'Universal setup failed' }
+          $dir = "$env:ProgramFiles\Xtrim"
+          foreach ($file in 'xtrim.exe','wintun.dll','WebView2Loader.dll') {
+            if ((Get-FileHash "$dir\bin\$file").Hash -ne (Get-FileHash "root\amd64\$file").Hash) { throw $file }
+          }
+          if ((Get-FileHash "$dir\Xtrim.exe").Hash -ne (Get-FileHash "root\Xtrim.exe").Hash) { throw 'Host mismatch' }
+          $state = & "$dir\bin\xtrim.exe" state | Out-String | ConvertFrom-Json
+          if ($state.api -ne 1 -or $state.version -ne (Get-Content Release.cs | Select-String 'Version="(\d+)"').Matches[0].Groups[1].Value) { throw 'Invalid installed state' }
+          Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
+          if (Test-Path "$dir\Xtrim.exe") { throw 'Uninstall failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-apps
+          path: Xtrim-Windows-*-Setup.exe
+          if-no-files-found: error
+
   draft:
-    needs: [checks, programs]
+    needs: [checks, programs, installers]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -76,6 +141,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: programs, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: windows-apps, path: out }
       - run: |
           tag=v$(sh packages/version.sh)
           gh release download "$tag" -D out -p Xtrim-iOS.ipa -p axis-kext-darwin-arm64.zip
