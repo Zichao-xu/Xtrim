@@ -60,6 +60,7 @@ static inline void exit_check(ExitCheck *c, int64_t t, int64_t heard,
         // diagnosis of the gateway's internet connection.
         c->state = heard > c->start && t - c->start < PATH_LEASE_MS
             ? INTERNET_OFFLINE : INTERNET_UNKNOWN;
+        if (c->state == INTERNET_OFFLINE) c->observed = t;
         c->next = t + NOTICE_MS;
         c->round = c->demand = 0;
         return;

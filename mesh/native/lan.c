@@ -534,6 +534,7 @@ static int64_t update_at;
 #include "exit_tcp.h"
 static int check_fd = -1;
 static ExitCheck internet;
+static ExitMeter score_meter;
 static ExitTCP tcp_check;
 static int send_check(Addr *to, const uint8_t *data, size_t n) {
     if (check_fd < 0) check_fd = tunnel_socket(device, SOCK_DGRAM);
@@ -555,6 +556,7 @@ static void close_live(void) {
 static void close_status(void) {
     close_live();
 #ifndef _WIN32
+    meter_close(&score_meter,millis());
     if (check_fd >= 0) close(check_fd);
     end_tcp_check(&tcp_check);
 #endif
@@ -572,8 +574,12 @@ static void status_tick(void) {
     int target = exit_gateway;
     if (target >= 0) memcpy(s.selected, network->nodes[target].key, sizeof s.selected);
 #ifndef _WIN32
-    if (memcmp(s.selected, published.selected, sizeof s.selected) ||
-        memcmp(s.revision, published.revision, sizeof s.revision)) internet = (ExitCheck){0};
+    int changed = memcmp(s.selected, published.selected, sizeof s.selected) ||
+        memcmp(s.revision, published.revision, sizeof s.revision);
+    if (changed) {
+        internet = (ExitCheck){0};
+        meter_select(&score_meter,target,millis());
+    }
     if (target >= 0 && dns.done &&
         (s.path[target] == PATH_DIRECT || s.path[target] == PATH_RELAY)) {
         for (int j = 0; check_fd >= 0 && j < WINDOW; j++) {
@@ -586,6 +592,16 @@ static void status_tick(void) {
         check_desktop_exit(&internet, &tcp_check, now, member_seen(target), device, send_check);
         s.internet = internet.state;
     } else internet = (ExitCheck){0};
+    if (target >= 0) {
+        int64_t ts = now ? now : millis();
+        int64_t previous = score_meter.tick;
+        int kind = score_meter.kind;
+        meter_sample(&score_meter,ts,s.local_network,s.path[target],&internet);
+        if (changed || kind != score_meter.kind || previous/1000 != ts/1000) {
+            ExitView view = meter_view(&score_meter);
+            memcpy(s.metrics,&view,sizeof view);
+        } else memcpy(s.metrics,published.metrics,sizeof s.metrics);
+    }
     if (!internet.round) {
         end_tcp_check(&tcp_check);
         if (check_fd >= 0) { close(check_fd); check_fd = -1; }

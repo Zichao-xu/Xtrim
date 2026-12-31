@@ -60,9 +60,11 @@ int main(void) {
     id[0]--;
     puts("PASS changed states, network and revision isolation");
 #ifndef _WIN32
-    CHECK(!ftruncate(fd,sizeof s - 1), "legacy length");
+    CHECK(!ftruncate(fd,sizeof s - 1) && !read_live(&got,id,&policy), "truncated metrics");
+    CHECK(!ftruncate(fd,offsetof(LiveStatus,metrics)) && read_live(&got,id,&policy), "legacy status");
+    CHECK(!ftruncate(fd,offsetof(LiveStatus,local_network)), "legacy length");
     CHECK(read_live(&got,id,&policy) && got.local_network == -1, "older Unix writer");
-    CHECK(!ftruncate(fd,sizeof s - 2) && !read_live(&got,id,&policy), "reject truncated record");
+    CHECK(!ftruncate(fd,offsetof(LiveStatus,local_network)-1) && !read_live(&got,id,&policy), "reject truncated record");
 #endif
     CHECK(!close(fd), "close publisher");
     CHECK(!read_live(&got,id,&policy), "closed publisher is not live");

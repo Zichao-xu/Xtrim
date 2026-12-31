@@ -24,6 +24,10 @@ static void snapshot(const char *ip,const FlowMember *peers,int count,uint64_t r
     if (count && peers[0].exit) printf("exit %s\n",peers[0].exit);
     if (count) printf("connection %s %d %s\n",peers[0].path,peers[0].active != 0,peers[0].connection);
     if (count) printf("hostname %s\n",peers[0].name);
+    for (int i=0;i<count;i++) {
+        const char *metrics = flow_exit_metrics(peers+i,selected);
+        if (metrics) printf("metrics %s\n",metrics);
+    }
     if (selected && count && !peers[0].active)
         printf("waiting %llu %s\n",(unsigned long long)tx,peers[0].internet ? peers[0].internet : "-");
     if (count && peers[0].active) printf("verified %llu %llu\n",(unsigned long long)rx,(unsigned long long)tx);

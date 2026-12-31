@@ -14,7 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:xtrim/main.dart';
 import 'package:xtrim/service.dart';
 
-import 'widget_test.dart' show state;
+import 'widget_test.dart' show exitMetrics, laterMetrics, state;
 
 class _Demo extends Service {
   _Demo(String socket) : super(socket: socket) {
@@ -142,6 +142,27 @@ Future<void> main() async {
     await report('recovering', 'unknown', '08f-searching', connection: 'searching');
     await report(null, 'checking', '08g-connected', connection: 'connected');
     if (service.status!.exit != 'b' || find.byType(Sheet).evaluate().isNotEmpty) throw StateError('lost exit selection');
+    final badge = find.byKey(const ValueKey('exit-score-badge'));
+    final details = find.byKey(const ValueKey('exit-score-details'));
+    if (badge.evaluate().isNotEmpty) throw StateError('score shown without a report');
+    final device = service.status!.json['network']['members'][0] as Map;
+    device['exitMetrics'] = exitMetrics;
+    await report('direct', 'online', '08h-score', connection: 'connected');
+    await driver.tap(badge);
+    await capture('08i-details');
+    if (details.evaluate().length != 1) throw StateError('missing score details');
+    device['exitMetrics'] = laterMetrics;
+    await report('direct', 'online', '08j-updated', connection: 'connected');
+    if (details.evaluate().length != 1 || find.text('52.05').evaluate().isEmpty) throw StateError('score did not update');
+    final list = find.descendant(of: details, matching: find.byType(ListView));
+    for (final section in ['costs', 'totals', 'history']) {
+      await driver.drag(list, Offset(0, -driver.getSize(list).height * .8));
+      await wait();
+      await capture('08j-$section');
+    }
+    device.remove('exitMetrics');
+    await report('direct', 'online', '08k-no-report', connection: 'connected');
+    if (details.evaluate().isNotEmpty || badge.evaluate().isNotEmpty) throw StateError('stale score');
     await driver.tap(find.text(t('不使用出口', 'No exit')));
     await wait(1600);
     if (service.status!.exit != '') throw StateError('disable');

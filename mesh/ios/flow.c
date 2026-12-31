@@ -5,7 +5,7 @@
 #include "axis/allowedips.h"
 #include "flow.h"
 #include "inner.h"
-#include "exit_check.h"
+#include "exit_metrics.h"
 #include "capacity.h"
 #include "ulink.h"
 #include <setjmp.h>
@@ -18,6 +18,7 @@ static axis_aip allowed;
 static int udp_fd = -1, dirty;
 static uint64_t received, reported;
 static ExitCheck internet;
+static ExitMeter score_meter;
 static int selected_member = -1;
 static axis_load gate;
 static atomic_int stopped, used;
@@ -99,7 +100,8 @@ static void allow(int i, axis_dpeer *peer) {
 static void rebuild_allowed(void) {
     axis_aip_free(&allowed);
     int exit_id=gateway();
-    if (selected_member != exit_id) internet = (ExitCheck){0};
+    int new_exit=meter_select(&score_meter,exit_id,millis());
+    if (new_exit || selected_member != exit_id) internet = (ExitCheck){0};
     selected_member = exit_id;
     // Reserve even unpaired members. A default route must never own their addresses.
     if (exit_id>=0)
@@ -317,6 +319,7 @@ static void incoming_wire(uint8_t *buf,size_t n,axis_endpoint *from) {
 
 static void report(void) {
     FlowMember list[SLOTS]={0};
+    char metrics[SCORE_JSON];
     int n=0;
     uint64_t t=now_ns();
     if (dirty) rebuild_allowed();
@@ -340,9 +343,12 @@ static void report(void) {
                 t-p->last_rx_data_ns < PATH_LEASE_MS*1000000ULL && !memcmp(p->hs.pub,members[i].key,32))
                 m->active=flow_latency(i);
         }
-        if (i == selected_member)
+        if (i == selected_member) {
             m->internet = internet_label(m->active && !strcmp(m->connection,"connected")
                                          ? internet.state : INTERNET_UNKNOWN);
+            ExitView view = meter_view(&score_meter);
+            if (meter_json(metrics,sizeof metrics,&view)) m->exit_metrics=metrics;
+        }
     }
     if (dirty) {
         int id=selected_member;
@@ -360,6 +366,7 @@ int running(void) {
         int path = member_path(selected_member);
         exit_check(&internet,now,path == PATH_DIRECT || path == PATH_RELAY ?
                    member_seen(selected_member) : 0,send_check);
+        meter_sample(&score_meter,now,connect_local_network(),path,&internet);
     }
     if (dirty || now_ns()-reported>=1000000000) report();
     axis_device_tick(&dev,now_ns(),emit,NULL);
@@ -399,6 +406,7 @@ int flow_run(PacketFlow callbacks,const char *home,const char *invitation) {
         CHECK(!chdir(home) && nonblock(io.fd)>=0,"private home unavailable");
         flow_member(invitation);
     }
+    meter_close(&score_meter,millis());
     flow_node_close();
     flow_transport_close();
     axis_device_free(&dev);

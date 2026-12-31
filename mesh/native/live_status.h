@@ -7,6 +7,10 @@
 #endif
 #include "exit_check.h"
 #include "record.h"
+#include <stddef.h>
+#ifndef _WIN32
+#include "exit_metrics.h"
+#endif
 
 // A short-lived view for "mesh peers", also used by Mac state.
 // The signed roster stays immutable. The publisher holds an exclusive
@@ -15,6 +19,10 @@ typedef struct {
     uint8_t network[32], path[SLOTS], internet;
     char revision[21], selected[65];
     int8_t local_network;
+#ifndef _WIN32
+    // Keep the unaligned legacy prefix byte-for-byte readable.
+    uint8_t metrics[sizeof(ExitView)];
+#endif
 } LiveStatus;
 static const char live_file[] = "live-status";
 
@@ -66,8 +74,12 @@ static inline int read_live(LiveStatus *s, const uint8_t *id, const Policy *p) {
     int fd = record_input(live_file, 1, 0);
     if (fd < 0) return 0;
     ssize_t n = read(fd, s, sizeof *s);
-    if (n == (ssize_t)sizeof *s - 1) s->local_network = -1; // older writer
-    int ok = (n == sizeof *s || n == (ssize_t)sizeof *s - 1) &&
+    ssize_t old = offsetof(LiveStatus,local_network);
+    if (n == old) s->local_network = -1;
+#ifndef _WIN32
+    if (n == old || n == old+1) memset(s->metrics,0,sizeof s->metrics);
+#endif
+    int ok = (n == sizeof *s || n == old || n == old+1) &&
         live_lock(fd, 0) &&
         !memcmp(s->network, id, 32) && !memcmp(s->revision, p->version, sizeof s->revision) &&
         !s->selected[64];

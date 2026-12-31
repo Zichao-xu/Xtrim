@@ -124,8 +124,15 @@ static void roster(const Policy *p, const SigningKey *k, int json, int brief, co
                 int path = live.path[i];
                 printf(",\"path\":\"%s\",\"connection\":\"%s\"", path_label(path),
                        connection_label(path, live.local_network, 1));
-                if (exit_ok && !strcmp(live.selected, c->key) && (!strcmp(exit, c->key) || !strcmp(exit, c->ip)))
+                if (exit_ok && !strcmp(live.selected, c->key) && (!strcmp(exit, c->key) || !strcmp(exit, c->ip))) {
                     printf(",\"internet\":\"%s\"", internet_label(live.internet));
+#ifndef _WIN32
+                    ExitView view;
+                    char json[SCORE_JSON];
+                    memcpy(&view,live.metrics,sizeof view);
+                    if (meter_json(json,sizeof json,&view)) printf(",\"exitMetrics\":%s",json);
+#endif
+                }
             }
 #endif
             putchar('}');

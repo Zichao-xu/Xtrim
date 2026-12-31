@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:xtrim_ui/connection.dart';
+import 'package:xtrim_ui/exit_score.dart';
 import 'package:xtrim_ui/frame.dart';
 import 'package:xtrim_ui/look.dart';
 import 'package:xtrim_ui/stage.dart';
@@ -552,11 +553,14 @@ class _NetworkPageState extends State<NetworkPage> {
     final s = service.status!;
     if (!s.connected || service.target != null) return _off(s);
     final device = s.devices.where((d) => d.id == _selected).firstOrNull ?? s.self!;
-    return _exits
-        ? _exitPane(s)
-        : device.self
-        ? _selfPane(s, device)
-        : _devicePane(s, device);
+    return ExitScoreOverlay(
+      score: s.exitScore(_exitName(s, s.gateway)),
+      child: _exits
+          ? _exitPane(s)
+          : device.self
+          ? _selfPane(s, device)
+          : _devicePane(s, device),
+    );
   }
 
   Widget _bar(Status s) => Row(

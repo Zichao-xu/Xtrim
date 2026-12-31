@@ -9,6 +9,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:xtrim_ui/connection.dart';
+import 'package:xtrim_ui/exit_score.dart';
 
 /// One device of the network, joined from its membership and its tunnel state.
 class Device {
@@ -92,6 +93,20 @@ class Status {
   // A local network loss is reported on members but applies to the whole Mac.
   late final bool noUplink = devices.any((d) => !d.self && d.connection == MemberConnection.noUplink);
   String? get exitInternet => noUplink ? null : gateway?.internet;
+
+  ExitScore? exitScore(String name) {
+    final d = gateway;
+    if (d == null || !connected) return null;
+    final internet = d.member['internet'];
+    return ExitScore.read(
+      d.member['exitMetrics'],
+      name: name,
+      id: d.id,
+      connection: noUplink ? MemberConnection.noUplink : d.connection,
+      internet: internet is String ? internet : null,
+    );
+  }
+
   bool get connected => running && _tunnel != null;
   // A session owns the network before the interface exists. Older services
   // can only report the matching address once the tunnel has appeared.

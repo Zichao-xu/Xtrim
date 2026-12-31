@@ -13,6 +13,9 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.json.JSONTokener;
 import static org.axisnetwork.xtrim.Guard.*;
 
 public final class MeshService extends VpnService {
@@ -275,9 +278,28 @@ public final class MeshService extends VpnService {
         }
     }
 
+    // Convert the core's flat object to Java scalars and null for Flutter's standard codec.
+    private static Map<String, Object> exitMetrics(String json) {
+        if (json == null || json.isEmpty()) return null;
+        try {
+            JSONTokener input = new JSONTokener(json);
+            JSONObject object = new JSONObject(input);
+            if (input.nextClean() != 0 || object.length() == 0) return null;
+            Map<String, Object> metrics = new HashMap<>();
+            for (Iterator<String> keys = object.keys(); keys.hasNext();) {
+                String key = keys.next();
+                Object value = object.get(key);
+                if (value == JSONObject.NULL) value = null;
+                else if (!(value instanceof String || value instanceof Number || value instanceof Boolean)) return null;
+                metrics.put(key, value);
+            }
+            return metrics;
+        } catch (JSONException ignored) { return null; }
+    }
+
     private List<Map<String, Object>> peers = new ArrayList<>();
     private void peer(String ip, String name, int latency, String exit, String subnet, boolean local,
-                      String path, String internet, String connection) {
+                      String path, String internet, String connection, String metricsJson) {
         Map<String, Object> item = new HashMap<>();
         item.put("ip", ip);
         item.put("name", name);
@@ -285,6 +307,8 @@ public final class MeshService extends VpnService {
         if (path != null) item.put("path", path);
         if (connection != null) item.put("connection", connection);
         if (internet != null) item.put("internet", internet);
+        Map<String, Object> metrics = exitMetrics(metricsJson);
+        if (metrics != null) item.put("exitMetrics", metrics);
         if (latency > 0) item.put("rtt", latency);
         if (exit != null) item.put("exitId", exit);
         if (subnet != null) {

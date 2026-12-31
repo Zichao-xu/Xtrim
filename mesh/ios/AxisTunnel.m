@@ -78,6 +78,17 @@ static int settings(const char *ip, const FlowMember *members, int count, const 
     }
 }
 
+static NSDictionary *exitMetrics(const char *json) {
+    if (!json || !*json) return nil;
+    NSData *data = [NSData dataWithBytes:json length:strlen(json)];
+    NSDictionary *metrics = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+    if (![metrics isKindOfClass:NSDictionary.class] || !metrics.count) return nil;
+    for (id value in metrics.allValues)
+        if (value != NSNull.null && ![value isKindOfClass:NSString.class] &&
+            ![value isKindOfClass:NSNumber.class]) return nil;
+    return metrics;
+}
+
 static void report(const char *ip, const FlowMember *members, int count, uint64_t rx, uint64_t tx,
                    const char *selected, const char *version) {
     @autoreleasepool {
@@ -91,6 +102,8 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
             if (m.path) peer[@"path"] = @(m.path);
             if (m.connection) peer[@"connection"] = @(m.connection);
             if (m.internet) peer[@"internet"] = @(m.internet);
+            NSDictionary *metrics = exitMetrics(flow_exit_metrics(&m, selected));
+            if (metrics) peer[@"exitMetrics"] = metrics;
             if (m.active > 0) peer[@"rtt"] = @(m.active);
             if (m.subnet) peer[@"subnet"] = @(m.subnet), peer[@"subnetLocal"] = m.local ? @YES : @NO;
             [peers addObject:peer];

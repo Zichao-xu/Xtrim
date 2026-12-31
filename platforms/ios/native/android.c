@@ -41,12 +41,13 @@ static int routes(const char *local, const FlowMember *members, int count, const
 static void report(const char *local, const FlowMember *members, int count, uint64_t rx, uint64_t tx,
                    const char *selected, const char *version) {
     JNIEnv *e = worker.env;
-    if ((*e)->PushLocalFrame(e, count * 7 + 2) < 0) { flow_stop(); return; }
+    if ((*e)->PushLocalFrame(e, count * 8 + 2) < 0) { flow_stop(); return; }
     for (int i = 0; i < count; i++) {
         const FlowMember *m = members + i;
         (*e)->CallVoidMethod(e, worker.service, worker.peer, text(m->ip), text(m->name), m->active,
                              text(m->exit), text(m->subnet), (jboolean)m->local,
-                             text(m->path), text(m->internet), text(m->connection));
+                             text(m->path), text(m->internet), text(m->connection),
+                             text(flow_exit_metrics(m, selected)));
         if ((*e)->ExceptionCheck(e)) break;
     }
     if (!(*e)->ExceptionCheck(e))
@@ -62,7 +63,7 @@ JNIEXPORT void JNICALL Java_org_axisnetwork_xtrim_MeshService_runMesh(
     worker.env = e;
     worker.service = self;
     worker.establish = (*e)->GetMethodID(e, cls, "establish", "(Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;I)I");
-    worker.peer = (*e)->GetMethodID(e, cls, "peer", "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+    worker.peer = (*e)->GetMethodID(e, cls, "peer", "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
     worker.snapshot = (*e)->GetMethodID(e, cls, "snapshot", "(Ljava/lang/String;Ljava/lang/String;JJ)V");
     if ((*e)->ExceptionCheck(e)) return;
     const char *path = (*e)->GetStringUTFChars(e, home, NULL);

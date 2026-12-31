@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:xtrim_ui/connection.dart';
+import 'package:xtrim_ui/exit_score.dart';
 import 'package:xtrim_ui/frame.dart';
 import 'package:xtrim_ui/look.dart';
 import 'package:xtrim_ui/stage.dart';
@@ -93,6 +94,7 @@ typedef Device = ({
   bool active,
   int? latency,
   String? exitId,
+  Object? exitMetrics,
   MemberConnection? connection,
   String? path,
   String? internet,
@@ -351,11 +353,33 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     pulse.value++;
   }
 
+  Widget withScore(BuildContext context, Widget child, {VoidCallback? onBack}) {
+    final peer = connected && ModalRoute.isCurrentOf(context) == true
+        ? gateway
+        : null;
+    return ExitScoreOverlay(
+      tv: widget.tv,
+      onBack: onBack,
+      score: peer == null
+          ? null
+          : ExitScore.read(
+              peer.exitMetrics,
+              name: peer.name,
+              id: selected,
+              connection: noUplink
+                  ? MemberConnection.noUplink
+                  : peer.connection,
+              internet: peer.internet,
+            ),
+      child: child,
+    );
+  }
+
   Future<T?> open<T>(WidgetBuilder page) => Navigator.of(context).push<T>(
     MaterialPageRoute(
       builder: (_) => ListenableBuilder(
         listenable: pulse,
-        builder: (context, _) => page(context),
+        builder: (context, _) => withScore(context, page(context)),
       ),
     ),
   );
@@ -411,7 +435,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       final s = await channel
           .invokeMapMethod<String, dynamic>('status')
           .timeout(const Duration(seconds: 3));
-      if (!mounted || busy || request != generation || s == null) return;
+      if (!mounted || busy || request != generation) return;
+      if (s == null) throw const FormatException();
       final previousExit = selected;
       setState(() {
         final next = s['state'] as String;
@@ -436,7 +461,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             (next == 'up' && s['ip'] == null ? selected : '');
         core = s['core'] as String? ?? '';
         joined = next == 'up' || s['saved'] == true;
-        address = s['ip'] as String? ?? '';
+        address = s['reconnect'] == true ? '' : s['ip'] as String? ?? '';
         devices = [for (final p in (s['peers'] as List? ?? [])) readDevice(p)];
         if (!connected || !devices.any((d) => d.ip == inspected)) {
           inspected = null;
@@ -492,6 +517,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       ip: p['ip'] as String,
       active: active,
       exitId: p['exitId'] as String?,
+      exitMetrics: p['exitMetrics'],
       connection: connection,
       path: p['path'] as String?,
       internet: p['internet'] as String?,
@@ -1192,12 +1218,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         }
       });
     }
-    return PopScope(
-      canPop: picked == null || !connected,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped && inspected != null) setState(() => inspected = null);
-      },
-      child: !connected
+    return withScore(
+      context,
+      !connected
           ? waiting
           : picked == null
           ? CallbackShortcuts(
@@ -1217,6 +1240,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                 deviceAction(picked, action);
               },
             ),
+      onBack: picked == null || !connected
+          ? null
+          : () => setState(() => inspected = null),
     );
   }
 }

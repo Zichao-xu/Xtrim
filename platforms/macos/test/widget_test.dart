@@ -14,6 +14,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:xtrim/main.dart';
 import 'package:xtrim/service.dart';
 
+// Two meter_json snapshots, two seconds apart. The first failure starts
+// outside the minute on the second reading, but still counts over five minutes.
+const exitMetrics = {
+  'version': '68', 'since': 1798592370, 'observation': 'online', 'stateMs': 26000,
+  'incidents': 3, 'recoveries': 2, 'interrupted': 1, 'relapses': 1,
+  'onlineMs': 86372000, 'offlineMs': 28000, 'unknownMs': 10000, 'checkingMs': 2000,
+  'localDownMs': 12000, 'unreachableMs': 6000, 'localDrops': 2, 'peerDrops': 1,
+  'observations': 5903, 'failures': 6, 'currentMs': 0, 'longestMs': 20000,
+  'recoveredMs': 24000, 'lastMs': 4000, 'ageMs': 1000, 'open': false, 'persisted': true,
+  'score': 46.75, 'score5m': 84.74, 'per100h': 12.50, 'availability': 99.97,
+  'recoveryRate': 66.67, 'coverage': 99.97,
+  'downLoss': 31.17, 'startLoss': 10.39, 'repeatLoss': 5.19, 'slowLoss': 6.49, 'openLoss': 0.00,
+  'goodMs': 36000, 'badMs': 24000, 'starts': 2, 'repeats': 1, 'slowMs': 5000, 'pendingMs': 0,
+  'fiveGoodMs': 272000, 'fiveBadMs': 28000, 'fiveStarts': 3, 'eventMs': 4000, 'leaseMs': 15000,
+  'timeline': '--------------------++++++++++----++++++++++++++++++++++++++',
+  'recent': '1798678770,4000,3,1,1,1|1798678740,20000,3,0,0,4|1798678580,4000,4,0,0,1',
+};
+
+final laterMetrics = {
+  ...exitMetrics, 'stateMs': 28000, 'onlineMs': 86374000, 'ageMs': 3000, 'score': 52.05,
+  'downLoss': 30.14, 'startLoss': 5.48, 'repeatLoss': 5.48, 'slowLoss': 6.85,
+  'goodMs': 38000, 'badMs': 22000, 'starts': 1,
+  'timeline': '------------------++++++++++----++++++++++++++++++++++++++++',
+};
+
 Map<String, dynamic> state({bool running = true, bool joined = true, bool admin = true}) => {
   'version': '1',
   'running': running,
@@ -62,6 +87,9 @@ void main() {
   Future<Service> show(WidgetTester tester, Map<String, dynamic>? json, {String language = 'zh'}) async {
     tester.platformDispatcher.localeTestValue = Locale(language);
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    // MaterialApp resolves inherited translations from the locale list.
+    tester.platformDispatcher.localesTestValue = [Locale(language)];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     tester.view.physicalSize = const Size(780, 500);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -115,6 +143,85 @@ void main() {
   });
 
   for (final language in ['zh', 'en']) {
+    testWidgets('score follows the active exit across updates and panes ($language)', (tester) async {
+      final badge = find.byKey(const ValueKey('exit-score-badge'));
+      final details = find.byKey(const ValueKey('exit-score-details'));
+      final json = report('direct', 'online', selected: '10.0.0.2', connection: 'connected');
+      final network = json['network'] as Map;
+      final peer = network['members'][0] as Map;
+      final service = await show(tester, json, language: language);
+      Future<void> update() async {
+        service.status = readStatus(Result(0, jsonEncode(json)));
+        service.notifyListeners();
+        await tester.pumpAndSettle();
+      }
+
+      expect(badge, findsNothing); // Older service.
+      service.names['b'] = 'Studio';
+      peer['exitMetrics'] = exitMetrics;
+      await update();
+      expect(badge, findsOneWidget);
+      expect(find.descendant(of: badge, matching: find.text('46.75')), findsOneWidget);
+      final initial = tester.getCenter(badge);
+      await tester.drag(badge, const Offset(-100, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(badge).dx, lessThan(initial.dx));
+      await tester.tap(find.widgetWithText(Plate, t('出口节点', 'Exit')));
+      await tester.pumpAndSettle();
+      await tester.tap(badge);
+      await tester.pumpAndSettle();
+      expect(details, findsOneWidget);
+
+      // The same device identified by its member id keeps its expanded score.
+      network['exit'] = 'b';
+      peer['exitMetrics'] = laterMetrics;
+      await update();
+      expect(details, findsOneWidget);
+      expect(find.descendant(of: details, matching: find.text('52.05')), findsOneWidget);
+      expect(find.descendant(of: details, matching: find.text('Studio')), findsOneWidget);
+      expect(find.textContaining('84.74'), findsOneWidget);
+      final list = find.descendant(of: details, matching: find.byType(Scrollable));
+      await tester.scrollUntilVisible(find.text('5903 / 6'), 240, scrollable: list);
+      expect(find.text('5903 / 6'), findsOneWidget);
+      final relayed = find.textContaining(RegExp(t('中继.*1 次', 'Relay.*1')));
+      await tester.scrollUntilVisible(relayed, 240, scrollable: list);
+      expect(relayed, findsOneWidget);
+      expect(find.textContaining(RegExp(t('直连.*4 次', 'Direct.*4'))), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(details, findsNothing);
+      await tester.tap(badge);
+      await tester.pumpAndSettle();
+      expect(details, findsOneWidget);
+
+      network['members'].add({
+        'id': 'c', 'ip': '10.0.0.3', 'self': false, 'exit': true, 'connection': 'connected',
+      });
+      for (final selected in ['c', '']) {
+        network['exit'] = selected;
+        await update();
+        expect(badge, findsNothing);
+        expect(details, findsNothing);
+      }
+      network['exit'] = 'b';
+      await update();
+      expect(badge, findsOneWidget);
+      peer['exit'] = false;
+      await update();
+      expect(badge, findsNothing);
+      peer['exit'] = true;
+      // While connecting, the indeterminate progress animation never settles.
+      json['tunnels'].removeLast();
+      service.status = readStatus(Result(0, jsonEncode(json)));
+      service.notifyListeners();
+      await tester.pump();
+      expect(badge, findsNothing);
+      json['running'] = false;
+      await update();
+      expect(badge, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a searching member cannot become an exit through an old path ($language)', (tester) async {
       final json = report('direct', 'offline', selected: '', connection: 'searching');
       final service = await show(tester, json, language: language);

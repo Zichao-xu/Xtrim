@@ -3,6 +3,7 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 
 enum { FLOW_MTU = 1500 - 40 - 8 - 32 }; // IPv6 + UDP + AXIS overhead
 enum { FLOW_BURST = 64 }; // Match the Mesh bridge.
@@ -14,7 +15,12 @@ typedef struct {
     int active, local;
     const char *path, *internet; // verified transport and selected exit only
     const char *connection; // same member state as the control API
+    const char *exit_metrics; // optional flat JSON object, valid during the status callback
 } FlowMember;
+static inline const char *flow_exit_metrics(const FlowMember *m, const char *selected) {
+    return m->exit_metrics && selected && *selected && m->exit && !strcmp(m->exit, selected)
+        ? m->exit_metrics : NULL;
+}
 // One provider process owns one Mesh home and one blocking call.
 typedef struct {
     int fd; // one IPv4 datagram per read/write

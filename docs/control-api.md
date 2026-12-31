@@ -84,6 +84,7 @@ and the current network to associate a report with a selection.
 | `path` | `direct`, `relay`, `recovering`, `unknown` | Mesh observes the authenticated member and the path used to reach it. No current evidence is distinct from losing a previously working path. |
 | `connection` | `connected`, `no-uplink`, `searching`, `unknown` | A verified path, no usable local network interface, a local network with no verified path yet, or insufficient information. A LAN without Internet counts as a local network. None of these establishes that a remote device is powered off. |
 | `internet` | `online`, `checking`, `offline`, `unknown` | A recent exit check succeeded, a check is in flight, repeated checks failed while the peer remained reachable, or there is insufficient evidence. Only the selected, still authorized member can have this field. |
+| `exitMetrics` | object | Local measurements for the selected exit, when the running core supports them. Hide the score when the object is absent. |
 
 The mobile VPN hosts use the same member fields in their status reports.
 When present, `connection` takes precedence over cached handshakes,
@@ -93,13 +94,69 @@ interface must not trigger an exit internet warning.
 Older services omit these fields. Unknown values must never cause an alert.
 Show a fault only for `offline` on the selected reachable exit. A missing
 sample cannot establish recovery. A fresh `online` result, changing the
-selection, or disconnecting ends an incident. Leave the selection alone.
+selection, or disconnecting dismisses the warning. Leave the selection alone.
 The control app must not run its own reachability checks or interpret
 the tunnel's local loopback bridge as a direct connection.
 
 The service publishes a change-only view inside its private home. Readers
 require a live writer lock, matching network and roster revision. No service
 or stale data means no live fields. See [exit checks](../mesh/native/MANAGED.md#on-demand-exit-checks).
+
+### Exit measurements
+
+The core reports the same measurements on macOS, Linux and both mobile
+hosts. The apps show them in a movable badge. Open it to see the latest
+deductions and past incidents. No new probes, notifications or route
+changes are triggered by measuring or displaying this information.
+
+- `observation` distinguishes online, offline, checking, no uplink, searching
+  and unknown. Only online and offline advance the measured clock. Each
+  verdict lasts at most `leaseMs` (currently 15 seconds). An existing warning
+  can outlive that evidence. Idle time neither heals nor worsens a score.
+- `incidents` counts transitions into confirmed failure. Repeated failed
+  verdicts increase `failures` but cannot open a second incident until an
+  online verdict. `observations` counts distinct verdict timestamps, including
+  successful traffic on mobile. Packet counts and UI refreshes are separate.
+- `timeline` is a snapshot per wall-clock second for the last minute of
+  this session. Characters `+`, `-`, `L`, `P`, `~` and `?` mean online, offline,
+  no local uplink, searching for the peer, checking and no evidence.
+- `score` and `score5m` use up to 60 and 300 **measured** seconds. Both use
+  the same formula. With no evidence the score is null. Partial windows
+  can be volatile. Compare effective sample durations and coverage first.
+
+For the minute, let G be `goodMs` and D be G plus the five costs below.
+The score is 100 × G / D. Each loss is 100 × its cost / D. Values are
+independently rounded to two decimals. A prolonged, recurring, open
+failure can incur several costs at once.
+
+| Loss | Cost within the window |
+| --- | --- |
+| `downLoss` | All `badMs` |
+| `startLoss` | `starts` × `eventMs`, one two-round check (currently 4 seconds) per new incident |
+| `repeatLoss` | `repeats` × `eventMs` for another incident within 60 elapsed seconds of recovery in this session |
+| `slowLoss` | `slowMs`, the portion beyond one lease in each incident |
+| `openLoss` | `pendingMs` for the open incident, released on confirmed recovery |
+
+`availability` is cumulative online time divided by measured time.
+`coverage` is measured time divided by time monitored with this exit
+selected. Both are percentages. `per100h` projects the incident count to
+100 measured hours. A short sample can produce a large projection.
+`recoveryRate` divides automatic recoveries by all incidents, including
+open and interrupted ones. Durations exclude unobserved gaps.
+
+The newest incidents appear first in `recent` (eight by default).
+Each pipe-separated entry contains six comma-separated integers for
+start time (Unix seconds), measured downtime (ms), outcome, repeat flag,
+relay flag at onset and failed verdict count. Outcomes 1 through 4 are
+open, interrupted, recovered in session and online after restarting.
+The observed path does not identify the cause.
+
+The core saves a private record per network, local admission, exit
+admission and program version. Switching or restarting with an open
+incident marks it interrupted on return. It stays open until online,
+without earning an automatic recovery. `persisted: false` means the
+history could not be saved. An abrupt stop can lose time since the last
+checkpoint. The rolling score and cumulative counts survive normal stops.
 
 ## Versions
 

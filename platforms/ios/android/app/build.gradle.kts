@@ -49,7 +49,8 @@ flutter { source = "../.." }
 val axis = layout.buildDirectory.dir("axis")
 val buildAxis = tasks.register<Exec>("buildAxis") {
     val mobile = rootProject.file("..")
-    inputs.files(mobile.resolve("native/android.sh"), mobile.resolve("native/android.c"), mobile.resolve("../../axis.sh"))
+    inputs.files(mobile.resolve("native/android.sh"), mobile.resolve("native/android.c"), mobile.resolve("../../axis.sh"),
+        mobile.resolve("pubspec.yaml"), mobile.resolve("../../packages/version.sh"))
     inputs.files(fileTree(mobile.resolve("../../mesh")) { include("connect/*", "native/*.c", "native/*.h", "native/deps.sh", "ios/packet-flow.sh", "ios/*.c", "ios/*.h"); exclude("native/exit_dns.c") })
     inputs.files(mobile.resolve("../../LICENSE"), mobile.resolve("../../LICENSING.md"), mobile.resolve("../../LICENSES"), mobile.resolve("../../packages/notices.sh"))
     inputs.files(fileTree(mobile.resolve("../../mesh/native")) { include("NOTICE", "notices/*") })

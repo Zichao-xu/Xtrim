@@ -16,6 +16,77 @@ final exit = 'a' * 64;
 final other = 'b' * 64;
 const screen = ValueKey('screen');
 
+// Two meter_json snapshots, two seconds apart. The first failure starts
+// outside the minute on the second reading, but still counts over five minutes.
+const metrics = {
+  'version': '68',
+  'since': 1798592370,
+  'observation': 'online',
+  'stateMs': 26000,
+  'incidents': 3,
+  'recoveries': 2,
+  'interrupted': 1,
+  'relapses': 1,
+  'onlineMs': 86372000,
+  'offlineMs': 28000,
+  'unknownMs': 10000,
+  'checkingMs': 2000,
+  'localDownMs': 12000,
+  'unreachableMs': 6000,
+  'localDrops': 2,
+  'peerDrops': 1,
+  'observations': 5903,
+  'failures': 6,
+  'currentMs': 0,
+  'longestMs': 20000,
+  'recoveredMs': 24000,
+  'lastMs': 4000,
+  'ageMs': 1000,
+  'open': false,
+  'persisted': true,
+  'score': 46.75,
+  'score5m': 84.74,
+  'per100h': 12.50,
+  'availability': 99.97,
+  'recoveryRate': 66.67,
+  'coverage': 99.97,
+  'downLoss': 31.17,
+  'startLoss': 10.39,
+  'repeatLoss': 5.19,
+  'slowLoss': 6.49,
+  'openLoss': 0.00,
+  'goodMs': 36000,
+  'badMs': 24000,
+  'starts': 2,
+  'repeats': 1,
+  'slowMs': 5000,
+  'pendingMs': 0,
+  'fiveGoodMs': 272000,
+  'fiveBadMs': 28000,
+  'fiveStarts': 3,
+  'eventMs': 4000,
+  'leaseMs': 15000,
+  'timeline': '--------------------++++++++++----++++++++++++++++++++++++++',
+  'recent':
+      '1798678770,4000,3,1,1,1|1798678740,20000,3,0,0,4|1798678580,4000,4,0,0,1',
+};
+
+final laterMetrics = {
+  ...metrics,
+  'stateMs': 28000,
+  'onlineMs': 86374000,
+  'ageMs': 3000,
+  'score': 52.05,
+  'downLoss': 30.14,
+  'startLoss': 5.48,
+  'repeatLoss': 5.48,
+  'slowLoss': 6.85,
+  'goodMs': 38000,
+  'badMs': 22000,
+  'starts': 1,
+  'timeline': '------------------++++++++++----++++++++++++++++++++++++++++',
+};
+
 Map<String, dynamic> status({
   String? path = 'direct',
   String? internet = 'online',
@@ -62,11 +133,35 @@ Future<void> pump(WidgetTester t) async {
   await t.pumpAndSettle();
 }
 
+bool _captureFontsLoaded = false;
+
 Future<void> open(
   WidgetTester t,
   Map<String, dynamic> sample, {
   bool tv = false,
 }) async {
+  if (!_captureFontsLoaded &&
+      Platform.environment['XTRIM_SHOTS'] != null &&
+      Platform.isMacOS) {
+    await t.runAsync(() async {
+      final font = await File(
+        '/System/Library/Fonts/STHeiti Light.ttc',
+      ).readAsBytes();
+      for (final family in [
+        'Roboto',
+        'CupertinoSystemText',
+        'CupertinoSystemDisplay',
+      ]) {
+        await (FontLoader(
+          family,
+        )..addFont(Future.value(ByteData.sublistView(font)))).load();
+      }
+      await (FontLoader(
+        'MaterialIcons',
+      )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+    });
+    _captureFontsLoaded = true;
+  }
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = const Size(390, 844);
   addTearDown(t.view.reset);
@@ -101,22 +196,171 @@ Future<void> capture(WidgetTester t, String name) async {
 }
 
 void main() {
+  testWidgets(
+    'live score follows only the current exit and foreground page',
+    (t) async {
+      final sample = status();
+      final peer = sample['peers'].first as Map<String, dynamic>;
+      final badge = find.byKey(const ValueKey('exit-score-badge'));
+      final details = find.byKey(const ValueKey('exit-score-details'));
+      await open(t, sample);
+      expect(badge, findsNothing); // Legacy provider.
+
+      peer.addAll({'connection': 'connected', 'exitMetrics': metrics});
+      await pump(t);
+      expect(badge, findsOneWidget);
+      expect(find.textContaining('46.75', findRichText: true), findsWidgets);
+      final platform = Theme.of(t.element(badge)).platform.name;
+      await capture(t, 'mobile-score-$platform');
+      await t.tap(find.byType(Plate));
+      await t.pumpAndSettle();
+      expect(find.text('可用出口'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('exit-score-badge'), skipOffstage: false),
+        findsOneWidget,
+      );
+      await t.tap(badge);
+      await t.pumpAndSettle();
+      expect(details, findsOneWidget);
+      expect(find.text('−31.17'), findsOneWidget);
+      expect(find.text('−10.39'), findsOneWidget);
+      expect(find.text('−5.19'), findsOneWidget);
+      expect(find.text('−6.49'), findsOneWidget);
+      expect(find.textContaining('3 次 · 失败判定 6 次'), findsOneWidget);
+      await capture(t, 'mobile-score-details-$platform');
+      peer['exitMetrics'] = laterMetrics;
+      await pump(t);
+      expect(find.textContaining('52.05', findRichText: true), findsWidgets);
+      expect(find.text('−31.17'), findsNothing);
+      expect(find.text('−30.14'), findsOneWidget);
+      final list = find.descendant(
+        of: details,
+        matching: find.byType(ListView),
+      );
+      await t.drag(list, const Offset(0, -1080));
+      await t.pumpAndSettle();
+      expect(find.textContaining('复发 · 自动恢复'), findsOneWidget);
+      expect(find.textContaining('重连后正常'), findsOneWidget);
+      expect(find.textContaining('直连 · 失败判定 4 次'), findsOneWidget);
+      expect(find.textContaining('中继 · 失败判定 1 次'), findsOneWidget);
+      await capture(t, 'mobile-score-history-$platform');
+      sample['selected'] = other; // Previous exit's report still present.
+      await pump(t);
+      expect(details, findsNothing);
+      expect(badge, findsNothing);
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
+
+      sample['selected'] = exit;
+      peer['internet'] = 'offline';
+      await pump(t);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(badge, findsNothing);
+      peer['internet'] = 'online';
+      await pump(t);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(badge, findsOneWidget);
+      for (final partial in <Map<String, dynamic>>[
+        {'selected': ''},
+        {'selected': exit, 'ip': null},
+        {'ip': '10.77.0.1', 'reconnect': true},
+        {'state': 'off', 'reconnect': false},
+      ]) {
+        sample.addAll(partial);
+        await pump(t);
+        expect(badge, findsNothing);
+      }
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+  );
+
+  testWidgets(
+    'score has no default grade, stays draggable and handles back first',
+    (t) async {
+      final sample = status();
+      final peer = sample['peers'].first as Map<String, dynamic>;
+      final badge = find.byKey(const ValueKey('exit-score-badge'));
+      final details = find.byKey(const ValueKey('exit-score-details'));
+      peer.addAll({
+        'connection': 'connected',
+        'exitMetrics': {...metrics, 'score': 'unknown'},
+      });
+      await open(t, sample);
+      expect(badge, findsNothing);
+      peer.addAll({
+        'internet': 'unknown',
+        'exitMetrics': {
+          ...metrics,
+          'observation': 'unknown',
+          'score': null,
+          'score5m': null,
+          'incidents': 0,
+          'timeline': '?',
+          'recent': '',
+          'goodMs': 0,
+          'badMs': 0,
+        },
+      });
+      t.view.physicalSize = const Size(320, 568);
+      await pump(t);
+      expect(
+        find.descendant(of: badge, matching: find.text('—')),
+        findsOneWidget,
+      );
+      expect(t.getRect(badge).overlaps(t.getRect(find.text('发送'))), isFalse);
+      await t.drag(badge, const Offset(-480, 700));
+      await t.pumpAndSettle();
+      final moved = t.getRect(badge);
+      expect(moved.left, greaterThanOrEqualTo(0));
+      expect(moved.bottom, inInclusiveRange(400, 568));
+      peer.addAll({'exitMetrics': metrics, 'internet': 'online'});
+      await pump(t);
+      expect(t.getRect(badge), moved);
+      t.view.physicalSize = const Size(1180, 820);
+      await pump(t);
+      await t.tap(find.text('办公电脑'));
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(Plate, '10.77.0.3'), findsOneWidget);
+      await t.tap(badge);
+      await t.pumpAndSettle();
+      expect(details, findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(details, findsNothing);
+      expect(find.widgetWithText(Plate, '10.77.0.3'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(Plate, '出口节点'), findsOneWidget);
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('TV score leaves navigation and the pinned exit intact', (
+    t,
+  ) async {
+    final sample = status(purity: true);
+    sample['peers'].first.addAll({
+      'connection': 'searching',
+      'exitMetrics': metrics,
+    });
+    await open(t, sample, tv: true);
+    t.view.physicalSize = const Size(960, 540);
+    await pump(t);
+    expect(find.byKey(const ValueKey('exit-score-badge')), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.gameButtonA);
+    await t.pumpAndSettle();
+    expect(find.text('可用出口'), findsOneWidget);
+    expect(t.widget<Plate>(find.byType(Plate)).onTap, isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('path, exit and internet status follow the active report', (
     t,
   ) async {
-    if (Platform.environment['XTRIM_SHOTS'] != null && Platform.isMacOS) {
-      await t.runAsync(() async {
-        final font = await File(
-          '/System/Library/Fonts/STHeiti Light.ttc',
-        ).readAsBytes();
-        await (FontLoader(
-          'Roboto',
-        )..addFont(Future.value(ByteData.sublistView(font)))).load();
-        await (FontLoader(
-          'MaterialIcons',
-        )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
-      });
-    }
     final sample = status();
     await open(t, sample);
     expect(find.text('出口 · 直连'), findsOneWidget);
