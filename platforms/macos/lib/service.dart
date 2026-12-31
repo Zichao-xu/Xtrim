@@ -20,14 +20,6 @@ class Device {
   String get id => member['id'] as String;
   String get ip => member['ip'] as String;
   bool get self => member['self'] as bool;
-  String? get reportedName {
-    final value = member['name'];
-    if (value is! String) return null;
-    final label = value.trim();
-    // Generated roster slots are identifiers, not device names.
-    if (label.isEmpty || label == 'member-1' || label == 'member-${id.substring(0, min(12, id.length))}') return null;
-    return label;
-  }
   bool get canExit => member['exit'] as bool;
 
   /// The network behind it, and whether this Mac is on that range itself.
@@ -250,7 +242,7 @@ class Service extends ChangeNotifier {
     final members = {for (final d in value.devices) d.id};
     _learned.removeWhere((id, _) => !members.contains(id));
     for (final d in value.devices) {
-      final name = d.reportedName;
+      final name = reportedName(d.member['name']);
       if (!d.self && name != null) _learned[d.id] = name;
     }
   }
@@ -308,7 +300,7 @@ class Service extends ChangeNotifier {
 
   Future<String> _programs() async => await host.invokeMethod<String>('programs') ?? '';
 
-  String? nameOf(Device d) => names[d.id] ?? (d.self ? computer : d.reportedName ?? _learned[d.id]);
+  String? nameOf(Device d) => names[d.id] ?? (d.self ? computer : reportedName(d.member['name']) ?? _learned[d.id]);
 
   Future<void> rename(Device d, String name) async {
     name.isEmpty ? names.remove(d.id) : names[d.id] = name;

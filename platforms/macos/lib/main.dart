@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'service.dart';
+import 'motion_mac.dart' if (dart.library.js_interop) 'motion_web.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,19 +36,20 @@ class XtrimApp extends StatelessWidget {
   final Service service;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: plainLook,
-    builder: (context, plain, _) => MaterialApp(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([plainLook, background]),
+    builder: (context, _) => MaterialApp(
     title: 'Xtrim',
     debugShowCheckedModeBanner: false,
-    theme: appearance(Brightness.light, plain: plain),
-    darkTheme: appearance(Brightness.dark, plain: plain),
+    themeMode: appearanceMode,
+    theme: currentAppearance(Brightness.light),
+    darkTheme: currentAppearance(Brightness.dark),
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: const [Locale('en'), Locale('zh')],
     // The window has no title bar, only its buttons at the top left.
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(padding: const EdgeInsets.only(top: kIsWeb ? 0 : 28)),
-      child: Stage(child: child!),
+      child: Stage(motion: desktopMotion, child: child!),
     ),
     home: Home(service: service),
     ),
@@ -186,6 +188,9 @@ class _HomeState extends State<Home> {
     Stage.of(context)?.show(
       on: on,
       busy: joined && !on && (s.running || target != null),
+      activity: !joined ? Activity.alone : service.target != null || s.running && !s.connected
+          ? Activity.starting : !on ? Activity.off : !s.devices.any((d) => !d.self && d.online)
+          ? Activity.waiting : level(service.rate?.up) > level(service.rate?.down) ? Activity.send : Activity.up,
       down: service.rate?.down,
       up: service.rate?.up,
     );
@@ -398,6 +403,12 @@ class OldAppPage extends StatelessWidget {
   );
 }
 
+Widget _gear(BuildContext context, Service service) => IconButton(
+    tooltip: t('设置', 'Settings'),
+    icon: Icon(Icons.settings_outlined, size: 20, color: context.muted),
+    onPressed: () => open(context, SettingsPage(service: service)),
+  );
+
 class StartPage extends StatelessWidget {
   const StartPage({super.key, required this.service});
   final Service service;
@@ -406,6 +417,7 @@ class StartPage extends StatelessWidget {
   Widget build(BuildContext context) => Frame(
     shot: Shot.alone,
     bar: const Place('Xtrim'),
+    tools: _gear(context, service),
     lead: Lead(t('这是第一台设备吗？', 'Is this your first device?')),
     note: t('第一台设备负责邀请其他设备。之后的设备加入它就行。', 'The first device invites the others. Every later device just joins.'),
     plate: Step(t('是，从这台开始', 'Yes, start here'), run: () => attempt(context, service.create())),
@@ -436,15 +448,16 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: service,
     builder: (context, _) {
-      if (!service.ready || service.status!.self == null) return const SizedBox.shrink();
-      final s = service.status!, self = s.self!;
+      if (!service.ready) return const SizedBox.shrink();
+      final s = service.status!, self = s.self;
       return Frame(
         shot: Shot.far,
-        bar: Place(nameOf(service, self), back: true),
+        scene: Scene.settings,
+        bar: Place(self == null ? 'Xtrim' : nameOf(service, self), back: true),
         lead: Lead(t('设置', 'Settings')),
-        plate: Plate(t('本机名称', 'Device name'), value: nameOf(service, self), icon: Icons.edit_outlined, onTap: () => rename(context, service, self)),
+        plate: self == null ? null : Plate(t('本机名称', 'Device name'), value: nameOf(service, self), icon: Icons.edit_outlined, onTap: () => rename(context, service, self)),
         rows: [
-          LookChoice(t('简洁外观', 'Plain look')),
+          ...appearanceRows(context, (builder) => Navigator.push(context, MaterialPageRoute<void>(builder: builder))),
           Line(t('后台版本', 'Service version'), value: s.version),
           const SourceLink(translate: t),
         ],
@@ -582,12 +595,6 @@ class _NetworkPageState extends State<NetworkPage> {
     ],
   );
 
-  Widget get _gear => IconButton(
-    tooltip: t('设置', 'Settings'),
-    icon: Icon(Icons.settings_outlined, size: 20, color: context.muted),
-    onPressed: () => open(context, SettingsPage(service: service)),
-  );
-
   List<Widget> _notice() => [if (service.outdated) _update(context, service)];
 
   Widget _off(Status s) {
@@ -595,7 +602,7 @@ class _NetworkPageState extends State<NetworkPage> {
     return Frame(
       shot: Shot.home,
       bar: _bar(s),
-      tools: _gear,
+      tools: _gear(context, service),
       lead: Lead(stateText(s, service.target)),
       note: t('连接后就能访问你的其他设备。', 'Connect to reach your other devices.'),
       plate: idle
@@ -662,7 +669,7 @@ class _NetworkPageState extends State<NetworkPage> {
       side: _side(s),
       bar: _bar(s),
       heading: Place(nameOf(service, self), state: t('本机', kIsWeb ? 'This PC' : 'This Mac')),
-      tools: _gear,
+      tools: _gear(context, service),
       lead: Rates((t('接收', 'In'), t('发送', 'Out')), down: service.rate?.down, up: service.rate?.up),
       note: exit?.hasReport == true || s.noUplink ? _exitNote(s) : '',
       warn: s.exitInternet == 'offline',
@@ -685,7 +692,7 @@ class _NetworkPageState extends State<NetworkPage> {
       side: _side(s),
       bar: _bar(s),
       heading: Place(t('出口节点', 'Exit'), back: true, onBack: () => _go(null)),
-      tools: _gear,
+      tools: _gear(context, service),
       lead: Lead(s.exit.isEmpty ? t('不使用', 'None') : _exitName(s, exit), label: t('当前出口', 'Selected exit')),
       note: _exitNote(s),
       warn: s.exitInternet == 'offline',
@@ -731,7 +738,7 @@ class _NetworkPageState extends State<NetworkPage> {
       side: _side(s),
       bar: _bar(s),
       heading: Place(nameOf(service, d), state: ms == null ? '' : deviceState(s, d)),
-      tools: _gear,
+      tools: _gear(context, service),
       lead: ms == null ? Lead(deviceState(s, d)) : Lead('${ms.round()}', label: t('往返延迟', 'Round trip'), unit: t('毫秒', 'ms')),
       note: used ? _exitNote(s) : '',
       warn: used && s.exitInternet == 'offline',

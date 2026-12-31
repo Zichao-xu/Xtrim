@@ -18,3 +18,12 @@ enum MemberConnection {
     };
   }
 }
+
+/// Generated roster names carry no useful label. Never present a key to the user.
+String? reportedName(Object? name) {
+  if (name is! String) return null;
+  final text = name.trim();
+  return text.isEmpty || RegExp(r'^member-[0-9a-f]+$').hasMatch(text)
+      ? null
+      : text;
+}

@@ -58,6 +58,10 @@ static int settings(const char *ip, const FlowMember *members, int count, const 
             [routes addObject:NEIPv4Route.defaultRoute];
             s.DNSSettings = [[NEDNSSettings alloc] initWithServers:@[@(dns)]];
             s.DNSSettings.matchDomains = @[@""];
+            s.DNSSettings.matchDomainsNoSearch = YES;
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000 || __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
+            if (@available(iOS 26.0, macOS 26.0, *)) s.DNSSettings.allowFailover = NO;
+#endif
         }
         s.IPv4Settings.includedRoutes = routes;
         dispatch_semaphore_t done = dispatch_semaphore_create(0);

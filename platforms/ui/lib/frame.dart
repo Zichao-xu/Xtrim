@@ -784,6 +784,53 @@ class Choice extends StatelessWidget {
   );
 }
 
+/// One set of local appearance choices across all control apps.
+List<Widget> appearanceRows(
+  BuildContext context,
+  void Function(WidgetBuilder) open,
+) {
+  final zh = Localizations.localeOf(context).languageCode == 'zh';
+  String title(Background b) => zh
+      ? b.label
+      : switch (b) {
+          Background.original => 'Original',
+          Background.register => 'Foldback',
+          Background.accord => 'Wind and Interface',
+        };
+  final label = zh ? '背景' : 'Background';
+  return [
+    LookChoice(zh ? '简洁外观' : 'Plain look'),
+    if (!context.look.plain)
+      Line(
+        label,
+        value: title(context.look.background),
+        icon: Icons.arrow_forward_rounded,
+        onTap: () => open(
+          (page) => Frame(
+            shot: Shot.far,
+            scene: Scene.settings,
+            bar: Place(zh ? '设置' : 'Settings', back: true),
+            lead: Lead(label),
+            rows: [
+              for (final choice in Background.values)
+                Line(
+                  title(choice),
+                  autofocus: choice == page.look.background,
+                  icon: choice == page.look.background
+                      ? Icons.check_rounded
+                      : null,
+                  onTap: () {
+                    chooseBackground(choice);
+                    Navigator.pop(page);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+  ];
+}
+
 /// Chooses the look, in the settings of every app.
 class LookChoice extends StatelessWidget {
   const LookChoice(this.label, {super.key});
@@ -804,7 +851,8 @@ class SourceLink extends StatelessWidget {
 
   static const release = String.fromEnvironment('XTRIM_RELEASE');
   static const _path = release == '' ? 'latest/download' : 'download/v$release';
-  static const url = 'https://github.com/Zichao-xu/Xtrim/releases/$_path/Xtrim-Source.tar.gz';
+  static const url =
+      'https://github.com/Zichao-xu/Xtrim/releases/$_path/Xtrim-Source.tar.gz';
 
   @override
   Widget build(BuildContext context) {
@@ -832,7 +880,9 @@ class SourceLink extends StatelessWidget {
         if (!context.mounted) return;
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(t('已复制源码链接', 'Source link copied'))));
+          ..showSnackBar(
+            SnackBar(content: Text(t('已复制源码链接', 'Source link copied'))),
+          );
       },
     );
   }

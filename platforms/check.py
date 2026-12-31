@@ -34,4 +34,10 @@ for package in (ui, root / "ios", root / "macos"):
         if package == ui:
             for host in ("dart:io", "xtrim/mesh", "xtrim/host", "xtrim/background", "AndroidView(", "UiKitView("):
                 check(host not in source, file, f"{host} belongs to the host app")
-print("Flutter clients each depend on the shared UI package only within this repository")
+for package in (root / "ios", root / "macos"):
+    check("    - assets/motion/" in manifests[package], package / "pubspec.yaml", "missing motion assets")
+    for name in ("register.html", "accord.html"):
+        asset = package / "assets/motion" / name
+        check(asset.is_file() and asset.samefile(root / "ios/assets/motion" / name),
+              asset, "desktop and mobile must bundle the same background source")
+print("Flutter clients share presentation code and both motion assets")

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include <fwpmu.h>
+#include "resolver.h"
 
 // Windows can race DNS queries on all adapters. Changing the DNS preference
 // on the tunnel alone cannot constrain the other copies. Use a dynamic WFP
@@ -32,12 +33,12 @@ static DWORD dns_guard_open(HANDLE *handle, UINT64 luid, UINT32 address, const F
     if (!error) error=FwpmSubLayerAdd0(engine,&sub,NULL);
     // Block if either the destination or interface differs. This IPv4 exit
     // has no IPv6 DNS route. Never add a permit overriding another policy.
-    const UINT16 ports[] = {53,853};
     const UINT8 protocols[] = {IPPROTO_UDP,IPPROTO_TCP};
-    for (size_t i=0; !error && i<2; ++i) for (size_t j=0; !error && j<2; ++j) {
+    for (size_t i=0; !error && i<sizeof resolver_ports/sizeof *resolver_ports; ++i)
+        for (size_t j=0; !error && j<sizeof protocols/sizeof *protocols; ++j) {
         FWPM_FILTER_CONDITION0 rules[4] = {
             {.fieldKey=dns_protocol,.matchType=FWP_MATCH_EQUAL,.conditionValue={.type=FWP_UINT8,.uint8=protocols[j]}},
-            {.fieldKey=dns_port,.matchType=FWP_MATCH_EQUAL,.conditionValue={.type=FWP_UINT16,.uint16=ports[i]}}
+            {.fieldKey=dns_port,.matchType=FWP_MATCH_EQUAL,.conditionValue={.type=FWP_UINT16,.uint16=resolver_ports[i]}}
         };
         UINT32 n=2;
         if (scope) rules[n++]=*scope;

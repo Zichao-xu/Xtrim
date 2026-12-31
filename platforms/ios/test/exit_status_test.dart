@@ -246,6 +246,27 @@ Future<void> capture(WidgetTester t, String name) async {
 
 void main() {
   testWidgets(
+    'missing labels use the address until the real name arrives',
+    (t) async {
+      final sample = status();
+      final peer = sample['peers'].first as Map<String, dynamic>;
+      peer['name'] = 'member-0123456789ab';
+      await open(t, sample);
+      expect(find.textContaining('member-'), findsNothing);
+      expect(find.textContaining('未命名设备'), findsNothing);
+      expect(find.text('10.77.0.2'), findsWidgets);
+      peer['name'] = 'Studio-Mac';
+      await pump(t);
+      expect(find.text('Studio-Mac'), findsWidgets);
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+  );
+
+  testWidgets(
     'live score follows only the current exit and foreground page',
     (t) async {
       final sample = status();

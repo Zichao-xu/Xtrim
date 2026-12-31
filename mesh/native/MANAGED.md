@@ -183,6 +183,15 @@ The creator also signs additional non-private IPv4 addresses at creation.
 Hints can go stale. Only fresh authenticated answers validate paths.
 Default routes and DNS change only for a chosen exit.
 
+The mobile packet adapter restricts IPv4 TCP and UDP traffic on ports
+53 and 853 delivered to the VPN to the chosen resolver. The same port list
+drives the Windows rules. On iOS the tunnel resolver matches all domains
+and explicitly disables fallback where supported. On macOS the default
+supplemental resolver and its match order prefer the selected exit.
+Resolver preferences alone do not block application-specific DNS.
+Traffic outside the VPN, including local IPv6 where enabled, and DNS
+over HTTPS are outside the mobile packet check.
+
 On Windows the client first resolves the configured discovery hosts.
 After installing the signed member routes, a dynamic Windows Filtering
 Platform session restricts outbound TCP and UDP ports 53 and 853 to the

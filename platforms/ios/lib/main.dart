@@ -29,19 +29,15 @@ class XtrimApp extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([plainLook, background]),
     builder: (context, _) {
-      final plain = plainLook.value;
-      final drawing = plain ? Background.original : background.value;
       return MaterialApp(
         title: 'Xtrim',
         debugShowCheckedModeBanner: false,
         locale: const Locale('zh', 'CN'),
         supportedLocales: const [Locale('zh', 'CN')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        themeMode: drawing == Background.accord
-            ? ThemeMode.light
-            : ThemeMode.system,
-        theme: appearance(Brightness.light, plain: plain, drawing: drawing),
-        darkTheme: appearance(Brightness.dark, plain: plain, drawing: drawing),
+        themeMode: appearanceMode,
+        theme: currentAppearance(Brightness.light),
+        darkTheme: currentAppearance(Brightness.dark),
         builder: (_, child) => NavigationControls(
           tv: tv,
           child: Stage(
@@ -241,7 +237,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     if (state == 'up' && selected.isNotEmpty) {
       final peer = gateway;
       if (peer == null) return '出口授权已失效，已暂停外网 IPv4 转发。';
-      return 'IPv4 和系统 DNS 经 ${peer.name}（${peer.ip}），IPv6 仍走本地。';
+      return 'IPv4 和系统 DNS 经 ${peer.name}${peer.name == peer.ip ? '' : '（${peer.ip}）'}，IPv6 仍走本地。';
     }
     if (state == 'up' && !online) return 'VPN 已启动，等待收到设备的认证数据。';
     if (online) return '仅网络成员地址通过 Xtrim。';
@@ -513,7 +509,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         ? p['active'] == true
         : connection == MemberConnection.connected;
     return (
-      name: memberName(p['name'] as String),
+      name: reportedName(p['name']) ?? p['ip'] as String,
       ip: p['ip'] as String,
       active: active,
       exitId: p['exitId'] as String?,
@@ -525,12 +521,6 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       subnet: p['subnet'] as String?,
       subnetLocal: p['subnetLocal'] == true,
     );
-  }
-
-  String memberName(String name) {
-    final generated = RegExp(r'^member-([0-9a-f]+)$').firstMatch(name);
-    if (generated != null) return '未命名设备';
-    return name.isEmpty ? '未命名设备' : name;
   }
 
   Future<void> toggle() async {
@@ -638,35 +628,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       rows: [
         if (joined)
           Line('网络信息', icon: Icons.arrow_forward_rounded, onTap: choose),
-        const LookChoice('简洁外观'),
-        if (!page.look.plain)
-          Line(
-            '背景',
-            value: page.look.background.label,
-            icon: Icons.arrow_forward_rounded,
-            onTap: () => open<void>(
-              (context) => Frame(
-                shot: Shot.far,
-                scene: Scene.settings,
-                bar: const Place('设置', back: true),
-                lead: const Lead('背景'),
-                rows: [
-                  for (final choice in Background.values)
-                    Line(
-                      choice.label,
-                      autofocus: choice == context.look.background,
-                      icon: choice == context.look.background
-                          ? Icons.check_rounded
-                          : null,
-                      onTap: () {
-                        chooseBackground(choice);
-                        Navigator.pop(context);
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ),
+        ...appearanceRows(page, (builder) => open<void>(builder)),
         if (core.isNotEmpty)
           Line('AXIS 核心', value: core.replaceFirst('-dirty', '（本地构建）')),
         const SourceLink(),
@@ -907,7 +869,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           for (final d in options)
             Line(
               d.name,
-              text: d.ip,
+              text: d.name == d.ip ? '' : d.ip,
               mark: d.active,
               value: d.path == null && d.connection == null && d.active
                   ? ''
@@ -1139,7 +1101,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       Line(
         d.name,
         key: ValueKey(d.ip),
-        text: d.ip,
+        text: d.name == d.ip ? '' : d.ip,
         mark: d.active,
         chosen: split && inspected == d.ip,
         value: memberValue(d),

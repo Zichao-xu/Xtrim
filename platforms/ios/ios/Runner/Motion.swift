@@ -1,7 +1,12 @@
 // SPDX-FileCopyrightText: 2026 NERV Systems Lab
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#if os(macOS)
+import FlutterMacOS
+import Cocoa
+#else
 import Flutter
+#endif
 import WebKit
 
 /// Only the two signed, self-contained drawings can be mounted. No network,
@@ -13,13 +18,25 @@ final class MotionFactory: NSObject, FlutterPlatformViewFactory {
     self.messenger = messenger
   }
 
+  #if os(macOS)
+  func createArgsCodec() -> (FlutterMessageCodec & NSObjectProtocol)? {
+    FlutterStandardMessageCodec.sharedInstance()
+  }
+  #else
   func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {
     FlutterStandardMessageCodec.sharedInstance()
   }
+  #endif
 
+  #if os(macOS)
+  func create(withViewIdentifier id: Int64, arguments: Any?) -> NSView {
+    MotionView(.zero, id, messenger, arguments as? String)
+  }
+  #else
   func create(withFrame frame: CGRect, viewIdentifier id: Int64, arguments: Any?) -> FlutterPlatformView {
     MotionView(frame, id, messenger, arguments as? String)
   }
+  #endif
 }
 
 // The renderer can publish only a numeric sample of its current drawing.
@@ -36,7 +53,16 @@ private final class Reflection: NSObject, WKScriptMessageHandler {
   }
 }
 
-private final class MotionView: NSObject, FlutterPlatformView, WKNavigationDelegate {
+#if os(macOS)
+private typealias MotionBase = NSView
+#else
+private typealias MotionBase = NSObject
+extension MotionView: FlutterPlatformView {
+  func view() -> UIView { web }
+}
+#endif
+
+private final class MotionView: MotionBase, WKNavigationDelegate {
   private let web: WKWebView
   private let channel: FlutterMethodChannel
   private var pending: [String: Any]?
@@ -47,15 +73,25 @@ private final class MotionView: NSObject, FlutterPlatformView, WKNavigationDeleg
   init(_ frame: CGRect, _ id: Int64, _ messenger: FlutterBinaryMessenger, _ name: String?) {
     let config = WKWebViewConfiguration()
     config.websiteDataStore = .nonPersistent()
+    #if os(iOS)
     config.defaultWebpagePreferences.preferredContentMode = .mobile
+    #endif
     web = WKWebView(frame: frame, configuration: config)
     channel = FlutterMethodChannel(name: "xtrim/background/\(id)", binaryMessenger: messenger)
+    #if os(macOS)
+    super.init(frame: frame)
+    web.autoresizingMask = [.width, .height]
+    web.setAccessibilityElement(false)
+    addSubview(web)
+    #else
     super.init()
+    #endif
     let scripts = web.configuration.userContentController
     scripts.add(Reflection(channel), name: "light")
     scripts.addUserScript(WKUserScript(
       source: "window.reflect = v => webkit.messageHandlers.light.postMessage(v)",
       injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    #if os(iOS)
     web.isOpaque = false
     web.backgroundColor = .clear
     web.scrollView.backgroundColor = .clear
@@ -64,6 +100,7 @@ private final class MotionView: NSObject, FlutterPlatformView, WKNavigationDeleg
     web.scrollView.scrollsToTop = false
     web.isUserInteractionEnabled = false
     web.accessibilityElementsHidden = true
+    #endif
     web.navigationDelegate = self
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { return result(nil) }
@@ -76,9 +113,13 @@ private final class MotionView: NSObject, FlutterPlatformView, WKNavigationDeleg
         result(FlutterMethodNotImplemented)
       }
     }
+    #if os(macOS)
+    let assets = Bundle.main.privateFrameworksURL?.appendingPathComponent("App.framework/Resources/flutter_assets/assets/motion")
+    #else
+    let assets = Bundle.main.resourceURL?.appendingPathComponent(FlutterDartProject.lookupKey(forAsset: "assets/motion"))
+    #endif
     guard let name = name, ["accord", "register"].contains(name),
-          let file = Bundle.main.url(forResource: FlutterDartProject.lookupKey(
-            forAsset: "assets/motion/\(name).html"), withExtension: nil),
+          let file = assets?.appendingPathComponent("\(name).html"),
           let html = try? String(contentsOf: file, encoding: .utf8) else {
       failed = true
       return
@@ -86,7 +127,10 @@ private final class MotionView: NSObject, FlutterPlatformView, WKNavigationDeleg
     web.loadHTMLString(html, baseURL: nil)
   }
 
-  func view() -> UIView { web }
+  #if os(macOS)
+  required init?(coder: NSCoder) { fatalError("Programmatic background only") }
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  #endif
 
   private func flush() {
     guard let state = pending else { return }

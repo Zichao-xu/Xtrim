@@ -29,7 +29,7 @@
 | `mesh/` 其余部分 | 测试、实验和研究资料。生产依赖从原生组网指向 Connect，反向引用由独立构建检查拦截 |
 | `packages/` | Linux 和 OpenWrt 安装包、软件源 |
 
-两个客户端各自声明对 `xtrim_ui` 的本地依赖，均可独立构建。手机的动态背景视图、HTML、字标和原生通道留在移动端。Mac 通过本机服务操作网络。产品版本仍由 `platforms/ios/pubspec.yaml` 指定。
+两个客户端各自声明对 `xtrim_ui` 的本地依赖，均可独立构建。外观选项、设备名规则、评分浮窗和背景状态由共享界面维护。桌面与手机打包同一份 `platforms/ios/assets/motion/`，两端的 Apple 客户端共用 WebKit 适配器。各系统负责视图挂载、偏好存储和本机服务通信。产品版本仍由 `platforms/ios/pubspec.yaml` 指定。
 
 ## 界面分工
 

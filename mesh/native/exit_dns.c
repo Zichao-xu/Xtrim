@@ -66,18 +66,20 @@ void exit_dns(const char *address, const char *device) {
     const void *servers[] = {ip}, *domains[] = {CFSTR("")};
     int port = ExitDNSPort, order = 1;
     const void *keys[] = {kSCPropNetDNSServerAddresses, kSCPropNetDNSServerPort,
-                          kSCPropNetDNSSupplementalMatchDomains, kSCPropNetDNSSearchOrder};
+                          kSCPropNetDNSSupplementalMatchDomains, kSCPropNetDNSSearchOrder,
+                          kSCPropNetDNSSupplementalMatchOrders};
+    CFNumberRef priority = CFNumberCreate(NULL, kCFNumberIntType, &order);
     const void *values[] = {CFArrayCreate(NULL, servers, 1, &kCFTypeArrayCallBacks),
                             CFNumberCreate(NULL, kCFNumberIntType, &port),
                             CFArrayCreate(NULL, domains, 1, &kCFTypeArrayCallBacks),
-                            CFNumberCreate(NULL, kCFNumberIntType, &order)};
-    CFDictionaryRef dns = CFDictionaryCreate(NULL, keys, values, 4,
+                            priority, CFArrayCreate(NULL, (const void **)&priority, 1, &kCFTypeArrayCallBacks)};
+    CFDictionaryRef dns = CFDictionaryCreate(NULL, keys, values, sizeof keys / sizeof *keys,
                                               &kCFTypeDictionaryKeyCallBacks,
                                               &kCFTypeDictionaryValueCallBacks);
     Boolean added = SCDynamicStoreAddTemporaryValue(session,
         CFSTR("State:/Network/Service/Xtrim-Exit/DNS"), dns);
     CFRelease(dns);
-    for (int i = 0; i < 4; i++)
+    for (size_t i = 0; i < sizeof values / sizeof *values; i++)
         CFRelease(values[i]);
     CFRelease(ip);
     CHECK(added, "cannot reserve system exit DNS");

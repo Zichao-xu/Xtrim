@@ -736,6 +736,21 @@ void main() {
     handle.dispose();
   });
   for (final language in ['zh', 'en']) {
+    testWidgets('appearance choices before joining ($language)', (tester) async {
+      await show(tester, state(joined: false), language: language);
+      await tester.tap(find.byTooltip(t('设置', 'Settings')));
+      await tester.pumpAndSettle();
+      expect(find.text(t('简洁外观','Plain look')), findsOneWidget);
+      await tester.tap(find.text(t('背景','Background')));
+      await tester.pumpAndSettle();
+      for (final choice in [t('原版','Original'), t('折返','Foldback'), t('风与界面','Wind and Interface')]) {
+        expect(find.text(choice), findsOneWidget);
+      }
+      await tester.tap(find.text(t('原版','Original')));
+      await tester.pumpAndSettle();
+      expect(find.text(t('背景','Background')), findsOneWidget);
+    });
+
     testWidgets('settings offers the app source without using the service version ($language)', (tester) async {
       await show(tester, state(), language: language);
       await tester.tap(find.byTooltip(language == 'zh' ? '设置' : 'Settings'));
