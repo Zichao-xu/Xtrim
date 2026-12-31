@@ -88,6 +88,18 @@ sealed class Xtrim : Form {
             web.FrameNavigationStarting += (o,a) => a.Cancel = true;
             web.DownloadStarting += (o,a) => a.Cancel = true;
             web.SetVirtualHostNameToFolderMapping("xtrim.invalid", Path.Combine(Root,"ui"), CoreWebView2HostResourceAccessKind.Deny);
+            // Restrict fallback reads to system fonts selected here. A remote
+            // member name can contain glyphs outside the bundled Chinese font.
+            web.AddWebResourceRequestedFilter("https://fonts.xtrim.invalid/*", CoreWebView2WebResourceContext.All);
+            web.WebResourceRequested += (o,a) => {
+                string uri = a.Request.Uri;
+                if (!uri.StartsWith("https://fonts.xtrim.invalid/",StringComparison.Ordinal)) return;
+                string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+                string file = uri.Contains("emoji") ? "seguiemj.ttf" : "segoeui.ttf";
+                string path = Path.Combine(fonts,file);
+                if (!File.Exists(path)) path = Path.Combine(Root,"ui","assets","fonts","NotoSansSC.ttf");
+                a.Response = env.CreateWebResourceResponse(File.OpenRead(path),200,"OK","Content-Type: font/ttf\r\nAccess-Control-Allow-Origin: https://xtrim.invalid");
+            };
             web.WebMessageReceived += Request;
             web.Navigate(Page);
         } catch (Exception) {

@@ -114,6 +114,8 @@ ThemeData appearance(
   const height = Size(0, 48);
   return ThemeData(
     brightness: brightness,
+    // Windows CanvasKit can only see families from the offline bundle.
+    fontFamily: kIsWeb ? 'Roboto' : null,
     extensions: [look],
     scaffoldBackgroundColor: page,
     colorScheme: ColorScheme.fromSeed(

@@ -16,3 +16,26 @@ The Mac and Windows targets use the same Dart application and shared UI. The Win
 2. On Windows run `compile.cmd` from that directory to build the managed host with the .NET Framework compiler. Only the command file, source, manifest, icon and two WebView2 managed assemblies under `root` are needed on this builder.
 3. With the host at `root/Xtrim.exe` in the complete staging directory, run `python3 package.py` with NSIS 3.13 on PATH. Verify the three Setup executables against SHA256SUMS.
 4. On each Windows architecture check installation, launch, enrollment, connection, exit, score, tray, restart and uninstall. Verify a rejected architecture leaves no files. Run the shared Flutter tests in `platforms/macos` and `make test` at the root.
+
+## Interactive freeze regression
+
+Use an interactive Windows 11 desktop on a disposable AMD64 or ARM64 test
+machine. Run from the Windows stage after compiling. Use a fresh stage with
+no bin directory, choose the host architecture and run as a standard user.
+The test redirects the CLI's network home to a new temporary directory.
+It opens a visible test window and drives only that WebView2 instance.
+
+```powershell
+Copy-Item -Recurse "root\$env:PROCESSOR_ARCHITECTURE" root\bin
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:exe /platform:anycpu /main:WindowTest /out:root\WindowTest.exe /r:System.Web.Extensions.dll /r:System.Security.dll /r:root\Microsoft.Web.WebView2.Core.dll /r:root\Microsoft.Web.WebView2.WinForms.dll Xtrim.cs Release.cs WindowTest.cs
+if ($LASTEXITCODE) { throw 'Test compilation failed' }
+.\root\WindowTest.exe
+if ($LASTEXITCODE) { throw 'Window regression failed' }
+```
+
+Each cycle opens Join, types Chinese text, an emoji and symbols, checks
+the input and returns. The test also requires status refreshes after the
+last interaction. The offline bundle must provide the same Roboto family
+used by the web theme. WebView2 serves fallback glyphs from Windows fonts
+on a separate reserved origin. The mapped UI origin serves static files
+directly and cannot handle dynamic font requests.

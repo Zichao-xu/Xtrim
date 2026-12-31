@@ -55,6 +55,6 @@ PY
 convert=magick
 command -v magick >/dev/null 2>&1 || convert=convert
 "$convert" macos/Runner/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png -define icon:auto-resize=256,64,48,32,16 "$stage/Xtrim.ico"
-cp windows/Xtrim.cs windows/app.manifest windows/compile.cmd windows/setup.nsi windows/package.py "$stage/"
+cp windows/Xtrim.cs windows/WindowTest.cs windows/app.manifest windows/compile.cmd windows/setup.nsi windows/package.py "$stage/"
 printf 'static class Release { public const string Version="%s"; }\n' "$version" >"$stage/Release.cs"
 echo "$stage"

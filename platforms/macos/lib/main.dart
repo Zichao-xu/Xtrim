@@ -340,7 +340,7 @@ class Details extends StatelessWidget {
         tilePadding: EdgeInsets.zero,
         shape: const Border(),
         title: Text(t('详情', 'Details'), style: const TextStyle(fontSize: 13)),
-        children: [SelectableText(text.trim().isEmpty ? '-' : text.trim(), style: const TextStyle(fontFamily: 'Menlo', fontSize: 11))],
+        children: [SelectableText(text.trim().isEmpty ? '-' : text.trim(), style: const TextStyle(fontFamily: kIsWeb ? 'Roboto' : 'Menlo', fontSize: 11))],
       ),
     ],
   );
@@ -482,7 +482,7 @@ class _JoinPageState extends State<JoinPage> {
       autofocus: true,
       maxLines: 2,
       minLines: 1,
-      style: const TextStyle(fontFamily: 'Menlo', fontSize: 11),
+      style: const TextStyle(fontFamily: kIsWeb ? 'Roboto' : 'Menlo', fontSize: 11),
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
         hintText: t('邀请码', 'Invitation'),
