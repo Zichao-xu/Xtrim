@@ -14,7 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:xtrim/main.dart';
 import 'package:xtrim/service.dart';
 
-import 'widget_test.dart' show exitMetrics, laterMetrics, state;
+import 'widget_test.dart' show exitMetrics, laterMetrics, legacyMetrics, searchingMetrics, state;
 
 class _Demo extends Service {
   _Demo(String socket) : super(socket: socket) {
@@ -146,6 +146,12 @@ Future<void> main() async {
     final details = find.byKey(const ValueKey('exit-score-details'));
     if (badge.evaluate().isNotEmpty) throw StateError('score shown without a report');
     final device = service.status!.json['network']['members'][0] as Map;
+    device['exitMetrics'] = searchingMetrics;
+    await report('recovering', 'unknown', '08g-search', connection: 'searching');
+    await driver.tap(badge);
+    await capture('08g-search-details');
+    await driver.tap(find.descendant(of: details, matching: find.byIcon(Icons.close)));
+    await wait();
     device['exitMetrics'] = exitMetrics;
     await report('direct', 'online', '08h-score', connection: 'connected');
     await driver.tap(badge);
@@ -153,13 +159,19 @@ Future<void> main() async {
     if (details.evaluate().length != 1) throw StateError('missing score details');
     device['exitMetrics'] = laterMetrics;
     await report('direct', 'online', '08j-updated', connection: 'connected');
-    if (details.evaluate().length != 1 || find.text('52.05').evaluate().isEmpty) throw StateError('score did not update');
+    if (details.evaluate().length != 1 || find.text('90.07').evaluate().isEmpty) throw StateError('score did not update');
     final list = find.descendant(of: details, matching: find.byType(ListView));
-    for (final section in ['costs', 'totals', 'history']) {
+    for (final section in ['costs', 'totals', 'history', 'events']) {
       await driver.drag(list, Offset(0, -driver.getSize(list).height * .8));
       await wait();
       await capture('08j-$section');
     }
+    device['exitMetrics'] = legacyMetrics;
+    await report('direct', 'online', '08j-legacy', connection: 'connected');
+    await driver.drag(list, Offset(0, -driver.getSize(list).height));
+    await wait();
+    await capture('08j-legacy-event');
+    if (find.text(t('旧版已恢复', 'Earlier recovery')).evaluate().isEmpty) throw StateError('missing earlier recovery');
     device.remove('exitMetrics');
     await report('direct', 'online', '08k-no-report', connection: 'connected');
     if (details.evaluate().isNotEmpty || badge.evaluate().isNotEmpty) throw StateError('stale score');

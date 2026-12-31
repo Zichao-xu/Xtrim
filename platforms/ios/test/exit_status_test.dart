@@ -16,75 +16,124 @@ final exit = 'a' * 64;
 final other = 'b' * 64;
 const screen = ValueKey('screen');
 
-// Two meter_json snapshots, two seconds apart. The first failure starts
-// outside the minute on the second reading, but still counts over five minutes.
+// Two schema 2 reports for the same exit, two seconds apart.
 const metrics = {
+  'schema': 2,
   'version': '68',
-  'since': 1798592370,
+  'since': 1798678480,
   'observation': 'online',
   'stateMs': 26000,
   'incidents': 3,
-  'recoveries': 2,
+  'recoveries': 1,
   'interrupted': 1,
+  'gapped': 1,
+  'legacyRecoveries': 0,
   'relapses': 1,
-  'onlineMs': 86372000,
-  'offlineMs': 28000,
-  'unknownMs': 10000,
-  'checkingMs': 2000,
-  'localDownMs': 12000,
+  'onlineMs': 270000,
+  'offlineMs': 24000,
+  'unknownMs': 8000,
+  'checkingMs': 4000,
+  'localDownMs': 8000,
   'unreachableMs': 6000,
   'localDrops': 2,
   'peerDrops': 1,
-  'observations': 5903,
   'failures': 6,
   'currentMs': 0,
-  'longestMs': 20000,
-  'recoveredMs': 24000,
-  'lastMs': 4000,
+  'longestMs': 16000,
+  'recoveredMs': 4000,
   'ageMs': 1000,
   'open': false,
   'persisted': true,
-  'score': 46.75,
-  'score5m': 84.74,
-  'per100h': 12.50,
-  'availability': 99.97,
-  'recoveryRate': 66.67,
-  'coverage': 99.97,
-  'downLoss': 31.17,
-  'startLoss': 10.39,
-  'repeatLoss': 5.19,
-  'slowLoss': 6.49,
-  'openLoss': 0.00,
-  'goodMs': 36000,
-  'badMs': 24000,
-  'starts': 2,
-  'repeats': 1,
-  'slowMs': 5000,
-  'pendingMs': 0,
-  'fiveGoodMs': 272000,
-  'fiveBadMs': 28000,
-  'fiveStarts': 3,
-  'eventMs': 4000,
+  'score': 90.00,
+  'downLoss': 8.00,
+  'searchLoss': 2.00,
+  'assessedMs': 300000,
+  'monitoredMs': 320000,
+  'scoreCoverage': 93.75,
+  'coverage': 91.88,
+  'availability': 91.84,
   'leaseMs': 15000,
-  'timeline': '--------------------++++++++++----++++++++++++++++++++++++++',
+  'minMs': 60000,
+  'minuteMs': 60000,
+  'minuteOnlineMs': 40000,
+  'minuteOfflineMs': 12000,
+  'minuteSearchMs': 6000,
+  'minuteLocalMs': 0,
+  'minuteOtherMs': 2000,
+  'minuteOutages': 1,
+  'minuteSearches': 1,
+  'fiveMs': 300000,
+  'fiveOnlineMs': 250000,
+  'fiveOfflineMs': 24000,
+  'fiveSearchMs': 6000,
+  'fiveLocalMs': 8000,
+  'fiveOtherMs': 12000,
+  'fiveOutages': 3,
+  'fiveSearches': 1,
+  'timeline': '--------PPPPPP~~++++++++++++++----++++++++++++++++++++++++++',
   'recent':
-      '1798678770,4000,3,1,1,1|1798678740,20000,3,0,0,4|1798678580,4000,4,0,0,1',
+      '1798678770,4000,3,1,1,1,4000|1798678724,16000,6,0,0,4,24000|1798678580,4000,4,0,0,1,-1',
 };
 
 final laterMetrics = {
   ...metrics,
   'stateMs': 28000,
-  'onlineMs': 86374000,
+  'onlineMs': 272000,
   'ageMs': 3000,
-  'score': 52.05,
-  'downLoss': 30.14,
-  'startLoss': 5.48,
-  'repeatLoss': 5.48,
-  'slowLoss': 6.85,
-  'goodMs': 38000,
-  'badMs': 22000,
-  'starts': 1,
-  'timeline': '------------------++++++++++----++++++++++++++++++++++++++++',
+  'score': 90.07,
+  'downLoss': 7.95,
+  'searchLoss': 1.99,
+  'assessedMs': 302000,
+  'monitoredMs': 322000,
+  'scoreCoverage': 93.79,
+  'coverage': 91.93,
+  'availability': 91.89,
+  'minuteOnlineMs': 42000,
+  'minuteOfflineMs': 10000,
+  'timeline': '------PPPPPP~~++++++++++++++----++++++++++++++++++++++++++++',
+};
+
+// Observed the search but no internet verdict yet. A score of zero would be misleading.
+final searchingMetrics = {
+  ...metrics,
+  'observation': 'searching',
+  'stateMs': 10000,
+  'ageMs': -1,
+  'incidents': 0,
+  'recoveries': 0,
+  'interrupted': 0,
+  'gapped': 0,
+  'relapses': 0,
+  'onlineMs': 0,
+  'offlineMs': 0,
+  'unknownMs': 2000,
+  'checkingMs': 0,
+  'localDownMs': 0,
+  'unreachableMs': 10000,
+  'localDrops': 0,
+  'failures': 0,
+  'longestMs': 0,
+  'recoveredMs': 0,
+  'score': null,
+  'downLoss': null,
+  'searchLoss': null,
+  'availability': null,
+  'assessedMs': 10000,
+  'monitoredMs': 12000,
+  'scoreCoverage': 83.33,
+  'coverage': 0.0,
+  for (final window in ['minute', 'five']) ...{
+    '${window}Ms': 12000,
+    '${window}OnlineMs': 0,
+    '${window}OfflineMs': 0,
+    '${window}SearchMs': 10000,
+    '${window}LocalMs': 0,
+    '${window}OtherMs': 2000,
+    '${window}Outages': 0,
+    '${window}Searches': 1,
+  },
+  'timeline': '??PPPPPPPPPP',
+  'recent': '',
 };
 
 Map<String, dynamic> status({
@@ -209,7 +258,7 @@ void main() {
       peer.addAll({'connection': 'connected', 'exitMetrics': metrics});
       await pump(t);
       expect(badge, findsOneWidget);
-      expect(find.textContaining('46.75', findRichText: true), findsWidgets);
+      expect(find.textContaining('90.00', findRichText: true), findsWidgets);
       final platform = Theme.of(t.element(badge)).platform.name;
       await capture(t, 'mobile-score-$platform');
       await t.tap(find.byType(Plate));
@@ -222,23 +271,31 @@ void main() {
       await t.tap(badge);
       await t.pumpAndSettle();
       expect(details, findsOneWidget);
-      expect(find.text('−31.17'), findsOneWidget);
-      expect(find.text('−10.39'), findsOneWidget);
-      expect(find.text('−5.19'), findsOneWidget);
-      expect(find.text('−6.49'), findsOneWidget);
-      expect(find.textContaining('3 次 · 失败判定 6 次'), findsOneWidget);
-      await capture(t, 'mobile-score-details-$platform');
-      peer['exitMetrics'] = laterMetrics;
-      await pump(t);
-      expect(find.textContaining('52.05', findRichText: true), findsWidgets);
-      expect(find.text('−31.17'), findsNothing);
-      expect(find.text('−30.14'), findsOneWidget);
       final list = find.descendant(
         of: details,
-        matching: find.byType(ListView),
+        matching: find.byType(Scrollable),
       );
-      await t.drag(list, const Offset(0, -1080));
-      await t.pumpAndSettle();
+      Future<void> show(Finder text, {double step = 200}) async {
+        await t.scrollUntilVisible(text, step, scrollable: list);
+        await t.pumpAndSettle();
+      }
+
+      expect(find.textContaining('3 次 · 失败判定 6 次'), findsOneWidget);
+      expect(find.text('近 60 秒'), findsOneWidget);
+      expect(find.text('近 5 分钟'), findsOneWidget);
+      await capture(t, 'mobile-score-details-$platform');
+      await show(find.text('−8.00'));
+      expect(find.text('−2.00'), findsOneWidget);
+      await capture(t, 'mobile-score-assessment-$platform');
+      peer['exitMetrics'] = laterMetrics;
+      await pump(t);
+      expect(find.text('−8.00'), findsNothing);
+      expect(find.text('−7.95'), findsOneWidget);
+      expect(find.text('−1.99'), findsOneWidget);
+      await show(find.text('90.07'), step: -200);
+      expect(find.text('90.07'), findsOneWidget);
+      await show(find.textContaining('复发 · 自动恢复'));
+      expect(find.textContaining('已确认断网 16 s · 间隔 24 s'), findsOneWidget);
       expect(find.textContaining('复发 · 自动恢复'), findsOneWidget);
       expect(find.textContaining('重连后正常'), findsOneWidget);
       expect(find.textContaining('直连 · 失败判定 4 次'), findsOneWidget);
@@ -291,19 +348,13 @@ void main() {
       });
       await open(t, sample);
       expect(badge, findsNothing);
+      peer['exitMetrics'] = {...metrics, 'schema': 1, 'score': 100.0};
+      await pump(t);
+      expect(badge, findsNothing);
       peer.addAll({
         'internet': 'unknown',
-        'exitMetrics': {
-          ...metrics,
-          'observation': 'unknown',
-          'score': null,
-          'score5m': null,
-          'incidents': 0,
-          'timeline': '?',
-          'recent': '',
-          'goodMs': 0,
-          'badMs': 0,
-        },
+        'connection': 'searching',
+        'exitMetrics': searchingMetrics,
       });
       t.view.physicalSize = const Size(320, 568);
       await pump(t);
@@ -311,13 +362,18 @@ void main() {
         find.descendant(of: badge, matching: find.text('—')),
         findsOneWidget,
       );
+      expect(find.textContaining('数据不足'), findsOneWidget);
       expect(t.getRect(badge).overlaps(t.getRect(find.text('发送'))), isFalse);
       await t.drag(badge, const Offset(-480, 700));
       await t.pumpAndSettle();
       final moved = t.getRect(badge);
       expect(moved.left, greaterThanOrEqualTo(0));
       expect(moved.bottom, inInclusiveRange(400, 568));
-      peer.addAll({'exitMetrics': metrics, 'internet': 'online'});
+      peer.addAll({
+        'exitMetrics': metrics,
+        'connection': 'connected',
+        'internet': 'online',
+      });
       await pump(t);
       expect(t.getRect(badge), moved);
       t.view.physicalSize = const Size(1180, 820);

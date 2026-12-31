@@ -104,59 +104,73 @@ or stale data means no live fields. See [exit checks](../mesh/native/MANAGED.md#
 
 ### Exit measurements
 
-The core reports the same measurements on macOS, Linux and both mobile
-hosts. The apps show them in a movable badge. Open it to see the latest
-deductions and past incidents. No new probes, notifications or route
-changes are triggered by measuring or displaying this information.
+The selected member can include `exitMetrics` with `schema` 2 on macOS,
+Linux, iOS and Android. Hide unsupported schemas. The movable badge
+shows the live state alongside the cumulative stability grade. Opening
+it never schedules probes, changes routes or triggers notifications.
 
-- `observation` distinguishes online, offline, checking, no uplink, searching
-  and unknown. Only online and offline advance the measured clock. Each
-  verdict lasts at most `leaseMs` (currently 15 seconds). An existing warning
-  can outlive that evidence. Idle time neither heals nor worsens a score.
-- `incidents` counts transitions into confirmed failure. Repeated failed
-  verdicts increase `failures` but cannot open a second incident until an
-  online verdict. `observations` counts distinct verdict timestamps, including
-  successful traffic on mobile. Packet counts and UI refreshes are separate.
-- `timeline` is a snapshot per wall-clock second for the last minute of
-  this session. Characters `+`, `-`, `L`, `P`, `~` and `?` mean online, offline,
-  no local uplink, searching for the peer, checking and no evidence.
-- `score` and `score5m` use up to 60 and 300 **measured** seconds. Both use
-  the same formula. With no evidence the score is null. Partial windows
-  can be volatile. Compare effective sample durations and coverage first.
+**Current state.** `observation` is online, offline, checking, no-uplink,
+searching or unknown. `stateMs` measures the current run. A verdict expires
+after at most `leaseMs` (15 seconds). An existing warning may last longer.
+The core discards pre-loss observations when the local link or peer is lost.
 
-For the minute, let G be `goodMs` and D be G plus the five costs below.
-The score is 100 × G / D. Each loss is 100 × its cost / D. Values are
-independently rounded to two decimals. A prolonged, recurring, open
-failure can incur several costs at once.
+**Recent connection quality.** The `minute` and `five` field prefixes cover
+the last 60 and 300 elapsed seconds of this session, including pauses.
+Each total in milliseconds is split into Online, Offline, Search, Local and
+Other (checking or unknown). Outages and Searches count starts in that
+window. The core clips intervals at the window boundaries. The `timeline`
+samples the last minute once per second using `+`, `-`, `P`, `L`, `~` and `?`
+for those states. A brief transition can fall between display samples.
+Expiring a sample changes only these recent views.
 
-| Loss | Cost within the window |
+**Cumulative stability.** Time is partitioned once. `assessedMs` equals
+`onlineMs` + `offlineMs` + `unreachableMs`. Each contributes its percentage
+of this total to `score`, `downLoss` and `searchLoss`, respectively. A missing
+path while the local network is available reduces stability without
+creating an internet outage. Repeated verdicts, relapses, duration
+thresholds and successful packet counts have no extra weight. Values
+are rounded independently to hundredths. A nonzero loss limits the
+displayed grade to 99.99.
+
+The grade and both losses are null until there is an internet verdict
+with measured duration, at least one minute of scored time (`minMs`),
+and more scored time than unknown and checking time combined.
+
+| Field | Interpretation |
 | --- | --- |
-| `downLoss` | All `badMs` |
-| `startLoss` | `starts` × `eventMs`, one two-round check (currently 4 seconds) per new incident |
-| `repeatLoss` | `repeats` × `eventMs` for another incident within 60 elapsed seconds of recovery in this session |
-| `slowLoss` | `slowMs`, the portion beyond one lease in each incident |
-| `openLoss` | `pendingMs` for the open incident, released on confirmed recovery |
+| `monitoredMs` | Scored time plus local link loss, unknown and checking time while monitoring this exit |
+| `scoreCoverage` | Scored share of monitored time |
+| `coverage` | Share of monitored time with an internet verdict |
+| `availability` | Online share of time with an internet verdict |
+| `incidents` / `failures` | Outages and distinct offline verdicts. Only an online verdict closes an outage |
+| `peerDrops` | Starts of searches for the exit, including initial discovery |
+| `relapses` | New outages within 60 seconds of a return to online in this session |
 
-`availability` is cumulative online time divided by measured time.
-`coverage` is measured time divided by time monitored with this exit
-selected. Both are percentages. `per100h` projects the incident count to
-100 measured hours. A short sample can produce a large projection.
-`recoveryRate` divides automatic recoveries by all incidents, including
-open and interrupted ones. Durations exclude unobserved gaps.
+These are local observations. A search does not establish a failed user
+request. Time outside active monitoring is excluded. `since` is the first
+record's wall-clock time and cannot substitute for `monitoredMs`.
 
-The newest incidents appear first in `recent` (eight by default).
-Each pipe-separated entry contains six comma-separated integers for
-start time (Unix seconds), measured downtime (ms), outcome, repeat flag,
-relay flag at onset and failed verdict count. Outcomes 1 through 4 are
-open, interrupted, recovered in session and online after restarting.
-The observed path does not identify the cause.
+**Recovery evidence.** In `recent`, the newest eight incidents appear
+first by default. Each pipe-separated entry has seven comma-separated
+integers. They give Unix start time, confirmed offline milliseconds,
+outcome, repeat flag, relay flag at onset, failed verdict count and elapsed
+milliseconds from the first failure to first observed success or now
+(−1 when unavailable). Path at onset does not establish cause.
 
-The core saves a private record per network, local admission, exit
-admission and program version. Switching or restarting with an open
-incident marks it interrupted on return. It stays open until online,
-without earning an automatic recovery. `persisted: false` means the
-history could not be saved. An abrupt stop can lose time since the last
-checkpoint. The rolling score and cumulative counts survive normal stops.
+Outcomes 1 through 7 mean open, interrupted, continuously observed recovery,
+online after restart, legacy recovery, online after an observation gap
+and open with a gap. Only outcome 3 contributes to `recoveries` and
+`recoveredMs`. If evidence expires, a path disappears or checks become
+inconclusive, the time of actual recovery remains unknown. For example,
+one confirmed second offline and 59 seconds without evidence followed by
+success give a 60-second observation interval and one second offline.
+
+The private record is scoped to network, local admission, exit admission
+and program version. The first read of the original v68 record preserves
+counts and durations, marking old recoveries separately. A restart or
+exit switch interrupts an open episode without counting it again.
+Short-term observations reset between sessions. A failed save sets
+`persisted` to false. An abrupt stop can lose time since the last checkpoint.
 
 ## Versions
 

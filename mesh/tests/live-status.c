@@ -61,6 +61,12 @@ int main(void) {
     puts("PASS changed states, network and revision isolation");
 #ifndef _WIN32
     CHECK(!ftruncate(fd,sizeof s - 1) && !read_live(&got,id,&policy), "truncated metrics");
+    uint8_t old_score[648];
+    memset(old_score,1,sizeof old_score);
+    CHECK(!ftruncate(fd,offsetof(LiveStatus,metrics)) &&
+          pwrite(fd,old_score,sizeof old_score,offsetof(LiveStatus,metrics))==sizeof old_score &&
+          read_live(&got,id,&policy) && !memcmp(got.metrics,s.metrics,sizeof s.metrics),
+          "ignore unversioned score and retain connection");
     CHECK(!ftruncate(fd,offsetof(LiveStatus,metrics)) && read_live(&got,id,&policy), "legacy status");
     CHECK(!ftruncate(fd,offsetof(LiveStatus,local_network)), "legacy length");
     CHECK(read_live(&got,id,&policy) && got.local_network == -1, "older Unix writer");

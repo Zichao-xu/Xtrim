@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'connection.dart';
+import 'frame.dart' show Frame;
 import 'look.dart';
 
 /// Read-only snapshot from the selected exit. Only the core keeps time,
@@ -24,6 +25,7 @@ class ExitScore {
   }) {
     if (id.isEmpty ||
         raw is! Map ||
+        raw['schema'] != 2 ||
         raw['version'] is! String ||
         raw['incidents'] is! int ||
         raw['since'] is! int ||
@@ -33,17 +35,10 @@ class ExitScore {
         raw['persisted'] is! bool) {
       return null;
     }
-    for (final key in [
-      'score',
-      'score5m',
-      'downLoss',
-      'startLoss',
-      'repeatLoss',
-      'slowLoss',
-      'openLoss',
-    ]) {
+    for (final key in ['score', 'downLoss', 'searchLoss']) {
       final value = raw[key];
       if (!raw.containsKey(key) ||
+          (value == null) != (raw['score'] == null) ||
           value != null &&
               (value is! num || !value.isFinite || value < 0 || value > 100)) {
         return null;
@@ -144,9 +139,11 @@ class _OverlayState extends State<ExitScoreOverlay> {
               child: LayoutBuilder(
                 builder: (context, box) {
                   // A short phone has only a small gap above the transfer rates.
-                  final compact = box.maxHeight < 650;
+                  final compact =
+                      box.maxHeight < 650 &&
+                      !Frame.wide(MediaQuery.sizeOf(context));
                   final height = compact ? 50.0 : 64.0;
-                  final width = math.min(176.0, box.maxWidth);
+                  final width = math.min(200.0, box.maxWidth);
                   final x = box.maxWidth - width;
                   final y = math.max(0.0, box.maxHeight - height);
                   Offset clamp(Offset point) =>
@@ -228,9 +225,9 @@ class _OverlayState extends State<ExitScoreOverlay> {
   }
 }
 
-String _duration(num? ms) {
+String _duration(num? ms, {bool clock = false}) {
   if (ms == null) return '—';
-  if (ms > 300000) {
+  if (clock || ms > 300000) {
     final d = Duration(milliseconds: ms.round());
     String pad(int x) => (x % 60).toString().padLeft(2, '0');
     return '${d.inHours}:${pad(d.inMinutes)}:${pad(d.inSeconds)}';
@@ -251,9 +248,15 @@ class _Report {
   final ExitScore s;
   late final zh = Localizations.localeOf(context).languageCode == 'zh';
   String t(String cn, String en) => zh ? cn : en;
-  String time(String key) => _duration(s.number(key));
+  String time(String key, {bool clock = false}) =>
+      _duration(s.number(key), clock: clock);
   String percent(String key) =>
       s.number(key) == null ? '—' : '${s.value(key)}%';
+  String count(String key) {
+    final n = s.count(key);
+    return t('$n 次', n == '1' ? '1 time' : '$n times');
+  }
+
   late final danger = Theme.of(context).colorScheme.error;
   late final status = switch (s.state) {
     'offline' => t('出口断网', 'Exit offline'),
@@ -261,16 +264,16 @@ class _Report {
     'no-uplink' => t('本机没网', 'No local link'),
     'searching' => t('寻找出口', 'Searching'),
     'checking' => t('检测中', 'Checking'),
-    _ => t('待观测', 'No reading'),
+    _ => t('待判定', 'Unconfirmed'),
   };
-  late final good = s.number('goodMs');
-  late final bad = s.number('badMs');
-  late final sample = good == null || bad == null ? null : good! + bad!;
-  late final title = !s.live
-      ? t('计分暂停', 'Paused')
-      : (sample ?? 0) < 60000
-      ? t('采样中', 'Sampling')
-      : t('出口评分', 'Exit score');
+  late final insufficient = s.number('score') == null;
+  late final noGrade = t('数据不足', 'Insufficient data');
+  late final incidents = s.count('incidents');
+  late final outage = s.state == 'offline';
+  late final searching = s.state == 'searching';
+  late final stateTime = s.state == s._map['observation']
+      ? time('stateMs')
+      : '—';
 
   TextStyle style(
     double size, {
@@ -293,7 +296,14 @@ class _Report {
   Widget badge(bool compact) {
     final ink = Theme.of(context).colorScheme.onPrimary;
     final alert = Color.lerp(danger, ink, .28)!;
-    final n = s.count('incidents');
+    final label = t('累计分', 'Overall');
+    Widget fit(Widget child, {bool end = false}) => Expanded(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: end ? Alignment.centerRight : Alignment.centerLeft,
+        child: child,
+      ),
+    );
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 11, vertical: compact ? 5 : 8),
       child: Column(
@@ -301,42 +311,60 @@ class _Report {
           Expanded(
             child: Row(
               children: [
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      s.value('score'),
-                      style: style(25, color: ink, weight: FontWeight.w700),
-                    ),
+                fit(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: style(12, color: ink)),
+                      Row(
+                        children: [
+                          Text(
+                            s.value('score'),
+                            style: style(
+                              insufficient ? 15 : 23,
+                              color: ink,
+                              weight: FontWeight.w700,
+                            ),
+                          ),
+                          if (insufficient) ...[
+                            const SizedBox(width: 4),
+                            Text(
+                              noGrade,
+                              style: style(
+                                13,
+                                color: ink,
+                                weight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          '${s.state == "online" ? title : status}  ›',
-                          style: style(12, color: ink),
+                const SizedBox(width: 4),
+                fit(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '$status  ›',
+                        style: style(
+                          14,
+                          color: outage ? alert : ink,
+                          weight: FontWeight.w700,
                         ),
-                        Text(
-                          s.state == 'offline'
-                              ? t(
-                                  '第 $n 次 · ${time('currentMs')}',
-                                  '#$n · ${time('currentMs')}',
-                                )
-                              : s.live
-                              ? t('断网 $n 次', '$n outages')
-                              : t('暂停 · $n 次', 'Paused · $n'),
-                          style: style(12, color: s.open ? alert : ink),
+                      ),
+                      Text(
+                        t(
+                          '断网 $incidents 次',
+                          incidents == '1' ? '1 outage' : '$incidents outages',
                         ),
-                      ],
-                    ),
+                        style: style(13, color: ink),
+                      ),
+                    ],
                   ),
+                  end: true,
                 ),
               ],
             ),
@@ -354,11 +382,11 @@ class _Report {
     String? evidence,
     bool warning = false,
   }) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
+    padding: const EdgeInsets.symmetric(vertical: 5),
     child: Row(
       children: [
         Expanded(
-          flex: evidence == null ? 4 : 5,
+          flex: evidence == null ? 5 : 4,
           child: Text(label, style: style(13, color: context.muted)),
         ),
         if (evidence != null)
@@ -366,10 +394,9 @@ class _Report {
             flex: 4,
             child: Text(evidence, textAlign: TextAlign.right, style: style(13)),
           ),
-        const SizedBox(width: 8),
-        Flexible(
-          flex: evidence == null ? 6 : 3,
-          fit: FlexFit.tight,
+        const SizedBox(width: 7),
+        Expanded(
+          flex: evidence == null ? 6 : 4,
           child: Text(
             value,
             textAlign: TextAlign.right,
@@ -385,33 +412,226 @@ class _Report {
   );
 
   Widget section(String text) => Padding(
-    padding: const EdgeInsets.only(top: 21, bottom: 5),
+    padding: const EdgeInsets.only(top: 16, bottom: 6),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Divider(),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         Text(text, style: style(15, weight: FontWeight.w700)),
       ],
     ),
   );
 
   Widget note(String text) => Padding(
-    padding: const EdgeInsets.only(top: 5),
+    padding: const EdgeInsets.only(top: 4),
     child: Text(
       text,
       style: style(12, color: context.muted).copyWith(height: 1.5),
     ),
   );
 
-  Widget loss(String label, String key, String evidence) {
-    final n = s.number(key);
-    final lost = (n ?? 0) > 0;
+  Widget loss(String label, String key, String duration) {
+    final lost = (s.number(key) ?? 0) > 0;
     return row(
       label,
-      n == null ? '—' : '${lost ? '−' : ''}${s.value(key)}',
-      evidence: evidence,
+      '${lost ? '−' : ''}${s.value(key)}',
+      evidence: time(duration),
       warning: lost,
+    );
+  }
+
+  Iterable<Widget> current() sync* {
+    final failures = s.count('failures');
+    yield Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t('累计稳定分', 'Overall stability'),
+                style: style(13, color: context.muted),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  insufficient ? noGrade : s.value('score'),
+                  style: style(insufficient ? 25 : 40, weight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                t('当前状态持续', 'Time in this state'),
+                textAlign: TextAlign.right,
+                style: style(13, color: context.muted),
+              ),
+              Text(
+                stateTime,
+                textAlign: TextAlign.right,
+                style: style(18, weight: FontWeight.w700),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    yield row(
+      t('累计断网', 'Exit outages'),
+      t(
+        '$incidents 次 · 失败判定 $failures 次',
+        '$incidents outages · $failures failures',
+      ),
+      warning: outage,
+    );
+    if (s.open) {
+      yield row(
+        t('本次已确认断网', 'Confirmed in open outage'),
+        time('currentMs'),
+        warning: true,
+      );
+    }
+    if (searching) {
+      yield note(
+        t(
+          '正在寻找出口。寻找时长计入考核，不能据此确认出口断网。',
+          'Searching counts toward the score. It does not establish an outage.',
+        ),
+      );
+    } else if (!s.live) {
+      yield note(
+        t(
+          '当前时段不参与计分，暂时无法确认出口能否上网。',
+          'Scoring is paused until a new verdict or exit search.',
+        ),
+      );
+    }
+    if (insufficient) {
+      final minimum = time('minMs');
+      yield note(
+        t(
+          '需至少 $minimum 计分时长和一次上网判定，且待判定时长少于计分时长。',
+          'Requires $minimum of scored time, an internet verdict and less time pending than scored.',
+        ),
+      );
+    }
+    if (s._map['persisted'] != true) {
+      yield note(
+        t(
+          '记录未保存，重启后可能丢失。',
+          'History could not be saved. It may be lost on restart.',
+        ),
+      );
+    }
+  }
+
+  Iterable<Widget> recent() sync* {
+    yield section(t('本次连接 · 近期变化', 'Recent activity · This session'));
+    yield strip(context.live, danger, 24);
+    yield note(
+      t(
+        '最近 60 秒 · 高柱正常，红柱断网，中柱寻找，低柱未计分。',
+        'Last 60 s · High bars online, red offline, medium searching, low unscored.',
+      ),
+    );
+    yield row(
+      t('监测时长', 'Monitored'),
+      t('近 5 分钟', 'Last 5 min'),
+      evidence: t('近 60 秒', 'Last 60 s'),
+    );
+    for (final (label, key) in [
+      (t('合计', 'Total'), 'Ms'),
+      (t('上网正常', 'Online'), 'OnlineMs'),
+      (t('确认断网', 'Offline'), 'OfflineMs'),
+      (t('寻找出口', 'Searching'), 'SearchMs'),
+      (t('本机没网', 'Local link down'), 'LocalMs'),
+      (t('待判定', 'Pending'), 'OtherMs'),
+      (t('新增断网', 'Outages'), 'Outages'),
+      (t('开始寻找', 'Searches'), 'Searches'),
+    ]) {
+      final format = key.endsWith('Ms') ? time : count;
+      yield row(label, format('five$key'), evidence: format('minute$key'));
+    }
+  }
+
+  Iterable<Widget> assessment() sync* {
+    final version = s._map['version'];
+    final since = _date(s.number('since')?.toInt());
+    yield section(
+      t('累计考核 · 版本 $version', 'Overall stability · Version $version'),
+    );
+    yield note(t('从 $since 开始，仅统计此出口。', 'This exit only, since $since.'));
+    yield row(
+      t('监测 / 计分时长', 'Monitored / scored'),
+      '${time('monitoredMs', clock: true)} / ${time('assessedMs', clock: true)}',
+    );
+    yield row(t('计分覆盖率', 'Scored share'), percent('scoreCoverage'));
+    yield row(t('上网判定覆盖率', 'Verdict coverage'), percent('coverage'));
+    yield row(
+      t('已判定时段可用率', 'Availability with verdict'),
+      percent('availability'),
+    );
+    yield row(t('上网正常', 'Online'), time('onlineMs'));
+    yield loss(t('确认断网', 'Offline'), 'downLoss', 'offlineMs');
+    yield loss(t('寻找出口', 'Searching'), 'searchLoss', 'unreachableMs');
+    yield note(
+      t(
+        '累计分 = 100 × 正常时长 ÷ 计分时长。正常、断网和寻找分别计时。寻找出口单独扣分，不增加断网次数。',
+        'Overall = 100 × online time ÷ scored time. Each interval counts once. Searching lowers the score without adding an outage.',
+      ),
+    );
+    yield row(t('寻找次数', 'Searches'), count('peerDrops'));
+    yield row(
+      t('本机没网', 'Local link down'),
+      '${count('localDrops')} · ${time('localDownMs')}',
+    );
+    yield row(
+      t('检测中 / 未知', 'Checking / unknown'),
+      '${time('checkingMs')} / ${time('unknownMs')}',
+    );
+    yield row(t('距上次判定', 'Last verdict age'), time('ageMs'));
+    yield note(
+      t(
+        '本机没网、检测中和未知时段不扣分。一次判定最多有效 ${time('leaseMs')}。',
+        'Local link loss, checks and unknown periods are unscored. A verdict lasts at most ${time('leaseMs')}.',
+      ),
+    );
+  }
+
+  Iterable<Widget> recovery() sync* {
+    final n = s.number('recoveries') ?? 0;
+    final total = s.number('recoveredMs');
+    yield section(t('断网与恢复', 'Outages and recovery'));
+    yield row(t('复发次数', 'Repeat outages'), count('relapses'));
+    yield row(t('单次最长确认断网', 'Longest confirmed outage'), time('longestMs'));
+    yield row(t('连续观测自动恢复', 'Observed recoveries'), count('recoveries'));
+    yield row(
+      t('平均自动恢复间隔', 'Mean observed recovery'),
+      _duration(n == 0 || total == null ? null : total / n),
+    );
+    yield row(t('观测有缺口后恢复', 'Recovered after a gap'), count('gapped'));
+    yield row(t('跨重连中断', 'Interrupted by restart'), count('interrupted'));
+    if ((s.number('legacyRecoveries') ?? 0) > 0) {
+      yield row(t('旧版恢复记录', 'Earlier recoveries'), count('legacyRecoveries'));
+      yield note(
+        t(
+          '旧版恢复间隔未知，不计入平均值。',
+          'Earlier records have no verified elapsed time and are excluded from the mean.',
+        ),
+      );
+    }
+    yield note(
+      t(
+        '连续失败只计一次断网。平均恢复间隔只含同次连接中连续观测的自动恢复，跨重连的记录可能尚未结束。',
+        'Consecutive failures count once. Only uninterrupted same-session recoveries enter the mean. Restarted sessions may have open incidents.',
+      ),
     );
   }
 
@@ -419,34 +639,51 @@ class _Report {
     final recent = s._map['recent'];
     if (recent is! String || recent.isEmpty) return;
     yield section(t('最近的出口断网', 'Recent exit outages'));
+    yield note(
+      t(
+        '间隔从首次确认断网算到确认恢复或现在。观测有缺口时，只统计已确认的断网时长。',
+        'Elapsed time runs from the first offline verdict until recovery or now. Only confirmed offline time counts through gaps.',
+      ),
+    );
     for (final entry in recent.split('|')) {
       final parts = entry.split(',').map(int.tryParse).toList();
-      if (parts.length != 6 || parts.contains(null)) continue;
+      if (parts.length != 7 || parts.contains(null)) continue;
       final result = switch (parts[2]) {
-        1 => t('未恢复', 'Open'),
+        1 => t('尚未恢复', 'Open'),
         2 => t('中断待确认', 'Interrupted'),
         3 => t('自动恢复', 'Recovered'),
         4 => t('重连后正常', 'Reconnected'),
+        5 => t('旧版已恢复', 'Earlier recovery'),
+        6 => t('观测有缺口后恢复', 'Recovered after a gap'),
+        7 => t('观测有缺口 · 未恢复', 'Open with a gap'),
         _ => null,
       };
       if (result == null) continue;
       final repeat = parts[3] == 1 ? t('复发 · ', 'Repeat · ') : '';
       final path = parts[4] == 1 ? t('中继', 'Relay') : t('直连', 'Direct');
       final count = parts[5];
+      final elapsed = parts[6]!;
+      final span = elapsed < 0 || parts[2] == 5
+          ? t('未知', 'Unknown')
+          : _duration(elapsed);
+      final down = _duration(parts[1]);
       yield Padding(
-        padding: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.only(bottom: 7),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            row(
-              _date(parts[0]),
-              '$repeat$result · ${_duration(parts[1])}',
-              warning: parts[2] == 1,
-            ),
+            row(_date(parts[0]), '$repeat$result', warning: parts[2] == 1),
             Text(
               t(
                 '断网时走$path · 失败判定 $count 次',
                 '$path at onset · Failed verdicts $count',
+              ),
+              style: style(12, color: context.muted),
+            ),
+            Text(
+              t(
+                '已确认断网 $down · 间隔 $span',
+                'Confirmed offline $down · Elapsed $span',
               ),
               style: style(12, color: context.muted),
             ),
@@ -456,248 +693,58 @@ class _Report {
     }
   }
 
-  Widget details(ScrollController scroll, VoidCallback close) {
-    final score = s.number('score'), five = s.number('score5m');
-    final delta = (score == null || five == null) ? null : score - five;
-    final trend = delta == null
-        ? '—'
-        : '${delta > 0 ? '+' : ''}${delta.toStringAsFixed(2)}';
-    final restored = s.number('recoveries') ?? 0;
-    final closed = (s.number('incidents') ?? 0) > (s.open ? 1 : 0);
-    final mean = restored == 0
-        ? null
-        : (s.number('recoveredMs') ?? 0) / restored;
-    final fee = time('eventMs'), limit = time('leaseMs');
-    final n = s.count('incidents'), f = s.count('failures');
-    final version = s._map['version'];
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 5, 6, 3),
-          child: Row(
-            children: [
-              Mark(s.live, color: s.state == 'offline' ? danger : null),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  s.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: style(16, weight: FontWeight.w700),
-                ),
+  Widget details(ScrollController scroll, VoidCallback close) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(18, 5, 6, 3),
+        child: Row(
+          children: [
+            Mark(s.live, color: outage ? danger : null),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                s.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style(16, weight: FontWeight.w700),
               ),
-              Text(
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
                 status,
-                style: style(
-                  13,
-                  color: s.state == 'offline' ? danger : context.muted,
-                ),
+                textAlign: TextAlign.end,
+                style: style(13, color: outage ? danger : context.muted),
               ),
-              IconButton(
-                autofocus: true,
-                onPressed: close,
-                icon: const Icon(Icons.close, size: 20),
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-              ),
+            ),
+            IconButton(
+              autofocus: true,
+              onPressed: close,
+              icon: const Icon(Icons.close, size: 20),
+              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            ),
+          ],
+        ),
+      ),
+      const Divider(),
+      Expanded(
+        child: Scrollbar(
+          controller: scroll,
+          child: ListView(
+            controller: scroll,
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+            children: [
+              ...current(),
+              ...recent(),
+              ...assessment(),
+              ...recovery(),
+              ...history(),
             ],
           ),
         ),
-        const Divider(),
-        Expanded(
-          child: Scrollbar(
-            controller: scroll,
-            child: ListView(
-              controller: scroll,
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 22),
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            t('$title · 近 60 秒', '$title · 60 s'),
-                            style: style(12, color: context.muted),
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              s.value('score'),
-                              style: style(42, weight: FontWeight.w700),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            t(
-                              '近 5 分钟  ${s.value('score5m')}',
-                              '5 min  ${s.value('score5m')}',
-                            ),
-                            style: style(14),
-                          ),
-                          Text(
-                            t('分差  $trend', 'Difference  $trend'),
-                            style: style(
-                              14,
-                              color: (delta ?? 0) < 0 ? danger : context.muted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                if (score == null)
-                  note(
-                    t(
-                      '还没有有效观测。使用出口上网后开始计分。',
-                      'Waiting for traffic through this exit.',
-                    ),
-                  )
-                else if (!s.live)
-                  note(
-                    t(
-                      '未确认出口上网状态，保留上次得分。',
-                      'No fresh verdict. Showing the last score.',
-                    ),
-                  ),
-                if (s._map['persisted'] != true)
-                  note(
-                    t(
-                      '本机未能保存记录，重启后数据可能丢失。',
-                      'History could not be saved on this device.',
-                    ),
-                  ),
-                row(
-                  t('累计出口断网', 'Exit outages'),
-                  t('$n 次 · 失败判定 $f 次', '$n · $f failures'),
-                  warning: s.open,
-                ),
-                if (s.open)
-                  row(
-                    t('本次已确认断网', 'Open outage'),
-                    time('currentMs'),
-                    warning: true,
-                  ),
-                const SizedBox(height: 5),
-                strip(context.live, danger, 24),
-                note(
-                  t(
-                    '最近 60 秒 · 高柱正常，红柱断网，矮柱未计分',
-                    'Last 60 s · High bars online, red offline, low unscored',
-                  ),
-                ),
-                section(
-                  t('实时扣分 · 近 60 秒有效观测', 'Deductions · 60 measured seconds'),
-                ),
-                row(
-                  t('正常 / 有效时长', 'Online / measured'),
-                  '${time('goodMs')} / ${_duration(sample)}',
-                ),
-                loss(t('断网时长', 'Time offline'), 'downLoss', time('badMs')),
-                loss(
-                  t('新增断网', 'New outages'),
-                  'startLoss',
-                  '${s.count('starts')} × $fee',
-                ),
-                loss(
-                  t('一分钟内复发', 'Repeat within 1 min'),
-                  'repeatLoss',
-                  '${s.count('repeats')} × $fee',
-                ),
-                loss(
-                  t('单次超过 $limit', 'Beyond $limit'),
-                  'slowLoss',
-                  time('slowMs'),
-                ),
-                loss(t('尚未恢复', 'Still open'), 'openLoss', time('pendingMs')),
-                note(
-                  t(
-                    '得分 = 100 × 正常时长 ÷（正常时长 + 上述五项时长）。恢复时解除“尚未恢复”扣分，其他扣分随有效观测移出窗口。',
-                    'Score = 100 × online time ÷ (online time + five costs above). Recovery clears the open cost. Other costs expire with new readings.',
-                  ),
-                ),
-                section(t('近 5 分钟有效观测', 'Last 5 measured minutes')),
-                row(
-                  t('正常 / 断网', 'Online / offline'),
-                  '${time('fiveGoodMs')} / ${time('fiveBadMs')}',
-                ),
-                row(t('新增断网', 'New outages'), s.count('fiveStarts')),
-                section(
-                  t('此出口累计 · 版本 $version', 'This exit · Version $version'),
-                ),
-                note(
-                  t(
-                    '开始于 ${_date(s.number('since')?.toInt())}',
-                    'Since ${_date(s.number('since')?.toInt())}',
-                  ),
-                ),
-                row(
-                  t('判定总数 / 失败', 'Verdicts / failed'),
-                  '${s.count('observations')} / $f',
-                ),
-                row(
-                  t('断网 / 复发', 'Outages / repeats'),
-                  '$n / ${s.count('relapses')}',
-                ),
-                row(
-                  t('正常 / 断网时长', 'Online / offline'),
-                  '${time('onlineMs')} / ${time('offlineMs')}',
-                ),
-                row(t('实测可用率', 'Availability'), percent('availability')),
-                row(
-                  t('每百小时断网折算', 'Outages per 100 measured hours'),
-                  s.value('per100h'),
-                ),
-                row(
-                  t('自动恢复 / 观测中断', 'Auto-recovered / interrupted'),
-                  '${s.count('recoveries')} / ${s.count('interrupted')}',
-                ),
-                row(
-                  t('自动恢复占全部断网', 'Auto-recovery rate'),
-                  percent('recoveryRate'),
-                ),
-                row(t('平均自动恢复耗时', 'Mean auto-recovery'), _duration(mean)),
-                row(
-                  t('上次结束 / 最长断网', 'Last closed / longest'),
-                  '${closed ? time('lastMs') : '—'} / ${time('longestMs')}',
-                ),
-                ...history(),
-                section(t('观测覆盖 · 以下时长不扣分', 'Coverage · Unscored time')),
-                row(t('有效观测占比', 'Measured share'), percent('coverage')),
-                row(
-                  t('本机没网', 'Local link down'),
-                  '${s.count('localDrops')}${t(" 次", "×")} · ${time('localDownMs')}',
-                ),
-                row(
-                  t('寻找出口', 'Searching for exit'),
-                  '${s.count('peerDrops')}${t(" 次", "×")} · ${time('unreachableMs')}',
-                ),
-                row(
-                  t('检测中 / 无结果', 'Checking / unknown'),
-                  '${time('checkingMs')} / ${time('unknownMs')}',
-                ),
-                row(t('距上次判定', 'Last verdict age'), time('ageMs')),
-                row(t('当前状态持续', 'Time in current state'), time('stateMs')),
-                note(
-                  t(
-                    '按需检测。一次判定最多有效 $limit。连续失败只计一次断网，确认恢复后才重新计次。重连后的恢复单列。',
-                    'On demand. Each reading lasts up to $limit. Consecutive failures count once until confirmed online. Restarts are tracked separately.',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 }
 
 class _Strip extends CustomPainter {
@@ -715,7 +762,8 @@ class _Strip extends CustomPainter {
       final x = dx * (i + .5);
       final h = switch (state) {
         '+' => 1.0,
-        '-' => .65,
+        '-' => .7,
+        'P' => .5,
         '' => .08,
         _ => .22,
       };

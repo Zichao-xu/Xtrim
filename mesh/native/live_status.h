@@ -77,6 +77,9 @@ static inline int read_live(LiveStatus *s, const uint8_t *id, const Policy *p) {
     ssize_t old = offsetof(LiveStatus,local_network);
     if (n == old) s->local_network = -1;
 #ifndef _WIN32
+    // An unversioned v68 view carried its 648-byte score after this prefix.
+    // Preserve connection fields during an upgrade, never its old grade.
+    if (n == old+1+648) n=old+1;
     if (n == old || n == old+1) memset(s->metrics,0,sizeof s->metrics);
 #endif
     int ok = (n == sizeof *s || n == old || n == old+1) &&

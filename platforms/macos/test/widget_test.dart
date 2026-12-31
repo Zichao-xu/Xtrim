@@ -14,29 +14,51 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:xtrim/main.dart';
 import 'package:xtrim/service.dart';
 
-// Two meter_json snapshots, two seconds apart. The first failure starts
-// outside the minute on the second reading, but still counts over five minutes.
+// Two schema 2 reports for the same exit, two seconds apart.
 const exitMetrics = {
-  'version': '68', 'since': 1798592370, 'observation': 'online', 'stateMs': 26000,
-  'incidents': 3, 'recoveries': 2, 'interrupted': 1, 'relapses': 1,
-  'onlineMs': 86372000, 'offlineMs': 28000, 'unknownMs': 10000, 'checkingMs': 2000,
-  'localDownMs': 12000, 'unreachableMs': 6000, 'localDrops': 2, 'peerDrops': 1,
-  'observations': 5903, 'failures': 6, 'currentMs': 0, 'longestMs': 20000,
-  'recoveredMs': 24000, 'lastMs': 4000, 'ageMs': 1000, 'open': false, 'persisted': true,
-  'score': 46.75, 'score5m': 84.74, 'per100h': 12.50, 'availability': 99.97,
-  'recoveryRate': 66.67, 'coverage': 99.97,
-  'downLoss': 31.17, 'startLoss': 10.39, 'repeatLoss': 5.19, 'slowLoss': 6.49, 'openLoss': 0.00,
-  'goodMs': 36000, 'badMs': 24000, 'starts': 2, 'repeats': 1, 'slowMs': 5000, 'pendingMs': 0,
-  'fiveGoodMs': 272000, 'fiveBadMs': 28000, 'fiveStarts': 3, 'eventMs': 4000, 'leaseMs': 15000,
-  'timeline': '--------------------++++++++++----++++++++++++++++++++++++++',
-  'recent': '1798678770,4000,3,1,1,1|1798678740,20000,3,0,0,4|1798678580,4000,4,0,0,1',
+  'schema': 2, 'version': '68', 'since': 1798678480, 'observation': 'online', 'stateMs': 26000,
+  'incidents': 3, 'recoveries': 1, 'interrupted': 1, 'gapped': 1, 'legacyRecoveries': 0, 'relapses': 1,
+  'onlineMs': 270000, 'offlineMs': 24000, 'unknownMs': 8000, 'checkingMs': 4000,
+  'localDownMs': 8000, 'unreachableMs': 6000, 'localDrops': 2, 'peerDrops': 1,
+  'failures': 6, 'currentMs': 0, 'longestMs': 16000, 'recoveredMs': 4000, 'ageMs': 1000,
+  'open': false, 'persisted': true, 'score': 90.00, 'downLoss': 8.00, 'searchLoss': 2.00,
+  'assessedMs': 300000, 'monitoredMs': 320000, 'scoreCoverage': 93.75, 'coverage': 91.88,
+  'availability': 91.84, 'leaseMs': 15000, 'minMs': 60000,
+  'minuteMs': 60000, 'minuteOnlineMs': 40000, 'minuteOfflineMs': 12000, 'minuteSearchMs': 6000,
+  'minuteLocalMs': 0, 'minuteOtherMs': 2000, 'minuteOutages': 1, 'minuteSearches': 1,
+  'fiveMs': 300000, 'fiveOnlineMs': 250000, 'fiveOfflineMs': 24000, 'fiveSearchMs': 6000,
+  'fiveLocalMs': 8000, 'fiveOtherMs': 12000, 'fiveOutages': 3, 'fiveSearches': 1,
+  'timeline': '--------PPPPPP~~++++++++++++++----++++++++++++++++++++++++++',
+  'recent': '1798678770,4000,3,1,1,1,4000|1798678724,16000,6,0,0,4,24000|1798678580,4000,4,0,0,1,-1',
 };
 
 final laterMetrics = {
-  ...exitMetrics, 'stateMs': 28000, 'onlineMs': 86374000, 'ageMs': 3000, 'score': 52.05,
-  'downLoss': 30.14, 'startLoss': 5.48, 'repeatLoss': 5.48, 'slowLoss': 6.85,
-  'goodMs': 38000, 'badMs': 22000, 'starts': 1,
-  'timeline': '------------------++++++++++----++++++++++++++++++++++++++++',
+  ...exitMetrics, 'stateMs': 28000, 'onlineMs': 272000, 'ageMs': 3000, 'score': 90.07,
+  'downLoss': 7.95, 'searchLoss': 1.99, 'assessedMs': 302000, 'monitoredMs': 322000,
+  'scoreCoverage': 93.79, 'coverage': 91.93, 'availability': 91.89,
+  'minuteOnlineMs': 42000, 'minuteOfflineMs': 10000,
+  'timeline': '------PPPPPP~~++++++++++++++----++++++++++++++++++++++++++++',
+};
+
+// An older saved recovery has a known offline duration but no measured interval.
+final legacyMetrics = {
+  ...laterMetrics, 'interrupted': 0, 'legacyRecoveries': 1,
+  'recent': (laterMetrics['recent'] as String).replaceFirst(',4,0,0,1,-1', ',5,0,0,1,-1'),
+};
+
+// Observed the search but no internet verdict yet. A score of zero would be misleading.
+final searchingMetrics = {
+  ...exitMetrics, 'observation': 'searching', 'stateMs': 10000, 'ageMs': -1,
+  'incidents': 0, 'recoveries': 0, 'interrupted': 0, 'gapped': 0, 'relapses': 0,
+  'onlineMs': 0, 'offlineMs': 0, 'unknownMs': 2000, 'checkingMs': 0, 'localDownMs': 0,
+  'unreachableMs': 10000, 'localDrops': 0, 'failures': 0, 'longestMs': 0, 'recoveredMs': 0,
+  'score': null, 'downLoss': null, 'searchLoss': null, 'availability': null,
+  'assessedMs': 10000, 'monitoredMs': 12000, 'scoreCoverage': 83.33, 'coverage': 0.0,
+  for (final window in ['minute', 'five']) ...{
+    '${window}Ms': 12000, '${window}OnlineMs': 0, '${window}OfflineMs': 0, '${window}SearchMs': 10000,
+    '${window}LocalMs': 0, '${window}OtherMs': 2000, '${window}Outages': 0, '${window}Searches': 1,
+  },
+  'timeline': '??PPPPPPPPPP', 'recent': '',
 };
 
 Map<String, dynamic> state({bool running = true, bool joined = true, bool admin = true}) => {
@@ -158,10 +180,20 @@ void main() {
 
       expect(badge, findsNothing); // Older service.
       service.names['b'] = 'Studio';
+      peer['exitMetrics'] = {...exitMetrics, 'schema': 1};
+      await update();
+      expect(badge, findsNothing);
+      peer['connection'] = 'searching';
+      peer['exitMetrics'] = searchingMetrics;
+      await update();
+      expect(find.descendant(of: badge, matching: find.textContaining(t('寻找出口', 'Searching'))), findsOneWidget);
+      expect(find.descendant(of: badge, matching: find.textContaining(t('数据不足', 'Insufficient data'))), findsOneWidget);
+      expect(find.descendant(of: badge, matching: find.text('—')), findsOneWidget);
+      peer['connection'] = 'connected';
       peer['exitMetrics'] = exitMetrics;
       await update();
       expect(badge, findsOneWidget);
-      expect(find.descendant(of: badge, matching: find.text('46.75')), findsOneWidget);
+      expect(find.descendant(of: badge, matching: find.text('90.00')), findsOneWidget);
       final initial = tester.getCenter(badge);
       await tester.drag(badge, const Offset(-100, 0));
       await tester.pumpAndSettle();
@@ -177,16 +209,29 @@ void main() {
       peer['exitMetrics'] = laterMetrics;
       await update();
       expect(details, findsOneWidget);
-      expect(find.descendant(of: details, matching: find.text('52.05')), findsOneWidget);
+      expect(find.descendant(of: details, matching: find.text('90.07')), findsOneWidget);
       expect(find.descendant(of: details, matching: find.text('Studio')), findsOneWidget);
-      expect(find.textContaining('84.74'), findsOneWidget);
+      expect(find.descendant(of: details, matching: find.text('42 s')), findsOneWidget);
+      expect(find.descendant(of: details, matching: find.text('250 s')), findsOneWidget);
       final list = find.descendant(of: details, matching: find.byType(Scrollable));
-      await tester.scrollUntilVisible(find.text('5903 / 6'), 240, scrollable: list);
-      expect(find.text('5903 / 6'), findsOneWidget);
+      Future<void> reveal(Finder target) async {
+        await tester.scrollUntilVisible(target, 200, scrollable: list);
+        await tester.pumpAndSettle();
+        expect(target, findsOneWidget);
+      }
+      await reveal(find.text('93.79%'));
+      expect(find.text('91.93%'), findsOneWidget);
+      await reveal(find.text('−7.95'));
+      expect(find.text('−1.99'), findsOneWidget);
       final relayed = find.textContaining(RegExp(t('中继.*1 次', 'Relay.*1')));
-      await tester.scrollUntilVisible(relayed, 240, scrollable: list);
-      expect(relayed, findsOneWidget);
+      await reveal(relayed);
       expect(find.textContaining(RegExp(t('直连.*4 次', 'Direct.*4'))), findsOneWidget);
+      expect(find.textContaining(RegExp(t('确认断网 16 s.*间隔 24 s', 'offline 16 s.*Elapsed 24 s'))), findsOneWidget);
+      expect(find.textContaining(t('间隔 未知', 'Elapsed Unknown')), findsOneWidget);
+      peer['exitMetrics'] = legacyMetrics;
+      await update();
+      await reveal(find.text(t('旧版已恢复', 'Earlier recovery')));
+      expect(find.textContaining(t('已确认断网 4 s · 间隔 未知', 'Confirmed offline 4 s · Elapsed Unknown')), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(details, findsNothing);
