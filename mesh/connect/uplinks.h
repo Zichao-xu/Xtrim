@@ -388,7 +388,9 @@ static void choose_uplink(int i, int f, Path *p) {
         carry_recent(i,f,s);
     }
     int live = now < p->deadline && now < p->expires;
-    if (live && !overdue(p,2) && p->rtt < s->rtt + INTERVAL) return;
+    // A warm standby may carry an extra copy immediately. Its sparse
+    // checks must not displace a more recently proved live endpoint.
+    if (live && (s->proved <= p->proved || (!overdue(p,2) && p->rtt < s->rtt + INTERVAL))) return;
     carry_recent(i,f,s);
     Standby old = {.addr=p->endpoint, .used=now, .next=now+INTERVAL, .wire=p->wire};
     // A standby may still be usable even though its last reply predates
@@ -450,7 +452,9 @@ static int uplink_input(int f, Addr *a, uint8_t *b, size_t n) {
                 answer(i,f,links[i].paths+f,&s->addr,b+4);
                 return 1;
             }
-            if ((b[0]>=1 && b[0]<=6) || !memcmp(b,"AXK7",4)) {
+            // The other direction may already have switched. Let Mesh
+            // verify its repair frames on this proved tuple as on primary.
+            if ((b[0]>=1 && b[0]<=6) || !memcmp(b,"AXK7",4) || !memcmp(b,"XL2",3)) {
                 host->receive(i,b,n);
                 return 1;
             }

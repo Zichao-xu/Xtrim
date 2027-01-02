@@ -180,15 +180,20 @@ static void select_path(int i) {
         choose_uplink(i,f,p);
         if (now >= p->deadline || now >= p->expires)
             continue;
-        score[f] = p->rtt + 1000 * p->loss;
+        // Charge a miss at the normal retry cadence. Counting a full
+        // second made two lost checks outweigh the handover margin.
+        score[f] = p->rtt + INTERVAL * p->loss;
         if (best < 0 || score[f] < score[best])
             best = f;
     }
-    // Once a path has won, minor RTT variation should not cause flapping.
-    // Keep both families warm, without preferring a stalled IPv4 path.
+    // A live path can lose to fresher evidence, never to the old score
+    // of a path we just left for missing its probes. Re-evaluating the
+    // same observations must give the same choice.
     if (l->active >= 0 && score[0] >= 0 && score[1] >= 0) {
         int active = l->active, other = 1-active;
-        if (overdue(l->paths+active,2) && !overdue(l->paths+other,1)) best = other;
+        Path *current=l->paths+active, *candidate=l->paths+other;
+        if (overdue(candidate,1) || candidate->proved < current->proved) best = active;
+        else if (overdue(current,2)) best = other;
         else if (score[active] < score[other]+ACTIVE_INTERVAL) best = active;
     }
     if (best == l->active)

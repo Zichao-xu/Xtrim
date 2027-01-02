@@ -250,7 +250,7 @@ traffic. The test stops both fixtures before 100 TCP echoes.
 The online three-member cases require nftables inside the isolated guest.
 The first joining member must use UDP over IPv4 or IPv6 respectively.
 The dual-stack case also keeps a live TCP flow across IPv4 loss, IPv6
-fallback and return to IPv4. The test blocks its admission TCP and drops every 41st incoming UDP
+fallback, IPv4 restoration, loss of IPv6 and return to IPv4. The test blocks its admission TCP and drops every 41st incoming UDP
 admission datagram. The second joining member must fall back to TCP.
 Counters must show real drops. Invalid tags, truncated packets and
 packets with trailing data must receive no response. The cases also
