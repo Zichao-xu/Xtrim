@@ -16,6 +16,9 @@
 #ifndef CONTROL_LOCK
 #define CONTROL_LOCK "/var/run/xtrim.control.lock"
 #endif
+#ifndef KERNEL_CONTROL
+#define KERNEL_CONTROL "org.axis.kif"
+#endif
 
 // Byte 0 covers a managed connection, byte 1 a change to the saved exit.
 // A normal service transition needs both. The native Mesh home lock still
@@ -61,18 +64,19 @@ static void finish_session(void) {
 static int kernel_loaded(void) {
     int fd = socket(PF_SYSTEM, SOCK_DGRAM, SYSPROTO_CONTROL);
     if (fd < 0) return 0;
-    struct ctl_info info = {.ctl_name = "org.axis.kif"};
+    struct ctl_info info = {.ctl_name = KERNEL_CONTROL};
     int ok = !ioctl(fd, CTLIOCGINFO, &info) && info.ctl_id;
     close(fd);
     return ok;
 }
-static int mesh_prepare_kernel(void) {
-    if (kernel_loaded() ||
-        (!run(args("/usr/bin/kmutil", "load", "-p", "/Library/Extensions/axis.kext")) && kernel_loaded()))
-        return 0;
-    session_result = 3;
-    return 1;
+static int load_kernel(void) {
+    return kernel_loaded() ||
+           (!run(args("/usr/bin/kmutil", "load", "-p", "/Library/Extensions/axis.kext")) && kernel_loaded());
 }
+// The controller's firewall has to tell the sockets of this session from those of other root
+// processes, and hole punching opens them on any port. Its rule can match the user and group that
+// opened a socket, so a session takes this group before its first one.
+#define SESSION_GROUP ((gid_t)-2)
 static int mesh_session_ready(int fd, const char *device) {
     int moved = move_startup(SERVICE, PARKED);
     if (moved < 0) return 1;
@@ -99,7 +103,9 @@ static int managed(char **v) {
     for (int i = 0; i <= 2; i++)
         if (dup2(null, i) < 0) exit(1);
     if (null > 2) close(null);
-    const MeshHost host = {session_socket, mesh_prepare_kernel, mesh_session_ready};
+    if (live && !load_kernel()) exit(session_result = 3);
+    if (live && setgid(SESSION_GROUP)) exit(1);
+    const MeshHost host = {session_socket, mesh_session_ready};
     session_result = mesh_control(self, live ? &host : NULL, v[2], v[3]);
     exit(session_result);
 }

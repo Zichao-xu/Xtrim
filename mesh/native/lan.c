@@ -501,10 +501,7 @@ void routes(const Policy *p, int me, char *private_seed) {
 #endif
     userspace = p->count - 1 > AXIS_KIF_PEERS ? "peer-limit" : NULL;
 #ifdef __APPLE__
-    if (mesh_control_fd >= 0) {
-        CHECK(!user_reason(), "this connection requires the kernel data path");
-        CHECK(!startup_interrupted() && !mesh_host->prepare_kernel(), "kernel data path unavailable");
-    }
+    if (mesh_control_fd >= 0) CHECK(!user_reason(), "this connection requires the kernel data path");
 #endif
     CHECK(!startup_interrupted(), "group startup interrupted");
     start_tunnel(p->nodes + me, private_seed);
