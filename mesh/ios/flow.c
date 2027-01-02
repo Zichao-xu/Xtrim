@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Single owner: the existing Mesh poll loop serializes all device operations.
 #include "transport.h"
+#include "klink.h"
 #include "axis/allowedips.h"
 #include "flow.h"
 #include "inner.h"
@@ -49,6 +50,9 @@ void start_tunnel(const Card *self, const char *priv) {
     udp_fd = nonblock(socket(AF_INET, SOCK_DGRAM, 0));
     CHECK(udp_fd >= 0 && !bind(udp_fd, (void *)&addr, len) &&
           !getsockname(udp_fd, (void *)&addr, &len), "cannot bind local bridge");
+    // A single recovery can release a whole flight to the engine
+    // before the next packet-flow poll. Match the sending bridge.
+    receive_capacity(udp_fd, KL_SLOTS * KL_PKT_MAX);
     tunnel_port = addr.sin_port;
     gate = (axis_load){.limit = handshake_capacity() / 2};
 }
