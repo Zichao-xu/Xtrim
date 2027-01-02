@@ -91,7 +91,7 @@ static inline const char *connection_label(int path, int local_network, int json
     if (path == PATH_DIRECT) return json ? "connected" : "Connected (direct)";
     if (path == PATH_RELAY) return json ? "connected" : "Connected (relay)";
     if (!local_network) return json ? "no-uplink" : "No local network";
-    if (local_network > 0) return json ? "searching" : "Searching";
+    if (local_network > 0) return json ? "searching" : "Unreachable";
     return json ? "unknown" : "Unknown";
 }
 void member_heard(int i);

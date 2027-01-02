@@ -4,7 +4,6 @@
 . ./deps.sh
 core=../../axis/core
 set -- "$@" -I. -I../ios -I../../axis/third_party/mldsa-native/mldsa -I"$core/include" \
-    "-DXTRIM_SCORE_VERSION=\"$(sh ../../packages/version.sh)\"" \
     -I"$core/src" -I"$core/tools" -I../../axis/platform/kernel \
     "-DAXIS_BUILD=\"$(git -C ../../axis rev-parse --short=12 HEAD)\"" -DAXIS_PACKET_FLOW \
     -Os -ffunction-sections -fdata-sections

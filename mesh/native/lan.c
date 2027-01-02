@@ -576,6 +576,7 @@ static void status_tick(void) {
                 snprintf(s.hosts[i],sizeof s.hosts[i],"%s",name);
         }
     int target = exit_gateway;
+    int reachable = target >= 0 && (s.path[target] == PATH_DIRECT || s.path[target] == PATH_RELAY);
     if (target >= 0) memcpy(s.selected, network->nodes[target].key, sizeof s.selected);
     int changed = memcmp(s.selected, published.selected, sizeof s.selected) ||
         memcmp(s.revision, published.revision, sizeof s.revision);
@@ -583,8 +584,7 @@ static void status_tick(void) {
         internet = (ExitCheck){0};
         meter_select(&score_meter,target,millis());
     }
-    if (target >= 0 && dns.done &&
-        (s.path[target] == PATH_DIRECT || s.path[target] == PATH_RELAY)) {
+    if (reachable && dns.done) {
         for (int j = 0; check_fd >= 0 && j < WINDOW; j++) {
             uint8_t buf[512];
             Addr src = {0};
@@ -594,7 +594,14 @@ static void status_tick(void) {
         }
         check_desktop_exit(&internet, &tcp_check, now, member_seen(target), device, send_check);
         s.internet = internet.state;
-    } else internet = (ExitCheck){0};
+    } else {
+        internet = (ExitCheck){0};
+        // No route leads through an exit whose DNS never answers. After the
+        // startup window that is an outage, not a pending verdict.
+        if (reachable && dns.warn < 0)
+            internet = (ExitCheck){.state=INTERNET_OFFLINE, .observed=now};
+        s.internet = internet.state;
+    }
     if (target >= 0) {
         int64_t ts = now ? now : millis();
         int64_t previous = score_meter.tick;
@@ -626,6 +633,7 @@ static void exit_tick(void) {
         socket_close(dns.fd);
         dns.fd = -1;
         dns.done = 1;
+        internet = (ExitCheck){0};
         exit_dns(ip, device);
 #ifdef __APPLE__
         // XNU looks up 0.0.0.0 for the IP_BOUND_IF fallback. Leave this-network

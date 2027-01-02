@@ -149,7 +149,7 @@ def introduce(binary, root, ns, cmd, inside, launch, stop, ping, devices, subnet
     def status(peer):
         code = next(row.get("connection") for row in mesh.members("c") if row["ip"] == addresses[peer])
         row = next(line for line in mesh.run("c","peers").splitlines() if line.startswith(addresses[peer]+" "))
-        expected = {"searching":"Searching", "connected":"Connected (direct)", "no-uplink":"No local network"}
+        expected = {"searching":"Unreachable", "connected":"Connected (direct)", "no-uplink":"No local network"}
         return code if code in expected and row.endswith(expected[code]) else None
 
     def menu(*expected):
@@ -188,7 +188,7 @@ def introduce(binary, root, ns, cmd, inside, launch, stop, ping, devices, subnet
         print("Mesh member connections menu verified", *expected, flush=True)
 
     wait(lambda: status("a") == "searching" and status("b") == "connected")
-    menu("Searching", "Connected (direct)")
+    menu("Unreachable", "Connected (direct)")
     cmd("ip", "-n", ns["c"], "link", "set", devices["c"], "down")
     wait(lambda: all(status(n) == "no-uplink" for n in "ab"))
     menu("No local network")

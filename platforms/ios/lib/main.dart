@@ -162,7 +162,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     if (!connected || peer == null) return null;
     if (noUplink) return '本机没网，已保留当前出口。网络恢复后会自动重连。';
     if (peer.connection == MemberConnection.searching) {
-      return '正在寻找出口设备，已保留当前选择。';
+      return '未连上出口设备，正在自动重试。已保留当前选择。';
     }
     if (peer.connection == null && peer.path == 'recovering') {
       return '正在恢复与出口的连接，已保留当前选择。';
@@ -207,12 +207,12 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     if (noUplink) return '本机没网';
     if (internet == 'offline') return '出口无法上网';
     final peer = gateway;
-    if (peer?.connection == MemberConnection.searching) return '正在寻找出口';
+    if (peer?.connection == MemberConnection.searching) return '未连上出口';
     if (peer?.connection == MemberConnection.unknown) return '连接待确认';
     if (peer?.connection == null && peer?.path == 'recovering') return '正在恢复';
     if (selected.isNotEmpty && peer?.active != true) return '等待出口';
     if (!online) {
-      if (searching) return '正在寻找设备';
+      if (searching) return '未连上其他设备';
       if (devices.any((d) => d.connection == MemberConnection.unknown)) {
         return '连接待确认';
       }
@@ -258,7 +258,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
 
   String route(Device d) => switch (d.connection) {
     MemberConnection.noUplink => '本机没网',
-    MemberConnection.searching => '正在寻找',
+    MemberConnection.searching => '未连上',
     MemberConnection.unknown => '待确认',
     _ => switch (d.path) {
       'recovering' when d.connection == null => '正在恢复',

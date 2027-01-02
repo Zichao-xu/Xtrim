@@ -83,7 +83,7 @@ and the current network to associate a report with a selection.
 | --- | --- | --- |
 | `path` | `direct`, `relay`, `recovering`, `unknown` | Mesh observes the authenticated member and the path used to reach it. No current evidence is distinct from losing a previously working path. |
 | `connection` | `connected`, `no-uplink`, `searching`, `unknown` | A verified path, no usable local network interface, a local network with no verified path yet, or insufficient information. A LAN without Internet counts as a local network. None of these establishes that a remote device is powered off. |
-| `internet` | `online`, `checking`, `offline`, `unknown` | A recent exit check succeeded, a check is in flight, repeated checks failed while the peer remained reachable, or there is insufficient evidence. Only the selected, still authorized member can have this field. |
+| `internet` | `online`, `checking`, `offline`, `unknown` | A recent exit check succeeded, a check is in flight, repeated checks failed or the exit answered no DNS query for 30 seconds while the peer remained reachable, or there is insufficient evidence. Only the selected, still authorized member can have this field. |
 | `exitMetrics` | object | Local measurements for the selected exit, when the running core supports them. Hide the score when the object is absent. |
 
 The mobile VPN hosts use the same member fields in their status reports.
@@ -104,73 +104,52 @@ or stale data means no live fields. See [exit checks](../mesh/native/MANAGED.md#
 
 ### Exit measurements
 
-The selected member can include `exitMetrics` with `schema` 2 on macOS,
-Linux, iOS and Android. Hide unsupported schemas. The movable badge
-shows the live state alongside the cumulative stability grade. Opening
-it never schedules probes, changes routes or triggers notifications.
+The selected member can include `exitMetrics` with `schema` 3 on macOS,
+Linux, Windows, iOS and Android. Hide unsupported schemas. The movable badge
+shows the live state beside one score. Opening it never schedules probes,
+changes routes or triggers notifications.
 
-**Current state.** `observation` is online, offline, checking, no-uplink,
-searching or unknown. `stateMs` measures the current run. A verdict expires
-after at most `leaseMs` (15 seconds). An existing warning may last longer.
-The core discards pre-loss observations when the local link or peer is lost.
+**One rule, three spans.** Nearly all traffic may depend on the exit, so a
+broken exit is a failure and not a deduction. A stretch in which it broke has
+no good time at all. `hour` cuts the last 60 minutes into stretches of five
+minutes, `day` and `week` cut 24 hours and 7 days into hours. How often the
+exit breaks therefore weighs more than how long. Each span has these fields:
 
-**Recent connection quality.** The `minute` and `five` field prefixes cover
-the last 60 and 300 elapsed seconds of this session, including pauses.
-Each total in milliseconds is split into Online, Offline, Search, Local and
-Other (checking or unknown). Outages and Searches count starts in that
-window. The core clips intervals at the window boundaries. The `timeline`
-samples the last minute once per second using `+`, `-`, `P`, `L`, `~` and `?`
-for those states. A brief transition can fall between display samples.
-Expiring a sample changes only these recent views.
-
-**Cumulative stability.** Time is partitioned once. `assessedMs` equals
-`onlineMs` + `offlineMs` + `unreachableMs`. Each contributes its percentage
-of this total to `score`, `downLoss` and `searchLoss`, respectively. A missing
-path while the local network is available reduces stability without
-creating an internet outage. Repeated verdicts, relapses, duration
-thresholds and successful packet counts have no extra weight. Values
-are rounded independently to hundredths. A nonzero loss limits the
-displayed grade to 99.99.
-
-The grade and both losses are null until there is an internet verdict
-with measured duration, at least one minute of scored time (`minMs`),
-and more scored time than unknown and checking time combined.
-
-| Field | Interpretation |
+| Suffix | Meaning |
 | --- | --- |
-| `monitoredMs` | Scored time plus local link loss, unknown and checking time while monitoring this exit |
-| `scoreCoverage` | Scored share of monitored time |
-| `coverage` | Share of monitored time with an internet verdict |
-| `availability` | Online share of time with an internet verdict |
-| `incidents` / `failures` | Outages and distinct offline verdicts. Only an online verdict closes an outage |
-| `peerDrops` | Starts of searches for the exit, including initial discovery |
-| `relapses` | New outages within 60 seconds of a return to online in this session |
+| `Score` | Online time in unbroken stretches as a percentage of `OnlineMs` + `OfflineMs` + `LostMs`. Null below 5 minutes of that time, or 1 minute while `unproven` |
+| `Outages` | Breaks that began with a failed internet verdict on a reachable exit |
+| `Losses` | Breaks that began with losing the path to the exit |
+| `OnlineMs`, `OfflineMs`, `LostMs` | Time with a verdict of online or offline, and time without a path |
+| `LocalMs`, `OtherMs` | No local link, and checking, unknown or asleep. Never scored |
 
-These are local observations. A search does not establish a failed user
-request. Time outside active monitoring is excluded. `since` is the first
-record's wall-clock time and cannot substitute for `monitoredMs`.
+**The score.** `score` is `dayScore`, limited to 59 while `unproven` is true:
+the exit is broken, or returned less than five minutes ago. Show `searching`
+as an unreachable exit, never as a neutral or unscored state. An exit that
+never connected scores 0. A nonzero loss limits a score to 99.99.
 
-**Recovery evidence.** In `recent`, the newest eight incidents appear
-first by default. Each pipe-separated entry has seven comma-separated
-integers. They give Unix start time, confirmed offline milliseconds,
-outcome, repeat flag, relay flag at onset, failed verdict count and elapsed
-milliseconds from the first failure to first observed success or now
-(−1 when unavailable). Path at onset does not establish cause.
+**Breaks.** A break lasts from the first failure until an online verdict.
+Repeated failures and a change of cause belong to the same break. Connecting
+after a start, after the local link returns or after sleep is no break unless
+it takes longer than a path lease (15 seconds). Its time still counts as lost.
 
-Outcomes 1 through 7 mean open, interrupted, continuously observed recovery,
-online after restart, legacy recovery, online after an observation gap
-and open with a gap. Only outcome 3 contributes to `recoveries` and
-`recoveredMs`. If evidence expires, a path disappears or checks become
-inconclusive, the time of actual recovery remains unknown. For example,
-one confirmed second offline and 59 seconds without evidence followed by
-success give a 60-second observation interval and one second offline.
+`observation` is online, offline, checking, no-uplink, searching or unknown,
+and `stateMs` measures the current run. The core discards observations made
+before the local link or the peer was lost. `timeline` has one character per
+minute of the last hour: `-` offline, `P` unreachable, `+` online, `L` no
+local link, `?` unscored.
 
-The private record is scoped to network, local admission, exit admission
-and program version. The first read of the original v68 record preserves
-counts and durations, marking old recoveries separately. A restart or
-exit switch interrupts an open episode without counting it again.
-Short-term observations reset between sessions. A failed save sets
-`persisted` to false. An abrupt stop can lose time since the last checkpoint.
+In `recent`, the newest eight breaks appear first. Each pipe-separated entry
+has five comma-separated integers: Unix start time, milliseconds until the
+exit worked again or now, state (1 open, 2 interrupted by a restart,
+3 recovered), cause and relay flag of the last path. Cause adds 1 for offline,
+2 for unreachable and 4 for a gap in observation, when the exit may have
+returned earlier. These are local observations: an unreachable exit may be off
+or the path to it blocked.
+
+The private record is scoped to network, local admission and exit admission.
+It survives restarts and program updates. A failed save sets `persisted` to
+false. An abrupt stop can lose up to a minute, but no break.
 
 ## Versions
 

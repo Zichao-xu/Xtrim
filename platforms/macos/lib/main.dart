@@ -232,14 +232,14 @@ String stateText(Status s, [bool? target]) {
   if (s.noUplink) return _noUplink;
   if (s.exitInternet == 'offline') return _exitProblem;
   if (s.exit.isNotEmpty && exit?.online != true) {
-    if (exit?.connection == MemberConnection.searching) return t('正在寻找出口', 'Searching for exit');
+    if (exit?.connection == MemberConnection.searching) return t('未连上出口', 'Exit unreachable');
     if (exit?.connection == MemberConnection.unknown) return _unconfirmed;
     if (exit?.path == 'recovering') return t('正在恢复出口连接', 'Reconnecting to exit');
     return t('等待出口', 'Waiting for exit');
   }
   if (others.any((d) => d.connection == MemberConnection.connected)) return _connected;
   if (others.isNotEmpty && !others.any((d) => d.online)) {
-    if (others.any((d) => d.connection == MemberConnection.searching)) return t('正在寻找设备', 'Searching for devices');
+    if (others.any((d) => d.connection == MemberConnection.searching)) return t('未连上其他设备', 'Devices unreachable');
     if (others.any((d) => d.connection == MemberConnection.unknown)) return _unconfirmed;
     if (others.any((d) => d.path == 'recovering')) return t('正在恢复连接', 'Reconnecting');
     return t('等待其他设备', 'Waiting for devices');
@@ -256,7 +256,7 @@ String get _connected => t('已接通', 'Connected');
 
 String _pathLabel(Device d) => switch ((d.connection, d.path)) {
   (MemberConnection.noUplink, _) => t('本机没网', 'No network'),
-  (MemberConnection.searching, _) => t('正在寻找', 'Searching'),
+  (MemberConnection.searching, _) => t('未连上', 'Unreachable'),
   (MemberConnection.unknown, _) => t('待确认', 'Unknown'),
   (_, 'direct') => t('直连', 'Direct'),
   (_, 'relay') => t('中继', 'Relayed'),
@@ -270,7 +270,7 @@ String _exitNote(Status s) {
   final d = s.gateway;
   if (d == null) return '';
   if (s.noUplink) return t('本机没网，已保留所选出口。', 'No local network. Your exit selection is saved.');
-  if (d.connection == MemberConnection.searching) return t('正在寻找出口设备，已保留当前选择。', 'Searching for your selected exit.');
+  if (d.connection == MemberConnection.searching) return t('未连上出口设备，正在自动重试。已保留当前选择。', 'Your selected exit is unreachable. Still retrying.');
   if (d.connection == MemberConnection.unknown) return t('暂时无法确认与出口设备的连接。', 'Connection to the exit is unconfirmed.');
   if (d.connection == null && d.path == 'recovering') return t('正在恢复与出口设备的连接。', 'Reconnecting to the exit device.');
   return switch (s.exitInternet) {

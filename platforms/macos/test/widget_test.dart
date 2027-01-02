@@ -14,51 +14,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:xtrim/main.dart';
 import 'package:xtrim/service.dart';
 
-// Two schema 2 reports for the same exit, two seconds apart.
-const exitMetrics = {
-  'schema': 2, 'version': '68', 'since': 1798678480, 'observation': 'online', 'stateMs': 26000,
-  'incidents': 3, 'recoveries': 1, 'interrupted': 1, 'gapped': 1, 'legacyRecoveries': 0, 'relapses': 1,
-  'onlineMs': 270000, 'offlineMs': 24000, 'unknownMs': 8000, 'checkingMs': 4000,
-  'localDownMs': 8000, 'unreachableMs': 6000, 'localDrops': 2, 'peerDrops': 1,
-  'failures': 6, 'currentMs': 0, 'longestMs': 16000, 'recoveredMs': 4000, 'ageMs': 1000,
-  'open': false, 'persisted': true, 'score': 90.00, 'downLoss': 8.00, 'searchLoss': 2.00,
-  'assessedMs': 300000, 'monitoredMs': 320000, 'scoreCoverage': 93.75, 'coverage': 91.88,
-  'availability': 91.84, 'leaseMs': 15000, 'minMs': 60000,
-  'minuteMs': 60000, 'minuteOnlineMs': 40000, 'minuteOfflineMs': 12000, 'minuteSearchMs': 6000,
-  'minuteLocalMs': 0, 'minuteOtherMs': 2000, 'minuteOutages': 1, 'minuteSearches': 1,
-  'fiveMs': 300000, 'fiveOnlineMs': 250000, 'fiveOfflineMs': 24000, 'fiveSearchMs': 6000,
-  'fiveLocalMs': 8000, 'fiveOtherMs': 12000, 'fiveOutages': 3, 'fiveSearches': 1,
-  'timeline': '--------PPPPPP~~++++++++++++++----++++++++++++++++++++++++++',
-  'recent': '1798678770,4000,3,1,1,1,4000|1798678724,16000,6,0,0,4,24000|1798678580,4000,4,0,0,1,-1',
+// Schema 3 reports for the same exit, as the core prints them. Twenty hours on this exit, one bad hour.
+final exitMetrics = <String, Object?>{
+  'schema': 3, 'observation': 'online', 'stateMs': 1920000, 'score': 95.00, 'unproven': false, 'persisted': true,
+  'hourScore': 83.33, 'hourOnlineMs': 3540000, 'hourOfflineMs': 12000, 'hourLostMs': 28000,
+  'hourLocalMs': 8000, 'hourOtherMs': 12000, 'hourOutages': 1, 'hourLosses': 2,
+  'dayScore': 95.00, 'dayOnlineMs': 71940000, 'dayOfflineMs': 12000, 'dayLostMs': 48000,
+  'dayLocalMs': 60000, 'dayOtherMs': 14340000, 'dayOutages': 1, 'dayLosses': 2,
+  'weekScore': 88.10, 'weekOnlineMs': 402840000, 'weekOfflineMs': 95000, 'weekLostMs': 265000,
+  'weekLocalMs': 540000, 'weekOtherMs': 100800000, 'weekOutages': 6, 'weekLosses': 19,
+  'timeline': '++++++++++++++-PP+++++++++L++??+++++++++++++++++++++++++++++',
+  'recent': '1798678770,4000,3,2,1|1798678724,24000,3,3,0|1798678580,61000,3,6,0|1798670000,4000,2,1,0',
 };
 
-final laterMetrics = {
-  ...exitMetrics, 'stateMs': 28000, 'onlineMs': 272000, 'ageMs': 3000, 'score': 90.07,
-  'downLoss': 7.95, 'searchLoss': 1.99, 'assessedMs': 302000, 'monitoredMs': 322000,
-  'scoreCoverage': 93.79, 'coverage': 91.93, 'availability': 91.89,
-  'minuteOnlineMs': 42000, 'minuteOfflineMs': 10000,
-  'timeline': '------PPPPPP~~++++++++++++++----++++++++++++++++++++++++++++',
+// Broken a moment ago. A good day cannot hide it.
+final backMetrics = {
+  ...exitMetrics, 'stateMs': 28000, 'score': 59.00, 'unproven': true, 'hourScore': 75.00, 'hourLosses': 3,
+  'dayScore': 90.00, 'dayLosses': 3, 'recent': '1798679900,9000,3,2,0|1798678770,4000,3,2,1',
 };
 
-// An older saved recovery has a known offline duration but no measured interval.
-final legacyMetrics = {
-  ...laterMetrics, 'interrupted': 0, 'legacyRecoveries': 1,
-  'recent': (laterMetrics['recent'] as String).replaceFirst(',4,0,0,1,-1', ',5,0,0,1,-1'),
-};
-
-// Observed the search but no internet verdict yet. A score of zero would be misleading.
-final searchingMetrics = {
-  ...exitMetrics, 'observation': 'searching', 'stateMs': 10000, 'ageMs': -1,
-  'incidents': 0, 'recoveries': 0, 'interrupted': 0, 'gapped': 0, 'relapses': 0,
-  'onlineMs': 0, 'offlineMs': 0, 'unknownMs': 2000, 'checkingMs': 0, 'localDownMs': 0,
-  'unreachableMs': 10000, 'localDrops': 0, 'failures': 0, 'longestMs': 0, 'recoveredMs': 0,
-  'score': null, 'downLoss': null, 'searchLoss': null, 'availability': null,
-  'assessedMs': 10000, 'monitoredMs': 12000, 'scoreCoverage': 83.33, 'coverage': 0.0,
-  for (final window in ['minute', 'five']) ...{
-    '${window}Ms': 12000, '${window}OnlineMs': 0, '${window}OfflineMs': 0, '${window}SearchMs': 10000,
-    '${window}LocalMs': 0, '${window}OtherMs': 2000, '${window}Outages': 0, '${window}Searches': 1,
+// Ten seconds without a path. Too short to grade.
+final searchingMetrics = <String, Object?>{
+  'schema': 3, 'observation': 'searching', 'stateMs': 10000, 'score': null, 'unproven': false, 'persisted': true,
+  for (final span in ['hour', 'day', 'week']) ...{
+    '${span}Score': null, '${span}OnlineMs': 0, '${span}OfflineMs': 0, '${span}LostMs': 10000,
+    '${span}LocalMs': 0, '${span}OtherMs': 2000, '${span}Outages': 0, '${span}Losses': 0,
   },
-  'timeline': '??PPPPPPPPPP', 'recent': '',
+  'timeline': '?' * 60, 'recent': '',
+};
+
+// Two minutes on, the exit has never connected. That is a failure to grade, not missing data.
+final unreachableMetrics = {
+  ...searchingMetrics, 'stateMs': 120000, 'score': 0.0, 'unproven': true,
+  for (final span in ['hour', 'day', 'week']) ...{
+    '${span}Score': 0.0, '${span}LostMs': 120000, '${span}Losses': 1,
+  },
+  'timeline': '${'?' * 58}PP', 'recent': '1798678770,120000,1,2,0',
 };
 
 Map<String, dynamic> state({bool running = true, bool joined = true, bool admin = true}) => {
@@ -180,20 +171,24 @@ void main() {
 
       expect(badge, findsNothing); // Older service.
       service.names['b'] = 'Studio';
-      peer['exitMetrics'] = {...exitMetrics, 'schema': 1};
+      peer['exitMetrics'] = {...exitMetrics, 'schema': 2};
       await update();
       expect(badge, findsNothing);
       peer['connection'] = 'searching';
       peer['exitMetrics'] = searchingMetrics;
       await update();
-      expect(find.descendant(of: badge, matching: find.textContaining(t('寻找出口', 'Searching'))), findsOneWidget);
+      expect(find.descendant(of: badge, matching: find.textContaining(t('未连上出口', 'Unreachable'))), findsOneWidget);
       expect(find.descendant(of: badge, matching: find.textContaining(t('数据不足', 'Insufficient data'))), findsOneWidget);
       expect(find.descendant(of: badge, matching: find.text('—')), findsOneWidget);
+      peer['exitMetrics'] = unreachableMetrics;
+      await update();
+      expect(find.descendant(of: badge, matching: find.text('0.00')), findsOneWidget);
+      expect(find.descendant(of: badge, matching: find.text(t('断开 1 次', '1 break'))), findsOneWidget);
       peer['connection'] = 'connected';
       peer['exitMetrics'] = exitMetrics;
       await update();
       expect(badge, findsOneWidget);
-      expect(find.descendant(of: badge, matching: find.text('90.00')), findsOneWidget);
+      expect(find.descendant(of: badge, matching: find.text('95.00')), findsOneWidget);
       final initial = tester.getCenter(badge);
       await tester.drag(badge, const Offset(-100, 0));
       await tester.pumpAndSettle();
@@ -206,32 +201,29 @@ void main() {
 
       // The same device identified by its member id keeps its expanded score.
       network['exit'] = 'b';
-      peer['exitMetrics'] = laterMetrics;
+      peer['exitMetrics'] = backMetrics;
       await update();
       expect(details, findsOneWidget);
-      expect(find.descendant(of: details, matching: find.text('90.07')), findsOneWidget);
-      expect(find.descendant(of: details, matching: find.text('Studio')), findsOneWidget);
-      expect(find.descendant(of: details, matching: find.text('42 s')), findsOneWidget);
-      expect(find.descendant(of: details, matching: find.text('250 s')), findsOneWidget);
+      Finder shown(String text) => find.descendant(of: details, matching: find.text(text));
+      expect(shown('Studio'), findsOneWidget);
+      expect(shown('59.00'), findsOneWidget);
+      expect(shown('90.00'), findsOneWidget); // The day itself, uncapped.
+      expect(shown(t('刚恢复', 'Just back')), findsOneWidget);
+      peer['exitMetrics'] = exitMetrics;
+      await update();
+      for (final text in [t('近 1 小时', '1 hour'), t('近 24 小时', '24 hours'), t('近 7 天', '7 days'), '83.33', '88.10']) {
+        expect(shown(text), findsOneWidget);
+      }
       final list = find.descendant(of: details, matching: find.byType(Scrollable));
       Future<void> reveal(Finder target) async {
         await tester.scrollUntilVisible(target, 200, scrollable: list);
         await tester.pumpAndSettle();
         expect(target, findsOneWidget);
       }
-      await reveal(find.text('93.79%'));
-      expect(find.text('91.93%'), findsOneWidget);
-      await reveal(find.text('−7.95'));
-      expect(find.text('−1.99'), findsOneWidget);
-      final relayed = find.textContaining(RegExp(t('中继.*1 次', 'Relay.*1')));
-      await reveal(relayed);
-      expect(find.textContaining(RegExp(t('直连.*4 次', 'Direct.*4'))), findsOneWidget);
-      expect(find.textContaining(RegExp(t('确认断网 16 s.*间隔 24 s', 'offline 16 s.*Elapsed 24 s'))), findsOneWidget);
-      expect(find.textContaining(t('间隔 未知', 'Elapsed Unknown')), findsOneWidget);
-      peer['exitMetrics'] = legacyMetrics;
-      await update();
-      await reveal(find.text(t('旧版已恢复', 'Earlier recovery')));
-      expect(find.textContaining(t('已确认断网 4 s · 间隔 未知', 'Confirmed offline 4 s · Elapsed Unknown')), findsOneWidget);
+      await reveal(find.textContaining(t('断过的那一段整段作废', 'A stretch in which the exit broke')));
+      await reveal(find.text(t('出口断网、未连上出口 · 24 s', 'Exit offline, Unreachable · 24 s')));
+      await reveal(find.text(t('未连上出口 · 最长 61 s', 'Unreachable · up to 61 s')));
+      await reveal(find.text(t('直连 · 本机重连前未恢复', 'Direct · Not back before reconnecting')));
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(details, findsNothing);
@@ -270,8 +262,8 @@ void main() {
     testWidgets('a searching member cannot become an exit through an old path ($language)', (tester) async {
       final json = report('direct', 'offline', selected: '', connection: 'searching');
       final service = await show(tester, json, language: language);
-      expect(find.text(t('正在寻找设备', 'Searching for devices')), findsOneWidget);
-      expect(find.text(t('正在寻找', 'Searching')), findsOneWidget);
+      expect(find.text(t('未连上其他设备', 'Devices unreachable')), findsOneWidget);
+      expect(find.text(t('未连上', 'Unreachable')), findsOneWidget);
       await tester.tap(find.text('10.0.0.2'), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
       expect(find.text(t('复制地址', 'Copy address')), findsOneWidget);
@@ -314,13 +306,13 @@ void main() {
       }
 
       final noNetwork = t('本机没网', 'No local network');
-      final searching = t('正在寻找出口', 'Searching for exit');
+      final searching = t('未连上出口', 'Exit unreachable');
       final connected = t('已接通', 'Connected');
       await update('no-uplink', 'direct', noNetwork, t('本机没网', 'No network'));
       expect(find.text(t('本机没网，已保留所选出口。', 'No local network. Your exit selection is saved.')), findsOneWidget);
       await tester.tap(find.widgetWithText(Plate, t('出口节点', 'Exit')));
       await tester.pumpAndSettle();
-      await update('searching', 'relay', searching, t('正在寻找', 'Searching'));
+      await update('searching', 'relay', searching, t('未连上', 'Unreachable'));
       expect(find.text(t('已选择', 'Selected')), findsOneWidget);
       expect(tester.widget<Plate>(find.widgetWithText(Plate, t('不使用出口', 'No exit'))).onTap, isNotNull);
       await tester.tap(find.text('10.0.0.2').first);
