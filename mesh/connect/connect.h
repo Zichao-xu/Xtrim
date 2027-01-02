@@ -99,6 +99,7 @@ int valid_tag(const uint8_t mac[32], int peer, const uint8_t *, size_t);
 void filter_tag(uint8_t out[32], int peer, const uint8_t token[32], int source);
 int send_udp(int f, Addr *, const void *, size_t);
 int member_udp(int f); // a socket with room for a WINDOW from every peer
+void receive_capacity(int fd, int bytes);
 void receive_space(int fd); // the same room on a socket of the program's own
 
 // Before there is a peer: find our outer address, and swap addresses with the holder of a secret.

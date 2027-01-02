@@ -707,10 +707,10 @@ index 05216ea..b9388e7 100644
  /* atomics on the table */
 diff --git a/platform/kernel/klink.c b/platform/kernel/klink.c
 new file mode 100644
-index 0000000..e563181
+index 0000000..db4fc39
 --- /dev/null
 +++ b/platform/kernel/klink.c
-@@ -0,0 +1,582 @@
+@@ -0,0 +1,661 @@
 +// SPDX-License-Identifier: MIT OR GPL-2.0
 +// Experiment E061 (D021): see klink.h.
 +#include <string.h>
@@ -718,10 +718,17 @@ index 0000000..e563181
 +#include "axis_simd.h" // AXIS_SIMD(stmt): stmt with the vector registers usable
 +
 +#define MS 1000000ull
-+#define BLOCK 64          // packets per block, and
-+#define BLOCK_NS (8 * MS) // how long one stays open: E060's choice
-+#define FAIL (1ll << 32) / 100 // a block needs a second round once in 100: E060's choice
-+#define REPAIRS 192       // a block's coefficients: 256 field elements less BLOCK
++// Keep the IP-layer E061 format for standalone engines and drivers.
++// XL2 devotes three quarters of the coefficient space to sources.
++#define IP_BLOCK 64
++#ifdef XTRIM_RECORDS
++#define BLOCK 192
++#else
++#define BLOCK IP_BLOCK
++#endif
++#define IP_BLOCK_NS (8 * MS)
++#define RECORD_NS (25 * MS) // measured bulk cap, see patches/README.md
++#define COLD_LOSS 6554      // initial 10% until first delivery samples
 +#define SMALLS 256
 +#define SMALL_MAX 400
 +#define COPIES 4
@@ -747,7 +754,8 @@ index 0000000..e563181
 +struct kl {
 +    // sending
 +    int records;
-+    uint32_t credit;
++    uint32_t warm, train, clean, credit;
++    uint64_t last_record;
 +    int known, hello;                      // the peer has a link; 1: say that we have, 2: and ask
 +    uint64_t thello, tasked;               // the last question; the first frame since the peer was heard
 +    uint16_t epoch;
@@ -800,7 +808,8 @@ index 0000000..e563181
 +}
 +static uint8_t mul(uint8_t a, uint8_t b) { return a && b ? gexp[glog[a] + glog[b]] : 0; }
 +static uint8_t inv(uint8_t a) { return gexp[255 - glog[a]]; }
-+static uint8_t coef(unsigned i, unsigned j) { return inv((uint8_t)((BLOCK + i) ^ j)); }
++static unsigned block_size(const kl *l) { return l->records ? BLOCK : IP_BLOCK; }
++static uint8_t coef(const kl *l, unsigned i, unsigned j) { return inv((uint8_t)((block_size(l) + i) ^ j)); }
 +
 +static void muladd(uint8_t *d, const uint8_t *s, uint8_t c, size_t n) { // d ^= c * s; in a vector section
 +    uint8_t t[32];
@@ -829,8 +838,9 @@ index 0000000..e563181
 +
 +// ---- how many repairs: the exact binomial tail in 1/2^32 ----
 +static uint32_t need(kl *l, uint32_t n) {
-+    uint32_t p = l->loss + l->loss / 4; // a margin over the measured mean
-+    uint64_t *q = (uint64_t *)(void *)l->mat; // scratch: 64 * 128 bytes hold 1024 terms
++    uint32_t p = l->records ? l->loss : l->loss + l->loss / 4;
++    const int64_t tail = (1ll << 32) / (l->records ? 300 : 100);
++    uint64_t *q = (uint64_t *)(void *)l->mat; // scratch shared with the receive solver
 +    uint32_t lv, N = 0, r = 0;
 +    if (l->loss < 33) return 0; // under 0.05 %
 +    if (p > 39322) p = 39322;  // 60 %
@@ -847,7 +857,7 @@ index 0000000..e563181
 +            q[0] = q[0] * (65536 - p) >> 16;
 +        }
 +        for (uint32_t i = 0; i <= r; i++) head += q[i];
-+        if ((1ll << 32) - (int64_t)head <= FAIL || r == 2 * n + 2) break;
++        if ((1ll << 32) - (int64_t)head <= tail || r == 256 - block_size(l) || r == 2 * n + 2) break;
 +    }
 +    l->need[n] = (uint8_t)(r + 1);
 +    return r;
@@ -863,7 +873,8 @@ index 0000000..e563181
 +static void tx_reset(kl *l, uint16_t epoch) {
 +    l->epoch = epoch;
 +    l->num = l->una = l->nxt = l->head = l->xh = l->xt = l->rh = l->rt = 0;
-+    l->credit = 0, l->open = 0, l->qbytes = 0, l->tries = 0, l->sh = l->sid = 0;
++    l->warm = l->train = l->clean = l->credit = 0, l->last_record = 0;
++    l->open = 0, l->qbytes = 0, l->tries = 0, l->sh = l->sid = 0;
 +    memset(l->sp, 0, sizeof l->sp), memset(l->tx, 0, sizeof l->tx);
 +    l->hi = l->cnt = l->bytes = l->rhi = l->rcnt = l->rbytes = 0, l->any = 0;
 +}
@@ -879,8 +890,9 @@ index 0000000..e563181
 +void kl_repath(kl *l) {
 +    memset((uint8_t *)l + offsetof(kl, rhi), 0, offsetof(kl, repoch) - offsetof(kl, rhi));
 +    l->rhi = l->hi, l->rcnt = l->cnt, l->rbytes = l->bytes, l->rrxt = l->rxt;
-+    l->credit = 0, l->tnext = 0, l->tries = 0;
-+    l->startup = 1, l->gain = 4, l->srtt = 100000, l->owd = 0x7fffffff;
++    l->warm = l->train = l->clean = l->credit = 0, l->last_record = 0;
++    l->tnext = 0, l->tries = 0;
++    l->startup = 1, l->gain = 4, l->loss = l->records ? COLD_LOSS : 0, l->srtt = 100000, l->owd = 0x7fffffff;
 +}
 +
 +void kl_reset(kl *l, uint16_t epoch) {
@@ -889,7 +901,7 @@ index 0000000..e563181
 +    kl_repath(l);
 +}
 +
-+void kl_records(kl *l) { l->records = 1; }
++void kl_records(kl *l) { l->records = 1; l->loss = COLD_LOSS; }
 +size_t kl_size(void) { return sizeof(kl); }
 +void kl_get(const kl *l, kl_stats *s) { *s = l->st, s->rate = l->rate, s->loss = l->loss, s->rtt = l->srtt; }
 +
@@ -903,6 +915,19 @@ index 0000000..e563181
 +static uint32_t patience(const kl *l) { // what the queue here may hold, in us: one round trip
 +    uint32_t r = l->lrtt.t ? (uint32_t)least(&l->lrtt) : l->srtt;
 +    return r < ROUND_US ? ROUND_US : r;
++}
++
++int kl_full(const kl *l) { return l->head - l->una >= KL_SLOTS - 2 * block_size(l); }
++static int idle(const kl *l, uint64_t now) {
++    return !l->last_record || now > l->last_record + 3000ull * patience(l);
++}
++// On a verified clean route stay out of a sustained flow. Probe again
++// on a fresh train, or immediately on evidence from the outer path.
++int kl_clean(kl *l, uint64_t now, int weak) {
++    if (weak || idle(l, now)) l->clean = 0;
++    if (l->clean < 2 * BLOCK || l->head != l->nxt || l->warm || l->train) return 0;
++    l->last_record = now;
++    return 1;
 +}
 +
 +int kl_ready(kl *l, uint64_t now) {
@@ -923,7 +948,12 @@ index 0000000..e563181
 +    c = l->records ? (len <= SMALL_MAX ? 0 : 2) : class(ip, len);
 +    if (c < 2) {
 +        small *m = &l->sm[l->sh % SMALLS];
-+        uint64_t p = l->loss + l->loss / 4, q = p;
++        // Do not let a previous clean flight leave the first request
++        // unprotected after a pause. Resume using reports as they arrive.
++        uint64_t p = l->loss + l->loss / 4;
++        if (l->records && p < COLD_LOSS &&
++            (!l->theard || now > l->theard + 3000ull * patience(l))) p = COLD_LOSS;
++        uint64_t q = p;
 +        for (int i = 0; i < COPIES; i++) if (l->sh - l->sp[i] >= SMALLS) l->sp[i]++; // too many: the oldest copy goes
 +        m->t = now, m->id = l->sid++, m->len = (uint16_t)len, m->copies = 1;
 +        while (!c && m->copies < COPIES && q > 131) q = q * p >> 16, m->copies++; // to 0.2 %
@@ -931,9 +961,19 @@ index 0000000..e563181
 +        l->sh++;
 +        return 0;
 +    }
-+    if (l->head - l->una >= KL_SLOTS - 2 * BLOCK || (l->rate && l->head - l->nxt >= BLOCK && l->qbytes * 1000000 > (uint64_t)l->rate * patience(l))) {
++    if (kl_full(l) || (!l->records && l->rate && l->head - l->nxt >= IP_BLOCK && l->qbytes * 1000000 > (uint64_t)l->rate * patience(l))) {
 +        l->st.refused++;
 +        return -1;
++    }
++    if (l->records) {
++        if (idle(l, now)) {
++            // A pause can hide a change in loss. Keep in-flight state,
++            // but give the first new round full weight.
++            l->warm = KL_SLOTS / 4;
++            l->told = 0;
++            if (l->loss < COLD_LOSS) l->loss = COLD_LOSS;
++        }
++        l->last_record = now;
 +    }
 +    s = &l->tx[l->head % KL_SLOTS];
 +    *s = (slot){ .id = l->head, .len = (uint16_t)len };
@@ -947,7 +987,7 @@ index 0000000..e563181
 +    if (!l->tasked) l->tasked = now;
 +    f[0] = 0, f[1] = kind, wr16(f + 2, l->epoch), wr32(f + 4, ++l->num), wr32(f + 8, id);
 +    l->sentat[l->num % TIMES] = us(now) & ~1u; // the low bit: nothing more to send came after it
-+    if (l->rate) {
++    if (!l->records && l->rate) {
 +        uint64_t r = (uint64_t)l->rate * l->gain / 4;
 +        if (l->tnext + MS < now) l->tnext = now - MS;
 +        l->tnext += (n + WIRE) * 1000000000ull / r;
@@ -964,23 +1004,30 @@ index 0000000..e563181
 +
 +static void again(kl *l, uint32_t id) { // twice where a single one is likely to be lost
 +    slot *s = &l->tx[id % KL_SLOTS];
-+    s->f |= QUEUED, s->twice = !l->records && l->loss > 655;
-+    for (int i = 0; i <= s->twice; i++) l->again[l->xt++ % (KL_SLOTS * 2)] = id;
++    s->f |= QUEUED, s->twice = l->loss > 655;
++    l->again[l->xt++ % (KL_SLOTS * 2)] = id;
++    if (s->twice && !l->records) l->again[l->xt++ % (KL_SLOTS * 2)] = id;
 +}
 +
 +static void close_block(kl *l) {
 +    uint32_t n = l->nxt - l->bfirst, r = need(l, n);
-+    if (l->records) {
-+        // Small blocks used to round every fractional repair up. Carry
-+        // the fraction between blocks. Spend the measured lost share
-+        // plus the same margin as need(), never more than one parity
-+        // per two sources. Leave the rest to selective retransmission.
-+        uint32_t share = l->loss + l->loss / 4;
-+        if (share > 65536 / 2) share = 65536 / 2;
-+        l->credit += n * share;
-+        if (r > (l->credit >> 16)) r = l->credit >> 16;
-+        l->credit &= 65535;
++    if (l->train) {
++        if (r < (n + 4) / 5) r = (n + 4) / 5;
++        l->train = l->train > n ? l->train - n : 0;
 +    }
++    if (l->warm) {
++        if (r < (n + 2) / 3) r = (n + 2) / 3;
++        l->warm = l->warm > n ? l->warm - n : 0;
++    }
++    if (l->records) {
++        // Keep unused allowance for short tails, bounded by one block.
++        // Even with many one-record tails the total stays below 1:2.
++        l->credit += n;
++        if (r > l->credit / 2) r = l->credit / 2;
++        l->credit -= 2 * r;
++        if (l->credit > BLOCK) l->credit = BLOCK;
++    }
++    if (r > 256 - block_size(l)) r = 256 - block_size(l);
 +    l->open = 0;
 +    if (!r || l->rt - l->rh == HELD) { judge(l, l->bfirst, n); return; }
 +    l->reps[l->rt++ % HELD] = (rep){ l->bfirst, (uint16_t)n, (uint16_t)r, 0 };
@@ -1004,7 +1051,7 @@ index 0000000..e563181
 +static void encode(kl *l, const rep *p, uint8_t *d) {
 +    for (uint32_t j = 0; j < p->n; j++) {
 +        uint32_t k = (p->first + j) % KL_SLOTS;
-+        muladd(d, l->txb[k], coef(p->i, j), 2u + l->tx[k].len);
++        muladd(d, l->txb[k], coef(l, p->i, j), 2u + l->tx[k].len);
 +    }
 +}
 +
@@ -1029,19 +1076,34 @@ index 0000000..e563181
 +            return frame(l, now, f, KL_SMALL, m->id, m->len);
 +        }
 +    if (l->open) {
-+        if (now >= l->topen + BLOCK_NS) close_block(l);
-+        else sooner(wake, l->topen + BLOCK_NS);
++        uint64_t span = IP_BLOCK_NS;
++        // During startup a stalled small flight can end TCP slow start.
++        if (l->records)
++            span = l->warm || l->nxt - l->bfirst < 20 ? REPORT_NS : RECORD_NS;
++        if (now >= l->topen + span) close_block(l);
++        else sooner(wake, l->topen + span);
 +    }
 +    if (l->una != l->nxt) { // nothing comes back: the end of what was sent may be lost whole
 +        uint64_t since = l->tsent > l->theard ? l->tsent : l->theard;
 +        slot *s = &l->tx[l->una % KL_SLOTS];
 +        pto = since + ((l->srtt * 1500ull + 10 * MS + REPORT_NS) << (l->tries > 4 ? 4 : l->tries));
++        // A burst may erase the entire initial TCP window and its parity.
++        // Without a later packet there is no gap report. Give this short
++        // flight one early sweep, then fall back to normal probe backoff.
++        int initial = l->warm && !l->tries && l->loss > 655 && l->nxt - l->una <= 20;
++        if (initial) pto = since + patience(l) * 250ull;
 +        if (l->tsent > l->theard + DEAD_NS && l->tries > 4) { // the peer is gone or began anew
 +            l->st.resets++;
 +            tx_reset(l, (uint16_t)(l->epoch + 1));
 +            return 0;
 +        }
-+        if (now >= pto && !(s->f & (PEND | QUEUED))) again(l, l->una), l->tries++;
++        if (now >= pto && !(s->f & (PEND | QUEUED))) {
++            if (initial) {
++                for (uint32_t i=l->una; i!=l->nxt; i++)
++                    if (!(l->tx[i % KL_SLOTS].f & (HAVE | PEND | QUEUED))) again(l, i);
++            } else again(l, l->una);
++            l->tries++;
++        }
 +        else sooner(wake, pto > now ? pto : now + MS);
 +    }
 +    while (l->xh != l->xt) { // packets the path lost, unless they have arrived since
@@ -1055,7 +1117,7 @@ index 0000000..e563181
 +        l->rh++;
 +    }
 +    if (l->xh == l->xt && l->rh == l->rt && l->nxt == l->head) { l->sentat[l->num % TIMES] |= 1; return 0; }
-+    if (l->rate && now < l->tnext) { sooner(wake, l->tnext); return 0; }
++    if (!l->records && l->rate && now < l->tnext) { sooner(wake, l->tnext); return 0; }
 +    l->tsent = now;
 +    if (l->xh != l->xt) {
 +        uint32_t id = l->again[l->xh++ % (KL_SLOTS * 2)];
@@ -1064,7 +1126,12 @@ index 0000000..e563181
 +        memcpy(f + KL_HDR, l->txb[id % KL_SLOTS] + 2, s->len);
 +        n = frame(l, now, f, KL_SOURCE, id, s->len);
 +        s->last = l->num, l->st.again++;
-+        if (s->twice) s->twice = 0;
++        if (s->twice) {
++            // Sweep the other holes before the second pass. Back-to-back
++            // copies often disappear in the same burst.
++            if (l->records) l->again[l->xt++ % (KL_SLOTS * 2)] = id;
++            s->twice = 0;
++        }
 +        else s->f &= (uint8_t)~QUEUED;
 +        return n;
 +    }
@@ -1091,7 +1158,7 @@ index 0000000..e563181
 +        s->f = PEND, l->qbytes -= s->len, l->st.sources++;
 +        memcpy(f + KL_HDR, l->txb[id % KL_SLOTS] + 2, s->len);
 +        n = frame(l, now, f, KL_SOURCE, id, s->len);
-+        if (l->nxt - l->bfirst == BLOCK) close_block(l);
++        if (l->nxt - l->bfirst == block_size(l)) close_block(l);
 +        return n;
 +    }
 +}
@@ -1152,6 +1219,9 @@ index 0000000..e563181
 +        return;
 +    }
 +    if (hi != l->hi || next != l->una) l->tries = 0;
++    uint32_t flight = hi - l->hi, arrivals = rd32(f + 12) - l->cnt;
++    if (flight && flight != arrivals) l->clean = 0;
++    else if (l->clean < KL_SLOTS) l->clean += flight;
 +    l->theard = now, l->cnt = rd32(f + 12), l->bytes = rd32(f + 16), l->rxt = rd32(f + 20);
 +    if (hi != l->hi && l->num - hi < TIMES) {
 +        uint32_t at = l->sentat[hi % TIMES];
@@ -1163,10 +1233,19 @@ index 0000000..e563181
 +        if (!l->any) l->any = 1, l->rrxt = l->rxt, l->rhi = hi, l->rcnt = l->cnt, l->rbytes = l->bytes, l->tround = now;
 +    }
 +    l->hi = hi, l->una = next, bits = (n - 28) * 8;
++    uint32_t gap = 0;
 +    for (i = 0; next + i != l->nxt; i++) {
 +        slot *s = &l->tx[(next + i) % KL_SLOTS];
-+        if (i < bits && f[28 + i / 8] >> i % 8 & 1) s->f |= HAVE;
-+        else if (!(s->f & (HAVE | PEND | QUEUED)) && diff(hi, s->last) >= REORDER) again(l, next + i);
++        if (i < bits && f[28 + i / 8] >> i % 8 & 1) {
++            // Only a later arrival proves a run of missing sources.
++            // Neither a partial report nor its padding counts as loss.
++            if (l->records && gap >= 5) l->train = KL_SLOTS;
++            gap = 0;
++            s->f |= HAVE;
++        }
++        else if (i < bits && !(s->f & HAVE)) gap++;
++        if (s->f & HAVE) continue;
++        if (!(s->f & (PEND | QUEUED)) && diff(hi, s->last) >= REORDER) again(l, next + i);
 +    }
 +    round_(l, now);
 +}
@@ -1192,9 +1271,9 @@ index 0000000..e563181
 +    for (uint32_t r = 0; r < m; r++) {
 +        for (uint32_t j = 0; j < h->n; j++) {
 +            uint32_t k = (h->first + j) % KL_SLOTS;
-+            if (have(l, h->first + j)) muladd(l->pool[h->at[r]], l->rxb[k], coef(h->i[r], j), 2u + l->rx[k].len);
++            if (have(l, h->first + j)) muladd(l->pool[h->at[r]], l->rxb[k], coef(l, h->i[r], j), 2u + l->rx[k].len);
 +        }
-+        for (uint32_t c = 0; c < m; c++) l->mat[r][c] = coef(h->i[r], l->lost[c]), l->mat[r][m + c] = r == c;
++        for (uint32_t c = 0; c < m; c++) l->mat[r][c] = coef(l, h->i[r], l->lost[c]), l->mat[r][m + c] = r == c;
 +    }
 +    for (uint32_t c = 0; c < m; c++) { // Gauss-Jordan: every leading minor of a Cauchy matrix is regular
 +        uint8_t d = inv(l->mat[c][c]);
@@ -1236,9 +1315,9 @@ index 0000000..e563181
 +static void rx_repair(kl *l, uint32_t first, const uint8_t *b, uint32_t n, kl_up *up, void *ctx) {
 +    uint32_t cnt, k;
 +    held *h = NULL;
-+    if (n < 4 || n > 2 + KL_SYM || !b[0] || b[0] > BLOCK || b[1] >= REPAIRS) return;
++    if (n < 4 || n > 2 + KL_SYM || !b[0] || b[0] > block_size(l) || b[1] >= 256 - block_size(l)) return;
 +    cnt = b[0];
-+    if (diff(first + cnt, l->next) <= 0 || diff(first + cnt, l->next) > KL_SLOTS - BLOCK) return;
++    if (diff(first + cnt, l->next) <= 0 || diff(first + cnt, l->next) > KL_SLOTS - (int32_t)block_size(l)) return;
 +    if (diff(first + cnt, l->top) > 0) l->top = first + cnt;
 +    for (k = 0; k < cnt && have(l, first + k); k++) ;
 +    if (k == cnt) return;
@@ -1248,7 +1327,7 @@ index 0000000..e563181
 +    }
 +    if (!h || !l->nfree) return; // it will be asked for
 +    if (!h->used) h->used = 1, h->first = first, h->n = (uint8_t)cnt, h->cnt = 0;
-+    if (h->cnt == BLOCK) return;
++    if (h->cnt == block_size(l)) return;
 +    k = l->freed[--l->nfree];
 +    memset(l->pool[k], 0, KL_SYM), memcpy(l->pool[k], b + 2, n - 2), wr16(l->pool[k] + KL_SYM, n - 2);
 +    h->i[h->cnt] = b[1], h->at[h->cnt++] = (uint16_t)k;
@@ -1285,7 +1364,7 @@ index 0000000..e563181
 +    if (f[1] == KL_REPAIR) rx_repair(l, id, f + KL_HDR, n - KL_HDR, up, ctx);
 +    else {
 +        int32_t d = diff(id, l->next);
-+        if (d < 0 || d >= KL_SLOTS - BLOCK || n < KL_HDR + 20 || n > KL_HDR + KL_PKT_MAX || have(l, id)) return;
++        if (d < 0 || d >= KL_SLOTS - (int32_t)block_size(l) || n < KL_HDR + 20 || n > KL_HDR + KL_PKT_MAX || have(l, id)) return;
 +        if (diff(id + 1, l->top) > 0) l->top = id + 1;
 +        store(l, id, f + KL_HDR, n - KL_HDR, up, ctx);
 +        for (uint32_t k = 0; k < HELD; k++)
@@ -1295,10 +1374,10 @@ index 0000000..e563181
 +}
 diff --git a/platform/kernel/klink.h b/platform/kernel/klink.h
 new file mode 100644
-index 0000000..14436ed
+index 0000000..a1989c7
 --- /dev/null
 +++ b/platform/kernel/klink.h
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,62 @@
 +/* SPDX-License-Identifier: MIT OR GPL-2.0 */
 +/* Experiment E061 (D021): one peer's traffic over a lossy path, hidden from the TCP inside.
 + *  - packets go out in blocks with enough coded repairs for the loss the peer measured;
@@ -1334,11 +1413,10 @@ index 0000000..14436ed
 +#define KL_COST 16              /* most a frame adds to a packet: KL_HDR, n, i, length */
 +#ifdef XTRIM_RECORDS
 +#define KL_PKT_MAX (1500 - 40 - 8)  /* sealed UDP record at the ordinary IPv6 MTU */
-+#define KL_SLOTS 512               /* eight E061 blocks, bounded mobile working set */
 +#else
 +#define KL_PKT_MAX 1420
-+#define KL_SLOTS 4096              /* the AXIS replay window */
 +#endif
++#define KL_SLOTS 4096           /* full AXIS replay window */
 +#define KL_SYM (KL_PKT_MAX + 2)
 +#define KL_FRAME_MAX (KL_HDR + 2 + KL_SYM)
 +
@@ -1355,6 +1433,8 @@ index 0000000..14436ed
 +void kl_repath(kl *l);              /* forget only the path estimator */
 +void kl_records(kl *l);             /* sealed records, never interpreted as IP */
 +void kl_reset(kl *l, uint16_t epoch);                   /* zeroed memory, or one in use */
++int kl_full(const kl *l);
++int kl_clean(kl *l, uint64_t now, int weak);
 +int kl_ready(kl *l, uint64_t now);                      /* 1: the peer has a link, kl_put; 0: send as without one; -1: that, and kl_poll now */
 +int kl_put(kl *l, uint64_t now, const uint8_t *ip, uint32_t len); /* 0, or -1: refused, the queue is full */
 +size_t kl_poll(kl *l, uint64_t now, uint8_t *f, uint64_t *wake);  /* a frame to send now, or 0 and when to call again (0: when something happens) */

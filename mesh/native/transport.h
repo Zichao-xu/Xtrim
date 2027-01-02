@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "mesh.h"
+#include "packet_size.h"
 #include <axis/device.h>
 
 enum {

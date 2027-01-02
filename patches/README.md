@@ -13,33 +13,65 @@ data format and replay window stay unchanged. The former Mesh home file
 `link` is no longer needed. No app setting is required.
 
 Only a proved direct UDP route with traffic can initiate repair. Two
-separate missed probe rounds within the existing 15-second path lease
-mark the route impaired. This is an empirical starting point. An isolated
-late response does not qualify. A clean lease ages out the signal.
+missed probe rounds within the existing 15-second path lease indicate
+impairment. A clean lease ages out that signal. A long route (three round
+trips would take at least one probe interval) can negotiate in advance.
+That avoids losing several TCP flights before the first repair. Active
+checks use the existing half interval without extending proof deadlines.
 A new route resets the path estimate and requires fresh confirmation.
 Queued records can finish across a change between verified routes to the
 same pair. Losing the path, replacing the pair or changing the roster
 clears the queue. Streams and unproved paths keep their existing behavior.
 
-The two peers exchange a tagged request, reply and confirmation bound to
+The two peers exchange an XL2 request, reply and confirmation bound to
 their current pair and random route tokens. A data frame can also carry
-the confirmation. An older peer silently ignores the request. The sender
-continues ordinary delivery until a matching reply. Requests stop when
-the impairment or demand expires. A missed renewal stops new coding
-after two member notice intervals and one proof timeout. Pending records
+the confirmation. XL1 peers ignore XL2 and keep ordinary delivery. Each
+data frame carries a four-byte selector. Both tokens and the full challenge
+are reconstructed for authentication, with the full tag still on the wire.
+The Mesh MTU reserves room for the largest repair header inside a 1500-byte
+IPv6 packet. Larger legacy records can still be received.
+Ordinary delivery continues until a matching reply. While waiting for
+initial confirmation, retry on the ordinary probe interval using the
+same challenge and its original deadline. Requests stop when
+demand expires. A missed renewal stops new coding after three member
+notice intervals and one proof timeout. Pending records
 can finish on that same route for at most one additional lease. A renewed
 confirmation can reuse those queues. A fresh route must negotiate again.
 Diagnostic logs report negotiation, active counters
 and the reason for releasing a queue.
 
-The coder uses a 512-record working window (eight E061 blocks) and allocates
-about 2.5 MB per active member on ARM64.
-The repair queues share a 13 MiB budget. A full queue or an
-unavailable allocation returns traffic to ordinary delivery. For short
-blocks the expected parity share accumulates across blocks. The initial
-empirical ceiling of one parity for two sources leaves room for selective
-resends. It bounds parity counts, not total bytes. Small packet copies,
-reports, retransmissions, and two-part datagrams can add overhead.
+The original queue could hold only 384 outstanding records, less than a
+third of one flight at 100 Mbps and 150 ms. XL2 uses the 4096-record replay
+window with two blocks reserved. A full queue pauses reads from that
+member's local bridge until feedback or expiry. The bridge requests receive
+space for a flight. OS limits may apply. Each active coder needs about
+12.8 MiB on ARM64. The shared budget is 16 MiB for mobile packet flows and
+32 MiB elsewhere. Peers beyond the budget continue ordinary delivery.
+
+XL2 assigns 192 source and 64 parity positions per block. Standalone E061
+retains its 64-source format. Mesh relies on the inner transport for pacing.
+The following are empirical defaults from the 150 ms lab, not guarantees.
+Start with a 10% loss estimate. Apply it as a floor for small packets if
+no report has arrived for three round trips. Allow 5 ms for the first
+quarter window after such a gap in large records, for blocks under 20
+records, then up to 25 ms for bulk. Start with one
+repair per three sources, then size parity from measured loss. A receipt
+bitmap showing at least five consecutive missing sources followed by a
+received source raises the floor to one per five for one window. Send
+the first copies of all requested records before the second pass, so a
+single burst is less likely to erase both copies. The available parity positions and the
+original one-per-two budget cap both floors. Unspent credit up to one
+block can cover short tails. After startup, two clean
+blocks and no path loss signal let the sender bypass coding until fresh
+loss or idle. Reports, retransmissions,
+small-packet copies and split datagrams contribute additional traffic.
+After an idle gap the new round replaces stale loss history. When a
+short startup flight (at most two initial TCP windows of ten records)
+goes silent on a lossy path, allow one early retransmission sweep after
+a quarter of the estimated round trip, then use normal timeout backoff.
+When the route recently passed the same full size, size probing requires
+three failed large checks with successful small controls before splitting.
+An unverified size still needs only two failures.
 
 Run `sh mesh/tests/repair.sh` for negotiation, legacy peers, loss, selective
 resends, recovery, memory bounds and route changes. `make test` also

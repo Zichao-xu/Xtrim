@@ -19,7 +19,7 @@ _Static_assert(PART_HEADER + MAX_WIRE/2 + SIZE_TAG <= SMALL_WIRE, "two outer wri
 typedef struct {
     uint64_t route;
     int64_t missed, impaired;
-    int64_t next, due, answer_until, small_until;
+    int64_t next, due, answer_until, small_until, full_until;
     unsigned replies, trial, largest, misses;
     uint8_t challenge[16];
     int small_ok, limited;
@@ -56,7 +56,10 @@ static void size_test(int i, int f, Addr *a, WireSize *s, size_t n, double rtt) 
     if (n <= SMALL_WIRE || n > MAX_WIRE) return;
     if (n > MAX_PROBE) n = MAX_PROBE;
     if (s->limited && now >= s->small_until) s->limited = 0;
-    if (n > s->largest) s->largest = (unsigned)n;
+    if (n > s->largest) {
+        s->largest = (unsigned)n;
+        s->full_until = 0;
+    }
     if (now < s->next || s->due) return;
     uint8_t b[MAX_PROBE] = "XMS1";
     randombytes(s->challenge, sizeof s->challenge);
@@ -82,12 +85,14 @@ static int size_retry(WireSize *s) {
         // A known peer may lose a single control packet while its link
         // is constrained. A legacy peer should not pay for rapid retries.
         s->next = now + (now < s->small_until ? NOTICE_MS : LEASE);
-    } else if (s->limited || ++s->misses >= 2) {
+    // On a recently proven size, exhaust one proof window before
+    // splitting data. Two missing replies are common on a lossy path.
+    } else if (s->limited || ++s->misses >= (now < s->full_until ? DEADLINE/INTERVAL : 2)) {
         if (!s->limited) puts("UDP path: using two smaller outer datagrams");
         s->limited = 1;
         s->misses = 0;
         s->next = now + NOTICE_MS;
-    } else return 1; // complete a second round even if TCP is backing off
+    } else return 1; // retry even if TCP is backing off
     return 0;
 }
 static int size_control(int i, int f, Addr *a, WireSize *s, uint8_t *b, size_t n) {
@@ -112,6 +117,7 @@ static int size_control(int i, int f, Addr *a, WireSize *s, uint8_t *b, size_t n
         s->small_until = now + LEASE;
     }
     if (size == s->trial) {
+        if (size == s->largest) s->full_until = now + LEASE;
         if (s->limited) puts("UDP path: full datagram verified");
         s->due = s->limited = s->misses = 0;
         s->next = now + NOTICE_MS;

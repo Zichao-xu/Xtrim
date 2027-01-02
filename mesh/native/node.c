@@ -116,7 +116,6 @@ int member_path(int i) {
     return now < l->indirect_until ? l->fallback : PATH_RECOVERING;
 }
 
-int tunnel_fd(int i) { return links[i].fd; }
 static struct sockaddr_in tunnel;
 
 static void deliver_record(int i, const uint8_t *data, size_t n) {
@@ -125,6 +124,10 @@ static void deliver_record(int i, const uint8_t *data, size_t n) {
     sendto(links[i].fd, data, n, 0, (const struct sockaddr *)&tunnel, sizeof tunnel);
 }
 #include "repair.h"
+int tunnel_fd(int i) {
+    Repair *r = repair+i;
+    return r->codec && now < r->ready && kl_full(r->codec) ? -1 : links[i].fd;
+}
 #include "pair_path.h"
 void deliver(int i, const uint8_t *data, size_t n) {
     if (n >= 4 && !memcmp(data, "AXK7", 4)) { pair_receive(i, data, n); return; }
@@ -143,7 +146,7 @@ static void open_link(int i) {
     CHECK(fd >= 0 && !bind(fd, (struct sockaddr *)&dst, len) &&
               !getsockname(fd, (struct sockaddr *)&dst, &len),
           "cannot open tunnel bridge");
-    receive_space(fd); // the engine hands over whole bursts
+    receive_capacity(fd, KL_SLOTS * KL_PKT_MAX); // one full repair flight
     l->fd = fd;
     snprintf(l->hint, sizeof l->hint, "127.0.0.1:%u", ntohs(dst.sin_port));
 }
@@ -214,7 +217,7 @@ static void accounted(int i, size_t bytes, int demand) {
 }
 void outgoing(int i) {
     Link *l = links + i;
-    for (int j = 0; j < 64; j++) {
+    for (int j = 0; j < 64 && tunnel_fd(i)>=0; j++) {
         uint8_t b[32 + 2049];
         struct sockaddr_in from;
         socklen_t size = sizeof from;

@@ -7,21 +7,29 @@
 #include "klink.h"
 
 enum {
-    // The peer can miss a refresh and still answer the next one.
-    REPAIR_LEASE = 2 * NOTICE_MS + PATH_CHECK_MS,
-    // A single v71 peer used ~13 MiB. Bound the entire worker to that
-    // working set, including on phones. Clean paths have no packet queues.
-    REPAIR_BUDGET = 13 * 1024 * 1024,
+    // Allow the existing three missed member notices plus a proof window.
+    REPAIR_LEASE = 3 * NOTICE_MS + PATH_CHECK_MS,
+    // A flight covering the AXIS replay window uses less than 16 MiB.
+    // Mobile providers reserve one, gateways and desktops can run two.
+#ifdef AXIS_PACKET_FLOW
+    REPAIR_BUDGET = 16 * 1024 * 1024,
+#else
+    REPAIR_BUDGET = 32 * 1024 * 1024,
+#endif
     REPAIR_BURST = 64, // one existing bridge read batch
     REPAIR_TAG = AXIS_HASH_LEN
 };
 typedef struct {
     uint8_t magic[4], src[16], dst[16], challenge[16];
 } RepairHeader;
+// Send a selector for the pending or last confirmed challenge. The whole
+// challenge and both tokens remain in the authenticated header.
+enum { SELECTOR = 4, REPAIR_HEADER = 4 + SELECTOR, TOKEN_BYTES = sizeof(RepairHeader)-REPAIR_HEADER };
+_Static_assert(MESH_MTU + AXIS_OVERHEAD + REPAIR_HEADER + REPAIR_TAG + KL_COST == MESH_WIRE, "Mesh MTU");
 typedef struct {
     uint64_t route, wake;
     int64_t ask, answer, asked, offered, ready, idle, report, drain;
-    uint8_t local[16], remote[16], query[16], offer[16], candidate[16], proof[16];
+    uint8_t local[16], remote[16], query[16], offer[16], candidate[16], proof[16], accepted[16];
     kl *codec;
 } Repair;
 
@@ -61,7 +69,6 @@ static int repair_path(int i, int *weak) {
             r->route=route;
             if (r->ready>now) r->ready=now;
             r->ask=r->answer=r->asked=r->offered=0;
-            memset(r->proof,0,sizeof r->proof);
             return 1;
         }
         repair_stop(i,"path changed");
@@ -79,7 +86,7 @@ static void repair_tag(int i, const void *msg, size_t n, uint8_t out[REPAIR_TAG]
 static int repair_send(int i, char kind, const uint8_t *dst, const uint8_t *challenge,
                        const uint8_t *frame, size_t n) {
     uint8_t b[sizeof(RepairHeader)+KL_FRAME_MAX+REPAIR_TAG];
-    RepairHeader h = {.magic={'X','L','1',(uint8_t)kind}};
+    RepairHeader h = {.magic={'X','L','2',(uint8_t)kind}};
     memcpy(h.src,repair[i].local,sizeof h.src);
     if (dst) memcpy(h.dst,dst,sizeof h.dst);
     if (challenge) memcpy(h.challenge,challenge,sizeof h.challenge);
@@ -87,6 +94,12 @@ static int repair_send(int i, char kind, const uint8_t *dst, const uint8_t *chal
     if (n) memcpy(b+sizeof h,frame,n);
     n += sizeof h;
     repair_tag(i,b,n,b+n);
+    if (kind=='D') {
+        // The pair already knows both route tokens. They remain covered
+        // by the tag even though data packets do not repeat them.
+        memcpy(b+TOKEN_BYTES,h.magic,sizeof h.magic);
+        return connect_direct(i,b+TOKEN_BYTES,n+REPAIR_TAG-TOKEN_BYTES)==1;
+    }
     return connect_direct(i,b,n+REPAIR_TAG) == 1;
 }
 static int repair_open(int i, const uint8_t remote[16]) {
@@ -106,6 +119,7 @@ static int repair_open(int i, const uint8_t remote[16]) {
         r->drain = 0;
         r->report = now + PATH_LEASE_MS;
         memset(r->proof,0,sizeof r->proof);
+        memset(r->accepted,0,sizeof r->accepted);
         memcpy(r->remote,remote,16);
         fprintf(stderr,"Mesh repair peer %d negotiated on route %llu\n",i,(unsigned long long)r->route);
     }
@@ -136,11 +150,18 @@ static void repair_tick(int i) {
         repair_stop(i,"lease ended");
         return;
     }
-    if (weak && now < r->idle && now >= r->ask && (r->codec || repair_memory+kl_size() <= REPAIR_BUDGET)) {
-        randombytes(r->query,sizeof r->query);
-        r->asked=now+PATH_CHECK_MS;
-        // Retry an unanswered renewal as soon as its proof window closes.
-        r->ask=now+(r->codec ? PATH_CHECK_MS : NOTICE_MS);
+    // Prepare long paths on demand: waiting for two missing proofs costs
+    // several TCP flights. On a fast LAN only observed loss opts in.
+    if (now < r->idle && (weak || r->codec || connect_rtt(i)*3 >= RETRY_MS) &&
+        now >= r->ask && (r->codec || repair_memory+kl_size() <= REPAIR_BUDGET)) {
+        // An unanswered initial exchange can consume several TCP flights.
+        // Reuse its outstanding nonce so late replies still match. Neither
+        // a retry nor a failed renewal extends the original proof window.
+        if (now>=r->asked) {
+            randombytes(r->query,sizeof r->query);
+            r->asked=now+PATH_CHECK_MS;
+        }
+        r->ask = now < r->ready ? r->asked : now + RETRY_MS;
         repair_send(i,'Q',NULL,r->query,NULL,0);
     }
     if (r->codec && now>=r->report) {
@@ -166,6 +187,7 @@ static int repair_put(int i, const uint8_t *packet, size_t n, int demand) {
     if (!demand || n<=AXIS_OVERHEAD || n>KL_PKT_MAX || axis_msg_type(packet,n)!=AXIS_MSG_DATA || !repair_path(i,&weak)) return 0;
     r->idle=now+PATH_LEASE_MS;
     if (!r->codec || now>=r->ready) return 0;
+    if (kl_clean(r->codec,repair_clock(),weak)) return 0;
     if (kl_put(r->codec,repair_clock(),packet,(uint32_t)n)) return 0;
     r->drain=now+REPAIR_LEASE;
     repair_flush(i);
@@ -177,11 +199,25 @@ static void repair_up(void *context,const uint8_t *data,uint32_t n) {
         deliver_record(i,data,n);
 }
 static int repair_input(int i,const uint8_t *packet,size_t n) {
-    if (n<4 || memcmp(packet,"XL1",3)) return 0;
+    if (n<4 || memcmp(packet,"XL2",3)) return 0;
     Repair *r=repair+i;
     RepairHeader h;
     int weak;
     uint8_t tag[REPAIR_TAG];
+    uint8_t expanded[sizeof h+KL_FRAME_MAX+REPAIR_TAG];
+    if (packet[3]=='D') {
+        if (n<REPAIR_HEADER+KL_HDR+REPAIR_TAG || n>sizeof expanded-TOKEN_BYTES ||
+            (!r->codec && now>=r->offered)) return 1;
+        int pending = now < r->offered && !memcmp(packet+4,r->offer+16-SELECTOR,SELECTOR);
+        memcpy(h.magic,packet,4);
+        memcpy(h.src,pending ? r->candidate : r->remote,16);
+        memcpy(h.dst,r->local,16);
+        memcpy(h.challenge,pending ? r->offer : r->accepted,16-SELECTOR);
+        memcpy(expanded,&h,sizeof h-SELECTOR);
+        memcpy(expanded+sizeof h-SELECTOR,packet+4,n-4);
+        packet=expanded;
+        n+=TOKEN_BYTES;
+    }
     if (n<sizeof h+sizeof tag || n>sizeof h+KL_FRAME_MAX+sizeof tag || !has_pair(i)) return 1;
     n-=sizeof tag;
     repair_tag(i,packet,n,tag);
@@ -204,7 +240,7 @@ static int repair_input(int i,const uint8_t *packet,size_t n) {
         r->asked=0;
         if (repair_open(i,h.src) && repair_send(i,'C',h.src,h.challenge,NULL,0)) {
             memcpy(r->proof,h.challenge,16);
-            r->ask=now+NOTICE_MS;
+            r->ask=now+PATH_CHECK_MS;
             r->ready=now+REPAIR_LEASE;
         }
     }
@@ -213,7 +249,10 @@ static int repair_input(int i,const uint8_t *packet,size_t n) {
     if ((kind=='C' || kind=='D') && now<r->offered &&
         !memcmp(h.src,r->candidate,16) && !memcmp(h.challenge,r->offer,16)) {
         r->offered=0;
-        if (repair_open(i,h.src)) r->ready=now+REPAIR_LEASE;
+        if (repair_open(i,h.src)) {
+            memcpy(r->accepted,h.challenge,16);
+            r->ready=now+REPAIR_LEASE;
+        }
     }
     if (kind=='D' && n>=KL_HDR && r->codec && !memcmp(h.src,r->remote,16)) {
         r->drain=now+REPAIR_LEASE;

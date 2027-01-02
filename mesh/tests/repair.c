@@ -9,6 +9,8 @@ const Policy *network=&roster;
 uint8_t psk[SLOTS][32];
 int64_t now=1;
 static int loss[SLOTS];
+static double rtt=5;
+double connect_rtt(int i) { (void)i; return rtt; }
 static uint64_t route[SLOTS]={0,1,2,3};
 uint64_t connect_quality(int i,int *weak) { *weak=loss[i]; return route[i]; }
 static struct packet { int to; size_t n; uint8_t b[2048]; } q[4096];
@@ -21,7 +23,7 @@ int connect_direct(int i,const void *p,size_t n) {
     return 1;
 }
 static void deliver_record(int i,const uint8_t *p,size_t n) {
-    assert(i==2 && n==sizeof data && p[4]==got);
+    assert(i==2 && n==sizeof data && p[4]==(uint8_t)got);
     assert(!memcmp(p+5,data+5,n-5)); got++;
 }
 _Noreturn void net_fail(const char *msg) { fprintf(stderr,"%s\n",msg); abort(); }
@@ -31,6 +33,102 @@ static void drain(void) {
         struct packet *p=&q[head++];
         assert(repair_input(p->to,p->b,p->n));
     }
+}
+// No later data, no report. A cold first flight must get an early retry
+// before the normal timeout, even with the entire original block gone.
+static void silent_start(void) {
+    count=head=got=0;
+    loss[1]=1;
+    assert(!repair_put(1,data,sizeof data,1));
+    repair_tick(1);
+    drain();
+    for (int j=0;j<10;j++) {
+        data[4]=(uint8_t)j;
+        assert(repair_put(1,data,sizeof data,1));
+    }
+    now+=10;
+    repair_tick(1);
+    head=count;
+    for (int j=0;j<100 && got<10;j++) {
+        now++;
+        repair_tick(1);
+        drain();
+    }
+    assert(got==10);
+    repair_clear();
+}
+// Erase an entire initial block including its parity. A report from the
+// second block should trigger two separate sweeps of the missing range.
+static void missing_block(void) {
+    count=head=got=0;
+    loss[1]=1;
+    assert(!repair_put(1,data,sizeof data,1));
+    repair_tick(1);
+    drain();
+    for (int j=0;j<16;j++) {
+        if (j==8) {
+            now+=30;
+            repair_tick(1);
+            head=count;
+        }
+        data[4]=(uint8_t)j;
+        assert(repair_put(1,data,sizeof data,1));
+    }
+    drain();
+    assert(!got);
+    now+=10;
+    repair_tick(2);
+    int start=head;
+    drain();
+    int resent=0;
+    for (int j=start;j<count;j++) {
+        struct packet *p=&q[j];
+        if (p->to==2 && p->b[3]=='D' && p->b[REPAIR_HEADER+1]==KL_SOURCE)
+            assert(p->b[REPAIR_HEADER+8]==resent++%8);
+    }
+    assert(resent==16 && got==16);
+    repair_clear();
+}
+// Exercise wraparound, renewals and ordered delivery across two full
+// windows. Drop successive sources in the second half of the transfer.
+static void bulk(void) {
+    count=head=got=0;
+    loss[1]=1;
+    int sent=0, dropped=0;
+    enum { total=2*KL_SLOTS };
+    uint8_t seen[total]={0};
+    assert(!repair_put(1,data,sizeof data,1));
+    repair_tick(1);
+    drain();
+    for (int t=0; t<2*REPAIR_LEASE && got<total; t++) {
+        now++;
+        repair_tick(1);
+        repair_tick(2);
+        for (int j=0; j<4 && sent<total && !kl_full(repair[1].codec); j++) {
+            data[4]=(uint8_t)sent++;
+            assert(repair_put(1,data,sizeof data,1));
+        }
+        while (head<count) {
+            struct packet *p=&q[head++];
+            if (p->to==2 && p->b[3]=='D' && p->b[REPAIR_HEADER+1]==KL_SOURCE) {
+                const uint8_t *id=p->b+REPAIR_HEADER+8;
+                unsigned seq=id[0]+256u*id[1];
+                assert(seq<total && !id[2] && !id[3]);
+                if (!seen[seq] && (seq<KL_SLOTS ? seq%10==5 : seq%100<5)) {
+                    seen[seq]=1;
+                    dropped++;
+                    continue;
+                }
+            }
+            assert(repair_input(p->to,p->b,p->n));
+        }
+        count=head=0;
+    }
+    kl_stats s;
+    kl_get(repair[2].codec,&s);
+    assert(got==total && dropped>0 && s.rebuilt>0);
+    printf("Bulk: %d delivered in order, %d drops, %llu rebuilt\n",got,dropped,(unsigned long long)s.rebuilt);
+    repair_clear();
 }
 int main(void) {
     kl_setup();
@@ -45,6 +143,13 @@ int main(void) {
     repair_tick(1);
     // No response from an old client. Ordinary data still goes through.
     assert(count==1 && !repair_put(1,data,sizeof data,1));
+    // A quick retry may accept a delayed answer, but cannot extend the
+    // original challenge deadline or start coding on its own.
+    int64_t deadline=repair[1].asked;
+    now+=RETRY_MS;
+    repair_tick(1);
+    assert(count==2 && repair[1].asked==deadline && !repair_memory);
+    assert(q[0].n==q[1].n && !memcmp(q[0].b,q[1].b,q[0].n));
     head=count;
     now+=NOTICE_MS;
     repair_tick(1);
@@ -95,6 +200,13 @@ int main(void) {
     head=count;
     data[4]=(uint8_t)got;
     assert(repair_put(1,data,sizeof data,1));
+    // A mismatched selector or a damaged tag cannot activate a decoder.
+    struct packet damaged=q[head];
+    damaged.b[4]^=1;
+    assert(repair_input(2,damaged.b,damaged.n) && !repair[2].codec);
+    damaged=q[head];
+    damaged.b[damaged.n-1]^=1;
+    assert(repair_input(2,damaged.b,damaged.n) && !repair[2].codec);
     drain();
     assert(got==13 && repair[2].codec);
     // The receiver is missing the first of two records at expiry.
@@ -164,7 +276,7 @@ int main(void) {
         repair_tick(2);
         while (head<count) {
             struct packet *p=&q[head++];
-            if (p->b[3]=='D' && p->b[sizeof(RepairHeader)+1]==KL_SOURCE &&
+            if (p->b[3]=='D' && p->b[REPAIR_HEADER+1]==KL_SOURCE &&
                 t<2400 && t%50==0) continue;
             assert(repair_input(p->to,p->b,p->n));
         }
@@ -174,5 +286,34 @@ int main(void) {
         (unsigned long long)s.repairs,(unsigned long long)s.again);
     assert(got==240 && s.repairs && s.repairs*2<=s.sources);
     repair_clear();
+    // A high RTT starts the exchange before the first missed probe.
+    // Continuous clean delivery should then return to ordinary traffic.
+    count=head=got=0;
+    loss[1]=0;
+    rtt=RETRY_MS;
+    assert(!repair_put(1,data,sizeof data,1));
+    repair_tick(1); drain();
+    assert(repair[1].codec && repair[2].codec);
+    for (int j=0;j<KL_SLOTS;j++) {
+        data[4]=(uint8_t)j;
+        if (!repair_put(1,data,sizeof data,1)) break;
+        if (j%10==0) now++;
+        repair_tick(2); drain();
+        assert(got==j+1);
+        count=head=0;
+    }
+    assert(got>0 && got<KL_SLOTS && kl_clean(repair[1].codec,repair_clock(),0));
+    loss[1]=1;
+    assert(repair_put(1,data,sizeof data,1));
+    drain();
+    // A stopped receiver must eventually backpressure the bridge.
+    kl *sender=repair[1].codec;
+    for (int j=0;j<KL_SLOTS && !kl_full(sender);j++)
+        assert(!kl_put(sender,repair_clock(),data,sizeof data));
+    assert(kl_full(sender) && kl_put(sender,repair_clock(),data,sizeof data));
+    repair_clear();
+    missing_block();
+    silent_start();
+    bulk();
     printf("Automatic repair passed: clean, legacy, two members, erasure, recovery, route change; %zu bytes/active peer\n",kl_size());
 }

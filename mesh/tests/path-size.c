@@ -114,6 +114,18 @@ int main(void) {
     assert(size_control(1,0,&a,&rx,frames[1],lengths[1]));
     assert(size_control(1,0,&a,&tx,frames[2],lengths[2]));
     assert(!tx.limited && !tx.due);
+    // Once the full size has actually passed on this route, two lost
+    // replies are insufficient. A persistent size change still works.
+    now += NOTICE_MS;
+    for (int j=1;j<=DEADLINE/INTERVAL;j++) {
+        sent=0;
+        size_test(1,0,&a,&tx,1452,10);
+        assert(sent==2 && size_control(1,0,&a,&rx,frames[0],lengths[0]));
+        assert(size_control(1,0,&a,&tx,frames[2],lengths[2]));
+        now+=INTERVAL;
+        assert(size_retry(&tx)==(j<DEADLINE/INTERVAL));
+        assert(tx.limited==(j==DEADLINE/INTERVAL));
+    }
     size_clear(1,0,&tx);
     assert(!halves[1][0]);
     puts("UDP sizing, legacy peer, interleaved records, duplicate, integrity, expiry and restoration passed");

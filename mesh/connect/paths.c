@@ -35,7 +35,7 @@ typedef struct {
 typedef struct {
     Addr endpoint, pending, last;
     // Keep one challenge per cadence inside the existing path deadline.
-    Challenge probes[DEADLINE / INTERVAL];
+    Challenge probes[2 * DEADLINE / INTERVAL];
     uint8_t extra[32], echo[32];
     int64_t expires, deadline, probe, answer_until, next_hint, pending_until;
     int64_t proved, moved_probe;
@@ -122,8 +122,8 @@ static int check_send(int f, Addr *a, const void *b, size_t n) {
 // Every member's window can wait here between two polls, and so can a burst of one member's
 // traffic. What does not fit is lost, together with the path checks behind it. A Linux system
 // limit can be smaller than this: a root service may exceed it, as the engine does.
-void receive_space(int fd) {
-    int bytes = (SLOTS - 1) * WINDOW * AXIS_HS1_LEN, current = 0;
+void receive_capacity(int fd, int bytes) {
+    int current = 0;
     socklen_t len = sizeof current;
     if (!getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) && current >= bytes) return;
 #ifdef __linux__
@@ -133,6 +133,7 @@ void receive_space(int fd) {
         getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) || current < bytes)
         fprintf(stderr, "Xtrim: UDP receive buffer below full roster budget\n");
 }
+void receive_space(int fd) { receive_capacity(fd, (SLOTS - 1) * WINDOW * AXIS_HS1_LEN); }
 int member_udp(int f) {
     int fd = nonblock(socket(family(f), SOCK_DGRAM, 0));
     if (fd >= 0) receive_space(fd);
@@ -358,7 +359,7 @@ static void retry_source(int f, Path *p) {
 }
 static void probe(int i, int f, Path *p, int moved) {
     uint8_t b[100], msg[192];
-    while (p->outstanding && (p->outstanding == DEADLINE / INTERVAL ||
+    while (p->outstanding && (p->outstanding == 2 * DEADLINE / INTERVAL ||
            now - p->probes[p->outstanding - 1].sent >= DEADLINE)) {
         p->outstanding--;
         p->loss = 0.8 * p->loss + 0.2;
@@ -369,7 +370,7 @@ static void probe(int i, int f, Path *p, int moved) {
     p->probes[0].sent = now;
     p->moved_probe = moved ? now : 0;
     p->misses++;
-    p->probe = now + (p->misses >= BACKOFF_AFTER ? 5000 : INTERVAL);
+    p->probe = now + (p->misses >= BACKOFF_AFTER ? 5000 : now < p->deadline ? ACTIVE_INTERVAL : INTERVAL);
     randombytes(p->probes[0].nonce, 32);
     if (moved || (now >= p->deadline && p->misses % 2)) {
         // The receiving side may have no usable hint for this NATed peer.
@@ -725,7 +726,7 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
     int cadence = f || i != relay.peer ? INTERVAL : interval;
     p->deadline = now + cadence + 2 * INTERVAL;
     p->expires = now + LEASE;
-    p->probe = (alt ? now : p->probes[0].sent) + cadence;
+    p->probe = (alt ? now : p->probes[0].sent) + (cadence == INTERVAL ? ACTIVE_INTERVAL : cadence);
     select_path(i);
 }
 static void datagram(int f, Addr *a, uint8_t *b, size_t n) {
