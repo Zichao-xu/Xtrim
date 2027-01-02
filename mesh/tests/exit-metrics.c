@@ -23,7 +23,7 @@ _Noreturn void net_fail(const char *why) {
 }
 
 int exit_observers(Addr *out, int cap) {
-    assert(cap == 2);
+    assert(cap == OBSERVERS);
     for (int i=0; i<2; i++) {
         out[i].v4.sin_family = AF_INET;
         out[i].v4.sin_addr.s_addr = htonl(0xc0000201u + i);

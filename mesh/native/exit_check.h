@@ -14,11 +14,12 @@ static inline const char *internet_label(int state) {
     }
 }
 typedef struct {
-    int state, demand, round;
+    int state, demand, round, count;
     int64_t start, next, observed;
-    // Two independent destinations and two rounds before warning.
-    Addr targets[2];
-    uint8_t query[2][20];
+    // Every known observer, at least two, and two rounds before warning. A gateway may send
+    // some destinations through a proxy that drops them while others work.
+    Addr targets[OBSERVERS];
+    uint8_t query[OBSERVERS][20];
 } ExitCheck;
 static inline void exit_success(ExitCheck *c, int64_t t) {
     c->state = INTERNET_ONLINE;
@@ -29,7 +30,7 @@ static inline void exit_success(ExitCheck *c, int64_t t) {
 static inline int exit_response(ExitCheck *c, int64_t t, Addr *from, const uint8_t *b, size_t n) {
     if (!c->round || n < 20 || n % 4 || b[0] != 1 || b[1] != 1 ||
         (size_t)(b[2]*256 + b[3]) != n - 20) return 0;
-    for (int j = 0; j < 2; j++) {
+    for (int j = 0; j < c->count; j++) {
         if (equal(from, &c->targets[j]) && !memcmp(b+4, c->query[j]+4, 16)) {
             exit_success(c, t);
             return 1;
@@ -49,7 +50,8 @@ static inline void exit_check(ExitCheck *c, int64_t t, int64_t heard,
             c->state = INTERNET_UNKNOWN;
         if (!c->demand) return;
         c->demand = 0;
-        if (exit_observers(c->targets, 2) < 2) {
+        c->count = exit_observers(c->targets, OBSERVERS);
+        if (c->count < 2) {
             c->next = t + NOTICE_MS;
             return;
         }
@@ -65,7 +67,7 @@ static inline void exit_check(ExitCheck *c, int64_t t, int64_t heard,
         c->round = c->demand = 0;
         return;
     }
-    for (int j = 0; j < 2; j++) {
+    for (int j = 0; j < c->count; j++) {
         uint8_t *q = c->query[j];
         if (!c->round) {
             memcpy(q, (uint8_t[]){0,1,0,0,0x21,0x12,0xa4,0x42}, 8);
