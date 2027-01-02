@@ -114,6 +114,7 @@ void node_open(int self);
 void node_init(void);
 void node_frame(Stream *, uint8_t *, size_t);
 void node_tick(void);
+int repair_timeout(int delay);
 void node_close(void);
 int tunnel_fd(int);
 void outgoing(int);

@@ -1,0 +1,136 @@
+// SPDX-FileCopyrightText: 2026 NERV Systems Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+// One virtual clock, two ends of a real Mesh repair exchange, no sockets.
+#undef NDEBUG
+#include <assert.h>
+#include "transport.h"
+static Policy roster = {.count = 4};
+const Policy *network=&roster;
+uint8_t psk[SLOTS][32];
+int64_t now=1;
+static int loss[SLOTS];
+static uint64_t route[SLOTS]={0,1,2,3};
+uint64_t connect_quality(int i,int *weak) { *weak=loss[i]; return route[i]; }
+static struct packet { int to; size_t n; uint8_t b[2048]; } q[4096];
+static int count,head,got;
+static uint8_t data[1452]={AXIS_MSG_DATA,AXIS_PROTOCOL_VERSION};
+int connect_direct(int i,const void *p,size_t n) {
+    assert(count<4096 && n<=sizeof q[0].b);
+    struct packet *b=&q[count++];
+    b->to=i==1?2:1; b->n=n; memcpy(b->b,p,n);
+    return 1;
+}
+static void deliver_record(int i,const uint8_t *p,size_t n) {
+    assert(i==2 && n==sizeof data && p[4]==got);
+    assert(!memcmp(p+5,data+5,n-5)); got++;
+}
+_Noreturn void net_fail(const char *msg) { fprintf(stderr,"%s\n",msg); abort(); }
+#include "repair.h"
+static void drain(void) {
+    while (head<count) {
+        struct packet *p=&q[head++];
+        assert(repair_input(p->to,p->b,p->n));
+    }
+}
+int main(void) {
+    kl_setup();
+    randombytes(psk[1],32);
+    memcpy(psk[2],psk[1],32);
+    randombytes(psk[3],32);
+    randombytes(data+5,sizeof data-5);
+    assert(!repair_put(1,data,sizeof data,1));
+    repair_tick(1);
+    assert(!count && !repair_memory);
+    loss[1]=1;
+    repair_tick(1);
+    // No response from an old client. Ordinary data still goes through.
+    assert(count==1 && !repair_put(1,data,sizeof data,1));
+    head=count;
+    now+=NOTICE_MS;
+    repair_tick(1);
+    drain();
+    assert(repair[1].codec && repair[2].codec && !repair[3].codec);
+    assert(repair_timeout(50)==50);
+    assert(!repair_put(3,data,sizeof data,1) && !repair_put(1,data,sizeof data,0));
+    // Throw away a source in the middle, let real reports and resends run.
+    for (int j=0;j<12;j++) {
+        data[4]=(uint8_t)j;
+        assert(repair_put(1,data,sizeof data,1));
+        if (j==2) head=count;
+        drain();
+    }
+    for(int t=0;t<1000 && got<12;t++) {
+        now++; repair_tick(1); repair_tick(2); drain();
+    }
+    assert(got==12);
+    kl_stats s;
+    kl_get(repair[1].codec,&s);
+    assert(s.again || s.repairs);
+    loss[1]=0;
+    now+=REPAIR_LEASE+1;
+    repair_tick(1); repair_tick(2);
+    assert(!repair_memory && !repair_put(1,data,sizeof data,1));
+    loss[1]=1;
+    repair_tick(1); drain();
+    assert(repair_memory);
+    route[1]++;
+    loss[1]=0;
+    assert(!repair_put(1,data,sizeof data,1) && !repair[1].codec);
+    route[2]=0;
+    repair_tick(2);
+    assert(!repair_memory);
+    repair_clear();
+    // Drop the third message. The first authenticated data frame carries
+    // the same confirmation, so it cannot be lost merely because C was.
+    now+=NOTICE_MS;
+    route[2]=2;
+    loss[1]=1;
+    assert(!repair_put(1,data,sizeof data,1));
+    repair_tick(1);
+    for (int j=0;j<2;j++) {
+        struct packet *p=&q[head++];
+        assert(repair_input(p->to,p->b,p->n));
+    }
+    assert(head+1==count && q[head].b[3]=='C');
+    head=count;
+    data[4]=(uint8_t)got;
+    assert(repair_put(1,data,sizeof data,1));
+    drain();
+    assert(got==13 && repair[2].codec);
+    repair_clear();
+    for (int i=1;i<SLOTS;i++) {
+        if (!repair_open(i,(uint8_t[16]){1})) break;
+        assert(repair_memory <= REPAIR_BUDGET);
+    }
+    assert(repair_memory && repair_memory + kl_size() > REPAIR_BUDGET);
+    repair_clear();
+    assert(!repair_memory);
+    // A long sequence of short blocks should not round up to a full
+    // duplicate for each source. Lose one in five first transmissions.
+    count=head=got=0;
+    now+=PATH_LEASE_MS;
+    assert(!repair_put(1,data,sizeof data,1));
+    repair_tick(1);
+    drain();
+    for (int t=0;t<4500;t++) {
+        now++;
+        if (t<2400 && !(t%10)) {
+            data[4]=(uint8_t)(t/10);
+            assert(repair_put(1,data,sizeof data,1));
+        }
+        repair_tick(1);
+        repair_tick(2);
+        while (head<count) {
+            struct packet *p=&q[head++];
+            if (p->b[3]=='D' && p->b[sizeof(RepairHeader)+1]==KL_SOURCE &&
+                t<2400 && t%50==0) continue;
+            assert(repair_input(p->to,p->b,p->n));
+        }
+    }
+    kl_get(repair[1].codec,&s);
+    printf("Short blocks: %d delivered, %llu parity, %llu resends\n",got,
+        (unsigned long long)s.repairs,(unsigned long long)s.again);
+    assert(got==240 && s.repairs && s.repairs*2<=s.sources);
+    repair_clear();
+    printf("Automatic repair passed: clean, legacy, two members, erasure, recovery, route change; %zu bytes/active peer\n",kl_size());
+}

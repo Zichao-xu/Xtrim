@@ -17,11 +17,21 @@ enum {
 _Static_assert(SMALL_WIRE < MAX_PROBE && MAX_PROBE <= MAX_WIRE, "probe size range");
 _Static_assert(PART_HEADER + MAX_WIRE/2 + SIZE_TAG <= SMALL_WIRE, "two outer writes suffice");
 typedef struct {
+    uint64_t route;
+    int64_t missed, impaired;
     int64_t next, due, answer_until, small_until;
     unsigned replies, trial, largest, misses;
     uint8_t challenge[16];
     int small_ok, limited;
 } WireSize;
+
+// Two separate missed proof rounds in a lease. One late reply is not enough.
+// A clean lease retires the evidence, even if repair itself is still running.
+static inline void size_loss(WireSize *s) {
+    if (s->missed && now - s->missed < LEASE && now - s->missed >= INTERVAL/2)
+        s->impaired = now + LEASE;
+    s->missed = now;
+}
 
 // Allocate only after a validated part. Fixed slots and fixed lifetimes
 // bound memory even under loss and reordering. A path change discards them.

@@ -38,6 +38,18 @@ static void check_send(int f, Addr *a, const void *b, size_t n) { assert(send_ud
 
 int main(void) {
     Addr a = {0};
+    WireSize quality = {0};
+    size_loss(&quality);
+    size_loss(&quality); // the same clock tick is still one observation
+    assert(!quality.impaired);
+    now += INTERVAL;
+    size_loss(&quality);
+    assert(quality.impaired == now + LEASE);
+    now += LEASE;
+    assert(now >= quality.impaired);
+    quality.route = 1;
+    size_clear(1,0,&quality);
+    assert(!quality.route && !quality.missed && !quality.impaired);
     WireSize tx = {0}, rx = {0};
     // Exercise the real tag implementation across the control/data boundary.
     for (size_t n=MAX_PROBE; n<=MAX_WIRE; n++) {

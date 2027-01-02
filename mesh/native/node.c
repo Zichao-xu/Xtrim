@@ -72,7 +72,9 @@ static void discard_waiting(void) {
         links[i].waiting = NULL;
     }
 }
+static void repair_clear(void);
 void node_close(void) {
+    repair_clear();
     discard_waiting();
     cache_flush(1);
     memset(&path_cache, 0, sizeof path_cache);
@@ -117,12 +119,16 @@ int member_path(int i) {
 int tunnel_fd(int i) { return links[i].fd; }
 static struct sockaddr_in tunnel;
 
+static void deliver_record(int i, const uint8_t *data, size_t n) {
+    if (!n || *data < 1 || *data > 6) return;
+    tunnel.sin_port = tunnel_port;
+    sendto(links[i].fd, data, n, 0, (const struct sockaddr *)&tunnel, sizeof tunnel);
+}
+#include "repair.h"
 #include "pair_path.h"
 void deliver(int i, const uint8_t *data, size_t n) {
     if (n >= 4 && !memcmp(data, "AXK7", 4)) { pair_receive(i, data, n); return; }
-    if (*data < 1 || *data > 6) return;
-    tunnel.sin_port = tunnel_port;
-    sendto(links[i].fd, data, n, 0, (const struct sockaddr *)&tunnel, sizeof tunnel);
+    if (!repair_input(i,data,n)) deliver_record(i,data,n);
 }
 static void open_link(int i) {
     Link *l = links + i;
@@ -156,6 +162,7 @@ static void introduce(int i, const Policy *p) {
     if (inet_pton(AF_INET, p->info[i].endpoint, m->v4[ALTERNATES - 1]) != 1) memset(m->v4[ALTERNATES - 1], 0, 4);
 }
 void remap_links(const Policy *old, const Policy *next, int me) {
+    repair_clear();
     discard_waiting();
     if (idle.fd >= 0) socket_close(idle.fd);
     idle.fd = -1;
@@ -219,7 +226,7 @@ void outgoing(int i) {
         size_t bytes = n > AXIS_OVERHEAD && axis_msg_type(b + 32, n) == AXIS_MSG_DATA
             ? n - AXIS_OVERHEAD : 0;
         int demand = application(l, bytes);
-        int sent = connect_send(i, b + 32, n);
+        int sent = repair_put(i,b+32,n,demand) ? 1 : connect_send(i, b + 32, n);
         if (demand && (!sent || connect_alternate_ready(i))) connect_demand(i);
         if (sent < 0) continue;
         if (!sent) {
@@ -369,6 +376,7 @@ void node_tick(void) {
     for (int i = 0; i < network->count; i++) {
         if (i == local_id) continue;
         pair_tick(i);
+        repair_tick(i);
         Link *l = links + i;
         if (!l->waiting || (now < l->discard && !connect_reachable(i))) continue;
         if (now < l->discard && has_pair(i) && connect_direct(i, l->waiting, l->length) == 1)
@@ -426,6 +434,7 @@ static int paired_tag(int i, const void *message, size_t n, uint8_t out[32]) {
     return 1;
 }
 void node_open(int self) {
+    kl_setup();
     static ConnectHost host;
     static char turn[512];
     host = (ConnectHost){

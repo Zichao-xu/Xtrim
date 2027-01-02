@@ -1,32 +1,52 @@
 # Patches to AXIS
 
-`axis.sh` applies these to the pinned AXIS revision after fetching it.
+`axis.sh` applies `axis-loss-link.patch` to the pinned AXIS revision after fetching it.
 
-## axis-loss-link.patch
 
-Experimental loss repair (AXIS experiment E061, [issue 19](https://github.com/Zichao-xu/AXIS/issues/19)): coded
-repairs, resending and pacing below TCP. **Off by default.** It works between two ends that both have it on. An end
-with it on says so once a second while it has traffic for a peer, and sends as usual until that peer answers, so one
-end may turn it on first and peers without it keep working. If a peer falls silent for 5 seconds it is sent to as
-usual again.
+## Automatic repair in this Mesh build
 
-One algorithm, `platform/kernel/klink.c`, serves every data path:
+Xtrim on iOS, Android, macOS, Windows, Linux and OpenWrt runs the same
+[Mesh transport](../mesh/native/repair.h). It feeds **already sealed** AXIS
+data records into the E061 coder. The chosen driver continues to seal,
+verify, filter and deliver the data. The AXIS handshake, authenticated
+data format and replay window stay unchanged. The former Mesh home file
+`link` is no longer needed. No app setting is required.
 
-| Data path | Bound in | Turn on |
-|---|---|---|
-| Linux kernel | `platform/linux/kmod/link.c`, needs the driver built from this tree | `AXIS_LINK=1`, set by the engine in `/sys/module/axis/parameters/link` |
-| Linux and macOS userspace | `core/tools/axis.c` through `core/tools/ulink.h` | `AXIS_LINK=1` in the environment of `xtrim` |
-| iPhone and Android | `mesh/ios/flow.c` through `ulink.h` | `AXIS_LINK=1` in the process; the apps have no setting |
-| macOS kernel | `platform/macos/kext/link.c`, needs the driver built from this tree; run on one Mac | `AXIS_LINK=1`; with an older driver the engine says so and uses userspace |
-| Windows kernel | Not bound: needs a new signed driver; `AXIS_LINK` has no effect | |
+Only a proved direct UDP route with traffic can initiate repair. Two
+separate missed probe rounds within the existing 15-second path lease
+mark the route impaired. This is an empirical starting point. An isolated
+late response does not qualify. A clean lease ages out the signal.
+A new route, pair or roster releases the affected state. Streams and
+unproved paths keep their existing delivery behavior.
 
-On Linux and macOS an empty file `link` in the mesh home (`/var/lib/xtrim`, `/etc/xtrim` on a router) sets
-`AXIS_LINK=1` for the engine at its next start, for services that pass no environment. Remove the file to turn it off.
-Checked in a Linux guest, userspace, with the phone harness of `mesh/ios/tests/traffic.sh` set to `AXIS_LINK=1`: with
-the file the engine has `AXIS_LINK=1` and pings pass both ways. That check predates the exchange above. With the
-exchange, `traffic.sh` passes with it on at both ends, at either end alone and at neither.
+The two peers exchange a tagged request, reply and confirmation bound to
+their current pair and random route tokens. A data frame can also carry
+the confirmation. An older peer silently ignores the request. The sender
+continues ordinary delivery until a matching reply. Requests stop when
+the impairment or demand expires. Missing renewals release the codec
+after two member notice intervals and one proof timeout. A fresh route
+must negotiate again. Diagnostic logs report negotiation, active counters
+and the reason for releasing a queue.
 
-It costs about 14 MB for each peer with traffic, which may exceed an iPhone extension's limit with several peers.
+The coder uses a 512-record working window (eight E061 blocks) and allocates
+about 2.5 MB per active member on ARM64.
+The repair queues share a 13 MiB budget. A full queue or an
+unavailable allocation returns traffic to ordinary delivery. For short
+blocks the expected parity share accumulates across blocks. The initial
+empirical ceiling of one parity for two sources leaves room for selective
+resends. It bounds parity counts, not total bytes. Small packet copies,
+reports, retransmissions, and two-part datagrams can add overhead.
+
+Run `sh mesh/tests/repair.sh` for negotiation, legacy peers, loss, selective
+resends, recovery, memory bounds and route changes. `make test` also
+checks path evidence and the existing UDP sizing and roaming cases.
+
+## Original E061 measurements
+
+The following tests used the earlier manual IP-layer experiment from
+[AXIS issue 19](https://github.com/Zichao-xu/AXIS/issues/19), before Mesh
+began making per-route decisions. They are historical results only.
+
 Lab, 100 Mbit/s and 120 ms round trip, TCP:
 
 | | Off | On |
@@ -57,7 +77,7 @@ each except where noted. The path itself lost nothing, so loss was added on the 
 | Clean, download (2 runs off) | 110, 133 | 80 to 87 |
 | Clean, upload (2 runs off) | 51, 53 | 34 to 49 |
 
-On a clean path it costs about a quarter of the speed, and a BBR sender gains nothing at 2%. Turn it on only for a path
+On a clean path it costs about a quarter of the speed, and a BBR sender gains nothing at 2%. That experiment targeted a path
 that loses packets. Loss that a real path makes by itself, such as weak Wi-Fi or cellular, has not been measured with
 this version. An earlier kernel version gained 3 to 5 times there, unevenly, and small packets did not reliably improve.
 

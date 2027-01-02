@@ -362,6 +362,7 @@ static void probe(int i, int f, Path *p, int moved) {
            now - p->probes[p->outstanding - 1].sent >= DEADLINE)) {
         p->outstanding--;
         p->loss = 0.8 * p->loss + 0.2;
+        if (now < p->deadline) size_loss(&p->wire);
     }
     memmove(p->probes + 1, p->probes, p->outstanding * sizeof(Challenge));
     p->outstanding++;
@@ -674,8 +675,9 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
     memcpy(msg + o + 32, b + 4, 32);
     if (!valid_tag(b + 36, i, msg, o + 64))
         return;
-    if (!equal(&p->endpoint, addr) || now >= p->deadline || now >= p->expires)
-        size_clear(i, f, &p->wire);
+    int same = same_route(&p->endpoint, addr) && now < p->deadline && now < p->expires;
+    if (!same) size_clear(i, f, &p->wire);
+    else if (!alt && match + 1 < p->outstanding) size_loss(&p->wire);
     if (alt) {
         if (!equal(&p->endpoint, addr)) p->mapped = p->pending_map;
         // The return trip has completed. A rapid move back to the previous
@@ -914,6 +916,16 @@ int connect_send(int i, uint8_t *data, size_t n) {
     if (sent) return sent;
     // Another member's login cannot invalidate a verified TURN path.
     return host->turn ? ice_send(i,data,n) : 0;
+}
+uint64_t connect_quality(int i, int *weak) {
+    static uint64_t serial;
+    *weak = 0;
+    if (links[i].active < 0) return 0;
+    Path *p = links[i].paths + links[i].active;
+    if (now >= p->deadline || now >= p->expires) return 0;
+    if (!p->wire.route) p->wire.route = ++serial;
+    *weak = now < p->wire.impaired;
+    return p->wire.route;
 }
 double connect_rtt(int i) {
     const Link *l = links + i;

@@ -66,6 +66,8 @@ int connect_local_network(void); // -1 unobserved, 0 no usable address, 1 availa
 void connect_close(void);
 
 int connect_direct(int peer, const void *, size_t); // 1: sent, 0: no direct path, -1: dropped
+// A verified, active UDP leg. The generation changes when its proof or interface changes.
+uint64_t connect_quality(int peer, int *weak);
 double connect_rtt(int peer); // measured UDP path in ms, or -1
 int connect_alternate_ready(int peer); // a direct stream or verified host ICE path
 static inline int connect_reachable(int i) {

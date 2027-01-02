@@ -318,6 +318,10 @@ static Standby *best_standby(int i, int f) {
     return best;
 }
 static int send_record(int i, int f, Addr *a, WireSize *wire, double rtt, const void *data, size_t n) {
+    // A negotiated repair envelope can exceed the ordinary UDP payload.
+    // Both peers already support our two-part transport in this mode.
+    if (n > 1500 - 40 - 8 && n <= MAX_WIRE && !memcmp(data,"XL1D",4))
+        return send_halves(i,f,a,data,(unsigned)n);
     if (n > SMALL_WIRE && n <= MAX_WIRE) {
         size_test(i,f,a,wire,n,rtt);
         // A successful capped probe says nothing about a larger record.

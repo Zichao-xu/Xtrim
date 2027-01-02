@@ -707,10 +707,10 @@ index 05216ea..b9388e7 100644
  /* atomics on the table */
 diff --git a/platform/kernel/klink.c b/platform/kernel/klink.c
 new file mode 100644
-index 0000000..71456a7
+index 0000000..a9cbdf4
 --- /dev/null
 +++ b/platform/kernel/klink.c
-@@ -0,0 +1,558 @@
+@@ -0,0 +1,573 @@
 +// SPDX-License-Identifier: MIT OR GPL-2.0
 +// Experiment E061 (D021): see klink.h.
 +#include <string.h>
@@ -746,6 +746,8 @@ index 0000000..71456a7
 +
 +struct kl {
 +    // sending
++    int records;
++    uint32_t credit;
 +    int known, hello;                      // the peer has a link; 1: say that we have, 2: and ask
 +    uint64_t thello, tasked;               // the last question; the first frame since the peer was heard
 +    uint16_t epoch;
@@ -861,7 +863,7 @@ index 0000000..71456a7
 +static void tx_reset(kl *l, uint16_t epoch) {
 +    l->epoch = epoch;
 +    l->num = l->una = l->nxt = l->head = l->xh = l->xt = l->rh = l->rt = 0;
-+    l->open = 0, l->qbytes = 0, l->tries = 0, l->sh = l->sid = 0;
++    l->credit = 0, l->open = 0, l->qbytes = 0, l->tries = 0, l->sh = l->sid = 0;
 +    memset(l->sp, 0, sizeof l->sp), memset(l->tx, 0, sizeof l->tx);
 +    l->hi = l->cnt = l->bytes = l->rhi = l->rcnt = l->rbytes = 0, l->any = 0;
 +}
@@ -878,6 +880,7 @@ index 0000000..71456a7
 +    l->startup = 1, l->gain = 4, l->srtt = 100000, l->owd = 0x7fffffff;
 +}
 +
++void kl_records(kl *l) { l->records = 1; }
 +size_t kl_size(void) { return sizeof(kl); }
 +void kl_get(const kl *l, kl_stats *s) { *s = l->st, s->rate = l->rate, s->loss = l->loss, s->rtt = l->srtt; }
 +
@@ -908,7 +911,8 @@ index 0000000..71456a7
 +    int c;
 +    slot *s;
 +    if (len < 20 || len > KL_PKT_MAX) return -1;
-+    if ((c = class(ip, len)) < 2) {
++    c = l->records ? (len <= SMALL_MAX ? 0 : 2) : class(ip, len);
++    if (c < 2) {
 +        small *m = &l->sm[l->sh % SMALLS];
 +        uint64_t p = l->loss + l->loss / 4, q = p;
 +        for (int i = 0; i < COPIES; i++) if (l->sh - l->sp[i] >= SMALLS) l->sp[i]++; // too many: the oldest copy goes
@@ -951,12 +955,23 @@ index 0000000..71456a7
 +
 +static void again(kl *l, uint32_t id) { // twice where a single one is likely to be lost
 +    slot *s = &l->tx[id % KL_SLOTS];
-+    s->f |= QUEUED, s->twice = l->loss > 655;
++    s->f |= QUEUED, s->twice = !l->records && l->loss > 655;
 +    for (int i = 0; i <= s->twice; i++) l->again[l->xt++ % (KL_SLOTS * 2)] = id;
 +}
 +
 +static void close_block(kl *l) {
 +    uint32_t n = l->nxt - l->bfirst, r = need(l, n);
++    if (l->records) {
++        // Small blocks used to round every fractional repair up. Carry
++        // the fraction between blocks. Spend the measured lost share
++        // plus the same margin as need(), never more than one parity
++        // per two sources. Leave the rest to selective retransmission.
++        uint32_t share = l->loss + l->loss / 4;
++        if (share > 65536 / 2) share = 65536 / 2;
++        l->credit += n * share;
++        if (r > (l->credit >> 16)) r = l->credit >> 16;
++        l->credit &= 65535;
++    }
 +    l->open = 0;
 +    if (!r || l->rt - l->rh == HELD) { judge(l, l->bfirst, n); return; }
 +    l->reps[l->rt++ % HELD] = (rep){ l->bfirst, (uint16_t)n, (uint16_t)r, 0 };
@@ -1155,7 +1170,7 @@ index 0000000..71456a7
 +    slot *s = &l->rx[id % KL_SLOTS];
 +    *s = (slot){ .id = id, .len = (uint16_t)len, .f = HAVE };
 +    wr16(b, len), memcpy(b + 2, ip, len);
-+    if (len < 20 || ip[9] != 6) { s->f |= UP; if (len >= 20) up(ctx, b + 2, len); } // only TCP waits its turn
++    if (len < 20 || (l->records ? len <= SMALL_MAX : ip[9] != 6)) { s->f |= UP; if (len >= 20) up(ctx, b + 2, len); } // only TCP waits its turn
 +}
 +
 +static void drop_held(kl *l, held *h) {
@@ -1271,10 +1286,10 @@ index 0000000..71456a7
 +}
 diff --git a/platform/kernel/klink.h b/platform/kernel/klink.h
 new file mode 100644
-index 0000000..f5a197d
+index 0000000..cfc20c3
 --- /dev/null
 +++ b/platform/kernel/klink.h
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,60 @@
 +/* SPDX-License-Identifier: MIT OR GPL-2.0 */
 +/* Experiment E061 (D021): one peer's traffic over a lossy path, hidden from the TCP inside.
 + *  - packets go out in blocks with enough coded repairs for the loss the peer measured;
@@ -1308,9 +1323,14 @@ index 0000000..f5a197d
 +#define KL_HELLO 0x45
 +#define KL_HDR 12
 +#define KL_COST 16              /* most a frame adds to a packet: KL_HDR, n, i, length */
++#ifdef XTRIM_RECORDS
++#define KL_PKT_MAX (1500 - 40 - 8)  /* sealed UDP record at the ordinary IPv6 MTU */
++#define KL_SLOTS 512               /* eight E061 blocks, bounded mobile working set */
++#else
 +#define KL_PKT_MAX 1420
++#define KL_SLOTS 4096              /* the AXIS replay window */
++#endif
 +#define KL_SYM (KL_PKT_MAX + 2)
-+#define KL_SLOTS 4096           /* packets waiting, under way or held: the replay window's size */
 +#define KL_FRAME_MAX (KL_HDR + 2 + KL_SYM)
 +
 +typedef struct kl kl;
@@ -1323,6 +1343,7 @@ index 0000000..f5a197d
 +
 +void kl_setup(void);                                    /* once: the field's tables */
 +size_t kl_size(void);
++void kl_records(kl *l);             /* sealed records, never interpreted as IP */
 +void kl_reset(kl *l, uint16_t epoch);                   /* zeroed memory, or one in use */
 +int kl_ready(kl *l, uint64_t now);                      /* 1: the peer has a link, kl_put; 0: send as without one; -1: that, and kl_poll now */
 +int kl_put(kl *l, uint64_t now, const uint8_t *ip, uint32_t len); /* 0, or -1: refused, the queue is full */
