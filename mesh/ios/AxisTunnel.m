@@ -95,6 +95,32 @@ static void invite(int seconds) {
         }
     });
 }
+// What the engine says, kept on this device: the way to tell where a connection stopped.
+// Two files of at most LOG_BYTES, in the private home.
+enum { LOG_BYTES = 256 * 1024 };
+static void openLog(void) {
+    NSString *path = [meshHome() URLByAppendingPathComponent:@"log"].path;
+    if (!freopen(path.fileSystemRepresentation, "a", stderr)) return;
+    dup2(fileno(stderr), fileno(stdout));
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    setvbuf(stderr, NULL, _IOLBF, 0); // a reopened stream is no longer unbuffered
+}
+static void stampLog(void) {
+    static off_t seen;
+    off_t size = lseek(fileno(stderr), 0, SEEK_END);
+    if (size < 0 || size == seen) return;
+    if (size > LOG_BYTES) {
+        NSString *path = [meshHome() URLByAppendingPathComponent:@"log"].path;
+        rename(path.fileSystemRepresentation, [path stringByAppendingString:@".1"].fileSystemRepresentation);
+        openLog();
+    }
+    char text[32];
+    time_t t = time(NULL);
+    struct tm now;
+    strftime(text, sizeof text, "%m-%d %H:%M:%S", localtime_r(&t, &now));
+    fprintf(stderr, "-- until %s\n", text);
+    seen = lseek(fileno(stderr), 0, SEEK_END);
+}
 // "address/bits", or a host address
 static NEIPv4Route *route(const char *cidr) {
     NSArray *part = [@(cidr) componentsSeparatedByString:@"/"];
@@ -157,6 +183,7 @@ static NSDictionary *exitMetrics(const char *json) {
 static void report(const char *ip, const FlowMember *members, int count, uint64_t rx, uint64_t tx,
                    const char *selected, const char *version) {
     @autoreleasepool {
+        stampLog();
         NSMutableArray *peers = [NSMutableArray array];
         for (int i=0;i<count;i++) {
             FlowMember m = members[i];
@@ -319,6 +346,7 @@ static void report(const char *ip, const FlowMember *members, int count, uint64_
     BOOL create = !ticket && [options[@"create"] isEqual:@YES];
     [NSThread detachNewThreadWithBlock:^{
         @autoreleasepool {
+            openLog();
             NSData *founder = create ? deviceKey() : nil;
             int rc = flow_run((PacketFlow){worker,settings,report,selected.UTF8String,founder.bytes},
                               home.fileSystemRepresentation,ticket.UTF8String);
