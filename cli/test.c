@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 NERV Systems Lab
 // SPDX-License-Identifier: AGPL-3.0-only
 // Exercise production parsing without a privileged local status socket.
+#define TUNNELS "tunnels"
 #ifdef __APPLE__
 #define CONTROL_LOCK "control.lock"
 #define HOME "."
@@ -150,18 +151,68 @@ static void test_state_reply(void) {
            strstr(reply, "{\"interface\":\"axis1\"") && strstr(reply, "\"error\":\"unavailable\"}]\n}\n"));
 }
 #endif
-int main(void) {
+static int serve(const char *name) {
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    snprintf(a.sun_path, sizeof a.sun_path, TUNNELS "/%s.sock", name);
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    assert(fd >= 0 && !bind(fd, (void *)&a, sizeof a) && !listen(fd, 1));
+    return fd;
+}
+// An engine that was killed leaves its socket. Without the interface there is no tunnel, and
+// reporting one would make a controller refuse to connect until the next reboot. Everything
+// else that does not answer is still unknown.
+static void test_ended_engine(void) {
 #ifdef __APPLE__
+    const char *present = "lo0";
+#else
+    const char *present = "lo";
+#endif
+    assert(!mkdir(TUNNELS, 0700) && !close(serve("gone0")));
+    Snapshot s = {0};
+    assert(!snapshot(&s, "") && !s.n);
+    release_snapshot(&s);
+    assert(!snapshot(&s, "gone0") && s.n == 1 && s.items[0].err); // asked for by name
+    release_snapshot(&s);
+
+    assert(!close(serve(present)) && !close(serve("gone1")) && !close(serve("secret")));
+    assert(!chmod(TUNNELS "/secret.sock", 0));
+    int live = serve("live"), status;
+    pid_t engine = fork();
+    if (!engine) {
+        char request[7];
+        const char reply[] = PORT END;
+        int c = accept(live, NULL, NULL);
+        _exit(c < 0 || read(c, request, 7) != 7 || write(c, reply, sizeof reply - 1) != sizeof reply - 1);
+    }
+    assert(engine > 0 && !close(live) && !snapshot(&s, ""));
+    int secret = geteuid() != 0; // root may connect, and is refused
+    assert(s.n == 2 + secret);
+    assert(eq(s.items[0].name, "live") && !s.items[0].err && s.items[0].port == 42100);
+    assert(eq(s.items[1].name, present) && s.items[1].err);
+    assert(!secret || (eq(s.items[2].name, "secret") && s.items[2].err));
+    release_snapshot(&s);
+    assert(waitpid(engine, &status, 0) == engine && !status);
+    const char *names[] = {"gone0", "gone1", "secret", "live", present};
+    for (size_t i = 0; i < lenof(names); i++) {
+        char path[64];
+        snprintf(path, sizeof path, TUNNELS "/%s.sock", names[i]);
+        assert(!unlink(path)); // reading a state changes nothing
+    }
+    assert(!rmdir(TUNNELS));
+}
+int main(void) {
     int cwd = open(".", O_RDONLY);
     char dir[] = "/tmp/xtrim-control-XXXXXX";
     assert(cwd >= 0 && mkdtemp(dir) && !chdir(dir));
+    test_ended_engine();
+#ifdef __APPLE__
     test_requests();
     test_reservations();
     test_identity();
     test_startup();
     test_state_reply();
-    assert(!fchdir(cwd) && !close(cwd) && !rmdir(dir));
 #endif
+    assert(!fchdir(cwd) && !close(cwd) && !rmdir(dir));
     Tunnel t = {.raw =
                     copy(PORT LOCAL PEER "protocol_version=246\n"
                          "allowed_ip=192.0.2.1/32\nallowed_ip=2001:db8::/64\nrx_bytes=1024\ntx_bytes=512\n"

@@ -67,7 +67,7 @@ A managed session never installs a startup job. When it becomes ready, Xtrim mov
 - `running` describes only the ordinary loaded job. A tunnel must also carry the local address for that job to be connected.
 - `session_active` covers a managed session, including startup and teardown. Other clients should leave the connection alone and refresh. The ordinary job can be stopped throughout.
 - If the service cannot list interfaces, the reply ends in a nonzero exit code without a state object. Mark the state unavailable and refresh before issuing commands. An empty list on a successful read means no tunnels were found.
-- If only one tunnel cannot be read, the object still includes the membership and the other tunnels. The affected entry has an `error` string and the request still ends in `exit 0`. Treat that tunnel's status as unknown. The standalone CLI returns a nonzero exit code for the same partial read.
+- If only one tunnel cannot be read, the object still includes the membership and the other tunnels. The affected entry has an `error` string and the request still ends in `exit 0`. Treat that tunnel's status as unknown. The standalone CLI returns a nonzero exit code for the same partial read. A socket left by an engine that was killed is not a tunnel: once its interface is gone too, it is not listed.
 - If `running` is false but a healthy tunnel carries the local member’s address, another process may be managing the connection. Ask the user to disconnect it there before starting the service or changing the exit. Ignore unrelated addresses. This observation does not reserve the network for the caller.
 - Fields can come in any order, and new ones can appear within the same `api`. Ignore what you do not know.
 
