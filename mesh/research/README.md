@@ -80,7 +80,8 @@ On the shared fixture reuse, prediction and window cost 2,000, 2,002 and
 (5,761,088 payload bytes) against 20,000 for reuse. A repeat gained nine sessions at 160,018 datagrams. Random draws vary.
 Gains overlap and cannot be added. This compares one coordinated round,
 without subsequent reflexive checks, loss or relay fallback. No speculative
-probing ships. These results cannot predict field success.
+probing shipped up to v70. The later [port search](../connect/port_match.h) opens 256 ports at
+one end and needs the other to keep its port. These results cannot predict field success.
 
 ## Field handoff
 

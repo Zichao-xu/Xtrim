@@ -345,7 +345,9 @@ need no extra step. `xtrim mesh internet off` on a stopped home disables
 the public presets; `internet on` restores the default. Public test services see addresses and timing, and
 may be unavailable. The preset queries Cloudflare, Google, Xiaomi and
 Bilibili STUN endpoints and tries both test.mosquitto.org and
-broker.emqx.io for encrypted address exchange. Resolve at startup only.
+broker.emqx.io for encrypted address exchange. Every exchange uses the
+services known by then and looks up the missing ones again. After a network
+change, or when they fall silent, it looks up all of them.
 A slow system resolver can delay startup. One common working broker
 suffices. No broker is needed for reachable direct invitations.
 
@@ -394,11 +396,22 @@ export AXIS_HINT_MQTT=203.0.113.1:1883
   can still prevent the exchange.
   Accept a hint only after seeing the local challenge echoed. This
   exchange uses a local deadline and tolerates skewed clocks. Only
-  verified path responses establish reachability. Each member tries its two
-  neighbors in signed order and, on even rings, the opposite member.
-  Skip duplicates and, except on network changes, verified IPv4 peers. This covers all
-  pairs through four members. Larger groups still need reachable edges
-  or volunteers. A lone restart may miss the other end’s exchange window.
+  verified path responses establish reachability. Each member offers this to every
+  member it cannot reach and keeps listening to the others, which may lose
+  their path and return at any moment. One connection
+  per broker carries all of them. A provider can keep the port and still pick
+  the public address by destination, so a member offers every address its
+  observers saw with that port, and the other end tries each in turn.
+  A cellular network often gives every destination another random port. Such a
+  member offers its address alone and knocks from 256 ports, while the member
+  that keeps its port tries random ones at that address, 200 a second for up to
+  10 seconds ([port_match.h](../connect/port_match.h)). Two networks that both
+  count ports up announce the next one to each other and open 256 sockets toward
+  it. If either changes ports at random and the other changes them too, they stay
+  out of reach, and the log says so. Unanswered offers slow down as the list
+  grows, so a longer list does not load the broker more. Both ends need this
+  version: up to v70 a member only met its neighbors in signed order.
+  The log line of an unreachable member says how far the exchange came.
 
 With both families available, UDP admission gives IPv4 the first
 350 ms probe interval. Once enrolled, both verified families compete
@@ -462,7 +475,7 @@ permissions. A ticket or signed roster cannot install these files.
 
 The [historical checklist](../AUDIT.md#implementation-checklist) has 35
 runtime entries. Four milestones track previous acceptance. Four
-allocation experiments stay in the lab. Four defensive reviews remain
+allocation experiments stay in the lab, except the port search for a member whose port changes. Four defensive reviews remain
 reviews. The following rows describe triggers and limitations, not
 independent field certifications.
 
