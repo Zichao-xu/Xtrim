@@ -1,5 +1,8 @@
 // SPDX-FileCopyrightText: 2026 NERV Systems Lab
 // SPDX-License-Identifier: AGPL-3.0-only
+#ifndef TUNNELS
+#define TUNNELS "/var/run/axis"
+#endif
 // A snapshot owns its reply buffers. Field pointers expire on refresh.
 typedef unsigned long long Count;
 typedef struct {
@@ -143,6 +146,8 @@ static int parse(Tunnel *t) {
     return 0;
 }
 enum { REPLY_LIMIT = 128 * 1024 };
+// Returns -1 for the socket of an engine that is gone. A refusal alone does not prove that: a busy
+// engine refuses too, but it still has its interface.
 static int query(Tunnel *t) {
     t->raw = resize(NULL, REPLY_LIMIT + 1);
     size_t used = 0;
@@ -165,7 +170,7 @@ static int query(Tunnel *t) {
     ULONGLONG deadline = GetTickCount64() + 2000;
 #else
     struct sockaddr_un a = {.sun_family = AF_UNIX};
-    if (snprintf(a.sun_path, sizeof a.sun_path, "/var/run/axis/%s.sock", t->name) >= (int)sizeof a.sun_path)
+    if (snprintf(a.sun_path, sizeof a.sun_path, TUNNELS "/%s.sock", t->name) >= (int)sizeof a.sun_path)
         return 0;
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0)
@@ -173,9 +178,10 @@ static int query(Tunnel *t) {
     struct timeval tv = {2, 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-    if (connect(fd, (void *)&a, sizeof a) || write(fd, "get=1\n\n", 7) != 7) {
+    int refused = connect(fd, (void *)&a, sizeof a) ? errno : 0;
+    if (refused || write(fd, "get=1\n\n", 7) != 7) {
         close(fd);
-        return 0;
+        return refused == ECONNREFUSED && !if_nametoindex(t->name) ? -1 : 0;
     }
 #endif
     while (used < REPLY_LIMIT) {
@@ -244,7 +250,7 @@ static int discover(Snapshot *s) {
     if (WaitNamedPipeA("\\\\.\\pipe\\axis\\axis0", 1) || GetLastError() == ERROR_SEM_TIMEOUT)
         add_name(s, "axis0");
 #else
-    DIR *d = opendir("/var/run/axis");
+    DIR *d = opendir(TUNNELS);
     if (!d)
         return errno != ENOENT;
     for (;;) {
@@ -330,7 +336,14 @@ static int snapshot(Snapshot *s, char *name) {
         qsort(s->items, s->n, sizeof(Tunnel), by_name);
     for (int i = 0; i < s->n; i++) {
         Tunnel *t = s->items + i;
-        if (!query(t)) {
+        int answer = query(t);
+        if (answer < 0 && !*name) {
+            free(t->raw);
+            free(t->name);
+            s->n--;
+            memmove(t, t + 1, (s->n - i) * sizeof *t);
+            i--;
+        } else if (answer <= 0) {
             clear_peers(t);
             t->err = "status unavailable or invalid, check permissions and service";
         } else
