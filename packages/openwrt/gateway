@@ -15,10 +15,14 @@ case "${1:-}" in
     *) die 'use xtrim gateway on, off or sync' ;;
 esac
 [ -z "$(uci changes firewall)" ] || die 'pending firewall changes'
-command -v fw4 >/dev/null || die 'requires OpenWrt fw4'
+fw=fw4
+if ! command -v fw4 >/dev/null; then
+    command -v fw3 >/dev/null || die 'requires OpenWrt fw3 or fw4'
+    fw=fw3
+fi
 # Own only named sections created by this command.
 sections='axispq_in axispq_zone axispq_lan axispq_self axispq_wan axispq_dns axispq_dns_local'
-for key in $sections; do
+for key in $sections axispq_hook; do
     if uci -q get "firewall.$key" >/dev/null; then
         [ -f "$home/managed" ] || die "reserved section in use: $key"
     fi
@@ -33,13 +37,105 @@ self=''
 [ "$1" = off ] || self=$("$xtrim" mesh --home "$home" peers | awk '$2 == "self" {print $1, $4, $5}')
 [ "$1" = off ] || [ -n "$self" ] || die 'this router is not a signed member'
 set -- "$1" $self
+# fw3 reloads also run unrelated site scripts. Update just our tagged rules,
+# ahead of any catch-all DNS redirect. The fw3 include calls this same sync.
+legacy_tag=Xtrim-fw3
+legacy_rules() {
+    [ "$1" != off ] || return 0
+    dev=$(ip -4 route show default | awk '$1=="default" {for(i=1;i<NF;i++) if($i=="dev"){print $(i+1);exit}}')
+    case "$dev" in ''|lo|axis0|*[!A-Za-z0-9_.:-]*) return 1 ;; esac
+    tag="-m comment --comment $legacy_tag"
+    # Insertions at the head are in reverse policy order.
+    echo "-I INPUT -i $dev -p udp --dport 42421 $tag -j ACCEPT"
+    echo "-I INPUT -i axis0 $tag -j DROP"
+    echo "-I INPUT -i axis0 -d $2 -p udp --dport 42420 $tag -j ACCEPT"
+    echo "-I INPUT -i axis0 -m conntrack --ctstate ESTABLISHED,RELATED $tag -j ACCEPT"
+    echo "-I FORWARD -i axis0 $tag -j DROP"
+    if [ "$3" = exit ]; then
+        # Rely on existing fw3 masquerading. Never enable NAT for an entire LAN.
+        [ "$(cat /proc/sys/net/ipv4/ip_forward)" = 1 ] ||
+            { echo 'Xtrim: IPv4 forwarding is disabled' >&2; return 1; }
+        zone=$(awk -v dev="$dev" '$1=="-A" && $2=="POSTROUTING" && $3=="-o" && $4==dev && $NF ~ /^zone_[a-zA-Z0-9_]+_postrouting$/ {print $NF;exit}' "$tmp/nat")
+        [ -n "$zone" ] || { echo "Xtrim: no fw3 zone for $dev" >&2; return 1; }
+        grep -Eq "^-A $zone( -m comment --comment \"!fw3\")? -j MASQUERADE$" "$tmp/nat" ||
+            { echo "Xtrim: enable IPv4 masquerading on $zone first" >&2; return 1; }
+        echo "-I FORWARD -i axis0 -o $dev $tag -j ACCEPT"
+        # Equivalent to the managed fw4 zone's mtu_fix. Account for both
+        # tunnel MTUs, including peers with different repair settings.
+        for direction in -i -o; do
+            echo "-I FORWARD $direction axis0 -p tcp --tcp-flags SYN,RST SYN $tag -j TCPMSS --clamp-mss-to-pmtu"
+        done
+        # An Internet exit grants no access to a shared LAN or other private routes.
+        for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 198.18.0.0/15 224.0.0.0/3 \
+            $(ip -4 route show dev "$dev" scope link | awk '$1 ~ /^[0-9]+\./ {print $1}'); do
+            echo "-I FORWARD -i axis0 -d $net $tag -j DROP"
+        done
+        for proto in tcp udp; do
+            echo "-I INPUT -i axis0 -d $2 -p $proto --dport 42153 $tag -j ACCEPT"
+            echo "-I PREROUTING -i axis0 -p $proto --dport 53 $tag -j ACCEPT"
+            echo "-I PREROUTING -i axis0 -d $2 -p $proto --dport 53 $tag -j REDIRECT --to-ports 42153"
+        done
+    fi
+    if [ "$4" != - ]; then
+        echo "-I INPUT -i axis0 -d $4 $tag -j ACCEPT"
+        for lan in $(fw3 -q zone lan); do
+            echo "-I FORWARD -i axis0 -o $lan -d $4 $tag -j ACCEPT"
+        done
+    fi
+}
+legacy_apply() {
+    for table in nat mangle filter; do
+        iptables-save -t "$table" >"$tmp/current" || return 1
+        {
+            echo "*$table"
+            awk -v tag="$legacy_tag" '$1=="-A" && $0 ~ ("--comment \"?" tag "\"? "){$1="-D";print}' "$tmp/current"
+            awk -v t="$table" '$1=="-I" {
+                table = $2=="PREROUTING" ? "nat" : /-j TCPMSS/ ? "mangle" : "filter"
+                if (table==t) print
+            }' "$1"
+            echo COMMIT
+        } >"$tmp/$table.apply"
+        iptables-restore --test --noflush <"$tmp/$table.apply" || return 1
+    done
+    for table in nat mangle filter; do
+        iptables-restore --noflush <"$tmp/$table.apply" || return 1
+    done
+}
+legacy() {
+    tmp=$(mktemp -d) || return 1
+    trap 'rm -f "$tmp"/* "$backup"; rmdir "$tmp"' EXIT
+    for table in nat mangle filter; do
+        iptables-save -t "$table" >"$tmp/$table" || return 1
+    done
+    awk -v tag="$legacy_tag" '$1=="-A" && $0 ~ ("--comment \"?" tag "\"? "){$1="-I";a[++n]=$0}
+        END{for(i=n;i;i--)print a[i]}' "$tmp/nat" "$tmp/mangle" "$tmp/filter" >"$tmp/before"
+    legacy_rules "$@" >"$tmp/after" || return 1
+    if [ "$1" = sync ]; then
+        legacy_apply "$tmp/after" && return 0
+        legacy_apply "$tmp/before" || echo 'Xtrim: cannot restore previous rules' >&2
+        return 1
+    fi
+    if [ "$1" = on ]; then
+        printf '%s\n' '#!/bin/sh' '/usr/lib/xtrim/gateway sync' >"$home/fw3" || return 1
+        chmod 700 "$home/fw3" || return 1
+        uci set firewall.axispq_hook=include &&
+        uci set firewall.axispq_hook.path="$home/fw3" &&
+        uci set firewall.axispq_hook.reload=1 || return 1
+    else
+        uci -q delete firewall.axispq_hook || return 1
+    fi
+    legacy_apply "$tmp/after" && uci commit firewall
+}
+
 backup=$(mktemp)
 cp -p /etc/config/firewall "$backup"
 rollback() {
     uci -q revert firewall || true
     cp -p "$backup" /etc/config/firewall
     rm -f "$backup"
-    fw4 reload || true
+    if [ "$fw" = fw4 ]; then fw4 reload || true
+    elif [ -n "${tmp:-}" ] && [ -f "$tmp/after" ]; then legacy_apply "$tmp/before" || true
+    fi
 }
 trap 'rollback; exit 1' HUP INT TERM
 configure() {
@@ -114,7 +210,12 @@ set firewall.axispq_self.proto='all'
 set firewall.axispq_self.target='ACCEPT'
 RULES
 }
-if ! configure "$@" || ! fw4 check >&2 || ! uci commit firewall >&2 || ! fw4 reload >&2; then
+if [ "$fw" = fw3 ]; then
+    if ! legacy "$@"; then
+        [ "$1" = sync ] || rollback
+        die 'fw3 gateway update failed'
+    fi
+elif ! configure "$@" || ! fw4 check >&2 || ! uci commit firewall >&2 || ! fw4 reload >&2; then
     rollback
     die 'firewall update failed'
 fi
@@ -122,9 +223,15 @@ rm -f "$backup"
 case "$1" in
     on)
         touch "$home/managed"
-        "$service" restart >&2 || die 'cannot restart the Xtrim service'
+        # Old procd can lose respawn on a stop/start race. Reconcile the
+        # service in place when adding the DNS instance on fw3.
+        action=restart
+        [ "$fw" != fw3 ] || action=start
+        "$service" "$action" >&2 || die 'cannot start the Xtrim service'
         echo "Gateway on for signed role $3, subnet $4"
         [ "$4" = - ] ||
             echo "Members reach every address on $4, this router included." ;;
-    off) rm -f "$home/managed" ;;
+    off)
+        rm -f "$home/managed" "$home/fw3"
+        if [ "$fw" = fw3 ]; then "$service" stop exit_dns >&2 || true; fi ;;
 esac

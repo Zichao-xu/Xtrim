@@ -26,6 +26,8 @@ It checks the public key, adds the repository and refreshes the index.
 
 Later updates come through the same package manager and restart a running service. The packages have no runtime dependencies and need TUN. State lives in `/var/lib/xtrim`, on OpenWrt in `/etc/xtrim`. The OpenWrt package adds a procd service and `xtrim gateway`.
 
+This source tree supports OpenWrt gateways with fw4 or legacy fw3. After an administrator grants the exit role, run `xtrim gateway on` on the device. An fw3 IPv4 exit needs forwarding, masquerading on the default uplink zone, iptables-save, iptables-restore and dnsmasq. A LAN uplink does not grant access to the LAN without a signed subnet. Run `xtrim gateway sync` after changing roles or uplinks and `xtrim gateway off` to remove the local gateway rules.
+
 On macOS and Windows, unpack the release ZIP and keep its files together. Direct downloads are unsigned, check them against `SHA256SUMS`.
 
 ## Publish
