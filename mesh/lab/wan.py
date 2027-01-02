@@ -14,7 +14,7 @@ from pathlib import Path
 os.environ.setdefault("AXIS_INVITE_STUN", "")
 os.environ.setdefault("AXIS_HINT_MQTT", "")
 
-invitations = ("invite-nat", "invite-remap", "invite-private", "invite-hints")
+invitations = ("invite-nat", "invite-remap", "invite-private", "invite-hints", "no-udp")
 leases = ("pcp", "pmp", "upnp", "igd1", "auto", "nested", "recovery")
 modes = invitations + leases + (
     "v6", "dual", "routed", "tcp", "reflexive", "remap", "member", "reverse", "rekey", "rekey-nat",
@@ -164,7 +164,7 @@ with ExitStack() as stack:
             # interface. A reply from that interface's IP is filtered.
             ip("h", "route", "add", "default", "via", transit[0]+".2")
         from invite_nat import exercise
-        exercise(app, root, inside, launch, stop, wait, remap, mode == "invite-hints")
+        exercise(app, root, inside, launch, stop, wait, remap, mode in ("invite-hints", "no-udp"), mode == "no-udp")
         sys.exit(0)
 
     if with_member:

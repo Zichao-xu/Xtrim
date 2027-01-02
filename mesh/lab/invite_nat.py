@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 
-def exercise(app, root, inside, launch, stop, wait, remap, hint_test):
+def exercise(app, root, inside, launch, stop, wait, remap, hint_test, no_udp=False):
     from managed import Managed
     mesh = Managed(app, root, inside, launch, wait)
     run, invite, tunnel = mesh.run, mesh.invite, mesh.tunnel
@@ -62,18 +62,38 @@ def exercise(app, root, inside, launch, stop, wait, remap, hint_test):
         print("STUN alone failed on two inbound filters as expected", flush=True)
         os.environ["AXIS_HINT_MQTT"] = "192.0.2.1:1884,192.0.2.1:1883"
         server, token = invite("a", "both")
-        tunnel("b", "connect", ticket=token)
+        b = tunnel("b", "connect", ticket=token)
         wait(lambda: "Signed peer routes ready" in log("b"))
         assert server.wait(timeout=6) == 0
         assert "Authenticated address hint" in log("both-invite")
         assert "Invitation delivered over UDP" in log("b")
         # Simulate a slow adapter startup after the recipient starts.
         time.sleep(16)
-        tunnel("a", "connect")
+        a = tunnel("a", "connect")
         wait(lambda: "Signed peer routes ready" in log("a"))
         aa, ba = address("a"), address("b")
         wait(lambda: ping("a", ba) and ping("b", aa))
         assert all("Authenticated address hint" in log(n) for n in "ab")
+        if no_udp:
+            # B moves to a network that drops UDP and gives every TCP connection a random port.
+            stop(a)
+            stop(b)
+            for n in "ab":
+                (root/n/"last-paths").unlink(missing_ok=True)
+            for rule in (("forward", "meta", "l4proto", "udp", "counter", "drop"),
+                         ("post", "oifname", "sh", "meta", "l4proto", "tcp", "masquerade", "fully-random")):
+                sp.run(inside("s", "nft", "insert", "rule", "ip", "nat", *rule), check=True)
+            launch("h", "tcp-stun.log", sys.executable, lab/"observer.py", "192.0.2.1", "443", "tcp")
+            wait(lambda: "ready" in log("tcp-stun"))
+            os.environ["AXIS_TCP_STUN"] = "192.0.2.1:443"
+            began = time.monotonic()
+            tunnel("a", "connect")
+            tunnel("b", "connect")
+            wait(lambda: ping("a", ba) and ping("b", aa), 60)
+            took = time.monotonic() - began
+            assert all("TCP dials met" in log(n) and "TCP direct" in log(n) for n in "ab")
+            assert ba+" IPv4" not in log("a") and aa+" IPv4" not in log("b")
+            print(f"No UDP at one end: direct TCP after {took:.1f} s", flush=True)
         stop(observer)
         stop(broker)
         launch("b", "server.log", sys.executable, lab/"traffic.py", "server", aa, ba)
