@@ -4,7 +4,7 @@
 name: axis
 description: Xtrim for iOS and Android.
 publish_to: none
-version: 70.0.0+70
+version: 71.0.0+71
 environment:
   sdk: ^3.11.0
 dependencies:
