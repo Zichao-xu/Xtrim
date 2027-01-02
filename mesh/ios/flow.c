@@ -52,7 +52,7 @@ void start_tunnel(const Card *self, const char *priv) {
           !getsockname(udp_fd, (void *)&addr, &len), "cannot bind local bridge");
     // A single recovery can release a whole flight to the engine
     // before the next packet-flow poll. Match the sending bridge.
-    receive_capacity(udp_fd, KL_SLOTS * KL_PKT_MAX);
+    receive_capacity(udp_fd, KL_FLIGHT_BYTES);
     tunnel_port = addr.sin_port;
     gate = (axis_load){.limit = handshake_capacity() / 2};
 }

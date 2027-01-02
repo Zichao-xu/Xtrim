@@ -134,6 +134,11 @@ void receive_capacity(int fd, int bytes) {
         fprintf(stderr, "Xtrim: UDP receive buffer below full roster budget\n");
 }
 void receive_space(int fd) { receive_capacity(fd, (SLOTS - 1) * WINDOW * AXIS_HS1_LEN); }
+// A data socket carries both bursts of records and the proofs that keep
+// the path alive. Keep the roster reservation if the OS refuses more.
+static void data_space(int fd) {
+    if (host->receive_bytes > 0) receive_capacity(fd,host->receive_bytes);
+}
 int member_udp(int f) {
     int fd = nonblock(socket(family(f), SOCK_DGRAM, 0));
     if (fd >= 0) receive_space(fd);
@@ -193,11 +198,17 @@ static void select_path(int i) {
         int active = l->active, other = 1-active;
         Path *current=l->paths+active, *candidate=l->paths+other;
         if (overdue(candidate,1) || candidate->proved < current->proved) best = active;
-        else if (overdue(current,2)) best = other;
+        else if (overdue(current,1)) best = stalled(current) ? other : active;
         else if (score[active] < score[other]+ACTIVE_INTERVAL) best = active;
     }
     if (best == l->active)
         return;
+    if (l->active >= 0 && best >= 0) {
+        Path *old = l->paths+l->active;
+        printf("%s family decision: %s, proof age %lld ms, RTT %.1f to %.1f ms\n",
+               peers[i].inner, score[l->active]<0 ? "expired" : stalled(old) ? "stalled" : "quality",
+               (long long)(now-old->proved), old->rtt, l->paths[best].rtt);
+    }
     if (l->active == 0 && l->paths[0].mapped && now >= l->paths[0].deadline) {
         puts("mapped path withdrawn");
         l->paths[0].mapped = 0;
@@ -995,6 +1006,7 @@ void connect_open(const ConnectHost *program, const Peer *list, int count, int m
         else setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (const char *)&one, sizeof one);
         if (bind(fd, &a.sa, addrsize(f))) socket_close(fd);
         else {
+            data_space(fd);
             udp[f] = fd;
             pktinfo[f] = enable_pktinfo(fd,f);
         }

@@ -177,6 +177,7 @@ static void search_adopt(int k, Addr *a, const uint8_t *nonce) {
     while (slot < SLOTS && matched[slot].used) slot++;
     if (slot == SLOTS) return;
     matched[slot].fd = search.fd[k].fd;
+    data_space(matched[slot].fd);
     matched[slot].used = 1;
     search.fd[k].fd = -1;
     search_close();

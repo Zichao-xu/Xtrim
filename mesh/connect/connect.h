@@ -43,6 +43,7 @@ typedef struct {
     enum { PRIVATE_TCP_OFF, PRIVATE_TCP_DIAL, PRIVATE_TCP_LISTEN } private_tcp;
     void (*verified)(int peer, int f, const Addr *endpoint); // changed after a fresh path proof
     int uplinks; // host permits an outer UDP path on more than one interface
+    int receive_bytes; // host's maximum flight for an outer data socket
     const unsigned *primary_link; // externally pinned primary, if any
     int (*pin_link)(int fd, unsigned link); // protect an extra outer socket
     void (*paired_offer)(int peer, const void *, size_t); // authenticated tunnel only

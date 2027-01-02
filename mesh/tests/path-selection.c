@@ -31,6 +31,11 @@ int main(void) {
     *v4=live(138); *v6=live(127); l->active=1;
     v4->loss=.288;
     delayed(v6);
+    // Two fast probes can be late while the current proof is still
+    // fresh. An extra copy is allowed, changing the route is premature.
+    select_path(1);
+    assert(l->active==1);
+    now+=ACTIVE_INTERVAL;
     int changes=0;
     for (int i=0;i<208;i++) {
         int before=l->active;
@@ -91,6 +96,9 @@ int main(void) {
     spare.proved=0;
     assert(!uplink_input(0,&remote,frame,4) && received==1);
     spare.proved=now;
+    choose_uplink(1,0,v4);
+    assert(!equal(&v4->endpoint,&remote) && v4->outstanding==2);
+    now+=ACTIVE_INTERVAL;
     choose_uplink(1,0,v4);
     assert(equal(&v4->endpoint,&remote) && !v4->outstanding);
     puts("Standby freshness, verified repair dispatch and promotion passed");

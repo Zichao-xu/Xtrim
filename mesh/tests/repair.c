@@ -34,8 +34,38 @@ static void drain(void) {
         assert(repair_input(p->to,p->b,p->n));
     }
 }
-// No later data, no report. A cold first flight must get an early retry
-// before the normal timeout, even with the entire original block gone.
+// A healthy, high-latency path cannot answer before one RTT. Deliver
+// every frame including feedback on the virtual clock without losses.
+static void delayed_feedback(int ms) {
+    int64_t due[4096];
+    count=head=got=0;
+    rtt=ms;
+    loss[1]=0;
+    assert(!repair_put(1,data,sizeof data,1));
+    repair_tick(1); drain();
+    assert(repair[1].codec && repair[2].codec);
+    int scheduled=count;
+    for (int j=0;j<10;j++) {
+        data[4]=(uint8_t)j;
+        assert(repair_put(1,data,sizeof data,1));
+    }
+    for (int t=0;t<2*ms;t++,now++) {
+        repair_tick(1); repair_tick(2);
+        while (scheduled<count) due[scheduled++]=now+ms/2;
+        while (head<scheduled && due[head]<=now) {
+            struct packet *p=&q[head++];
+            assert(repair_input(p->to,p->b,p->n));
+        }
+    }
+    kl_stats st;
+    kl_get(repair[1].codec,&st);
+    fprintf(stderr,"No loss, %d ms RTT: %llu sources, %llu resends, %d delivered\n",
+            ms,(unsigned long long)st.sources,(unsigned long long)st.again,got);
+    assert(got==10 && st.sources==10 && !st.again);
+    repair_clear();
+}
+// No later data, no report. A cold first flight on the simulated LAN
+// must recover once, even with the entire original block gone.
 static void silent_start(void) {
     count=head=got=0;
     loss[1]=1;
@@ -55,6 +85,9 @@ static void silent_start(void) {
         drain();
     }
     assert(got==10);
+    kl_stats st;
+    kl_get(repair[1].codec,&st);
+    assert(st.timed==10 && st.again==st.timed);
     repair_clear();
 }
 // Erase an entire initial block including its parity. A report from the
@@ -87,6 +120,9 @@ static void missing_block(void) {
             assert(p->b[REPAIR_HEADER+8]==resent++%8);
     }
     assert(resent==16 && got==16);
+    kl_stats st;
+    kl_get(repair[1].codec,&st);
+    assert(!st.timed && st.again==16);
     repair_clear();
 }
 // Exercise wraparound, renewals and ordered delivery across two full
@@ -312,6 +348,9 @@ int main(void) {
         assert(!kl_put(sender,repair_clock(),data,sizeof data));
     assert(kl_full(sender) && kl_put(sender,repair_clock(),data,sizeof data));
     repair_clear();
+    delayed_feedback(150);
+    delayed_feedback(400);
+    rtt=5;
     missing_block();
     silent_start();
     bulk();

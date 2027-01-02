@@ -146,7 +146,7 @@ static void open_link(int i) {
     CHECK(fd >= 0 && !bind(fd, (struct sockaddr *)&dst, len) &&
               !getsockname(fd, (struct sockaddr *)&dst, &len),
           "cannot open tunnel bridge");
-    receive_capacity(fd, KL_SLOTS * KL_PKT_MAX); // one full repair flight
+    receive_capacity(fd, KL_FLIGHT_BYTES);
     l->fd = fd;
     snprintf(l->hint, sizeof l->hint, "127.0.0.1:%u", ntohs(dst.sin_port));
 }
@@ -445,7 +445,7 @@ void node_open(int self) {
         .ice = options.ice, .no_tcp_offer = options.share, .receive = deliver, .other = observation,
         .signal = signal_peer, .mapped = mapped, .withdrawn = withdrawn,
         .protect = options.selected ? protect_outer : NULL, .verified = verified,
-        .uplinks = 1,
+        .uplinks = 1, .receive_bytes = KL_FLIGHT_BYTES,
         .paired_offer = paired_offer,
         .paired_tag = paired_tag,
 #ifndef AXIS_PACKET_FLOW

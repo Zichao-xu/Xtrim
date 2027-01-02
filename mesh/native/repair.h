@@ -39,9 +39,10 @@ static size_t repair_memory;
 static void repair_report(int i, const char *reason) {
     kl_stats s;
     kl_get(repair[i].codec,&s);
-    fprintf(stderr,"Mesh repair peer %d %s: sent %llu parity %llu resent %llu rebuilt %llu refused %llu\n",
+    fprintf(stderr,"Mesh repair peer %d %s: sent %llu parity %llu resent %llu rebuilt %llu refused %llu timeout %llu gap %llu\n",
             i,reason,(unsigned long long)s.sources,(unsigned long long)s.repairs,
-            (unsigned long long)s.again,(unsigned long long)s.rebuilt,(unsigned long long)s.refused);
+            (unsigned long long)s.again,(unsigned long long)s.rebuilt,(unsigned long long)s.refused,
+            (unsigned long long)s.timed,(unsigned long long)(s.again-s.timed));
 }
 static void repair_stop(int i, const char *reason) {
     Repair *r = repair+i;
@@ -56,6 +57,10 @@ static void repair_clear(void) {
     for (int i=0; i<SLOTS; i++) repair_stop(i,"reset");
 }
 static uint64_t repair_clock(void) { return (uint64_t)now * 1000000; }
+static void repair_estimate(int i) {
+    double ms=connect_rtt(i);
+    kl_records(repair[i].codec,ms>0 ? (uint32_t)(ms*1000) : 0);
+}
 static int repair_path(int i, int *weak) {
     Repair *r = repair+i;
     uint64_t route = has_pair(i) ? connect_quality(i,weak) : 0;
@@ -66,6 +71,7 @@ static int repair_path(int i, int *weak) {
             // pending challenges and require a fresh send decision.
             repair_report(i,"handover");
             kl_repath(r->codec);
+            repair_estimate(i);
             r->route=route;
             if (r->ready>now) r->ready=now;
             r->ask=r->answer=r->asked=r->offered=0;
@@ -114,7 +120,7 @@ static int repair_open(int i, const uint8_t remote[16]) {
         uint16_t epoch;
         randombytes((uint8_t *)&epoch,sizeof epoch);
         kl_reset(r->codec,epoch);
-        kl_records(r->codec);
+        repair_estimate(i);
         r->wake = 0;
         r->drain = 0;
         r->report = now + PATH_LEASE_MS;

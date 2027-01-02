@@ -43,8 +43,9 @@ and the reason for releasing a queue.
 The original queue could hold only 384 outstanding records, less than a
 third of one flight at 100 Mbps and 150 ms. XL2 uses the 4096-record replay
 window with two blocks reserved. A full queue pauses reads from that
-member's local bridge until feedback or expiry. The bridge requests receive
-space for a flight. OS limits may apply. Each active coder needs about
+member's local bridge until feedback or expiry. The local bridge and
+outer data sockets request receive space for a flight so bursts do not
+crowd out route proofs. OS limits may apply. Each active coder needs about
 12.8 MiB on ARM64. The shared budget is 16 MiB for mobile packet flows and
 32 MiB elsewhere. Peers beyond the budget continue ordinary delivery.
 
@@ -67,8 +68,14 @@ loss or idle. Reports, retransmissions,
 small-packet copies and split datagrams contribute additional traffic.
 After an idle gap the new round replaces stale loss history. When a
 short startup flight (at most two initial TCP windows of ten records)
-goes silent on a lossy path, allow one early retransmission sweep after
-a quarter of the estimated round trip, then use normal timeout backoff.
+goes silent on a lossy path, allow one single-copy sweep after the
+ordinary timeout. Seed the timer with the proved path RTT on negotiation
+and handover. Reports separate timeout retransmissions from resends
+triggered by gaps. A second copy is reserved for reported loss.
+Fast checks can trigger standby copies immediately, but two ordinary
+retry intervals must pass without proof before a live path is declared
+stalled. Expiry, interface removal and measured quality remain separate
+reasons to move.
 When the route recently passed the same full size, size probing requires
 three failed large checks with successful small controls before splitting.
 An unverified size still needs only two failures.
