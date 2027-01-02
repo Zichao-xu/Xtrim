@@ -97,6 +97,48 @@ int main(void) {
     assert(repair_put(1,data,sizeof data,1));
     drain();
     assert(got==13 && repair[2].codec);
+    // The receiver is missing the first of two records at expiry.
+    // Both sender and receiver must be able to finish this block even
+    // though neither may create a new one until the next confirmation.
+    now+=10; repair_tick(2); drain();
+    now=repair[1].ready-1;
+    data[4]=13;
+    assert(repair_put(1,data,sizeof data,1));
+    struct packet delayed=q[head++];
+    data[4]=14;
+    assert(repair_put(1,data,sizeof data,1));
+    drain();
+    assert(got==13);
+    now+=2;
+    kl *inflight=repair[1].codec;
+    repair_tick(1);
+    repair_tick(2);
+    assert(inflight==repair[1].codec && repair[2].codec);
+    assert(!repair_put(1,data,sizeof data,1));
+    assert(repair_input(delayed.to,delayed.b,delayed.n) && got==15);
+    drain();
+    assert(repair[1].codec==inflight && repair[1].ready>now);
+    // Same pair, different verified route. The old path's decision is
+    // invalid, but a reply already on the wire still closes its gap.
+    now+=10; repair_tick(2); drain();
+    data[4]=15;
+    assert(repair_put(1,data,sizeof data,1));
+    delayed=q[head++];
+    data[4]=16;
+    assert(repair_put(1,data,sizeof data,1));
+    drain();
+    assert(got==15);
+    route[1]++; route[2]++;
+    loss[1]=0;
+    repair_tick(1); repair_tick(2);
+    assert(!repair_put(1,data,sizeof data,1));
+    assert(repair_input(delayed.to,delayed.b,delayed.n) && got==17);
+    assert(repair[1].codec==inflight && repair[1].ready<=now);
+    loss[1]=0;
+    now+=2*REPAIR_LEASE+1;
+    repair_tick(1); repair_tick(2);
+    assert(!repair_memory);
+    loss[1]=1;
     repair_clear();
     for (int i=1;i<SLOTS;i++) {
         if (!repair_open(i,(uint8_t[16]){1})) break;

@@ -20,7 +20,7 @@ typedef struct {
 } RepairHeader;
 typedef struct {
     uint64_t route, wake;
-    int64_t ask, answer, asked, offered, ready, idle, report;
+    int64_t ask, answer, asked, offered, ready, idle, report, drain;
     uint8_t local[16], remote[16], query[16], offer[16], candidate[16], proof[16];
     kl *codec;
 } Repair;
@@ -52,6 +52,18 @@ static int repair_path(int i, int *weak) {
     Repair *r = repair+i;
     uint64_t route = has_pair(i) ? connect_quality(i,weak) : 0;
     if (r->route != route) {
+        if (route && r->codec && r->drain>now) {
+            // Same authenticated pair, different verified leg. Keep the
+            // data tokens until the old flight drains. Invalidate both
+            // pending challenges and require a fresh send decision.
+            repair_report(i,"handover");
+            kl_repath(r->codec);
+            r->route=route;
+            if (r->ready>now) r->ready=now;
+            r->ask=r->answer=r->asked=r->offered=0;
+            memset(r->proof,0,sizeof r->proof);
+            return 1;
+        }
         repair_stop(i,"path changed");
         if (route) {
             r->route = route;
@@ -91,6 +103,7 @@ static int repair_open(int i, const uint8_t remote[16]) {
         kl_reset(r->codec,epoch);
         kl_records(r->codec);
         r->wake = 0;
+        r->drain = 0;
         r->report = now + PATH_LEASE_MS;
         memset(r->proof,0,sizeof r->proof);
         memcpy(r->remote,remote,16);
@@ -115,14 +128,19 @@ static void repair_tick(int i) {
     Repair *r=repair+i;
     int weak=0;
     if (!repair_path(i,&weak)) return;
-    if (r->codec && now >= r->ready && now >= r->offered) {
+    // Expiry stops new coding immediately. In-flight blocks can outlive
+    // the lease, but neither data nor an unanswered query may retain a
+    // decoder indefinitely. A changed path was already cleared above.
+    if (r->codec && now >= r->ready && (now >= r->ready + REPAIR_LEASE ||
+        (now >= r->drain && now >= r->offered && now >= r->asked))) {
         repair_stop(i,"lease ended");
         return;
     }
     if (weak && now < r->idle && now >= r->ask && (r->codec || repair_memory+kl_size() <= REPAIR_BUDGET)) {
         randombytes(r->query,sizeof r->query);
         r->asked=now+PATH_CHECK_MS;
-        r->ask=now+NOTICE_MS;
+        // Retry an unanswered renewal as soon as its proof window closes.
+        r->ask=now+(r->codec ? PATH_CHECK_MS : NOTICE_MS);
         repair_send(i,'Q',NULL,r->query,NULL,0);
     }
     if (r->codec && now>=r->report) {
@@ -149,6 +167,7 @@ static int repair_put(int i, const uint8_t *packet, size_t n, int demand) {
     r->idle=now+PATH_LEASE_MS;
     if (!r->codec || now>=r->ready) return 0;
     if (kl_put(r->codec,repair_clock(),packet,(uint32_t)n)) return 0;
+    r->drain=now+REPAIR_LEASE;
     repair_flush(i);
     return 1;
 }
@@ -185,6 +204,7 @@ static int repair_input(int i,const uint8_t *packet,size_t n) {
         r->asked=0;
         if (repair_open(i,h.src) && repair_send(i,'C',h.src,h.challenge,NULL,0)) {
             memcpy(r->proof,h.challenge,16);
+            r->ask=now+NOTICE_MS;
             r->ready=now+REPAIR_LEASE;
         }
     }
@@ -196,6 +216,7 @@ static int repair_input(int i,const uint8_t *packet,size_t n) {
         if (repair_open(i,h.src)) r->ready=now+REPAIR_LEASE;
     }
     if (kind=='D' && n>=KL_HDR && r->codec && !memcmp(h.src,r->remote,16)) {
+        r->drain=now+REPAIR_LEASE;
         kl_rx(r->codec,repair_clock(),packet+sizeof h,(uint32_t)n,repair_up,&i);
         repair_flush(i);
     }

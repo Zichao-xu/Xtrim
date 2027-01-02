@@ -15,9 +15,15 @@ if [ "$(git -C axis rev-parse HEAD 2>/dev/null)" != "$rev" ]; then
 fi
 # Update the two generated E061 files in cached v71 trees only if both
 # exactly match the previous patch. Never overwrite local driver edits.
-if ! applied && [ "$(git -C axis hash-object platform/kernel/klink.c platform/kernel/klink.h 2>/dev/null)" = \
-"71456a790a6941f18007be4af2580e86fd576d0c
-f5a197d9a186a73c075c99578e78835a443d4394" ]; then
+cached_coder() {
+    case "$(git -C axis hash-object platform/kernel/klink.c platform/kernel/klink.h 2>/dev/null)" in
+        "71456a790a6941f18007be4af2580e86fd576d0c
+f5a197d9a186a73c075c99578e78835a443d4394"|"a9cbdf419fd7d3e268bd3edda590c451be788c94
+cfc20c34bd8a868396d33233f2f5d258d472d6b8") return 0 ;;
+        *) return 1 ;;
+    esac
+}
+if ! applied && cached_coder; then
     files='platform/kernel/klink.[ch]'
     git -C axis apply --check -R --exclude="$files" "$patch"
     tmp=$(mktemp -d)

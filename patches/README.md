@@ -16,16 +16,20 @@ Only a proved direct UDP route with traffic can initiate repair. Two
 separate missed probe rounds within the existing 15-second path lease
 mark the route impaired. This is an empirical starting point. An isolated
 late response does not qualify. A clean lease ages out the signal.
-A new route, pair or roster releases the affected state. Streams and
-unproved paths keep their existing delivery behavior.
+A new route resets the path estimate and requires fresh confirmation.
+Queued records can finish across a change between verified routes to the
+same pair. Losing the path, replacing the pair or changing the roster
+clears the queue. Streams and unproved paths keep their existing behavior.
 
 The two peers exchange a tagged request, reply and confirmation bound to
 their current pair and random route tokens. A data frame can also carry
 the confirmation. An older peer silently ignores the request. The sender
 continues ordinary delivery until a matching reply. Requests stop when
-the impairment or demand expires. Missing renewals release the codec
-after two member notice intervals and one proof timeout. A fresh route
-must negotiate again. Diagnostic logs report negotiation, active counters
+the impairment or demand expires. A missed renewal stops new coding
+after two member notice intervals and one proof timeout. Pending records
+can finish on that same route for at most one additional lease. A renewed
+confirmation can reuse those queues. A fresh route must negotiate again.
+Diagnostic logs report negotiation, active counters
 and the reason for releasing a queue.
 
 The coder uses a 512-record working window (eight E061 blocks) and allocates

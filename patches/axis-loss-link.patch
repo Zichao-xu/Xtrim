@@ -707,10 +707,10 @@ index 05216ea..b9388e7 100644
  /* atomics on the table */
 diff --git a/platform/kernel/klink.c b/platform/kernel/klink.c
 new file mode 100644
-index 0000000..a9cbdf4
+index 0000000..e563181
 --- /dev/null
 +++ b/platform/kernel/klink.c
-@@ -0,0 +1,573 @@
+@@ -0,0 +1,582 @@
 +// SPDX-License-Identifier: MIT OR GPL-2.0
 +// Experiment E061 (D021): see klink.h.
 +#include <string.h>
@@ -874,10 +874,19 @@ index 0000000..a9cbdf4
 +    for (l->nfree = 0; l->nfree < POOL; l->nfree++) l->freed[l->nfree] = l->nfree;
 +}
 +
++// A different verified route starts with no rate or loss estimate.
++// Retain record numbers, queued ciphertext and the receive window.
++void kl_repath(kl *l) {
++    memset((uint8_t *)l + offsetof(kl, rhi), 0, offsetof(kl, repoch) - offsetof(kl, rhi));
++    l->rhi = l->hi, l->rcnt = l->cnt, l->rbytes = l->bytes, l->rrxt = l->rxt;
++    l->credit = 0, l->tnext = 0, l->tries = 0;
++    l->startup = 1, l->gain = 4, l->srtt = 100000, l->owd = 0x7fffffff;
++}
++
 +void kl_reset(kl *l, uint16_t epoch) {
 +    memset(l, 0, offsetof(kl, hb));
 +    tx_reset(l, epoch), rx_reset(l);
-+    l->startup = 1, l->gain = 4, l->srtt = 100000, l->owd = 0x7fffffff;
++    kl_repath(l);
 +}
 +
 +void kl_records(kl *l) { l->records = 1; }
@@ -1286,10 +1295,10 @@ index 0000000..a9cbdf4
 +}
 diff --git a/platform/kernel/klink.h b/platform/kernel/klink.h
 new file mode 100644
-index 0000000..cfc20c3
+index 0000000..14436ed
 --- /dev/null
 +++ b/platform/kernel/klink.h
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,61 @@
 +/* SPDX-License-Identifier: MIT OR GPL-2.0 */
 +/* Experiment E061 (D021): one peer's traffic over a lossy path, hidden from the TCP inside.
 + *  - packets go out in blocks with enough coded repairs for the loss the peer measured;
@@ -1343,6 +1352,7 @@ index 0000000..cfc20c3
 +
 +void kl_setup(void);                                    /* once: the field's tables */
 +size_t kl_size(void);
++void kl_repath(kl *l);              /* forget only the path estimator */
 +void kl_records(kl *l);             /* sealed records, never interpreted as IP */
 +void kl_reset(kl *l, uint16_t epoch);                   /* zeroed memory, or one in use */
 +int kl_ready(kl *l, uint64_t now);                      /* 1: the peer has a link, kl_put; 0: send as without one; -1: that, and kl_poll now */
