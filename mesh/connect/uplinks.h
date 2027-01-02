@@ -320,7 +320,10 @@ static Standby *best_standby(int i, int f) {
 static int send_record(int i, int f, Addr *a, WireSize *wire, double rtt, const void *data, size_t n) {
     if (n > SMALL_WIRE && n <= MAX_WIRE) {
         size_test(i,f,a,wire,n,rtt);
-        if (wire->limited) return send_halves(i,f,a,data,(unsigned)n);
+        // A successful capped probe says nothing about a larger record.
+        // Split it only after the peer has demonstrated support.
+        if (wire->limited || (n > MAX_PROBE && now < wire->small_until))
+            return send_halves(i,f,a,data,(unsigned)n);
     }
     return send_udp(f,a,data,n);
 }

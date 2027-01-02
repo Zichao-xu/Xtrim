@@ -8,8 +8,13 @@ enum {
     MAX_WIRE = 2048,          // Connect's existing maximum datagram
     SIZE_HEADER = 4 + 16 + 2, // kind, random challenge, tested UDP length
     PART_HEADER = 4 + 8 + 2,  // kind and half, record ID, complete length
-    SIZE_TAG = 32
+    SIZE_TAG = 32,
+    // The pinned AXIS HMAC API reserves one SHA3-256 rate block (136
+    // bytes) in its 2048-byte scratch space. Only the probe body goes
+    // through that API. Keep the data record limit independent.
+    MAX_PROBE = 2048 - 136 + SIZE_TAG
 };
+_Static_assert(SMALL_WIRE < MAX_PROBE && MAX_PROBE <= MAX_WIRE, "probe size range");
 _Static_assert(PART_HEADER + MAX_WIRE/2 + SIZE_TAG <= SMALL_WIRE, "two outer writes suffice");
 typedef struct {
     int64_t next, due, answer_until, small_until;
@@ -38,10 +43,12 @@ static void size_write(uint8_t *b, unsigned size) { b[0] = size >> 8; b[1] = siz
 // Require two missed large checks with successful small controls.
 // Old peers ignore both, so they always receive the original wire format.
 static void size_test(int i, int f, Addr *a, WireSize *s, size_t n, double rtt) {
+    if (n <= SMALL_WIRE || n > MAX_WIRE) return;
+    if (n > MAX_PROBE) n = MAX_PROBE;
     if (s->limited && now >= s->small_until) s->limited = 0;
     if (n > s->largest) s->largest = (unsigned)n;
     if (now < s->next || s->due) return;
-    uint8_t b[MAX_WIRE] = "XMS1";
+    uint8_t b[MAX_PROBE] = "XMS1";
     randombytes(s->challenge, sizeof s->challenge);
     memcpy(b+4, s->challenge, sizeof s->challenge);
     s->trial = s->largest;
@@ -77,7 +84,7 @@ static int size_control(int i, int f, Addr *a, WireSize *s, uint8_t *b, size_t n
     if (n < SIZE_HEADER + SIZE_TAG) return 0;
     unsigned size = size_read(b + SIZE_HEADER-2);
     if (!memcmp(b, "XMS1", 4)) {
-        if (size != n || n < SMALL_WIRE) return 1;
+        if (size != n || n < SMALL_WIRE || n > MAX_PROBE) return 1;
         if (now >= s->answer_until) { s->answer_until = now + INTERVAL; s->replies = 0; }
         if (s->replies >= 2 || !valid_tag(b+n-SIZE_TAG, i, b, n-SIZE_TAG)) return 1;
         s->replies++;

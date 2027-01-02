@@ -39,6 +39,22 @@ static void check_send(int f, Addr *a, const void *b, size_t n) { assert(send_ud
 int main(void) {
     Addr a = {0};
     WireSize tx = {0}, rx = {0};
+    // Exercise the real tag implementation across the control/data boundary.
+    for (size_t n=MAX_PROBE; n<=MAX_WIRE; n++) {
+        WireSize probe = {0}, peer = {0};
+        sent = 0;
+        size_test(1,0,&a,&probe,n,10);
+        assert(sent == 2 && lengths[0] == SMALL_WIRE && lengths[1] == MAX_PROBE);
+        assert(size_control(1,0,&a,&peer,frames[1],lengths[1]) && sent == 3);
+        assert(size_control(1,0,&a,&probe,frames[2],lengths[2]) && !probe.due);
+    }
+    sent = 0;
+    size_test(1,0,&a,&tx,0,10);
+    size_test(1,0,&a,&tx,MAX_WIRE+1,10);
+    assert(!sent && !tx.due);
+    memcpy(frames[0],"XMS1",4);
+    size_write(frames[0]+SIZE_HEADER-2,MAX_WIRE);
+    assert(size_control(1,0,&a,&rx,frames[0],MAX_WIRE) && !sent && !rx.replies);
     size_test(1,0,&a,&tx,1452,10);
     now += DEADLINE;
     assert(!size_retry(&tx) && !tx.limited); // no size support
