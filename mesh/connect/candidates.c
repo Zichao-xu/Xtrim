@@ -50,6 +50,7 @@ void offer(int i, const void *data, size_t n) {
 typedef struct {
     int fd, connecting, ready, step; // step 0: relay-signalled, otherwise private TCP
     struct in_addr initiator, listener; // only for a paired return after renumbering
+    int outside; // across the internet: no hint for the local network
     int64_t expires, last_frame;
     size_t used, off, end;
     uint8_t request[35], input[4096], output[8192];
@@ -71,6 +72,15 @@ static Direct *stream(Direct **slot, int fd) {
     return p;
 }
 #include "private_tcp.h"
+// Two dials met outside. It still has to prove the member, as on a private network.
+void candidate_met(int i, int fd, int first) {
+    if (tcp[i]) release(&tcp[i]);
+    Direct *p = stream(&tcp[i], fd);
+    if (!p) return;
+    p->connecting = p->step = p->outside = 1;
+    p->expires = now + 2 * NOTICE_MS;
+    if (first && !tcp_challenge(i, p, 1, NULL)) release(&tcp[i]);
+}
 static void prepare(int i) {
     if (tcp[i]) return;
     int fd = nonblock(socket(AF_INET, SOCK_STREAM, 0));
@@ -167,7 +177,7 @@ static int pump(int i, Direct *p) {
             if (getsockname(p->fd,&local.sa,&len) || getpeername(p->fd,&peer.sa,&len)) return 0;
             peer.local = local.v4.sin_addr;
             *port(&peer) = htons(peers[i].port);
-            candidate_stream_proved(i,&peer);
+            if (!p->outside) candidate_stream_proved(i,&peer);
             remote[i].attempt = 0;
             off = sizeof(TcpProof);
         } else {

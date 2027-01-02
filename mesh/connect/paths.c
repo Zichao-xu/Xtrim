@@ -22,7 +22,11 @@ int udp[FAMILIES] = {-1, -1};
 
 // Retain the Python preview's bounded probe cadence and authenticated path lease.
 enum { INTERVAL = RETRY_MS, LEASE = PATH_LEASE_MS, DEADLINE = PATH_CHECK_MS, BACKOFF_AFTER = 10 };
-static void check_send(int, Addr *, const void *, size_t);
+static int check_send(int, Addr *, const void *, size_t);
+static void match_tick(void);
+static void dial_tick(void);
+static void dial_reset(void);
+static void match_close(void);
 #include "path_size.h"
 typedef struct {
     uint8_t nonce[32];
@@ -36,13 +40,25 @@ typedef struct {
     int64_t expires, deadline, probe, answer_until, next_hint, pending_until;
     int64_t proved, moved_probe;
     uint64_t received, seq;
-    int mapped, outstanding, answers, misses, cursor, pending_echo, pending_map, urgent;
+    int mapped, outstanding, answers, misses, cursor, pending_echo, pending_map;
     WireSize wire;
     double rtt, loss;
 } Path;
 typedef struct {
     int known, active;
     int64_t last_demand, retry_lan;
+    uint8_t offered[OFFERED][6]; // from its own encrypted offers, newest last
+    int offers;
+    uint8_t scattered[OBSERVERS][4]; // its addresses, where every destination gets another port, newest last
+    int addresses;
+    int64_t offered_at, guess, guess_until, scattered_at, appointed;
+    int counting; // its offers are appointments
+    int windows; // of guesses since it was last reached
+    unsigned guesses, tried;
+    uint8_t tcp_address[4], tcp_offered[OBSERVERS][6]; // of a member without UDP, and for one
+    int tcp_offers;
+    int64_t tcp_offered_at;
+    uint16_t origin;
     int64_t tcp_proved;
     Addr tcp_pair; // moves with the authenticated identity on roster edits
     uint8_t boot[16];
@@ -82,11 +98,13 @@ void filter_tag(uint8_t out[32], int peer, const uint8_t token[32], int source) 
     tag(out, peer, msg, sizeof msg);
 }
 static int pinned_socket(Addr *a);
+static int matched_socket(const Addr *a);
 static int has_source(int f, const Addr *a) {
     return f ? !IN6_IS_ADDR_UNSPECIFIED(&a->local6) : a->local.s_addr != 0;
 }
 int send_udp(int f, Addr *a, const void *data, size_t len) {
     if (udp[f] < 0) return 0;
+    if (!f && a->auxiliary > 1) return sendto(matched_socket(a), data, len, 0, &a->sa, addrsize(0)) == (int)len;
     if (!f && a->link && host->primary_link) {
         int fd = pinned_socket(a);
         return fd >= 0 && sendto(fd, data, len, 0, &a->sa, addrsize(0)) == (int)len;
@@ -94,25 +112,30 @@ int send_udp(int f, Addr *a, const void *data, size_t len) {
     if (has_source(f,a)) return send_from(f,udp[f],a,data,len);
     return sendto(udp[f], data, len, 0, &a->sa, addrsize(f)) == (int)len;
 }
-static void check_send(int f, Addr *a, const void *b, size_t n) {
+static int check_send(int f, Addr *a, const void *b, size_t n) {
     if (!started) started = now;
-    if (send_udp(f, a, b, n)) {
-        packets++;
-        bytes += n;
-    }
+    if (!send_udp(f, a, b, n)) return 0;
+    packets++;
+    bytes += n;
+    return 1;
 }
-// One shared receiver can see a window from every peer before
-// the next poll. Size for a live list growing to capacity. Per-peer
-// bridges and temporary probe sockets never carry that fan-in.
+// Every member's window can wait here between two polls, and so can a burst of one member's
+// traffic. What does not fit is lost, together with the path checks behind it. A Linux system
+// limit can be smaller than this: a root service may exceed it, as the engine does.
+void receive_space(int fd) {
+    int bytes = (SLOTS - 1) * WINDOW * AXIS_HS1_LEN, current = 0;
+    socklen_t len = sizeof current;
+    if (!getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) && current >= bytes) return;
+#ifdef __linux__
+    if (!setsockopt(fd, SOL_SOCKET, SO_RCVBUFFORCE, &bytes, sizeof bytes)) return;
+#endif
+    if (setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char *)&bytes, sizeof bytes) ||
+        getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) || current < bytes)
+        fprintf(stderr, "Xtrim: UDP receive buffer below full roster budget\n");
+}
 int member_udp(int f) {
     int fd = nonblock(socket(family(f), SOCK_DGRAM, 0));
-    int bytes = (SLOTS - 1) * WINDOW * AXIS_HS1_LEN, current;
-    socklen_t len = sizeof current;
-    if (fd >= 0 && !getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) && current < bytes) {
-        if (setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char *)&bytes, sizeof bytes) ||
-            getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) || current < bytes)
-            fprintf(stderr, "Xtrim: UDP receive buffer below full roster budget\n");
-    }
+    if (fd >= 0) receive_space(fd);
     return fd;
 }
 // A relay observes the outer socket, not an address inside the tunnel.
@@ -243,6 +266,33 @@ void connect_suggest(int i, int f, const uint8_t *data, int mapped) {
          !member_v6(&a))) return;
     propose(i, f, a, !f && mapped);
 }
+// A member behind a provider's address pool offers several. Keep what is being tried.
+void connect_offered(int i, const uint8_t endpoint[6]) {
+    Link *l = &links[i];
+    int j = 0, known = l->offers && !memcmp(l->offered[l->offers-1], endpoint, 6);
+    int appointed = l->scattered_at && now < l->scattered_at + RETRY_MS &&
+        !memcmp(l->scattered[l->addresses-1], endpoint, 4);
+    if (appointed != l->counting) l->offers = 0; // of the other kind
+    l->counting = appointed;
+    while (j < l->offers && memcmp(l->offered[j], endpoint, 6)) j++;
+    if (j < l->offers) memmove(l->offered[j], l->offered[j+1], (--l->offers - j) * 6);
+    else {
+        if (l->offers == OFFERED) memmove(l->offered[0], l->offered[1], --l->offers * 6);
+        printf("%s offers %d.%d.%d.%d:%d\n", peers[i].inner, endpoint[0], endpoint[1], endpoint[2], endpoint[3],
+               endpoint[4] << 8 | endpoint[5]);
+    }
+    memcpy(l->offered[l->offers++], endpoint, 6);
+    l->offered_at = now;
+    if (appointed) {
+        if (!known) l->appointed = now, signal_hurry(i); // both brokers bring the same one
+        return;
+    }
+    Path *p = &l->paths[0];
+    for (j = 0; now < p->expires && j < l->offers - 1; j++)
+        if (!memcmp(ipbytes(&p->endpoint), l->offered[j], 4) && !memcmp(port(&p->endpoint), l->offered[j]+4, 2)) return;
+    connect_suggest(i, 0, endpoint, 0);
+}
+int connect_keeps_port(int i) { return links[i].offers > 0; }
 void connect_remember(int i, int f, const Addr *endpoint) {
     if (i < 0 || i >= npeers || i == self || f < 0 || f >= FAMILIES || !endpoint ||
         endpoint->sa.sa_family != family(f) || !valid_address(endpoint)) return;
@@ -266,11 +316,19 @@ static void try_hint(int i, int f, Path *p) {
     const Peer *peer = peers + i;
     Link *l = links+i;
     int stream = !f && l->tcp_proved && !equal(&p->last,&l->tcp_pair);
-    int slots = 1 + stream + (f ? 1 : ALTERNATES);
+    int offers = f ? 0 : l->offers, slots = 1 + stream + (f ? 1 : ALTERNATES) + offers;
     for (int j = 0; j < slots; j++) {
         int slot = p->cursor % slots;
         p->cursor = (slot + 1) % slots;
         Addr a = {0};
+        if (slot >= slots - offers) {
+            const uint8_t *e = l->offered[slot - slots + offers];
+            a.sa.sa_family = AF_INET;
+            memcpy(ipbytes(&a), e, 4);
+            memcpy(port(&a), e + 4, 2);
+            if ((now >= p->expires || !equal(&a, &p->endpoint)) && usable_v4(e) && propose(i, f, a, 0)) return;
+            continue;
+        }
         if (slot <= stream) {
             a = stream && slot == (l->tcp_proved > p->proved ? 0 : 1) ? l->tcp_pair : p->last;
             if (!a.sa.sa_family) continue;
@@ -289,6 +347,7 @@ static void try_hint(int i, int f, Path *p) {
     }
 }
 static void retry_source(int f, Path *p) {
+    if (!f && p->endpoint.auxiliary > 1) return; // reachable through that socket alone
     // A second NIC need not have a route to this peer. Keep the last
     // usable source while the other interfaces run their own checks.
     // scan_uplinks drops vanished addresses. No proof is extended here.
@@ -314,6 +373,8 @@ static void probe(int i, int f, Path *p, int moved) {
     if (moved || (now >= p->deadline && p->misses % 2)) {
         // The receiving side may have no usable hint for this NATed peer.
         // Authenticate before requesting a return-path check. No stable ID.
+        // Take turns with the plain check: up to v66 a peer whose own checks
+        // still succeed ignores this request, and only answers the other.
         tagged_probe(i, f, &p->endpoint, p->probes[0].nonce, 0);
     } else if (!links[i].known || p->misses % 2) {
         memcpy(b, "AXP3", 4);
@@ -406,7 +467,6 @@ void connect_demand(int i) {
         if (first && equal(&p->endpoint,latest)) p->misses = 0;
         if (p->expires < due + DEADLINE) p->expires = due + DEADLINE;
         if (p->probe > due) p->probe = due;
-        p->urgent = 1;
     }
     l->last_demand = now;
 }
@@ -444,6 +504,9 @@ void connect_tick(void) {
 #endif
     if (moved) {
         network_changed = 0;
+        dial_reset();
+        for (int f=0; f<FAMILIES; f++)
+            for (int k=0; k<uplink_count[f]; k++) uplinks[f][k].refused = uplinks[f][k].refusals = 0;
         interval = INTERVAL;
         connect_witness(NULL);
         stun_reset();
@@ -458,7 +521,7 @@ void connect_tick(void) {
             if (moved) refresh_paths(i);
             if (!connect_reachable(i)) {
                 if (!links[i].known || !relay.up) {
-                    printf("%s unreachable: no verified direct path or connected relay\n", peers[i].inner);
+                    printf("%s unreachable: no verified direct path or connected relay, %s\n", peers[i].inner, signal_reason(i));
                     signal_retry();
                 }
                 if (udp[0] >= 0) {
@@ -477,6 +540,8 @@ void connect_tick(void) {
     mapping_tick();
     signal_paths(moved);
     stun_tick();
+    match_tick();
+    dial_tick();
     candidate_poll();
     for (int i = 0; i < npeers; i++) {
         if (i == self) continue;
@@ -513,9 +578,10 @@ void connect_tick(void) {
             }
             // Search only on a probe tick, before sending. A reply to the
             // last probe keeps its window even when there is another hint.
-            if (!p->mapped && p->misses + 1 >= BACKOFF_AFTER && now >= p->deadline) try_hint(i, f, p);
-            probe(i, f, p, moved || p->urgent);
-            p->urgent = 0;
+            // Several offered addresses get one check window each: only one of them is ours to reach.
+            int patience = !f && links[i].offers > 1 ? DEADLINE / INTERVAL : BACKOFF_AFTER;
+            if (!p->mapped && p->misses + 1 >= patience && now >= p->deadline && p->endpoint.auxiliary < 2) try_hint(i, f, p);
+            probe(i, f, p, moved);
         }
     }
 }
@@ -645,7 +711,6 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
     p->misses = 0;
     p->proved = now;
     if (recent[i] && recent[i]->family == f) recent[i]->count = 0;
-    p->urgent = 0;
     // A late reply from the old route must not cancel proof of the new one.
     if (alt) {
         p->pending_until = 0;
@@ -773,11 +838,26 @@ static void read_socket(int f, int fd, unsigned link) {
         if (n && n <= 2048) datagram(f, &a, b, n);
     }
 }
+#include "port_match.h"
+#include "tcp_match.h"
+static void read_matched(int slot) {
+    for (int i = 0; i < 64 && matched[slot].used; i++) {
+        uint8_t b[2049];
+        Addr a = {0};
+        socklen_t size = addrsize(0);
+        ssize_t n = recvfrom(matched[slot].fd, (char *)b, sizeof b, 0, &a.sa, &size);
+        if (n < 0) break;
+        a.auxiliary = MATCHED + slot;
+        if (n && n <= 2048) datagram(0, &a, b, n);
+    }
+}
 void connect_read(int f) { read_socket(f,udp[f],0); }
 int connect_watches(struct pollfd *out) {
     int n=0;
     for (int k=0; k<uplink_count[0]; k++)
         if (uplinks[0][k].fd >= 0) out[n++] = (struct pollfd){uplinks[0][k].fd,POLLIN,0};
+    for (int k=0; k<SLOTS; k++)
+        if (matched[k].used) out[n++] = (struct pollfd){matched[k].fd,POLLIN,0};
     return n;
 }
 void connect_ready(struct pollfd *in, int count) {
@@ -786,6 +866,8 @@ void connect_ready(struct pollfd *in, int count) {
         for (int k=0; k<uplink_count[0]; k++)
             if (uplinks[0][k].fd == (int)in[j].fd)
                 read_socket(0,uplinks[0][k].fd,uplinks[0][k].source.link);
+        for (int k=0; k<SLOTS; k++)
+            if (matched[k].used && matched[k].fd == (int)in[j].fd) { read_matched(k); break; }
     }
 }
 int connect_direct(int i, const void *data, size_t n) {
@@ -904,6 +986,8 @@ void connect_open(const ConnectHost *program, const Peer *list, int count, int m
 void connect_close(void) {
     if (!host) return;
     forget_uplinks(1);
+    match_close();
+    dial_reset();
     stun_reset();
     candidate_close();
     mapping_close();

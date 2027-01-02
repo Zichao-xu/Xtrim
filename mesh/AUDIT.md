@@ -240,6 +240,79 @@ Differences from the historical checklist:
   has no alternate source IP control. `--dual` separately varies the
   destination IP and port for STUN.
 
+## What runs, and which networks meet
+
+"Implemented" above means that the native client once passed the stated test, mostly in
+containers. It does not mean that a device uses the item by default, nor that it was met in
+the field. The 47 checks are not 47 ways to punch a hole: eight are milestones and defensive
+reviews, eight observe, and four are relays.
+
+| Section | Items | By default | Field evidence |
+|---|---:|---|---|
+| A Native reachability | 4 | Yes | Public IPv4, LAN |
+| B Port mapping | 6 | No, needs `allow-mapping`. Useless behind a provider's own NAT | None |
+| C Observation | 8 | STUN and several observers. Filtering and idle lifetime need a member that helps | STUN on two carrier networks and one home line |
+| D Coordinated traversal | 5 | UDP punching, peer-reflexive sources and family racing. ICE needs `--ice-net`, TCP simultaneous open needs a relay channel | UDP punching, see below |
+| E Prediction and probability | 4 | Only the [port search](connect/port_match.h), a one-sided birthday search. Prediction stays in the lab | One phone on a cellular network to one home line, neither with a public address |
+| G Path lifecycle | 8 | Yes | Wi-Fi to cellular handoff of an earlier format |
+| H Relays | 4 | No, needs a credential or a consenting member | None |
+
+`sh mesh/tests/connect.sh --matrix` joins two members over every pair of these networks. They
+know no address of each other. The [simulator](tests/nat.h) has no loss, delay or limit on a
+provider's flows, so its times are lower bounds and its success is no field result.
+Cells show the median and slowest time until both ends held the path, the worse of two runs of
+ten. "None" ended after 60 s.
+
+| | A | B | C | D | E | F | G | H | I | J |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **A** public address | 0.6 / 0.7 s | 0.6 / 0.6 s | 0.6 / 0.8 s | 0.6 / 0.8 s | 0.6 / 0.7 s | 1.1 / 1.3 s | 1.0 / 1.1 s | 1.0 / 1.1 s | 1.0 / 1.0 s | none |
+| **B** fixed port, admits anyone |  | 0.6 / 0.6 s | 0.6 / 0.7 s | 0.6 / 0.7 s | 0.6 / 0.6 s | 1.3 / 1.3 s | 1.0 / 1.0 s | 1.0 / 1.1 s | 1.0 / 1.0 s | none |
+| **C** fixed port, admits known addresses |  |  | 0.6 / 0.7 s | 0.6 / 0.7 s | 2.1 / 2.1 s | 1.4 / 3.2 s | 1.0 / 1.1 s | 1.1 / 1.1 s | 1.0 / 1.0 s | none |
+| **D** fixed port, admits known ports |  |  |  | 0.6 / 0.6 s | 2.1 / 2.2 s | 2.1 / 15.4 s | 1.6 / 3.7 s | 4.7 / 10.8 s | 1.8 / 2.9 s | none |
+| **E** fixed port, address by destination |  |  |  |  | 1.3 / 1.4 s | 2.4 / 44.2 s | 1.6 / 5.3 s | 4.3 / 10.7 s | 1.9 / 3.1 s | none |
+| **F** next port for every destination |  |  |  |  |  | 1.1 / 1.2 s | none | none | none | none |
+| **G** random port for every destination |  |  |  |  |  |  | none | none | none | none |
+| **H** random port and address by destination |  |  |  |  |  |  |  | none | none | none |
+| **I** own counters for every destination |  |  |  |  |  |  |  |  | none | none |
+| **J** no UDP |  |  |  |  |  |  |  |  |  | none |
+
+36 of 55 pairs always met and 19 never did. v70 met in 20. Two gaps remain:
+
+- **Both ends change ports, and one cannot be predicted (G, H or I with F, G, H or I).** Each end
+  would have to guess the other's port at the same time. The log line of the member says so. F with F meets by
+  [appointment](connect/port_match.h): each end measures its counter and announces the port it is
+  about to get. Ten attempts on a real home line got the announced port every time. Two real
+  networks of this kind have not met yet.
+- **No UDP at one end (J).** The table simulates UDP alone. [Direct TCP](connect/tcp_match.h) meets
+  if the other end keeps its port: `wan.py --no-udp` passed 7 of 7 runs in 5.9 to 7.1 s on Linux,
+  where v70 fails, and a phone without UDP reached a home line in 3 of 3.
+
+### Cautious networks
+
+UPnP is not used by default, and every filtering network above already drops what was not asked
+for, so neither a router without UPnP nor an ordinary firewall changes the table. Further limits,
+twenty attempts each, on D with D, F with F, E with G, and E with I (a home line and a phone):
+
+| Limit | D, D | F, F | E, G | E, I |
+|---|---:|---:|---:|---:|
+| 600 UDP flows a member | | 19 | 15 | 20 |
+| 300 UDP flows | | 17 | 14 | 17 |
+| 100 UDP flows | | 0 | 4 | 3 |
+| Blocked after 1000 ports at one address | 20 | 20 | 19 | 20 |
+| Blocked after 200 ports | 20 | 18 | 10 | 9 |
+| Blocked after 50 ports | 20 | 8 | 0 | 3 |
+
+Silent UDP flows that close after 3 s changed nothing in ten attempts on D, D and F, F and E, G.
+F with F met in 19 of 20 when other customers took 300 ports a second, and in 13 at 1000.
+
+The limits are round numbers, not measurements of a product. Run them with `MATRIX_FLOWS`,
+`MATRIX_PORTS`, `MATRIX_IDLE`, `MATRIX_OTHERS` and `MATRIX_BROKER_MS`.
+
+Not met at all: a network that passes only ports 80 and 443. The exchange needs TCP 1883, and
+neither preset broker takes MQTT or WebSocket on 80 or 443. The same holds for a mandatory proxy.
+A network whose DNS hides the service names works once they have resolved anywhere, because
+every platform keeps the last real addresses in `last-services`.
+
 ## Project milestones
 
 Historical native checklist · **47/47 checked** · **0 open**. Track the [automatic Mesh
@@ -257,7 +330,8 @@ The [per-item audit](#per-item-status) records the evidence and remaining
 work. The [Linux arm64 VM runs](https://github.com/Zichao-xu/AXIS/blob/main/docs/HANDOFF.md) cover live signed edits
 with both data paths and 22 WAN cases. The [field checks](research/README.md#native-measurements) cover
 public IPv4, STUN, two carrier access networks and Wi-Fi to cellular handoff. Section E counts completed
-measurements. Its experiments are excluded from release binaries.
+measurements. Its experiments are excluded from release binaries, except the
+[port search](connect/port_match.h). See [what runs](#what-runs-and-which-networks-meet).
 
 - [x] [Review all 44 checklist items](AUDIT.md) against AXIS and CustHub source and record reuse opportunities and gaps.
 - [x] Repeat the [three-node baseline](lab/baseline.txt) on E047. Add C, replace its prefix and revoke it while A and B keep one TCP connection and both handshake timestamps.

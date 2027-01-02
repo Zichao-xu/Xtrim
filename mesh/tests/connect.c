@@ -15,6 +15,14 @@ _Noreturn void net_fail(const char *why) {
 #undef sendto
 #undef recvfrom
 #undef recvmsg
+#undef sendmsg
+#undef getifaddrs
+#undef freeifaddrs
+#undef if_nametoindex
+ssize_t sendmsg(int, const struct msghdr *, int);
+int getifaddrs(struct ifaddrs **);
+void freeifaddrs(struct ifaddrs *);
+unsigned if_nametoindex(const char *);
 ssize_t sendto(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
 ssize_t recvfrom(int, void *, size_t, int, struct sockaddr *, socklen_t *);
 static uint16_t ports[2];
@@ -47,6 +55,33 @@ ssize_t wire_receive(int fd, void *b, size_t n, int flags, struct sockaddr *from
         if (a->sin_addr.s_addr == htonl(INADDR_LOOPBACK) && a->sin_port == htons(ports[i]))
             a->sin_addr.s_addr = inet_addr(ends[i]);
     return r;
+}
+// A phone with two interfaces that lead nowhere besides its own route. The system refuses
+// a send through them, and with it everything else the socket sends at that moment.
+static struct ifaddrs extra[2];
+static struct sockaddr_in extra_ip[2], extra_mask;
+int wire_getifaddrs(struct ifaddrs **out) {
+    if (!refusing) return getifaddrs(out);
+    static char names[2][4] = {"xa", "xb"};
+    for (int i = 0; i < 2; i++) {
+        extra_ip[i] = (struct sockaddr_in){.sin_family = AF_INET, .sin_addr.s_addr = htonl(0x0a090001 + (i << 8))};
+        extra_mask = (struct sockaddr_in){.sin_family = AF_INET, .sin_addr.s_addr = htonl(0xffffff00)};
+        extra[i] = (struct ifaddrs){.ifa_next = i ? NULL : extra + 1, .ifa_name = names[i], .ifa_flags = IFF_UP | IFF_RUNNING,
+                                    .ifa_addr = (struct sockaddr *)(extra_ip + i), .ifa_netmask = (struct sockaddr *)&extra_mask};
+    }
+    *out = extra;
+    return 0;
+}
+void wire_freeifaddrs(struct ifaddrs *list) { if (list != extra) freeifaddrs(list); }
+unsigned wire_index(const char *name) {
+    return refusing && name[0] == 'x' ? 100 + (unsigned)name[1] : if_nametoindex(name);
+}
+ssize_t wire_sendmsg(int fd, const struct msghdr *msg, int flags) {
+    if (!refusing) return sendmsg(fd, msg, flags);
+    refused = now;
+    refusals++;
+    errno = ENETUNREACH;
+    return -1;
 }
 ssize_t wire_recvmsg(int fd, struct msghdr *msg, int flags) {
     CHECK(msg->msg_iovlen == 1, "unexpected receive buffer");

@@ -1008,6 +1008,11 @@ with socket.socket() as s:
         wire = Wire(stack)
         mesh = Managed(binary, root, inside, launch, wait)
         mesh.run("b", "create", root/"net", *((OTHER,) if dual_hint else ()), data="fixture\n")
+        if mode in ("--exit", "--exit-move", "--exit-ice"):
+            # B already has a resolver on every address, as many servers do. Xtrim leaves port 53 to it.
+            from exit_routes import resolver_tools, start_exit_dns
+            start_exit_dns(launch, "b")
+            wait(lambda: "ready" in mesh.log("dns"))
         b = mesh.tunnel("b", "connect")
         wait(lambda: "Signed peer routes ready" in mesh.log("b"))
         a = mesh.enroll("a", "b")
@@ -1034,11 +1039,8 @@ with socket.socket() as s:
             if mode == "--mobile":
                 a = replace("a", a, 0)
         if mode in ("--exit", "--exit-move", "--exit-ice"):
-            from exit_routes import resolver_tools, start_exit_dns
             os.environ.update(PATH=str(resolver_tools(root))+os.pathsep+os.environ["PATH"],
                               AXIS_TEST_DNS=str(root/"test.dns"))
-            start_exit_dns(launch, "b")
-            wait(lambda: "ready" in mesh.log("dns"))
             mesh.run("b","set-exit",pair[1],DST,data="fixture\n")
             wait(lambda: any(r["exit"] and r["ip"]==pair[1] for r in mesh.members("a")))
             stop(a)

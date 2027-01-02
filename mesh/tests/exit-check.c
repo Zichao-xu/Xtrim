@@ -7,7 +7,7 @@
 
 static int available = 2, calls, send_ok = 1;
 int exit_observers(Addr *out, int cap) {
-    assert(cap == 2);
+    assert(cap == OBSERVERS);
     for (int i = 0; i < available; i++) {
         out[i].v4.sin_family = AF_INET;
         out[i].v4.sin_port = htons(3478);
@@ -120,6 +120,16 @@ int main(void) {
     exit_check(&c, t, t, send_check);
     exit_success(&c, t+1);
     assert(c.state == INTERNET_ONLINE && !c.round);
+    // A proxy on the exit drops the first two services. The last one still answers.
+    available = OBSERVERS;
+    c = (ExitCheck){.demand=1};
+    calls = 0;
+    exit_check(&c, t, t, send_check);
+    assert(calls == OBSERVERS && c.state == INTERNET_CHECKING);
+    memcpy(reply+4, c.query[OBSERVERS-1]+4, 16);
+    assert(exit_response(&c, t, &c.targets[OBSERVERS-1], reply, sizeof reply));
+    assert(c.state == INTERNET_ONLINE);
+    available = 2;
     puts("Exit demand, retries, response matching, recovery, idle and missing path passed");
     desktop();
 }

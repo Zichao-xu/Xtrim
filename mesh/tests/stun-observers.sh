@@ -10,6 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
     cat <<'C'
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +18,7 @@ trap 'rm -rf "$tmp"' EXIT
 #define CHECK(ok, why) do { if (!(ok)) { puts(why); exit(1); } } while (0)
 typedef union { struct sockaddr sa; struct sockaddr_in v4; struct sockaddr_in6 v6; } Addr;
 static uint8_t *ipbytes(Addr *a) { return (uint8_t *)&a->v4.sin_addr; }
+enum { OBSERVERS = 4 }; // as in connect.h
 static int npeers = 6, self, sent, empty;
 static int64_t now = 1;
 static int equal(Addr *a, Addr *b) { return !memcmp(a, b, sizeof *a); }
@@ -35,9 +37,17 @@ C
     sed -n '/^int valid_address(/,/^}/p; /^int private_v4(/,/^}/p; /^int public_ipv4(/,/^}/p' ../connect/net.c
     sed -n '/^static int synthetic(/,/^}/p; /^static int preset_address(/p; /^static int select_service(/,/^}/p' ../connect/stun.c
     sed -n '/^static void add_observer/,/^}/p' ../connect/stun.c
-    echo 'static Addr discovery[4], brokers[2]; static int nservers, nbrokers;'
-    sed -n '/^static void binding_request/,/^}/p; /^void stun_tick/,/^}/p; /^static void load_observers/,/^}/p' ../connect/stun.c
-    sed -n '/^static unsigned word(/p; /^static int untranslated(/,/^}/p; /^static int private_exchange(/,/^}/p; /^static int consensus(/,/^}/p' ../connect/stun.c
+    echo 'typedef struct { char host[256]; int port, broker, preset, asking, known, doubted; Addr addr; uint8_t real[4]; } Name; static int learned;'
+    echo 'static pthread_mutex_t resolved = PTHREAD_MUTEX_INITIALIZER; static Addr answer;'
+    echo 'static int lookup(const char *h, const char *s, const struct addrinfo *i, struct addrinfo **r) {
+        static struct addrinfo one; (void)h; (void)s; (void)i; one.ai_addr = &answer.sa; *r = &one; return !answer.sa.sa_family; }'
+    echo 'static void forget(struct addrinfo *r) { (void)r; }'
+    echo '#define CONNECT_TEST_LOOKUP'
+    sed -n '/^static int resolve(/,/^}/p; /^static void \*resolver(/,/^}/p' ../connect/stun.c | sed 's/!getaddrinfo(/!lookup(/;s/(getaddrinfo(/(lookup(/;s/freeaddrinfo(/forget(/'
+    echo 'static Addr discovery[OBSERVERS], brokers[2]; static int nservers, nbrokers;'
+    sed -n '/^static unsigned word(/p' ../connect/stun.c
+    sed -n '/^static const uint8_t \*mapped_address(/,/^}/p; /^void stun_question(/,/^}/p; /^int stun_answer(/,/^}/p; /^static void binding_request/p; /^void stun_tick/,/^}/p; /^static void load_observers/,/^}/p' ../connect/stun.c
+    sed -n '/^static int untranslated(/,/^}/p; /^static int private_exchange(/,/^}/p; /^static int consensus(/,/^}/p' ../connect/stun.c
     echo 'static struct { int mapping; } config, *host = &config;'
     echo 'static struct { uint8_t endpoint[6]; } current;'
     echo 'static uint8_t external[4]; static int64_t witness_until, expires;'
@@ -79,6 +89,19 @@ static int agree(int fd, const uint32_t *ips, const int *ports, int n, uint8_t o
         for (int j = 0; j < 6; j++) observers[count].mapping[j] = v[j] ^ observers[count].request[j < 2 ? 4+j : 2+j];
     }
     return consensus(fd, out, 0);
+}
+static void test_answer(void) {
+    uint8_t q[20], out[6], r[32] = {1,1,0,12}, want[6] = {8,8,1,1,0xa5,0xb5};
+    stun_question(q);
+    memcpy(r + 4, q + 4, 16);
+    r[21] = 32, r[23] = 8, r[25] = 1;
+    for (int j = 0; j < 2; j++) r[26+j] = want[4+j] ^ q[4+j];
+    for (int j = 0; j < 4; j++) r[28+j] = want[j] ^ q[4+j];
+    CHECK(stun_answer(q, r, sizeof r, out) && !memcmp(out, want, 6), "an answer names address, then port");
+    r[19] ^= 1;
+    CHECK(!stun_answer(q, r, sizeof r, out), "an answer to another question");
+    r[19] ^= 1;
+    CHECK(!stun_answer(q, r, sizeof r - 4, out), "a truncated answer");
 }
 static void test_consensus(void) {
     enum { OWN = 0x08080101, OTHER = 0x08080202 };
@@ -122,6 +145,7 @@ static void test_consensus(void) {
 }
 int main(void) {
     test_lease();
+    test_answer();
     test_consensus();
     Addr fake = address(0xc6120000), lan = address(0x0a000001), real = address(0xc0000201), selected = {0};
     struct addrinfo last = {.ai_addr = &real.sa};
@@ -138,6 +162,28 @@ int main(void) {
     CHECK(!select_service(&middle, 1, 1, &selected), "no private answer for a preset broker");
     fake = address(0xc6140000);
     CHECK(select_service(&first, 1, 0, &selected) && equal(&selected, &fake), "outside the proxy range");
+    Name name = {.broker = 1, .preset = 1, .port = 1883, .asking = 1};
+    resolver(&name);
+    CHECK(!name.known && !name.asking, "a failed lookup can be asked again");
+    answer = address(0xc6120001);
+    resolver(&name);
+    CHECK(name.known && name.addr.v4.sin_addr.s_addr == answer.v4.sin_addr.s_addr, "a proxy's address serves until a real one is known");
+    answer = address(0xc0000202);
+    resolver(&name);
+    Addr kept = name.addr;
+    CHECK(kept.v4.sin_addr.s_addr == answer.v4.sin_addr.s_addr, "a real address replaces a proxy's");
+    answer = address(0xc6120001);
+    resolver(&name);
+    CHECK(equal(&name.addr, &kept), "the exit's proxy must not replace a real address");
+    name.doubted = 1;
+    resolver(&name);
+    CHECK(equal(&name.addr, &answer) || name.addr.v4.sin_addr.s_addr == answer.v4.sin_addr.s_addr, "a dead real address yields to the proxy's");
+    CHECK(!memcmp(name.real, ipbytes(&kept), 4), "and stays remembered");
+    name.addr = kept;
+    answer = address(0);
+    answer.sa.sa_family = 0;
+    resolver(&name);
+    CHECK(equal(&name.addr, &kept), "a failed lookup keeps the last address");
     stun_tick();
     CHECK(count == 4 && observers[3].peer, "members fill the free places");
     for (nservers = 0; nservers < 4; nservers++) discovery[nservers] = address(1 + nservers);

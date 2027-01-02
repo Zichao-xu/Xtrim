@@ -11,7 +11,7 @@ typedef struct {
     double rtt;
     WireSize wire;
 } Standby;
-typedef struct { Addr source; int fd, primary; } Local;
+typedef struct { Addr source; int fd, primary, refusals; int64_t refused; } Local;
 static Local uplinks[FAMILIES][ALTERNATES];
 static int uplink_count[FAMILIES];
 static int local_network = -1;
@@ -54,8 +54,8 @@ static int pinned_socket(Addr *a) {
     return -1;
 }
 
-static void tagged_probe(int i, int f, Addr *a, const uint8_t *nonce, int standby) {
-    uint8_t b[100], msg[100];
+static void tagged(uint8_t b[100], int i, const uint8_t *nonce, int standby) {
+    uint8_t msg[100];
     // A legacy peer ignores AXQ7. A second uplink must not displace its
     // active route as an ordinary change-of-address request would.
     memcpy(b, standby ? "AXQ7" : "AXQ6", 4);
@@ -64,7 +64,11 @@ static void tagged_probe(int i, int f, Addr *a, const uint8_t *nonce, int standb
     memcpy(msg, b, 68);
     memcpy(msg + 68, peers[i].key, 32);
     tag(b + 68, i, msg, sizeof msg);
-    check_send(f, a, b, sizeof b);
+}
+static int tagged_probe(int i, int f, Addr *a, const uint8_t *nonce, int standby) {
+    uint8_t b[100];
+    tagged(b, i, nonce, standby);
+    return check_send(f, a, b, sizeof b);
 }
 static void forget_uplinks(int closing) {
     for (int i=0; i<npeers; i++) {
@@ -87,11 +91,12 @@ static int source_matches(int f, const Addr *path, const Addr *src) {
     return f ? !memcmp(&path->local6,&src->v6.sin6_addr,16)
              : path->local.s_addr == src->v4.sin_addr.s_addr;
 }
-static int local_source(int f, const Addr *path) {
+static Local *local_uplink(int f, const Addr *path) {
     for (int j=0; j<uplink_count[f]; j++)
-        if (source_matches(f,path,&uplinks[f][j].source)) return 1;
-    return 0;
+        if (source_matches(f,path,&uplinks[f][j].source)) return &uplinks[f][j];
+    return NULL;
 }
+static int local_source(int f, const Addr *path) { return local_uplink(f,path) != NULL; }
 static int same_route(Addr *a, Addr *b) {
     return equal(a,b) && (!host->uplinks || (a->link == b->link && a->auxiliary == b->auxiliary &&
            (a->sa.sa_family == AF_INET6 ? !memcmp(&a->local6,&b->local6,16)
@@ -129,13 +134,15 @@ static int scan_uplinks(void) {
             }
             if (duplicate) continue;
             Local *u = &uplinks[f][uplink_count[f]++];
-            *u = (Local){src, -1, !f && src.link && host->primary_link && src.link == *host->primary_link};
+            *u = (Local){.source=src, .fd=-1, .primary=!f && src.link && host->primary_link && src.link == *host->primary_link};
             for (int k=0; k<count; k++) {
                 if (previous[k].source.link != src.link || !same_ip(&src,&previous[k].source)) continue;
                 matched++;
                 rebound |= u->primary != previous[k].primary;
                 // Keep the proved auxiliary port across a default-route change.
                 u->fd = previous[k].fd;
+                u->refusals = previous[k].refusals;
+                u->refused = previous[k].refused;
                 previous[k].fd = -1;
                 break;
             }
@@ -213,6 +220,9 @@ static void seed_uplinks(int i, int f, Path *p) {
 }
 static void check_standby(int i, Standby *s) {
     if (now < s->next) return;
+    int f = s->addr.sa.sa_family == AF_INET6;
+    Local *u = local_uplink(f,&s->addr);
+    if (u && now < u->refused) { s->next = u->refused; return; }
     // A lost warm check gets another chance within the proof lifetime.
     // Link-up can precede the route or the source rule. Use the ordinary
     // probe cadence through the first check window, retaining every nonce.
@@ -221,7 +231,13 @@ static void check_standby(int i, Standby *s) {
     Challenge *check = &s->checks[s->cursor++ % (DEADLINE/INTERVAL)];
     randombytes(check->nonce, sizeof check->nonce);
     check->sent = now;
-    tagged_probe(i, s->addr.sa.sa_family == AF_INET6, &s->addr, check->nonce, 1);
+    int sent = tagged_probe(i, f, &s->addr, check->nonce, 1);
+    if (!u) return;
+    // The system refused: there is no way out through this interface, for any member. On iOS a
+    // refusal also fails what this socket sends next. The search for offline members would keep
+    // refusing until the working path has lost its whole check window, so ask rarely.
+    u->refused = sent ? 0 : now + (u->refusals < DEADLINE/INTERVAL ? DEADLINE : LEASE);
+    u->refusals = sent ? 0 : u->refusals+1;
 }
 static void offered_uplink(int i, int f, Path *p, Addr *a, const uint8_t *nonce) {
     if (!f && inner_address(a)) return;

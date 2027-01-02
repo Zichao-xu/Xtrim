@@ -12,6 +12,8 @@ enum {
     ALTERNATES = 17,
     RETRY_MS = 350,        // path probes, and whatever keeps their pace
     PATH_CHECK_MS = 3 * RETRY_MS, // outstanding proof and one waiting application record
+    OBSERVERS = 4,         // public address observers in use at once
+    OFFERED = 2*OBSERVERS,           // addresses a member offered in this exchange and the one before
     WINDOW = 4,            // empirical: datagrams a peer may send the program between two polls
     NOTICE_MS = 2000,      // the program lets every peer hear from it this often
     PATH_LEASE_MS = 15000, // one path lease
@@ -58,7 +60,7 @@ void connect_network_changed(void);
 void connect_demand(int peer); // local traffic without a path; no payload is retained
 void connect_tick(void);
 void connect_read(int f);
-int connect_watches(struct pollfd *out); // caller reserves ALTERNATES entries
+int connect_watches(struct pollfd *out); // caller reserves ALTERNATES + SLOTS entries
 void connect_ready(struct pollfd *in, int count);
 int connect_local_network(void); // -1 unobserved, 0 no usable address, 1 available
 void connect_close(void);
@@ -95,10 +97,17 @@ int valid_tag(const uint8_t mac[32], int peer, const uint8_t *, size_t);
 void filter_tag(uint8_t out[32], int peer, const uint8_t token[32], int source);
 int send_udp(int f, Addr *, const void *, size_t);
 int member_udp(int f); // a socket with room for a WINDOW from every peer
+void receive_space(int fd); // the same room on a socket of the program's own
 
 // Before there is a peer: find our outer address, and swap addresses with the holder of a secret.
 void stun_add(const char *);
 void discovery_init(int wait, int presets);
+// The last real addresses of those services, for the program to keep. A network that answers for
+// them with its own, or not at all, must not leave us without any. Export returns 0 if none changed.
+typedef struct { uint8_t id[32], v4[4]; } ServiceAddress;
+enum { SERVICE_NAMES = 8 };
+int discovery_export(ServiceAddress out[SERVICE_NAMES]);
+void discovery_import(const ServiceAddress *, int count);
 int exit_observers(Addr *out, int cap); // distinct configured public observers, no new DNS
 int exit_brokers(Addr *out, int cap); // TCP confirmation via already configured services
 int invite_mapping(int fd, uint8_t endpoint[6]);

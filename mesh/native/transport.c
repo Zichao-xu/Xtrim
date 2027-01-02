@@ -369,7 +369,7 @@ void run_mesh(const Policy *p, int local, char *priv, const SigningKey *key, con
         local = local_id;
         if (options.member) connect_seed(inner_seed);
         node_tick();
-        struct pollfd pf[CHANNELS + 3 + ALTERNATES];
+        struct pollfd pf[CHANNELS + 3 + ALTERNATES + SLOTS];
         int n = 0, delay = 50;
         for (int i = 0; i < slots; i++) {
             Stream *s = streams + i;

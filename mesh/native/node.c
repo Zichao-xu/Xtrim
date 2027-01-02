@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "transport.h"
 #include "path_cache.h"
+#include "service_cache.h"
 
 // The engine's local bridge to each member. Connect holds the path.
 typedef struct {
@@ -107,7 +108,8 @@ int member_path(int i) {
     if (!connect_local_network()) return PATH_UNKNOWN;
     Link *l = links + i;
     if (!l->heard || !has_pair(i)) return PATH_UNKNOWN;
-    if (now - l->heard >= 2 * NOTICE_MS) return PATH_RECOVERING;
+    // Two intervals are one lost or late notice, while the path checks may all succeed.
+    if (now - l->heard >= 3 * NOTICE_MS) return PATH_RECOVERING;
     if (connect_reachable(i)) return PATH_DIRECT;
     return now < l->indirect_until ? l->fallback : PATH_RECOVERING;
 }
@@ -135,6 +137,7 @@ static void open_link(int i) {
     CHECK(fd >= 0 && !bind(fd, (struct sockaddr *)&dst, len) &&
               !getsockname(fd, (struct sockaddr *)&dst, &len),
           "cannot open tunnel bridge");
+    receive_space(fd); // the engine hands over whole bursts
     l->fd = fd;
     snprintf(l->hint, sizeof l->hint, "127.0.0.1:%u", ntohs(dst.sin_port));
 }
@@ -374,6 +377,8 @@ void node_tick(void) {
         l->waiting = NULL;
     }
     cache_flush(0);
+    static int64_t services_at;
+    if (now >= services_at) services_flush(), services_at = now + NOTICE_MS;
 }
 // Relay observations share the outer sockets with Connect.
 static int observation(int f, Addr *a, uint8_t *b, size_t n) {
