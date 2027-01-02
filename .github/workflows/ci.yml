@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 NERV Systems Lab
 # SPDX-License-Identifier: AGPL-3.0-only
+# Everything that runs without a Mac. packages/mac-check.sh is the other half, run on a Mac before merging and by every release.
 name: CI
 
 on:
@@ -17,12 +18,7 @@ concurrency: # a newer push to a pull request replaces its running checks; other
 
 jobs:
   xtrim: # the programs: client, Mesh and the pinned AXIS engine
-    strategy:
-      fail-fast: false
-      matrix:
-        # packages/mac.sh runs the Mac jobs of a release
-        runner: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-latest"]') }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: mlugg/setup-zig@v2
@@ -31,13 +27,8 @@ jobs:
       - run: bash cli/test-client.sh build
         if: github.event_name != 'workflow_dispatch' # a release tests the bundle it ships instead
 
-  mobile:
-    name: ${{ matrix.target }}-build
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["android"]' || '["ios", "android"]') }}
-    runs-on: ${{ matrix.target == 'ios' && 'macos-latest' || 'ubuntu-latest' }}
+  android:
+    runs-on: ubuntu-latest
     env:
       FLUTTER_SUPPRESS_ANALYTICS: 'true'
     defaults:
@@ -54,16 +45,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@v4
-        if: matrix.target == 'android'
         with:
           distribution: temurin
           java-version: '17'
       - run: echo "$GITHUB_WORKSPACE/flutter-sdk/bin" >> "$GITHUB_PATH"
         working-directory: .
-      - name: Verify Xtrim icon catalogs
-        if: matrix.target == 'ios'
-        working-directory: .
-        run: xcrun swift branding/GenerateAppIcon.swift --check
       - name: Verify the shared Flutter dashboard
         run: |
           flutter pub get --enforce-lockfile
@@ -74,27 +60,10 @@ jobs:
         run: |
           flutter pub get --offline
           dart analyze
-      - name: Build Xtrim for iPhone
-        if: matrix.target == 'ios'
-        run: |
-          clang -Wall -Werror -fobjc-arc -framework Foundation -framework NetworkExtension test/guard.m -o "$RUNNER_TEMP/guard-test"
-          "$RUNNER_TEMP/guard-test"
-          version=$(sh ../../packages/version.sh)
-          flutter build ios --release --no-codesign --no-pub --dart-define=XTRIM_RELEASE="$version"
-          sh ios/export.sh
-      - name: Verify and build Xtrim for the Mac
-        if: matrix.target == 'ios'
-        working-directory: platforms/macos
-        run: |
-          flutter pub get --enforce-lockfile
-          dart analyze
-          flutter test --no-pub
-          sh build.sh
       - name: Build Xtrim for Android
-        if: matrix.target == 'android'
         run: sh android/apks.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.target }}
-          path: platforms/ios/build/${{ matrix.target == 'ios' && 'Xtrim-Mesh-*.zip' || 'app/outputs/flutter-apk/app*-release.apk' }}
+          name: android
+          path: platforms/ios/build/app/outputs/flutter-apk/app*-release.apk
           if-no-files-found: error
