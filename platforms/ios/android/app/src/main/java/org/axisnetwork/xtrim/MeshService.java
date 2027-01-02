@@ -20,11 +20,12 @@ import static org.axisnetwork.xtrim.Guard.*;
 
 public final class MeshService extends VpnService {
     static { System.loadLibrary("axis"); }
-    private native void runMesh(String home, String invitation, String selected);
+    private native void runMesh(String home, String invitation, String selected, byte[] founder);
     private static native void stopMesh();
 
     // Only the main thread owns the lifecycle. No invitation goes into an Intent.
     private static String state = "off", ticket;
+    private static boolean create;
     private static MeshService owner;
     private static Map<String, Object> report;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -49,6 +50,7 @@ public final class MeshService extends VpnService {
         Map<String, Object> value = report == null ? new HashMap<>() : new HashMap<>(report);
         value.put("state", state);
         value.put("saved", joined(context));
+        value.put("admin", new File(context.getNoBackupFilesDir(), "admin.vault").isFile());
         value.put("selected", selected);
         value.put("trusted", names(context));
         value.put("guard", !MANUAL.equals(mode));
@@ -85,7 +87,7 @@ public final class MeshService extends VpnService {
         return null;
     }
 
-    static String connect(Context context, String invite, String selected, boolean purity) {
+    static String connect(Context context, String invite, String selected, boolean purity, boolean found) {
         if (!MANUAL.equals(mode(context))) return "automatic";
         if (!state.equals("off")) return "busy";
         if (purity && (!joined(context) || selected == null || selected.isEmpty())) return "purity";
@@ -95,6 +97,7 @@ public final class MeshService extends VpnService {
         if (selected != null)
             prefs(context).edit().putString("exit", selected).putString("mode", purity ? PURITY : MANUAL).apply();
         ticket = invite;
+        create = found;
         state = "starting";
         return null;
     }
@@ -222,13 +225,16 @@ public final class MeshService extends VpnService {
         String home = getNoBackupFilesDir().getAbsolutePath();
         String invitation = ticket;
         ticket = null;
+        boolean found = create;
+        create = false;
         new Thread(() -> {
-            try { runMesh(home, invitation, pinned.isEmpty() ? null : pinned); }
+            try { runMesh(home, invitation, pinned.isEmpty() ? null : pinned, found ? Invitation.deviceKey() : null); }
             finally { main.post(this::finished); }
         }, "AXIS").start();
     }
 
     private void finished() {
+        Invitation.withdraw();
         if (fault) clearFault();
         boolean restart = wanted && state.equals("stopping");
         worker = false;

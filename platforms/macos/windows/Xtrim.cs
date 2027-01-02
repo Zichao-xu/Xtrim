@@ -85,7 +85,9 @@ sealed class Xtrim : Form {
             web.Settings.IsZoomControlEnabled = false;
             web.NewWindowRequested += (o,a) => a.Handled = true;
             web.NavigationStarting += (o,a) => a.Cancel = !LocalPage(a.Uri);
-            web.FrameNavigationStarting += (o,a) => a.Cancel = true;
+            web.FrameNavigationStarting += (o,a) => a.Cancel =
+                a.Uri != Origin+"assets/assets/motion/register.html" &&
+                a.Uri != Origin+"assets/assets/motion/accord.html";
             web.DownloadStarting += (o,a) => a.Cancel = true;
             web.SetVirtualHostNameToFolderMapping("xtrim.invalid", Path.Combine(Root,"ui"), CoreWebView2HostResourceAccessKind.Deny);
             // Restrict fallback reads to system fonts selected here. A remote
@@ -206,6 +208,10 @@ sealed class Xtrim : Form {
                     break;
                 case "version": result=Release.Version; break;
                 case "computer": result=Environment.MachineName; break;
+                case "background":
+                    if (request[2] is string) prefs.SetValue("background",(string)request[2]);
+                    else result=(string)prefs.GetValue("background","original");
+                    break;
                 case "plain":
                     if (request[2] is bool) prefs.SetValue("plain",(bool)request[2]?1:0);
                     else result=(int)prefs.GetValue("plain",0)!=0;

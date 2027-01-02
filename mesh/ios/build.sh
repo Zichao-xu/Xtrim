@@ -18,8 +18,22 @@ compile() {
                 ../ios/tests/host.c -o "$out/flow-test" ;;
         *)
             licenses >"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/CoreLicenses.txt"
-            xcrun clang -target "$target" -isysroot "$SDKROOT" -fapplication-extension \
-                "$@" "$core"/arch/aarch64/*ios64.S -r -nostdlib -o "$out/mesh.o" ;;
+            # A common symbol would stay shared between the two copies below.
+            xcrun clang -target "$target" -isysroot "$SDKROOT" -fapplication-extension -fno-common \
+                "$@" "$core"/arch/aarch64/*ios64.S -r -nostdlib -o "$out/engine.o"
+            # One copy runs the network, the other issues invitations beside it. Everything else
+            # becomes local, so each has its own state, like the two processes on a computer.
+            copy run _flow_run _flow_stop
+            copy invite _flow_invite
+            relocate "$out/run.o" "$out/invite.o" -o "$out/mesh.o"
+            test "$(xcrun nm -gUj "$out/mesh.o" | sort | xargs)" = '_flow_invite _flow_run _flow_stop' ;;
     esac
+}
+relocate() { xcrun clang -target "$target" -isysroot "$SDKROOT" -r -nostdlib "$@"; }
+copy() {
+    name=$1
+    shift
+    for symbol in "$@"; do set -- "$@" "-Wl,-exported_symbol,$symbol"; shift; done
+    relocate "$out/engine.o" "$@" -o "$out/$name.o"
 }
 packet_flow compile "$@"

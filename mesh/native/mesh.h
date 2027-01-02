@@ -19,6 +19,7 @@ int win_absolute(const char *);
 
 #ifdef AXIS_PACKET_FLOW
 int flow_stopping(void);
+void flow_ticket(const char *);
 _Noreturn void flow_fail(void);
 #endif
 // LIMIT bounds concurrent member relay connections (transport.h).

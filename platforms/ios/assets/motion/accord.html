@@ -766,6 +766,13 @@ function draw(t) {
 }
 return {aim,draw,light:reflectedLight};
 }
+// The embedded desktop frame receives only a private drawing port.
+if (parent !== window) addEventListener('message', e => {
+  if (e.source !== parent || e.data !== 'drawing' || !e.ports[0]) return;
+  const port = e.ports[0];
+  window.reflect = values => port.postMessage(values);
+  port.onmessage = m => { if (!window.xtrim(m.data)) port.postMessage(null); };
+}, {once:true});
 </script>
 </body>
 </html>

@@ -51,6 +51,12 @@ enum Background {
 }
 
 final background = ValueNotifier(Background.original);
+Background get activeBackground =>
+    plainLook.value ? Background.original : background.value;
+ThemeMode get appearanceMode =>
+    activeBackground == Background.accord ? ThemeMode.light : ThemeMode.system;
+ThemeData currentAppearance(Brightness brightness) =>
+    appearance(brightness, plain: plainLook.value, drawing: activeBackground);
 const _host = MethodChannel('xtrim/look');
 
 Future<void> chooseBackground(Background choice) async {
@@ -61,13 +67,10 @@ Future<void> chooseBackground(Background choice) async {
 Future<void> loadLook() async {
   try {
     plainLook.value = await _host.invokeMethod<bool>('plain') ?? false;
-    if (defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.android) {
-      final name = await _host.invokeMethod<Object>('background');
-      background.value =
-          Background.values.where((b) => b.name == name).firstOrNull ??
-          Background.original;
-    }
+    final name = await _host.invokeMethod<Object>('background');
+    background.value =
+        Background.values.where((b) => b.name == name).firstOrNull ??
+        Background.original;
   } on MissingPluginException {
     // Only tests have no host.
   }

@@ -28,6 +28,13 @@ typedef struct {
     void (*status)(const char *local, const FlowMember *members, int count, uint64_t rx, uint64_t tx,
                    const char *selected, const char *version);
     const char *selected; // signed node ID, never a reusable address
+    const uint8_t *founder; // 32-byte device key: start a network here if there is none
 } PacketFlow;
 int flow_run(PacketFlow io, const char *home, const char *invitation);
 void flow_stop(void);
+// Offer one invitation to the network in home while flow_run is connected to it. Blocks until a
+// device joins (0), nobody came in time (1) or it failed (-1). offer gets the text once, and NULL
+// whenever it is asked whether the offer still stands: 0 withdraws it. key is the founder's.
+// Call it in the engine's second copy only: README.md.
+typedef int (*FlowOffer)(const char *text);
+int flow_invite(const char *home, const uint8_t key[32], int seconds, FlowOffer offer);

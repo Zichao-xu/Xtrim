@@ -10,6 +10,12 @@ user selects an authorized
 - `AxisTunnel.m` is the `NEPacketTunnelProvider`.
 - `AxisStatus.h` is the authenticated loopback status transport shared by the
   provider and the host app.
+- `flow_invite` admits a device to the network the phone started. It is the
+  administrator's side of `xtrim invite`, which on a computer is a second
+  process beside the connected one. A provider has one process, so the build
+  links the engine twice. Each copy has its own state, and the two meet only in
+  the Mesh home, as the processes do. The build fails if they share a symbol.
+  Android loads the second copy from `libinvite.so`.
 - `build.sh` fetches AXIS and compiles it with Mesh and the adapter into one
   relocatable object for Xcode, or a Linux test harness.
 
@@ -26,7 +32,7 @@ repository root.
 out=$(mktemp -d)
 clang -Wall -Wextra -Werror -fobjc-arc -framework Foundation mesh/ios/tests/status.m -o "$out/status-test"
 "$out/status-test"
-clang -Os -Werror -fobjc-arc -Imesh/ios -framework Foundation -framework NetworkExtension mesh/ios/tests/report.m -o "$out/report-test"
+clang -Os -Werror -fobjc-arc -Imesh/ios -framework Foundation -framework NetworkExtension -framework Security mesh/ios/tests/report.m -o "$out/report-test"
 "$out/report-test"
 ```
 
@@ -39,6 +45,11 @@ tc with sch_netem, run as root
 ```sh
 sh mesh/ios/tests/traffic.sh "$PWD/build/xtrim" "$out/flow-test"
 ```
+
+`invite.sh` takes the same two programs and needs no computer in the network.
+Phones start it, invite each other and a computer, withdraw and let
+invitations expire, refuse a used one and repeat a lost reply. It also
+checks that inviting does not interrupt existing traffic.
 
 TUN substitutes for the Apple packet interface. The test covers invalid
 input, admission, bidirectional traffic, restart and recovery, a gateway

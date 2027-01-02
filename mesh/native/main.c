@@ -271,7 +271,12 @@ static void up(void) {
         // A saved IP may be reassigned during a roster update. Pin the member.
         if (target >= 0) options.selected = expected_exit;
     }
+#ifdef _WIN32
+    // Resolve discovery services before restricting DNS to the tunnel.
+    discover(target >= 0);
+#else
     discover(0);
+#endif
     CHECK(!options.turn || options.ice || !strcmp(options.turn, "allow-turn"), "--turn-file requires --ice-net");
     CHECK(!options.share || !options.member, "choose one relay role");
     CHECK(options.mapping ? (options.gateway && options.lease) : (!options.gateway && !options.lease),
@@ -288,17 +293,37 @@ static void up(void) {
     axis_wipe(priv, sizeof priv);
 }
 #ifdef AXIS_PACKET_FLOW
-void flow_member(const char *invitation) {
+void flow_member(const char *invitation, const uint8_t *founder) {
     options = (Options){0};
     signer = NULL;
     sync_reset();
     signal(SIGPIPE, SIG_IGN);
     if (access("network", F_OK)) {
-        CHECK(errno == ENOENT && invitation, "invitation required");
-        discover(1);
-        accept_invitation(invitation);
+        CHECK(errno == ENOENT && (invitation || founder), "invitation required");
+        b = (Bundle){0};
+        if (invitation) {
+            discover(1);
+            accept_invitation(invitation);
+        } else {
+            host_key = founder;
+            create_network(NULL, "-");
+            host_key = NULL;
+        }
     }
     up();
+}
+// The administrator's side of admission, beside a connected engine that owns the
+// home. As on a computer, the two meet in the home alone. See mesh/ios/README.md.
+void flow_admit(const uint8_t *key, int seconds) {
+    signal(SIGPIPE, SIG_IGN);
+    host_key = key;
+    discover(1);
+    invite(seconds, 1, 0, 0);
+}
+void flow_admit_close(void) {
+    host_key = NULL;
+    signal_stop();
+    stop_listening(-1);
 }
 #else
 // Called by the xtrim client with its whole command line: xtrim mesh ...

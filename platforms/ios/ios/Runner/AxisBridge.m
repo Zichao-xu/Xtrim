@@ -124,6 +124,21 @@ static FlutterError *failure(NSString *code) {
 
 - (void)run:(FlutterMethodCall *)call result:(FlutterResult)result provider:(NSString *)identifier {
     if ([call.method isEqual:@"status"]) return [self status:result];
+    // The provider issues the invitation, so it stays valid while the app is in the background.
+    NSString *message = [call.method isEqual:@"invite"]
+        ? [NSString stringWithFormat:@"invite %d", [call.arguments intValue]]
+        : [@[@"invitation", @"withdraw"] containsObject:call.method] ? call.method : nil;
+    if (message) {
+        NETunnelProviderSession *session = (id)self.manager.connection;
+        BOOL sent = session.status == NEVPNStatusConnected &&
+            [session sendProviderMessage:[message dataUsingEncoding:NSUTF8StringEncoding] returnError:NULL
+                         responseHandler:^(NSData *data) {
+            NSDictionary *reply = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL] : nil;
+            dispatch_async(dispatch_get_main_queue(), ^{ result(reply); });
+        }];
+        if (!sent) result(failure(@"invite"));
+        return;
+    }
     NETunnelProviderManager *manager = self.manager;
     NETunnelProviderProtocol *old = (id)manager.protocolConfiguration;
     if ([call.method isEqual:@"endPurity"]) {
@@ -190,11 +205,12 @@ static FlutterError *failure(NSString *code) {
     manager.localizedDescription = @"Xtrim";
     manager.enabled = YES;
     NSString *ticket = [call.arguments isKindOfClass:NSString.class] ? call.arguments : nil;
+    BOOL create = [call.arguments isKindOfClass:NSDictionary.class] && [call.arguments[@"create"] boolValue];
     [manager saveToPreferencesWithCompletionHandler:^(NSError *error) {
         self.manager = nil;
         if (error) return result(failure(@"permission"));
         [manager loadFromPreferencesWithCompletionHandler:^(NSError *loadError) {
-            NSDictionary *options = ticket.length ? @{@"invitation":ticket} : nil;
+            NSDictionary *options = ticket.length ? @{@"invitation":ticket} : create ? @{@"create":@YES} : nil;
             NETunnelProviderSession *session = (id)manager.connection;
             if (loadError) return result(failure(@"start"));
             if (purity) {

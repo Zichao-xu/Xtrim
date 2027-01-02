@@ -3,6 +3,7 @@
 // Linux test harness. Only the NEPacketTunnelFlow boundary is substituted.
 #include "flow.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <signal.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -34,15 +35,36 @@ static void snapshot(const char *ip,const FlowMember *peers,int count,uint64_t r
 }
 static void stop(int unused) { flow_stop(); }
 static const char *choice;
+static const uint8_t key[32] = "fixture"; // what a phone keeps in its keychain
+static const uint8_t *founder;
+static volatile sig_atomic_t withdrawn;
+static void withdraw(int unused) { withdrawn = 1; }
+static int offer(const char *text) {
+    if (text) puts(text);
+    return !withdrawn;
+}
 static int run(const char *home, const char *ticket) {
     int fd=open("/dev/net/tun",O_RDWR);
     struct ifreq req={.ifr_name="flow0",.ifr_flags=IFF_TUN|IFF_NO_PI};
     if (fd<0 || ioctl(fd,TUNSETIFF,&req)) return 2;
-    return flow_run((PacketFlow){fd,settings,snapshot,choice},home,ticket);
+    return flow_run((PacketFlow){fd,settings,snapshot,choice,founder},home,ticket);
 }
 int main(int argc,char **argv) {
-    if (argc == 3) choice=argv[2]; else if (argc != 2) return 2;
     setbuf(stdout,NULL);
+    // invite HOME SECONDS... is the second copy of the engine, here a second process.
+    // Like the one in a phone, it lives on from one invitation to the next.
+    if (argc > 3 && !strcmp(argv[1],"invite")) {
+        signal(SIGUSR1,withdraw);
+        for (int i=3;i<argc;i++) {
+            withdrawn=0;
+            int rc=flow_invite(argv[2],key,atoi(argv[i]),offer);
+            printf("invitation %s\n",!rc ? "joined" : rc>0 ? "expired" : withdrawn ? "withdrawn" : "failed");
+        }
+        return 0;
+    }
+    if (argc == 3 && !strcmp(argv[2],"found")) founder=key;
+    else if (argc == 3) choice=argv[2];
+    else if (argc != 2) return 2;
     signal(SIGUSR1,stop);
     char ticket[1024]={0};
     if (fgets(ticket,sizeof ticket,stdin)) ticket[strcspn(ticket,"\r\n")]=0;

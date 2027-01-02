@@ -55,8 +55,8 @@ that closing details returns focus to the selected row.
 
 ## Connection checks
 
-1. Follow the [administrator setup](../README.md#first-connection) with the
-   matching AXIS CLI. Start with one reachable managed format 7 network.
+1. Start a network on one phone and [invite another](../README.md#first-connection),
+   or use the matching AXIS CLI as administrator.
    Decline the Android VPN prompt, retry with the invitation and approve.
    The invitation must not appear in notifications or saved VPN settings.
 2. Start the administrator node. Verify an authenticated peer and real

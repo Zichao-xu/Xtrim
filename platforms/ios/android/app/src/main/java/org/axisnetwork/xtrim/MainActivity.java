@@ -74,6 +74,17 @@ public final class MainActivity extends FlutterActivity {
                     if ("up".equals(status.get("state")) && !"".equals(status.get("selected"))) requestAlerts();
                     return;
                 }
+                switch (call.method) {
+                    case "invite":
+                        if (!"up".equals(MeshService.status(this).get("state"))) reply.error("invite", null, null);
+                        else {
+                            Invitation.start(this, (int) call.arguments);
+                            reply.success(null);
+                        }
+                        return;
+                    case "invitation": reply.success(Invitation.status()); return;
+                    case "withdraw": Invitation.withdraw(); reply.success(null); return;
+                }
                 if (pending != null) {
                     reply.error("busy", null, null);
                     return;
@@ -135,7 +146,8 @@ public final class MainActivity extends FlutterActivity {
             String invite = request.arguments instanceof String ? (String)request.arguments : null;
             finishRequest(MeshService.connect(this, invite,
                 invite == null ? request.argument("selected") : null,
-                invite == null && Boolean.TRUE.equals(request.argument("purity"))));
+                invite == null && Boolean.TRUE.equals(request.argument("purity")),
+                invite == null && Boolean.TRUE.equals(request.argument("create"))));
         }
     }
 

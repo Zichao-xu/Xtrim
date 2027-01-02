@@ -6,6 +6,7 @@
 #include "flow.h"
 #include "inner.h"
 #include "exit_metrics.h"
+#include "resolver.h"
 #include "capacity.h"
 #include "ulink.h"
 #include <setjmp.h>
@@ -20,6 +21,7 @@ static uint64_t received, reported;
 static ExitCheck internet;
 static ExitMeter score_meter;
 static int selected_member = -1;
+static uint32_t selected_dns;
 static axis_load gate;
 static atomic_int stopped, used;
 static jmp_buf failed;
@@ -32,7 +34,9 @@ static uint64_t now_ns(void) {
 }
 
 _Noreturn void flow_fail(void) { longjmp(failed, 1); }
-int flow_stopping(void) { return atomic_load(&stopped); }
+static FlowOffer offer; // set in the copy that invites
+int flow_stopping(void) { return offer ? !offer(NULL) : atomic_load(&stopped); }
+void flow_ticket(const char *text) { offer(text); }
 void flow_stop(void) { atomic_store(&stopped, 1); }
 void flow_refresh(void) { dirty = 1; }
 int flow_poll(struct pollfd *p, int delay) {
@@ -103,6 +107,7 @@ static void rebuild_allowed(void) {
     int new_exit=meter_select(&score_meter,exit_id,millis());
     if (new_exit || selected_member != exit_id) internet = (ExitCheck){0};
     selected_member = exit_id;
+    selected_dns = exit_id >= 0 ? inet_addr(network->nodes[exit_id].ip) : 0;
     // Reserve even unpaired members. A default route must never own their addresses.
     if (exit_id>=0)
         for (int i=0;i<network->count;i++) allow(i,NULL);
@@ -223,9 +228,8 @@ static int internet_request(const uint8_t *ip, size_t n) {
     if (selected_member < 0 || n < 20 || ip[0] >> 4 != 4) return 0;
     if (external(ip+16)) return 1;
     // The selected member is also the resolver. Ignore other LAN traffic.
-    uint32_t resolver=inet_addr(network->nodes[selected_member].ip);
-    return n>=28 && ip[0]==0x45 && ip[9]==IPPROTO_UDP && get16(ip+22)==53 &&
-           !memcmp(ip+16,&resolver,4);
+    return n>=28 && ip[0]==0x45 && ip[9]==IPPROTO_UDP && get16(ip+22)==resolver_ports[0] &&
+           !memcmp(ip+16,&selected_dns,4);
 }
 static const uint8_t *notice_ip;
 int flow_read_notice(struct sockaddr_in *from, void *data, size_t cap) {
@@ -390,6 +394,7 @@ int running(void) {
         if (udp[0]>=0 && n>=28 && ip[0]==0x45 && ip[9]==IPPROTO_UDP &&
             !(get16(ip+6)&0x1fff) && get16(ip+20)==HUB_PORT) continue;
         if (n>0 && n<=FLOW_MTU) {
+            if (io.selected && alternate_dns(ip,n,selected_dns)) continue;
             if (!internet.demand && !internet.round && now>=internet.next && internet_request(ip,n)) {
                 internet.demand=1;
                 internet.next=now+RETRY_MS; // give the application reply first chance
@@ -404,7 +409,7 @@ int flow_run(PacketFlow callbacks,const char *home,const char *invitation) {
     io=callbacks;
     if (!setjmp(failed)) {
         CHECK(!chdir(home) && nonblock(io.fd)>=0,"private home unavailable");
-        flow_member(invitation);
+        flow_member(invitation,io.founder);
     }
     meter_close(&score_meter,millis());
     flow_node_close();
@@ -419,7 +424,23 @@ int flow_run(PacketFlow callbacks,const char *home,const char *invitation) {
     received = reported = dirty = 0;
     internet = (ExitCheck){0};
     selected_member = -1;
+    selected_dns = 0;
     int rc = atomic_exchange(&stopped,0) ? 0 : -1;
+    atomic_store(&used,0);
+    return rc;
+}
+int flow_invite(const char *home,const uint8_t key[32],int seconds,FlowOffer callback) {
+    if (atomic_exchange(&used,1)) return -1;
+    time_t start=time(NULL);
+    volatile int rc=-1;
+    offer=callback;
+    if (!setjmp(failed)) {
+        CHECK(!chdir(home),"private home unavailable");
+        flow_admit(key,seconds);
+        rc=0;
+    } else if (time(NULL)-start>=seconds) rc=1;
+    flow_admit_close();
+    offer=NULL;
     atomic_store(&used,0);
     return rc;
 }

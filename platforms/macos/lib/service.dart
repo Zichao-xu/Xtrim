@@ -230,7 +230,22 @@ class Service extends ChangeNotifier {
 
   final String socket;
   final MethodChannel host;
-  Status? status;
+  Status? _status;
+  Status? get status => _status;
+  final _learned = <String, String>{};
+  String? _network;
+  set status(Status? value) {
+    _status = value;
+    if (value == null || value.api != 1) return;
+    if (value.network != _network) _learned.clear();
+    _network = value.network;
+    final members = {for (final d in value.devices) d.id};
+    _learned.removeWhere((id, _) => !members.contains(id));
+    for (final d in value.devices) {
+      final name = reportedName(d.member['name']);
+      if (!d.self && name != null) _learned[d.id] = name;
+    }
+  }
   bool installed = true;
   bool loaded = false;
   bool busy = false;
@@ -285,7 +300,7 @@ class Service extends ChangeNotifier {
 
   Future<String> _programs() async => await host.invokeMethod<String>('programs') ?? '';
 
-  String? nameOf(Device d) => names[d.id] ?? (d.self ? computer : null);
+  String? nameOf(Device d) => names[d.id] ?? (d.self ? computer : reportedName(d.member['name']) ?? _learned[d.id]);
 
   Future<void> rename(Device d, String name) async {
     name.isEmpty ? names.remove(d.id) : names[d.id] = name;

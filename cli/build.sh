@@ -46,5 +46,5 @@ case "$os" in
         -framework SystemConfiguration -framework CoreFoundation "$@" ;;
     linux) zig cc -target "$cpu-linux-musl" -ffunction-sections -fdata-sections -s -static -pthread -Wl,--gc-sections "$@" ;;
     windows) zig cc -target "$cpu-windows-gnu" -s -Wno-pointer-sign -Werror=implicit-function-declaration \
-        -D_WIN32_WINNT=0x0a00 "$@" -lws2_32 -liphlpapi -lbcrypt -ladvapi32 -lcrypt32 -lole32 -luuid ;;
+        -D_WIN32_WINNT=0x0a00 "$@" -lws2_32 -liphlpapi -lbcrypt -ladvapi32 -lcrypt32 -lfwpuclnt -lole32 -luuid ;;
 esac

@@ -115,9 +115,14 @@ static void roster(const Policy *p, const SigningKey *k, int json, int brief, co
         const MemberInfo *m = p->info + i;
         int self = !strcmp(c->key, key) && !memcmp(&k->auth, &c->auth, sizeof k->auth);
         int exit_ok = !strcmp(m->role, "exit");
+        const char *name=m->name;
+#ifndef AXIS_PACKET_FLOW
+        if (available && !self && valid_host((const uint8_t *)live.hosts[i],
+                strnlen(live.hosts[i],sizeof live.hosts[i]))) name=live.hosts[i];
+#endif
         if (json) {
             printf("%s{\"id\":\"%s\",\"ip\":\"%s\",\"name\":\"%s\",\"self\":%s,\"exit\":%s,\"subnet\":\"%s\",\"subnetLocal\":%s",
-                   i ? "," : "", c->key, c->ip, m->name, self ? "true" : "false", exit_ok ? "true" : "false", m->subnet,
+                   i ? "," : "", c->key, c->ip, name, self ? "true" : "false", exit_ok ? "true" : "false", m->subnet,
                    local_subnet(m->subnet) ? "true" : "false");
 #ifndef AXIS_PACKET_FLOW
             if (available && !self) {
@@ -139,8 +144,8 @@ static void roster(const Policy *p, const SigningKey *k, int json, int brief, co
 #ifndef AXIS_PACKET_FLOW
             if (available && !self) state = connection_label(live.path[i], live.local_network, 0);
 #endif
-            if (brief) printf("%-15s  %-18s  %s\n", c->ip, state, m->name);
-            else printf("%s  %s  %s  %s  %s  %s  %s\n", c->ip, self ? "self" : "peer", m->name, m->role, m->subnet, c->key, state);
+            if (brief) printf("%-15s  %-18s  %s\n", c->ip, state, name);
+            else printf("%s  %s  %s  %s  %s  %s  %s\n", c->ip, self ? "self" : "peer", name, m->role, m->subnet, c->key, state);
         }
     }
     if (json) {

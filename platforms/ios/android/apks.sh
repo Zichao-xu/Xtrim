@@ -26,7 +26,7 @@ check() {
         exit 1
     fi
     for abi do
-        for lib in flutter app axis; do
+        for lib in flutter app axis invite; do
             unzip -p "$apk" "lib/$abi/lib$lib.so" >/dev/null
         done
     done

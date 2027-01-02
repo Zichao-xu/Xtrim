@@ -192,7 +192,9 @@ void main() {
     );
     await tester.pumpWidget(const XtrimApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('加入网络'));
+    await tester.tap(find.text('开始使用'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('不是，加入网络'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '4158493600');
     await tester.tap(find.text('加入并连接'));
@@ -200,7 +202,9 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('未获 VPN 授权'), findsOneWidget);
     expect(find.textContaining('签名'), findsNothing);
-    await tester.tap(find.text('加入网络'));
+    await tester.tap(find.text('开始使用'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('不是，加入网络'));
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextField>(find.byType(TextField)).obscureText,
@@ -549,7 +553,9 @@ void main() {
     );
     await tester.pumpWidget(const XtrimApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('加入网络'));
+    await tester.tap(find.text('开始使用'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('不是，加入网络'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'bad');
     await tester.tap(find.text('加入并连接'));

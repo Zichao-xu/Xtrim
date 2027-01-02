@@ -15,7 +15,10 @@ Xtrim displays the live name and falls back to the roster when none is
 available. Hostnames are self-reported labels, never identities or exit
 permissions. Only ASCII letters, digits, dots, underscores and hyphens
 fit this display field, up to 63 bytes. Renames propagate automatically.
-The in-memory labels reset on a roster change or tunnel restart.
+The core resets its in-memory labels on a roster change or tunnel restart.
+Desktop apps prefer a local nickname, then the reported name. They remember
+the last name during temporary loss of contact while the app is open, keyed
+by network and member. A peer without a name is identified by its address.
 
 ## Exit and subnet authorization
 
@@ -162,7 +165,8 @@ TCP. Each datagram authenticates its kind, index, salt, cookie and body.
 The largest datagram payload is 1123 bytes. The recipient pulls missing
 1024-byte roster blocks with a four-block window. There is no separate
 UDP membership authority. The first valid application consumes the
-invitation. If delivery is unconfirmed, check membership before retrying.
+invitation. If delivery is unconfirmed, let the same device join again with
+a new invitation. An identity that is already a member gets the current roster.
 A delivery acknowledgement confirms receipt of the encrypted response.
 The recipient still checks the administrator, signature and member key.
 
@@ -179,6 +183,25 @@ Signed address hints disclose local interface addresses to members.
 The creator also signs additional non-private IPv4 addresses at creation.
 Hints can go stale. Only fresh authenticated answers validate paths.
 Default routes and DNS change only for a chosen exit.
+
+The mobile packet adapter restricts IPv4 TCP and UDP traffic on ports
+53 and 853 delivered to the VPN to the chosen resolver. The same port list
+drives the Windows rules. On iOS the tunnel resolver matches all domains
+and explicitly disables fallback where supported. On macOS the default
+supplemental resolver and its match order prefer the selected exit.
+Resolver preferences alone do not block application-specific DNS.
+Traffic outside the VPN, including local IPv6 where enabled, and DNS
+over HTTPS are outside the mobile packet check.
+
+On Windows the client first resolves the configured discovery hosts.
+After installing the signed member routes, a dynamic Windows Filtering
+Platform session restricts outbound TCP and UDP ports 53 and 853 to the
+selected IPv4 member on the tunnel interface. This also blocks parallel
+queries to physical adapters and IPv6 DNS servers. DNS can be unavailable
+while the exit is unreachable. The session ends with the tunnel process.
+The client does not change physical adapter DNS settings. Browser-managed
+DNS over HTTPS on port 443, ordinary IPv6 traffic and the exit's choice of
+upstream DNS providers are outside this policy.
 
 ## Automatic paths
 
@@ -339,8 +362,11 @@ export AXIS_HINT_MQTT=203.0.113.1:1883
 - The invitation socket sends STUN Binding requests. A usable observation
   adds an IPv4 UDP endpoint to an AXI8 ticket, preserving LAN, IPv6 and
   optional helper hints. AXI8 requires an updated recipient. When observed IPs differ and exactly one tuple
-  preserves the bound port, try that tuple. Other disagreements and
-  silence leave AXI6/7 intact. A single response is only a hint.
+  preserves the bound port, try that tuple. Otherwise try the tuple that a
+  strict majority reports, since proxy rules can divert a single service.
+  Other disagreements and silence leave AXI6/7 intact.
+  A preset broker without a real DNS answer may use a proxy's synthetic
+  address, STUN never does. A single response is only a hint.
   An inviter refreshes its binding every 15 seconds. An existing ticket
   cannot reflect subsequent mapping changes. Reissue it after roaming.
 - Both ends try the same local discovery port. A busy recipient can

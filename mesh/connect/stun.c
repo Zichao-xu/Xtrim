@@ -66,18 +66,24 @@ static Name names[NAMES];
 static int nnames, settled;
 static int64_t usable; // when both kinds were first known
 static pthread_mutex_t resolved = PTHREAD_MUTEX_INITIALIZER;
-// A proxy can synthesize 198.18.0.0/15 for DNS names. Those addresses
-// cannot reach a public discovery service on a physical uplink.
-static int preset_address(Addr *a) {
-    return public_ipv4(a) && (ntohl(a->v4.sin_addr.s_addr) & 0xfffe0000u) != 0xc6120000u;
+// A proxy can synthesize 198.18.0.0/15 for DNS names. STUN through one
+// would report the proxy's own mapping, which is no address of ours.
+static int synthetic(const Addr *a) {
+    return (ntohl(a->v4.sin_addr.s_addr) & 0xfffe0000u) == 0xc6120000u;
 }
-static int select_service(const struct addrinfo *res, int preset, Addr *out) {
+static int preset_address(Addr *a) { return public_ipv4(a) && !synthetic(a); }
+// A broker only passes sealed hints over TCP, so the proxy may carry it when
+// the name has no real address. Without a proxy on the way it fails to connect.
+static int select_service(const struct addrinfo *res, int preset, int broker, Addr *out) {
+    Addr proxied = {0};
     for (; res; res = res->ai_next) {
         out->v4 = *(const struct sockaddr_in *)res->ai_addr;
         if (!preset) return valid_address(out);
         if (preset_address(out)) return 1;
+        if (broker && !proxied.sa.sa_family && synthetic(out)) proxied = *out;
     }
-    return 0;
+    if (proxied.sa.sa_family) *out = proxied;
+    return proxied.sa.sa_family != 0;
 }
 static void *resolver(void *arg) {
     Name *n = arg;
@@ -86,7 +92,7 @@ static void *resolver(void *arg) {
         Addr a = {0};
         int found = !getaddrinfo(n->host, NULL, &hint, &res);
         if (found) {
-            found = select_service(res, n->preset, &a);
+            found = select_service(res, n->preset, n->broker, &a);
             freeaddrinfo(res);
             if (found) *port(&a) = htons(n->port);
         }
@@ -170,7 +176,11 @@ static int discovery_refresh(void) {
 }
 // WAIT: enrollment needs the services at once. A tunnel starts without them.
 void discovery_init(int wait, int presets) {
-    if (initialized) return;
+    if (initialized) {
+        // A phone keeps one process. Names that failed while offline may be known by now.
+        if (wait) discovery_refresh();
+        return;
+    }
     initialized = 1;
     // An environment list replaces a preset, an empty one disables it.
     const char *stun = getenv("AXIS_INVITE_STUN"), *mqtt = getenv("AXIS_HINT_MQTT");
@@ -356,11 +366,13 @@ static int consensus(int fd, uint8_t endpoint[6], int report_result) {
     // Policy routing can produce two consistent answers for different exits,
     // and a proxy on this device a second port on the same one. Only break a
     // tie on a unique port-preserving hint: across IPs, or on our own address.
+    // Otherwise a strict majority wins: rules that send one service through a
+    // proxy must not hide the endpoint every other service agrees on.
     Addr local = {0};
     socklen_t len = sizeof local;
     int bound = getsockname(fd, &local.sa, &len) ? 0 : ntohs(*port(&local));
-    int found = 0, changed = 0, split = 0, preserved = 0;
-    uint8_t preferred[6] = {0};
+    int found = 0, changed = 0, split = 0, preserved = 0, votes = 0;
+    uint8_t preferred[6] = {0}, seen[sizeof observers / sizeof *observers][6], common[6] = {0};
     for (int i = 0; i < count; i++) {
         Observer *o = observers + i;
         if (o->peer || !o->received) continue;
@@ -377,6 +389,10 @@ static int consensus(int fd, uint8_t endpoint[6], int report_result) {
             changed |= memcmp(endpoint, value, 6) != 0;
             split |= memcmp(endpoint+2, value+2, 4) != 0;
         } else memcpy(endpoint, value, 6);
+        int same = 1;
+        for (int j = 0; j < found; j++) same += !memcmp(seen[j], value, 6);
+        memcpy(seen[found], value, 6);
+        if (same > votes) { votes = same; memcpy(common, value, 6); }
         if (word(value) == (unsigned)bound) {
             if (!preserved) { memcpy(preferred, value, 6); preserved = 1; }
             else if (memcmp(preferred, value, 6)) preserved = 2;
@@ -389,6 +405,11 @@ static int consensus(int fd, uint8_t endpoint[6], int report_result) {
     if (changed && preserved == 1 && (split || untranslated(preferred + 2))) {
         memcpy(endpoint, preferred, 6);
         if (report_result) fprintf(stderr, "Multiple exits, testing port-preserving candidate\n");
+        return 1;
+    }
+    if (changed && votes * 2 > found) {
+        memcpy(endpoint, common, 6);
+        if (report_result) fprintf(stderr, "Most observers agree, testing their candidate\n");
         return 1;
     }
     if (changed || !found) memset(endpoint, 0, 6);

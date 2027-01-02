@@ -16,6 +16,8 @@ class MainFlutterWindow: NSWindow {
     center()
     isReleasedWhenClosed = false  // closing hides it; the menu bar opens it again
     RegisterGeneratedPlugins(registry: controller)
+    controller.registrar(forPlugin: "XtrimMotion").register(
+      MotionFactory(controller.engine.binaryMessenger), withId: "xtrim/background")
     (NSApp.delegate as? AppDelegate)?.attach(controller.engine.binaryMessenger)
     super.awakeFromNib()
   }

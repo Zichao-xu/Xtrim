@@ -27,6 +27,11 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
     UNUserNotificationCenter.current().delegate = self
     clearExitAlert()
     FlutterMethodChannel(name: "xtrim/look", binaryMessenger: messenger).setMethodCallHandler { call, reply in
+      if call.method == "background" {
+        if let name = call.arguments as? String { UserDefaults.standard.set(name, forKey: "background") }
+        reply(UserDefaults.standard.string(forKey: "background"))
+        return
+      }
       if let plain = call.arguments as? Bool { UserDefaults.standard.set(plain, forKey: "plainLook") }
       reply(UserDefaults.standard.bool(forKey: "plainLook"))
     }

@@ -14,6 +14,7 @@ import 'package:xtrim_ui/look.dart';
 import 'package:xtrim_ui/stage.dart';
 
 import 'controls.dart';
+import 'invite.dart';
 import 'motion.dart';
 
 Future<void> main(List<String> args) async {
@@ -29,19 +30,15 @@ class XtrimApp extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([plainLook, background]),
     builder: (context, _) {
-      final plain = plainLook.value;
-      final drawing = plain ? Background.original : background.value;
       return MaterialApp(
         title: 'Xtrim',
         debugShowCheckedModeBanner: false,
         locale: const Locale('zh', 'CN'),
         supportedLocales: const [Locale('zh', 'CN')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        themeMode: drawing == Background.accord
-            ? ThemeMode.light
-            : ThemeMode.system,
-        theme: appearance(Brightness.light, plain: plain, drawing: drawing),
-        darkTheme: appearance(Brightness.dark, plain: plain, drawing: drawing),
+        themeMode: appearanceMode,
+        theme: currentAppearance(Brightness.light),
+        darkTheme: currentAppearance(Brightness.dark),
         builder: (_, child) => NavigationControls(
           tv: tv,
           child: Stage(
@@ -117,6 +114,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   static const network = '我的网络';
   Timer? timer;
   bool polling = false, busy = false, joined = false;
+  bool admin = false; // this device started the network and invites the others
+  bool creating = false;
   String state = 'off', address = '', message = '';
   bool automatic = false, purity = false, strict = false;
   bool guardInactive = false;
@@ -241,13 +240,20 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     if (state == 'up' && selected.isNotEmpty) {
       final peer = gateway;
       if (peer == null) return '出口授权已失效，已暂停外网 IPv4 转发。';
-      return 'IPv4 和系统 DNS 经 ${peer.name}（${peer.ip}），IPv6 仍走本地。';
+      return 'IPv4 和系统 DNS 经 ${peer.name}${peer.name == peer.ip ? '' : '（${peer.ip}）'}，IPv6 仍走本地。';
+    }
+    if (state == 'up' && admin && devices.isEmpty) {
+      return '网络已建好。添加另一台设备后就能互相访问。';
     }
     if (state == 'up' && !online) return 'VPN 已启动，等待收到设备的认证数据。';
     if (online) return '仅网络成员地址通过 Xtrim。';
     if (standby) return '受信任的 Wi-Fi 下不连 VPN，离开后自动连接。';
     if (automatic) return '自动守护已开启，正在等待 VPN 连接。';
-    return joined ? '连接后就能访问你的其他设备。' : '在已连接的设备上生成邀请，再粘贴到这里。';
+    return joined
+        ? '连接后就能访问你的其他设备。'
+        : widget.tv
+        ? '在已连接的设备上生成邀请，再粘贴到这里。'
+        : '从这台设备新建网络，或加入已有的网络。';
   }
 
   String route(Device d) => switch (d.connection) {
@@ -448,7 +454,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         if (next == 'off' && running && !managed) {
           message = joined
               ? '连接已中断，请检查网络和成员资格。'
-              : '未能加入，请检查邀请是否有效、邀请方是否在线及 VPN 权限。';
+              : creating
+              ? '没能新建网络，请检查 VPN 权限后重试。'
+              : '没能加入。邀请只能用一次，且对方要停在“添加设备”页。请让对方重新生成一份再试。';
         } else if (s['reconnect'] == true) {
           message = '请断开再连接一次，启用新版状态同步。无需重新加入。';
         } else if (next == 'up' || message == '暂时无法读取 VPN 状态。') {
@@ -461,6 +469,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             (next == 'up' && s['ip'] == null ? selected : '');
         core = s['core'] as String? ?? '';
         joined = next == 'up' || s['saved'] == true;
+        admin = s['admin'] == true;
         address = s['reconnect'] == true ? '' : s['ip'] as String? ?? '';
         devices = [for (final p in (s['peers'] as List? ?? [])) readDevice(p)];
         if (!connected || !devices.any((d) => d.ip == inspected)) {
@@ -513,7 +522,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         ? p['active'] == true
         : connection == MemberConnection.connected;
     return (
-      name: memberName(p['name'] as String),
+      name: reportedName(p['name']) ?? p['ip'] as String,
       ip: p['ip'] as String,
       active: active,
       exitId: p['exitId'] as String?,
@@ -527,19 +536,14 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     );
   }
 
-  String memberName(String name) {
-    final generated = RegExp(r'^member-([0-9a-f]+)$').firstMatch(name);
-    if (generated != null) return '未命名设备';
-    return name.isEmpty ? '未命名设备' : name;
-  }
-
   Future<void> toggle() async {
     if (busy || state == 'stopping' || managed) return;
-    String? invitation;
+    Object? first;
     final stop = running;
     if (!stop && !joined) {
-      invitation = await invite();
-      if (!mounted || invitation == null || running) return;
+      first = widget.tv ? await invite() : await begin();
+      if (!mounted || first == null || running) return;
+      creating = first is! String;
     }
     generation++;
     setState(() {
@@ -552,7 +556,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       await channel.invokeMethod<void>(
         stop ? 'stop' : 'start',
         stop || choice == null
-            ? invitation
+            ? first
             : {'selected': choice.id, if (choice.purity) 'purity': true},
       );
       if (mounted) {
@@ -581,6 +585,40 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     }
   }
 
+  /// The invitation to join with, or what starts a network here. A television
+  /// cannot pass an invitation on, so it only joins.
+  Future<Object?> begin() => open<Object>(
+    (page) => Frame(
+      shot: Shot.alone,
+      bar: const Place('Xtrim', back: true),
+      lead: const Lead('这是第一台设备吗？'),
+      note: '第一台设备负责邀请其他设备，之后的设备加入它就行。首次连接时，请允许 Xtrim 添加 VPN 配置。',
+      plate: Plate(
+        '是，从这台开始',
+        autofocus: true,
+        onTap: () => Navigator.pop(page, const {'create': true}),
+      ),
+      rows: [
+        Line(
+          '不是，加入网络',
+          icon: Icons.arrow_forward_rounded,
+          onTap: () async {
+            final code = await invite();
+            if (code != null && page.mounted) Navigator.pop(page, code);
+          },
+        ),
+      ],
+    ),
+  );
+
+  Future<void> addDevice() => open<void>(
+    (page) => InvitePage(
+      channel: channel,
+      connected: connected,
+      copy: (code) => copy(code, '已复制邀请码'),
+    ),
+  );
+
   Future<String?> invite() {
     String input = '';
     String? error;
@@ -592,7 +630,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           lead: const Lead('加入网络'),
           note: widget.tv
               ? '可用手机遥控器的键盘粘贴一次性邀请。首次连接时，请允许 Xtrim 添加 VPN 配置。'
-              : '粘贴管理员生成的私密邀请。首次连接时，请允许 Xtrim 添加 VPN 配置。',
+              : '在第一台设备上点“添加设备”，把那里的邀请码粘贴到这里。首次连接时，请允许 Xtrim 添加 VPN 配置。',
           field: TextField(
             textInputAction: TextInputAction.next,
             obscureText: true,
@@ -638,35 +676,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       rows: [
         if (joined)
           Line('网络信息', icon: Icons.arrow_forward_rounded, onTap: choose),
-        const LookChoice('简洁外观'),
-        if (!page.look.plain)
-          Line(
-            '背景',
-            value: page.look.background.label,
-            icon: Icons.arrow_forward_rounded,
-            onTap: () => open<void>(
-              (context) => Frame(
-                shot: Shot.far,
-                scene: Scene.settings,
-                bar: const Place('设置', back: true),
-                lead: const Lead('背景'),
-                rows: [
-                  for (final choice in Background.values)
-                    Line(
-                      choice.label,
-                      autofocus: choice == context.look.background,
-                      icon: choice == context.look.background
-                          ? Icons.check_rounded
-                          : null,
-                      onTap: () {
-                        chooseBackground(choice);
-                        Navigator.pop(context);
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ),
+        ...appearanceRows(page, (builder) => open<void>(builder)),
         if (core.isNotEmpty)
           Line('AXIS 核心', value: core.replaceFirst('-dirty', '（本地构建）')),
         const SourceLink(),
@@ -907,7 +917,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           for (final d in options)
             Line(
               d.name,
-              text: d.ip,
+              text: d.name == d.ip ? '' : d.ip,
               mark: d.active,
               value: d.path == null && d.connection == null && d.active
                   ? ''
@@ -934,16 +944,13 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     await toggle();
   }
 
-  Future<void> copy(String ip) async {
-    await Clipboard.setData(ClipboardData(text: ip));
+  Future<void> copy(String text, [String done = '已复制地址']) async {
+    await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('已复制地址'),
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text(done), behavior: SnackBarBehavior.floating),
       );
   }
 
@@ -1060,7 +1067,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       ? '断开连接'
       : joined
       ? '连接网络'
-      : '加入网络';
+      : widget.tv
+      ? '加入网络'
+      : '开始使用';
 
   VoidCallback? get press => busy || state == 'stopping'
       ? null
@@ -1139,7 +1148,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       Line(
         d.name,
         key: ValueKey(d.ip),
-        text: d.ip,
+        text: d.name == d.ip ? '' : d.ip,
         mark: d.active,
         chosen: split && inspected == d.ip,
         value: memberValue(d),
@@ -1147,6 +1156,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             ? () => setState(() => inspected = d.ip)
             : () => details(d),
       ),
+    if (admin && !widget.tv)
+      Line('添加设备', icon: Icons.add_rounded, onTap: addDevice)
+    else if (!admin)
+      const Line('添加设备', text: '由创建网络的那台设备邀请。', on: false),
   ];
 
   Widget home({required bool split}) {
