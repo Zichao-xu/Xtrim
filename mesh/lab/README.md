@@ -204,7 +204,9 @@ done
 ```
 
 The first two cases change the middle link while keeping the endpoints
-at 1500, including a VXLAN with 50 bytes of extra overhead. Check the
+at 1500, including a VXLAN with 50 bytes of extra overhead. The nested
+case uses nftables to carry only VXLAN on the underlay. Test DF at the
+actual tunnel MTU, then repeat with a legacy 1420-byte sender. Check the
 warm-up separately from steady-state DF ping and UDP. A TCP connection
 must echo 16 blocks of 64 KiB, verified byte for byte. Traffic counters
 include both directions and protocol overhead on the test interface.

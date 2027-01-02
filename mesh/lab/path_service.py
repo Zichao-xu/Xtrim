@@ -223,6 +223,13 @@ def recovery(pair, active):
                 assert max(delays["mesh_udp"],delays["mesh_new_tcp"]) < 2, delays
 
 
+def df_payload(node):
+    # IPv4 and ICMP headers. A larger DF packet never reaches the tunnel.
+    mtu = json.loads(cmd("ip", "-n", node, "-j", "link", "show", "dev", "axis0"))[0]["mtu"]
+    assert 1280 <= mtu <= NORMAL, mtu
+    return mtu - 28
+
+
 def size_test(inside, mesh, pair, encapsulation):
     def pings(dst, size, count):
         result = sp.run(inside("a", "ping", "-n", "-q", "-M", "do", "-s", str(size),
@@ -232,6 +239,9 @@ def size_test(inside, mesh, pair, encapsulation):
         assert line.startswith(f"{count} packets transmitted"), (result.stdout, result.stderr)
         return int(line.split(",")[1].split()[0])
 
+    payload = df_payload("a")
+    sizes = sorted({size for size in SIZES if size < payload} | {payload})
+    assert payload+28+32+28 > NARROW, "full data must reach the narrow bridge"
     ok = True
     for phase, limit in (("normal", NORMAL), ("narrow", NARROW), ("restored", NORMAL)):
         cmd("ip", "link", "set", "b0", "mtu", str(limit + encapsulation))
@@ -242,13 +252,13 @@ def size_test(inside, mesh, pair, encapsulation):
         start = clock()
         # Allow a few seconds for the first large probe to expose the change.
         while clock()-start < 6:
-            if pings(pair[1], SIZES[-1], 1) and (limit == NARROW or
+            if pings(pair[1], payload, 1) and (limit == NARROW or
                     len(mesh.log("frames").splitlines()) > previous):
                 break
             time.sleep(.1)
         warmup = clock()-start
         control = pings(RAW[1], SIZES[-1], 3)
-        hits = {size: pings(pair[1], size, 3) for size in SIZES}
+        hits = {size: pings(pair[1], size, 3) for size in sizes}
         result = json.loads(cmd(*inside("a", sys.executable, "-B", SCRIPT, "bulk", *pair)))
         frames = list(map(int, mesh.log("frames").splitlines()[previous:]))
         emit(phase=phase, bridge_mtu=limit + encapsulation, encapsulation=encapsulation,
@@ -258,7 +268,7 @@ def size_test(inside, mesh, pair, encapsulation):
         # Linux bridge ports may admit a few extra bytes for a VLAN tag.
         # Verify the full record independently from the threshold samples.
         ok &= control == (0 if limit == NARROW else 3)
-        ok &= (max(frames, default=0) >= SIZES[-1]+28+32+28) == (limit == NORMAL)
+        ok &= (max(frames, default=0) >= payload+28+32+28) == (limit == NORMAL)
         ok &= all(v == 3 for v in hits.values()) and result.get("tcp_bytes") == 1 << 20
         ok &= result["udp_64"] == result["udp_1392"] == 3
     assert ok, "see the three MTU records above"
@@ -309,7 +319,7 @@ def relay_mtu(mesh, inside, launch, wait, stop, pair, a, b):
 
     def ping():
         return sp.run(inside("a", "ping", "-n", "-c1", "-W1", "-M", "do",
-                             "-s", "1392", pair[1]), stdout=sp.DEVNULL,
+                             "-s", str(df_payload("a")), pair[1]), stdout=sp.DEVNULL,
                       stderr=sp.DEVNULL, timeout=3).returncode == 0
 
     cases = os.environ.get("XTRIM_RELAY_EDGES", "ah,ha,bh,hb,ah+ha,bh+hb").split(",")
@@ -413,6 +423,16 @@ def run(binary, mode):
                 local, peer = underlay if n == "a" else reversed(underlay)
                 cmd("ip", "-n", n, "link", "set", dev, "up")
                 cmd("ip", "-n", n, "addr", "add", local+"/24", "dev", dev)
+                # Keep the VXLAN transport private to VXLAN. Otherwise
+                # alternate-path discovery can send Mesh directly on
+                # the underlay, leaving the measured interface idle.
+                cmd(*inside(n, "nft", "add", "table", "ip", "vxlan_lab"))
+                cmd(*inside(n, "nft", "add", "chain", "ip", "vxlan_lab", "out",
+                            "{ type filter hook output priority filter; policy accept; }"))
+                cmd(*inside(n, "nft", "add", "rule", "ip", "vxlan_lab", "out",
+                            "oifname", dev, "udp", "dport", "4789", "accept"))
+                cmd(*inside(n, "nft", "add", "rule", "ip", "vxlan_lab", "out",
+                            "oifname", dev, "drop"))
                 cmd("ip", "-n", n, "link", "add", "field0", "mtu", str(NORMAL),
                     "type", "vxlan", "id", "49", "local", local, "remote", peer,
                     "dstport", "4789", "dev", dev)
@@ -437,6 +457,13 @@ def run(binary, mode):
             launch("b", "frames.log", sys.executable, "-B", SCRIPT, "observe")
             wait(lambda: "ready" in mesh.log("frames"))
             size_test(inside, mesh, pair, overhead)
+            # Retain the original full set of DF probes, including 1392,
+            # with the interface size used before XL2. Only the sending
+            # fixture changes. The receiving endpoint keeps its default.
+            if df_payload("a") < SIZES[-1]:
+                cmd("ip", "-n", "a", "link", "set", "axis0", "mtu", str(SIZES[-1]+28))
+                assert df_payload("a") == SIZES[-1]
+                size_test(inside, mesh, pair, overhead)
         else:
             sp.run(inside("a", sys.executable, "-B", SCRIPT, "recover", *pair, mode),
                    check=True, timeout=OUTAGE+2*WINDOW+10)
