@@ -5,6 +5,10 @@
 #define CONTROL_LOCK "control.lock"
 #define HOME "."
 #define SERVICE "startup.plist"
+#define KERNEL_CONTROL "com.apple.net.utun_control" // always there
+#include <unistd.h>
+static int record_group(gid_t);
+#define setgid record_group
 #endif
 #define main axis_entry
 #include "main.c"
@@ -27,12 +31,14 @@ static int reply_ok(const char *s) {
     return ok;
 }
 #ifdef __APPLE__
+static gid_t identity;
+static int record_group(gid_t group) { identity = group; return 0; }
+// Never start a network in this test. Only a live session may have left its group by now.
 int mesh_control(char *program, const MeshHost *host, const char *network, const char *choice) {
     (void)program;
-    (void)host;
     (void)network;
     (void)choice;
-    abort(); // Never start a network in this test.
+    return identity != (host ? SESSION_GROUP : 0);
 }
 static void test_requests(void) {
     char upper[] = KEY, zero[] = KEY;
@@ -78,6 +84,25 @@ static void test_reservations(void) {
         }
         wait_ok(holder);
         assert(session_active() == 0);
+    }
+    assert(!unlink(CONTROL_LOCK));
+}
+
+static void test_identity(void) {
+    if (loaded("system/xtrim")) return; // its owner refuses a session
+    for (int i = 0; i < 2; i++) {
+        int pair[2];
+        assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, pair));
+        pid_t session = fork();
+        if (!session) {
+            assert(dup2(pair[1], 0) == 0 && !close(pair[0]) && !close(pair[1]));
+            _exit(managed(args(self, i ? "session" : "select", KEY, "off")));
+        }
+        assert(!close(pair[1]));
+        char reply[32] = "";
+        assert(read(pair[0], reply, sizeof reply - 1) > 0 && eq(reply, "exit 0\n"));
+        wait_ok(session);
+        assert(!close(pair[0]));
     }
     assert(!unlink(CONTROL_LOCK));
 }
@@ -132,6 +157,7 @@ int main(void) {
     assert(cwd >= 0 && mkdtemp(dir) && !chdir(dir));
     test_requests();
     test_reservations();
+    test_identity();
     test_startup();
     test_state_reply();
     assert(!fchdir(cwd) && !close(cwd) && !rmdir(dir));

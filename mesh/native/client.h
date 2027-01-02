@@ -8,7 +8,6 @@ int mesh_main(int argc, char **argv);
 #ifdef __APPLE__
 typedef struct {
     int fd;
-    int (*prepare_kernel)(void);
     int (*ready)(int, const char *);
 } MeshHost;
 // A null host only saves the signed choice. A live host lasts until exit.
