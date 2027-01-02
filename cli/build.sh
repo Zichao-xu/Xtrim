@@ -44,7 +44,9 @@ set -- "$@" exit_dns.c "-DVERSION=\"$version\"" "-DAXIS_VERSION=\"$(git -C ../..
 case "$os" in
     darwin) cc -arch "$cpu" -mmacosx-version-min=14.0 -Wno-unused-function -Wl,-dead_strip \
         -framework SystemConfiguration -framework CoreFoundation "$@" ;;
-    linux) zig cc -target "$cpu-linux-musl" -ffunction-sections -fdata-sections -s -static -pthread -Wl,--gc-sections "$@" ;;
+    # C never unwinds here. Without the tables the package is 16 kB smaller.
+    linux) zig cc -target "$cpu-linux-musl" -fno-unwind-tables -fno-asynchronous-unwind-tables \
+        -ffunction-sections -fdata-sections -s -static -pthread -Wl,--gc-sections "$@" ;;
     windows) zig cc -target "$cpu-windows-gnu" -s -Wno-pointer-sign -Werror=implicit-function-declaration \
         -D_WIN32_WINNT=0x0a00 "$@" -lws2_32 -liphlpapi -lbcrypt -ladvapi32 -lcrypt32 -lfwpuclnt -lole32 -luuid ;;
 esac
