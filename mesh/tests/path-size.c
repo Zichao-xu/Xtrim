@@ -38,7 +38,35 @@ static void check_send(int f, Addr *a, const void *b, size_t n) { assert(send_ud
 
 int main(void) {
     Addr a = {0};
+    WireSize quality = {0};
+    size_loss(&quality);
+    size_loss(&quality); // the same clock tick is still one observation
+    assert(!quality.impaired);
+    now += INTERVAL;
+    size_loss(&quality);
+    assert(quality.impaired == now + LEASE);
+    now += LEASE;
+    assert(now >= quality.impaired);
+    quality.route = 1;
+    size_clear(1,0,&quality);
+    assert(!quality.route && !quality.missed && !quality.impaired);
     WireSize tx = {0}, rx = {0};
+    // Exercise the real tag implementation across the control/data boundary.
+    for (size_t n=MAX_PROBE; n<=MAX_WIRE; n++) {
+        WireSize probe = {0}, peer = {0};
+        sent = 0;
+        size_test(1,0,&a,&probe,n,10);
+        assert(sent == 2 && lengths[0] == SMALL_WIRE && lengths[1] == MAX_PROBE);
+        assert(size_control(1,0,&a,&peer,frames[1],lengths[1]) && sent == 3);
+        assert(size_control(1,0,&a,&probe,frames[2],lengths[2]) && !probe.due);
+    }
+    sent = 0;
+    size_test(1,0,&a,&tx,0,10);
+    size_test(1,0,&a,&tx,MAX_WIRE+1,10);
+    assert(!sent && !tx.due);
+    memcpy(frames[0],"XMS1",4);
+    size_write(frames[0]+SIZE_HEADER-2,MAX_WIRE);
+    assert(size_control(1,0,&a,&rx,frames[0],MAX_WIRE) && !sent && !rx.replies);
     size_test(1,0,&a,&tx,1452,10);
     now += DEADLINE;
     assert(!size_retry(&tx) && !tx.limited); // no size support
@@ -86,6 +114,18 @@ int main(void) {
     assert(size_control(1,0,&a,&rx,frames[1],lengths[1]));
     assert(size_control(1,0,&a,&tx,frames[2],lengths[2]));
     assert(!tx.limited && !tx.due);
+    // Once the full size has actually passed on this route, two lost
+    // replies are insufficient. A persistent size change still works.
+    now += NOTICE_MS;
+    for (int j=1;j<=DEADLINE/INTERVAL;j++) {
+        sent=0;
+        size_test(1,0,&a,&tx,1452,10);
+        assert(sent==2 && size_control(1,0,&a,&rx,frames[0],lengths[0]));
+        assert(size_control(1,0,&a,&tx,frames[2],lengths[2]));
+        now+=INTERVAL;
+        assert(size_retry(&tx)==(j<DEADLINE/INTERVAL));
+        assert(tx.limited==(j==DEADLINE/INTERVAL));
+    }
     size_clear(1,0,&tx);
     assert(!halves[1][0]);
     puts("UDP sizing, legacy peer, interleaved records, duplicate, integrity, expiry and restoration passed");

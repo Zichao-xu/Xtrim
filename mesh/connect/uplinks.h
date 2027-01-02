@@ -49,6 +49,7 @@ static int pinned_socket(Addr *a) {
             socket_close(fd);
             return -1;
         }
+        data_space(fd);
         return u->fd = fd;
     }
     return -1;
@@ -296,6 +297,12 @@ static int overdue(const Path *p, int checks) {
     int64_t age = now - p->probes[p->outstanding-checks].sent;
     return age >= ACTIVE_INTERVAL && age > 2*p->rtt;
 }
+// Fast checks enable early copies, not a shorter failover window.
+// Keep two ordinary intervals of silence before displacing a live
+// path. This leaves the last interval for failover before proof expiry.
+static int stalled(const Path *p) {
+    return overdue(p,2) && now-p->proved >= 2*INTERVAL;
+}
 static Standby *best_standby(int i, int f) {
     Standby *best = NULL;
     const Path *p = &links[i].paths[f];
@@ -318,9 +325,16 @@ static Standby *best_standby(int i, int f) {
     return best;
 }
 static int send_record(int i, int f, Addr *a, WireSize *wire, double rtt, const void *data, size_t n) {
+    // A negotiated repair envelope can exceed the ordinary UDP payload.
+    // Both peers already support our two-part transport in this mode.
+    if (n > 1500 - 40 - 8 && n <= MAX_WIRE && !memcmp(data,"XL2D",4))
+        return send_halves(i,f,a,data,(unsigned)n);
     if (n > SMALL_WIRE && n <= MAX_WIRE) {
         size_test(i,f,a,wire,n,rtt);
-        if (wire->limited) return send_halves(i,f,a,data,(unsigned)n);
+        // A successful capped probe says nothing about a larger record.
+        // Split it only after the peer has demonstrated support.
+        if (wire->limited || (n > MAX_PROBE && now < wire->small_until))
+            return send_halves(i,f,a,data,(unsigned)n);
     }
     return send_udp(f,a,data,n);
 }
@@ -381,7 +395,12 @@ static void choose_uplink(int i, int f, Path *p) {
         carry_recent(i,f,s);
     }
     int live = now < p->deadline && now < p->expires;
-    if (live && !overdue(p,2) && p->rtt < s->rtt + INTERVAL) return;
+    // A warm standby may carry an extra copy immediately. Its sparse
+    // checks must not displace a more recently proved live endpoint.
+    if (live && (s->proved <= p->proved || (!stalled(p) && p->rtt < s->rtt + INTERVAL))) return;
+    printf("%s IPv%d uplink decision: %s, proof age %lld ms, RTT %.1f to %.1f ms\n",
+           peers[i].inner, f ? 6 : 4, !live ? "expired" : stalled(p) ? "stalled" : "latency",
+           (long long)(now-p->proved), p->rtt, s->rtt);
     carry_recent(i,f,s);
     Standby old = {.addr=p->endpoint, .used=now, .next=now+INTERVAL, .wire=p->wire};
     // A standby may still be usable even though its last reply predates
@@ -443,7 +462,9 @@ static int uplink_input(int f, Addr *a, uint8_t *b, size_t n) {
                 answer(i,f,links[i].paths+f,&s->addr,b+4);
                 return 1;
             }
-            if ((b[0]>=1 && b[0]<=6) || !memcmp(b,"AXK7",4)) {
+            // The other direction may already have switched. Let Mesh
+            // verify its repair frames on this proved tuple as on primary.
+            if ((b[0]>=1 && b[0]<=6) || !memcmp(b,"AXK7",4) || !memcmp(b,"XL2",3)) {
                 host->receive(i,b,n);
                 return 1;
             }

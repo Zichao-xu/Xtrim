@@ -5,7 +5,8 @@
 #include <stddef.h>
 #include <string.h>
 
-enum { FLOW_MTU = 1500 - 40 - 8 - 32 }; // IPv6 + UDP + AXIS overhead
+#include "../native/packet_size.h"
+enum { FLOW_MTU = MESH_IP_MAX };
 enum { FLOW_BURST = 64 }; // Match the Mesh bridge.
 // Another member as the platform sees it. active: 0 inactive, -1 authenticated, positive direct
 // RTT in ms. exit: its node ID if it may be chosen. subnet: its signed network or NULL, local

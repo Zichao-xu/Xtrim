@@ -8,6 +8,9 @@
 #include <axis/rtnl.h>
 #endif
 #include <signal.h>
+#if defined(__APPLE__) && !defined(AXIS_PACKET_FLOW)
+#include <sys/ioctl.h>
+#endif
 #include <time.h>
 #ifdef AXIS_PACKET_FLOW
 #include "uplink.h"
@@ -211,7 +214,7 @@ static void launch(const Card *self, const char *priv) {
         if (dup2(fds[0], STDIN_FILENO) < 0)
             _exit(1);
         close(fds[0]);
-        if (!access("link", F_OK)) setenv("AXIS_LINK", "1", 1); // loss repair for this home (patches/README.md)
+        unsetenv("AXIS_LINK"); // Managed repair belongs to Mesh on every driver.
         execl(executable, "xtrim", "axis", "-f", "-", (char *)0);
         _exit(127);
     }
@@ -227,6 +230,17 @@ static void launch(const Card *self, const char *priv) {
 
     CHECK(found, "cannot start matching managed AXIS tunnel");
     CHECK(mesh_control_fd < 0 || !strncmp(device, "axis", 4), "the kernel data path is unavailable");
+#ifdef __linux__
+    CHECK(!rt_link_set(RTM_NEWLINK, if_nametoindex(device), MESH_MTU), "set mesh MTU");
+#elif defined(__APPLE__)
+    int control = socket(AF_INET, SOCK_DGRAM, 0);
+    struct ifreq req = {0};
+    snprintf(req.ifr_name,sizeof req.ifr_name,"%s",device);
+    req.ifr_mtu = MESH_MTU;
+    int set = control >= 0 && !ioctl(control,SIOCSIFMTU,&req);
+    if (control >= 0) close(control);
+    CHECK(set, "set mesh MTU");
+#endif
     printf("Started %s at %s/32\n", device, self->ip);
 }
 static int network_change(const char *operation, const char *cidr, int local) {

@@ -144,6 +144,14 @@ static void launch(const Card *self, const char *priv) {
     NET_IFINDEX index;
     CHECK(found && find_adapter(self->ip) && !ConvertInterfaceLuidToIndex(&adapter, &index), "cannot start AXIS, run as administrator");
     wait_address(self->ip);
+    MIB_IPINTERFACE_ROW row;
+    InitializeIpInterfaceEntry(&row);
+    row.Family = AF_INET;
+    row.InterfaceLuid = adapter;
+    CHECK(!GetIpInterfaceEntry(&row), "read mesh interface");
+    row.NlMtu = MESH_MTU;
+    row.SitePrefixLength = 0;
+    CHECK(!SetIpInterfaceEntry(&row), "set mesh MTU");
     snprintf(device, sizeof device, "%lu", index);
     printf("Started %s at %s/32\n", device, self->ip);
 }

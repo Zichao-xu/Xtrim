@@ -43,6 +43,7 @@ typedef struct {
     enum { PRIVATE_TCP_OFF, PRIVATE_TCP_DIAL, PRIVATE_TCP_LISTEN } private_tcp;
     void (*verified)(int peer, int f, const Addr *endpoint); // changed after a fresh path proof
     int uplinks; // host permits an outer UDP path on more than one interface
+    int receive_bytes; // host's maximum flight for an outer data socket
     const unsigned *primary_link; // externally pinned primary, if any
     int (*pin_link)(int fd, unsigned link); // protect an extra outer socket
     void (*paired_offer)(int peer, const void *, size_t); // authenticated tunnel only
@@ -66,6 +67,8 @@ int connect_local_network(void); // -1 unobserved, 0 no usable address, 1 availa
 void connect_close(void);
 
 int connect_direct(int peer, const void *, size_t); // 1: sent, 0: no direct path, -1: dropped
+// A verified, active UDP leg. The generation changes when its proof or interface changes.
+uint64_t connect_quality(int peer, int *weak);
 double connect_rtt(int peer); // measured UDP path in ms, or -1
 int connect_alternate_ready(int peer); // a direct stream or verified host ICE path
 static inline int connect_reachable(int i) {
@@ -97,6 +100,7 @@ int valid_tag(const uint8_t mac[32], int peer, const uint8_t *, size_t);
 void filter_tag(uint8_t out[32], int peer, const uint8_t token[32], int source);
 int send_udp(int f, Addr *, const void *, size_t);
 int member_udp(int f); // a socket with room for a WINDOW from every peer
+void receive_capacity(int fd, int bytes);
 void receive_space(int fd); // the same room on a socket of the program's own
 
 // Before there is a peer: find our outer address, and swap addresses with the holder of a secret.

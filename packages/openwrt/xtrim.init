@@ -4,6 +4,27 @@
 START=95
 USE_PROCD=1
 
+# On old procd, replacing an instance while it is still stopping can
+# silently remove its respawn policy. Wait for those PIDs, not a fixed delay.
+if command -v fw3 >/dev/null && ! command -v fw4 >/dev/null; then
+    restart() {
+        local pids pid
+        # An instance-specific restart must not wait for unrelated instances.
+        if [ -n "${1:-}" ]; then
+            stop "$@"
+            while procd_running xtrim "$1"; do sleep 1; done
+            start "$@"
+            return
+        fi
+        pids=$(ubus call service list '{"name":"xtrim"}' | jsonfilter -e '@.xtrim.instances.*.pid')
+        stop "$@"
+        for pid in $pids; do
+            while kill -0 "$pid" 2>/dev/null; do sleep 1; done
+        done
+        start "$@"
+    }
+fi
+
 start_service() {
     [ -s /etc/xtrim/network ] || return 1
     if [ -f /etc/xtrim/managed ]; then
@@ -27,10 +48,16 @@ start_exit_dns() {
         logger -t xtrim 'Exit DNS requires dnsmasq on this gateway'
         return 0
     fi
+    # A bridge may have the local DNS service explicitly disabled. In that
+    # case use its normal system resolvers instead of an unbound loopback.
+    set -- --no-resolv --server=127.0.0.1
+    if [ "$(uci -q get 'dhcp.@dnsmasq[0].port' 2>/dev/null)" = 0 ]; then
+        set -- --resolv-file=/etc/resolv.conf
+    fi
     procd_open_instance exit_dns
     procd_set_param command /usr/sbin/dnsmasq -k -C /dev/null --pid-file= \
         --interface=axis0 --except-interface=lo --bind-dynamic --port=42153 \
-        --no-hosts --cache-size=0 --no-resolv --server=127.0.0.1
+        --no-hosts --cache-size=0 "$@"
     procd_set_param respawn
     procd_set_param stderr 1
     procd_close_instance

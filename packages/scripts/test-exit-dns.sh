@@ -75,3 +75,99 @@ grep -Fq "axispq_dns_local.dest_port='$port'" gateway
 run off
 test ! -f "$d/managed"
 echo "OpenWrt lifecycle and gateway roles passed"
+
+# Exercise fw3 without running the host's firewall commands.
+unset -f fw4
+sed -e 's/command -v fw4/false/g;s/iptables-save/save_rules/g;s/iptables-restore/restore_rules/g' \
+    -e "s|/proc/sys/net/ipv4/ip_forward|$d/forward|g" "$d/gateway" >"$d/legacy"
+echo 1 >"$d/forward"
+fw3() { echo br-lan; }
+ip() {
+    case "$*" in
+        *default) echo "default via 192.168.5.1 dev $dev" ;;
+        *) echo '192.168.5.0/24 proto kernel' ;;
+    esac
+}
+uci() {
+    case "$*" in
+        '-q get dhcp.'*) echo 0 ;;
+        '-q get '*) return 1 ;;
+        "changes firewall") test ! -e "$d/pending" || echo staged ;;
+        *) echo "$*" >>"$d/uci" ;;
+    esac
+}
+save_rules() {
+    if [ "$2" = nat ]; then
+        echo "-A POSTROUTING -o $dev -j zone_lan_postrouting"
+        echo '-A zone_lan_postrouting -m comment --comment "!fw3" -j MASQUERADE'
+        echo '-A PREROUTING -p udp --dport 53 -j REDIRECT --to-ports 53'
+    fi
+    if [ "$2" = filter ]; then
+        echo '-A INPUT -i axis0 -m comment --comment Xtrim-fw3 -j DROP'
+    fi
+}
+restore_rules() {
+    case "$*" in
+        '--test --noflush') cat >/dev/null; test ! -e "$d/fail" ;;
+        --noflush) cat >>"$d/applied" ;;
+        *) return 1 ;;
+    esac
+}
+legacy_run() ( set -- "$1"; . "$d/legacy" )
+role=exit subnet=- dev=br-lan
+legacy_run on >/dev/null
+grep -q "gateway sync" "$d/fw3"
+grep -q 'axispq_hook.reload=1' "$d/uci"
+grep -q -- '-D INPUT -i axis0 .*Xtrim-fw3 -j DROP' "$d/applied"
+grep -q -- '-I FORWARD -i axis0 -o br-lan .* -j ACCEPT' "$d/applied"
+grep -q -- '-I FORWARD -i axis0 -d 192.168.5.0/24 .* -j DROP' "$d/applied"
+test "$(grep -c -- "-j REDIRECT --to-ports $port" "$d/applied")" = 2
+! grep -q -- '-D PREROUTING' "$d/applied"
+test "$(grep -c TCPMSS "$d/applied")" = 2
+start_exit_dns
+grep -q -- '--resolv-file=/etc/resolv.conf' "$d/params"
+: >"$d/applied"
+dev=wan0
+legacy_run sync
+grep -q -- '-o wan0 .* -j ACCEPT' "$d/applied"
+: >"$d/applied"
+role=peer subnet=192.168.5.0/24
+legacy_run sync
+grep -q -- '-o br-lan -d 192.168.5.0/24 .* -j ACCEPT' "$d/applied"
+! grep -q -- '-o wan0\|42153' "$d/applied"
+: >"$d/applied"
+subnet=-
+legacy_run sync
+! grep -q -- '-I FORWARD .*ACCEPT\|42153' "$d/applied"
+: >"$d/applied"
+touch "$d/pending"
+if legacy_run on 2>/dev/null; then exit 1; fi
+rm "$d/pending"
+touch "$d/fail"
+if legacy_run sync 2>/dev/null; then exit 1; fi
+rm "$d/fail"
+test ! -s "$d/applied"
+legacy_run off
+test ! -e "$d/fw3"
+test ! -e "$d/managed"
+! grep -q -- '^-I ' "$d/applied"
+echo "fw3 WAN, shared LAN, signed roles, DNS and failure handling passed"
+# A legacy procd can leave the old process alive after acknowledging stop.
+# The restart must wait for both old PIDs, without affecting the real host.
+(
+    . "$d/init"
+    ubus() { echo '{}'; }
+    jsonfilter() { cat >/dev/null; echo 101; echo 102; }
+    stop() { echo stop >>"$d/events"; }
+    kill() {
+        test "$1" = -0
+        test ! -f "$d/seen-$2" || return 1
+        touch "$d/seen-$2"
+        echo "$2" >>"$d/events"
+    }
+    sleep() { :; }
+    start() { echo start >>"$d/events"; }
+    restart
+    test "$(cat "$d/events")" = "$(printf 'stop\n101\n102\nstart')"
+)
+echo "fw3 stop and start ordering passed"

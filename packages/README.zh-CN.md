@@ -28,4 +28,6 @@ wget -O /tmp/xtrim-setup.sh https://zichao-xu.github.io/Xtrim/setup.sh && sh /tm
 
 后续用系统包管理器更新，正在运行的服务会自动重启。软件包无运行时依赖，需要 TUN 支持。数据保存在 `/var/lib/xtrim`，OpenWrt 使用 `/etc/xtrim`，另含 procd 服务和 `xtrim gateway`。
 
+本源码版本的 OpenWrt 网关支持 fw4 和旧版 fw3。管理员签发出口权限后，在设备上执行 `xtrim gateway on`。fw3 的 IPv4 出口要求开启转发、默认上网接口所在区域已有地址伪装，并提供 iptables-save、iptables-restore 和 dnsmasq。默认路由经 LAN 上网时，出口权限本身不开放局域网。更换上网接口或修改权限后执行 `xtrim gateway sync`。用 `xtrim gateway off` 撤下本机网关规则。
+
 macOS 和 Windows 用户请解压 ZIP，并将文件放在同一目录。直接下载的压缩包未签名，请对照 `SHA256SUMS` 校验。

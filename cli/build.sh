@@ -12,7 +12,9 @@ out=build/pq/$os-$cpu
 mkdir -p "$out" "$(dirname "$target")"
 
 # The core headers precede platform shims on every target.
-set -- -O2 -Wall -I. -I../../axis/third_party/mldsa-native/mldsa -I"$core/include" -I"$core/src" \
+opt=-O2
+[ "$os" != linux ] || opt=-Os # Fit both static bundles within the 500 kB archive budget.
+set -- "$opt" -Wall -I. -I../../axis/third_party/mldsa-native/mldsa -I"$core/include" -I"$core/src" \
     -I"$core/arch/aarch64" -I"$core/arch/x86_64" -I../../axis/platform/kernel
 case "$os" in
     darwin|linux)

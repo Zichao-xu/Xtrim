@@ -20,6 +20,7 @@ test: axis
 	sh mesh/tests/stun-observers.sh
 	sh mesh/tests/connect.sh
 	sh mesh/tests/path-cache.sh
+	sh mesh/tests/repair.sh
 	sh cli/test.sh
 	python3 mesh/tests/reasons.py
 	python3 -B packages/scripts/test_downloads.py

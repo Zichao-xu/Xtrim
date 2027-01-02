@@ -134,7 +134,7 @@ static int settings(const char *ip, const FlowMember *members, int count, const 
         if (!t || t.stopping) return 0;
         NEPacketTunnelNetworkSettings *s = [[NEPacketTunnelNetworkSettings alloc]
             initWithTunnelRemoteAddress:@"127.0.0.1"];
-        s.MTU = @(FLOW_MTU);
+        s.MTU = @(MESH_MTU);
         s.IPv4Settings = [[NEIPv4Settings alloc] initWithAddresses:@[@(ip)] subnetMasks:@[@"255.255.255.255"]];
         NSMutableArray *routes = [NSMutableArray array];
         for (int i=0; i<count; i++) {

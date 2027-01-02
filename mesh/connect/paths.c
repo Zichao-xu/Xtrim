@@ -35,7 +35,7 @@ typedef struct {
 typedef struct {
     Addr endpoint, pending, last;
     // Keep one challenge per cadence inside the existing path deadline.
-    Challenge probes[DEADLINE / INTERVAL];
+    Challenge probes[2 * DEADLINE / INTERVAL];
     uint8_t extra[32], echo[32];
     int64_t expires, deadline, probe, answer_until, next_hint, pending_until;
     int64_t proved, moved_probe;
@@ -122,8 +122,8 @@ static int check_send(int f, Addr *a, const void *b, size_t n) {
 // Every member's window can wait here between two polls, and so can a burst of one member's
 // traffic. What does not fit is lost, together with the path checks behind it. A Linux system
 // limit can be smaller than this: a root service may exceed it, as the engine does.
-void receive_space(int fd) {
-    int bytes = (SLOTS - 1) * WINDOW * AXIS_HS1_LEN, current = 0;
+void receive_capacity(int fd, int bytes) {
+    int current = 0;
     socklen_t len = sizeof current;
     if (!getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) && current >= bytes) return;
 #ifdef __linux__
@@ -132,6 +132,12 @@ void receive_space(int fd) {
     if (setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char *)&bytes, sizeof bytes) ||
         getsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&current, &len) || current < bytes)
         fprintf(stderr, "Xtrim: UDP receive buffer below full roster budget\n");
+}
+void receive_space(int fd) { receive_capacity(fd, (SLOTS - 1) * WINDOW * AXIS_HS1_LEN); }
+// A data socket carries both bursts of records and the proofs that keep
+// the path alive. Keep the roster reservation if the OS refuses more.
+static void data_space(int fd) {
+    if (host->receive_bytes > 0) receive_capacity(fd,host->receive_bytes);
 }
 int member_udp(int f) {
     int fd = nonblock(socket(family(f), SOCK_DGRAM, 0));
@@ -179,19 +185,30 @@ static void select_path(int i) {
         choose_uplink(i,f,p);
         if (now >= p->deadline || now >= p->expires)
             continue;
-        score[f] = p->rtt + 1000 * p->loss;
+        // Charge a miss at the normal retry cadence. Counting a full
+        // second made two lost checks outweigh the handover margin.
+        score[f] = p->rtt + INTERVAL * p->loss;
         if (best < 0 || score[f] < score[best])
             best = f;
     }
-    // Once a path has won, minor RTT variation should not cause flapping.
-    // Keep both families warm, without preferring a stalled IPv4 path.
+    // A live path can lose to fresher evidence, never to the old score
+    // of a path we just left for missing its probes. Re-evaluating the
+    // same observations must give the same choice.
     if (l->active >= 0 && score[0] >= 0 && score[1] >= 0) {
         int active = l->active, other = 1-active;
-        if (overdue(l->paths+active,2) && !overdue(l->paths+other,1)) best = other;
+        Path *current=l->paths+active, *candidate=l->paths+other;
+        if (overdue(candidate,1) || candidate->proved < current->proved) best = active;
+        else if (overdue(current,1)) best = stalled(current) ? other : active;
         else if (score[active] < score[other]+ACTIVE_INTERVAL) best = active;
     }
     if (best == l->active)
         return;
+    if (l->active >= 0 && best >= 0) {
+        Path *old = l->paths+l->active;
+        printf("%s family decision: %s, proof age %lld ms, RTT %.1f to %.1f ms\n",
+               peers[i].inner, score[l->active]<0 ? "expired" : stalled(old) ? "stalled" : "quality",
+               (long long)(now-old->proved), old->rtt, l->paths[best].rtt);
+    }
     if (l->active == 0 && l->paths[0].mapped && now >= l->paths[0].deadline) {
         puts("mapped path withdrawn");
         l->paths[0].mapped = 0;
@@ -358,17 +375,18 @@ static void retry_source(int f, Path *p) {
 }
 static void probe(int i, int f, Path *p, int moved) {
     uint8_t b[100], msg[192];
-    while (p->outstanding && (p->outstanding == DEADLINE / INTERVAL ||
+    while (p->outstanding && (p->outstanding == 2 * DEADLINE / INTERVAL ||
            now - p->probes[p->outstanding - 1].sent >= DEADLINE)) {
         p->outstanding--;
         p->loss = 0.8 * p->loss + 0.2;
+        if (now < p->deadline) size_loss(&p->wire);
     }
     memmove(p->probes + 1, p->probes, p->outstanding * sizeof(Challenge));
     p->outstanding++;
     p->probes[0].sent = now;
     p->moved_probe = moved ? now : 0;
     p->misses++;
-    p->probe = now + (p->misses >= BACKOFF_AFTER ? 5000 : INTERVAL);
+    p->probe = now + (p->misses >= BACKOFF_AFTER ? 5000 : now < p->deadline ? ACTIVE_INTERVAL : INTERVAL);
     randombytes(p->probes[0].nonce, 32);
     if (moved || (now >= p->deadline && p->misses % 2)) {
         // The receiving side may have no usable hint for this NATed peer.
@@ -674,8 +692,9 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
     memcpy(msg + o + 32, b + 4, 32);
     if (!valid_tag(b + 36, i, msg, o + 64))
         return;
-    if (!equal(&p->endpoint, addr) || now >= p->deadline || now >= p->expires)
-        size_clear(i, f, &p->wire);
+    int same = same_route(&p->endpoint, addr) && now < p->deadline && now < p->expires;
+    if (!same) size_clear(i, f, &p->wire);
+    else if (!alt && match + 1 < p->outstanding) size_loss(&p->wire);
     if (alt) {
         if (!equal(&p->endpoint, addr)) p->mapped = p->pending_map;
         // The return trip has completed. A rapid move back to the previous
@@ -723,7 +742,7 @@ static void reply(int i, int f, Path *p, Addr *addr, const uint8_t *b, int alt) 
     int cadence = f || i != relay.peer ? INTERVAL : interval;
     p->deadline = now + cadence + 2 * INTERVAL;
     p->expires = now + LEASE;
-    p->probe = (alt ? now : p->probes[0].sent) + cadence;
+    p->probe = (alt ? now : p->probes[0].sent) + (cadence == INTERVAL ? ACTIVE_INTERVAL : cadence);
     select_path(i);
 }
 static void datagram(int f, Addr *a, uint8_t *b, size_t n) {
@@ -915,6 +934,16 @@ int connect_send(int i, uint8_t *data, size_t n) {
     // Another member's login cannot invalidate a verified TURN path.
     return host->turn ? ice_send(i,data,n) : 0;
 }
+uint64_t connect_quality(int i, int *weak) {
+    static uint64_t serial;
+    *weak = 0;
+    if (links[i].active < 0) return 0;
+    Path *p = links[i].paths + links[i].active;
+    if (now >= p->deadline || now >= p->expires) return 0;
+    if (!p->wire.route) p->wire.route = ++serial;
+    *weak = now < p->wire.impaired;
+    return p->wire.route;
+}
 double connect_rtt(int i) {
     const Link *l = links + i;
     return l->active < 0 ? -1 : l->paths[l->active].rtt;
@@ -977,6 +1006,7 @@ void connect_open(const ConnectHost *program, const Peer *list, int count, int m
         else setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (const char *)&one, sizeof one);
         if (bind(fd, &a.sa, addrsize(f))) socket_close(fd);
         else {
+            data_space(fd);
             udp[f] = fd;
             pktinfo[f] = enable_pktinfo(fd,f);
         }

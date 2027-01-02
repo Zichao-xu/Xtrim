@@ -54,6 +54,10 @@ def permit(n, data_only=False, blocked=False, large=False, family="ip6"):
                 match += " ct direction reply ct state established"
             size = "udp length > 1024 " if large else ""
             rules.append(f"add rule {chain} {match} {size}@th,64,8 4 counter accept")
+            if large:
+                # XL2D, then KL_SOURCE at UDP payload offset 9. Count only
+                # large source records, never parity, reports or probes.
+                rules.append(f"add rule {chain} {match} {size}@th,64,32 0x584c3244 @th,136,8 0x41 counter accept")
             if not data_only:
                 rules.append(f"add rule {chain} {match} counter accept")
         if large:
@@ -178,7 +182,10 @@ def run(binary, mode):
         # R forwards IPv4 only. S forwards ULA only. Count full encrypted
         # records separately from handshake, probes, notices and empty ACKs.
         def stats():
-            return {"r4": counts("r", "ip"), "s6": counts("s", "ip6")}
+            def totals(router, family):
+                raw_ab, coded_ab, other_ab, raw_ba, coded_ba, other_ba, drops = counts(router, family)
+                return raw_ab+coded_ab, other_ab, raw_ba+coded_ba, other_ba, drops
+            return {"r4": totals("r", "ip"), "s6": totals("s", "ip6")}
 
         def steady(phase, chosen):
             other = "s6" if chosen == "r4" else "r4"

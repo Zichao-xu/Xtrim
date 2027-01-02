@@ -29,7 +29,7 @@ static int routes(const char *local, const FlowMember *members, int count, const
         if (!members[i].local) (*e)->SetObjectArrayElement(e, peers, 2 * i + 1, text(members[i].subnet));
     }
     int tun = peers ? (*e)->CallIntMethod(e, worker.service, worker.establish,
-                                         text(local), peers, text(dns), FLOW_MTU) : -1;
+                                         text(local), peers, text(dns), MESH_MTU) : -1;
     (*e)->PopLocalFrame(e, NULL);
     if (tun < 0 || (*e)->ExceptionCheck(e)) return 0;
     // Keep the descriptor number polled by AXIS stable across roster updates.

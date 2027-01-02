@@ -727,8 +727,10 @@ else:
         listener = launch("a", "large.log", *argv, "serve", pair[0])
         wait(lambda: "ready" in mesh.log("large"))
 
+        from path_service import df_payload
+        payload = df_payload("a")
         def large_ping():
-            return sp.run(inside("a", "ping", "-n", "-M", "do", "-s", "1392", "-c1", "-W1", pair[1]),
+            return sp.run(inside("a", "ping", "-n", "-M", "do", "-s", str(payload), "-c1", "-W1", pair[1]),
                           stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=3).returncode == 0
 
         # Make the active path's size requirement known before the cut.
@@ -756,7 +758,7 @@ else:
                                                 text=True, timeout=30))
             delta = wire.read()-before
             confirm_route()
-            emit(phase="small-"+stage, df_1392_s=round(ready, 3), wire=delta,
+            emit(phase="small-"+stage, df_payload=payload, df_ready_s=round(ready, 3), wire=delta,
                  original_tcp_echoes=len(stamps())-mark, dropped=dropped("s"), **result)
             assert listener.poll() is None and dropped("r") > 0
             assert result["tcp_bytes"] == 1 << 20 and result["udp_1392"] == result["udp_64"] == 3

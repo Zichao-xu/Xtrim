@@ -8,15 +8,30 @@ enum {
     MAX_WIRE = 2048,          // Connect's existing maximum datagram
     SIZE_HEADER = 4 + 16 + 2, // kind, random challenge, tested UDP length
     PART_HEADER = 4 + 8 + 2,  // kind and half, record ID, complete length
-    SIZE_TAG = 32
+    SIZE_TAG = 32,
+    // The pinned AXIS HMAC API reserves one SHA3-256 rate block (136
+    // bytes) in its 2048-byte scratch space. Only the probe body goes
+    // through that API. Keep the data record limit independent.
+    MAX_PROBE = 2048 - 136 + SIZE_TAG
 };
+_Static_assert(SMALL_WIRE < MAX_PROBE && MAX_PROBE <= MAX_WIRE, "probe size range");
 _Static_assert(PART_HEADER + MAX_WIRE/2 + SIZE_TAG <= SMALL_WIRE, "two outer writes suffice");
 typedef struct {
-    int64_t next, due, answer_until, small_until;
+    uint64_t route;
+    int64_t missed, impaired;
+    int64_t next, due, answer_until, small_until, full_until;
     unsigned replies, trial, largest, misses;
     uint8_t challenge[16];
     int small_ok, limited;
 } WireSize;
+
+// Two separate missed proof rounds in a lease. One late reply is not enough.
+// A clean lease retires the evidence, even if repair itself is still running.
+static inline void size_loss(WireSize *s) {
+    if (s->missed && now - s->missed < LEASE && now - s->missed >= INTERVAL/2)
+        s->impaired = now + LEASE;
+    s->missed = now;
+}
 
 // Allocate only after a validated part. Fixed slots and fixed lifetimes
 // bound memory even under loss and reordering. A path change discards them.
@@ -38,10 +53,15 @@ static void size_write(uint8_t *b, unsigned size) { b[0] = size >> 8; b[1] = siz
 // Require two missed large checks with successful small controls.
 // Old peers ignore both, so they always receive the original wire format.
 static void size_test(int i, int f, Addr *a, WireSize *s, size_t n, double rtt) {
+    if (n <= SMALL_WIRE || n > MAX_WIRE) return;
+    if (n > MAX_PROBE) n = MAX_PROBE;
     if (s->limited && now >= s->small_until) s->limited = 0;
-    if (n > s->largest) s->largest = (unsigned)n;
+    if (n > s->largest) {
+        s->largest = (unsigned)n;
+        s->full_until = 0;
+    }
     if (now < s->next || s->due) return;
-    uint8_t b[MAX_WIRE] = "XMS1";
+    uint8_t b[MAX_PROBE] = "XMS1";
     randombytes(s->challenge, sizeof s->challenge);
     memcpy(b+4, s->challenge, sizeof s->challenge);
     s->trial = s->largest;
@@ -65,19 +85,21 @@ static int size_retry(WireSize *s) {
         // A known peer may lose a single control packet while its link
         // is constrained. A legacy peer should not pay for rapid retries.
         s->next = now + (now < s->small_until ? NOTICE_MS : LEASE);
-    } else if (s->limited || ++s->misses >= 2) {
+    // On a recently proven size, exhaust one proof window before
+    // splitting data. Two missing replies are common on a lossy path.
+    } else if (s->limited || ++s->misses >= (now < s->full_until ? DEADLINE/INTERVAL : 2)) {
         if (!s->limited) puts("UDP path: using two smaller outer datagrams");
         s->limited = 1;
         s->misses = 0;
         s->next = now + NOTICE_MS;
-    } else return 1; // complete a second round even if TCP is backing off
+    } else return 1; // retry even if TCP is backing off
     return 0;
 }
 static int size_control(int i, int f, Addr *a, WireSize *s, uint8_t *b, size_t n) {
     if (n < SIZE_HEADER + SIZE_TAG) return 0;
     unsigned size = size_read(b + SIZE_HEADER-2);
     if (!memcmp(b, "XMS1", 4)) {
-        if (size != n || n < SMALL_WIRE) return 1;
+        if (size != n || n < SMALL_WIRE || n > MAX_PROBE) return 1;
         if (now >= s->answer_until) { s->answer_until = now + INTERVAL; s->replies = 0; }
         if (s->replies >= 2 || !valid_tag(b+n-SIZE_TAG, i, b, n-SIZE_TAG)) return 1;
         s->replies++;
@@ -95,6 +117,7 @@ static int size_control(int i, int f, Addr *a, WireSize *s, uint8_t *b, size_t n
         s->small_until = now + LEASE;
     }
     if (size == s->trial) {
+        if (size == s->largest) s->full_until = now + LEASE;
         if (s->limited) puts("UDP path: full datagram verified");
         s->due = s->limited = s->misses = 0;
         s->next = now + NOTICE_MS;

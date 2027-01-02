@@ -267,7 +267,15 @@ with socket.socket(socket.AF_INET6 if ':' in sys.argv[2] else socket.AF_INET, so
         original()
         for n, addr in (("a", "192.0.2.2"), ("b", "192.0.2.1")):
             cmd("ip", "-n", ns[n], "route", "del", "blackhole", addr+"/32")
+        # Restoring an equally good route should not force a switch.
+        # Exercise the reverse failure on the same uninterrupted stream.
+        original()
+        for n, addr in (("a", "2001:db8::2"), ("b", "2001:db8::1")):
+            cmd("ip", "-n", ns[n], "-6", "route", "add", "blackhole", addr+"/128")
         wait(lambda: selected("IPv4"))
+        original()
+        for n, addr in (("a", "2001:db8::2"), ("b", "2001:db8::1")):
+            cmd("ip", "-n", ns[n], "-6", "route", "del", "blackhole", addr+"/128")
         original()
         print("Live TCP survived IPv4 to IPv6 and back", flush=True)
     admit("c")

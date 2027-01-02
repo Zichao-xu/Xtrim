@@ -124,6 +124,7 @@ static int restarted(int i, const uint8_t *from) {
     return 1;
 }
 static void activate(int i, PairState *s) {
+    repair_stop(i,"new pair");
     memcpy(psk[i], s->key, 32);
     axis_wipe(s->key, 32);
     enable_pair(i, links[i].hint, paired[i]);
