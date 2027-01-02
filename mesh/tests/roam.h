@@ -3,9 +3,11 @@
 // A process per peer. Exchange batches over a local socket pair.
 // Only the clock, network addresses and delivery change. Connect generates,
 // authenticates and schedules its own probes.
-static int roaming, online, next_packet, wait_for_peer, remote_id, drop_first;
+static int refusing, refusals;
+static int64_t refused;
+static int legacy, roaming, online, next_packet, wait_for_peer, remote_id, drop_first;
 enum { TIMER, MOVED, BOTH_BEFORE, BOTH_AFTER, STALE_FIRST, STALE_LAST, QUICK_RETURN,
-       LOST_CHECK, COLD_FIRST, COLD_LAST, QUIET, REQUEST, BURST, STALE_REQUEST };
+       LOST_CHECK, COLD_FIRST, COLD_LAST, QUIET, REQUEST, BURST, STALE_REQUEST, LEGACY };
 static int64_t last_probe, longest_gap;
 static Addr remote;
 typedef struct {
@@ -15,6 +17,12 @@ typedef struct {
 static Batch *incoming, outgoing;
 
 static ssize_t roam_send(const void *b, size_t n, const struct sockaddr *to) {
+    // As recorded on an iPhone: the rest of that moment fails, and so does the next send after it.
+    if (refusing && refused) {
+        if (refused != now) refused = 0;
+        errno = ENETUNREACH;
+        return -1;
+    }
     CHECK(to && to->sa_family == AF_INET, "unexpected roaming destination");
     const struct sockaddr_in *a = (const struct sockaddr_in *)to;
     if ((n == 100 && !memcmp(b, "AXQ6", 4)) || (n == 36 && !memcmp(b, "AXP3", 4))) {
@@ -37,6 +45,8 @@ static ssize_t roam_receive(void *b, size_t n, struct sockaddr *from, socklen_t 
     CHECK(*len >= sizeof remote.v4 && n >= incoming->length[k], "short roaming buffer");
     *len = sizeof remote.v4;
     memcpy(from, &remote.v4, *len);
+    // Up to v66 a peer whose own checks still succeed ignores a request to be checked.
+    if (legacy && incoming->length[k] == 100) return 0;
     memcpy(b, incoming->payload[k], incoming->length[k]);
     return incoming->length[k];
 }
@@ -63,7 +73,7 @@ static int exchange(int half, int *proof, int block, int event) {
         connect_read(0);
 #if !defined(ROAM_V66) && !defined(ROAM_V67)
         if (!self && (((event == REQUEST || event == STALE_REQUEST) && !t) ||
-                      (event == BURST && t >= -NOTICE_MS)))
+                      ((event == BURST || event == LEGACY) && t >= -NOTICE_MS)))
             connect_demand(remote_id);
 #endif
         connect_tick();
@@ -89,6 +99,75 @@ static void suggest_remote(void) {
     memcpy(hint + 4, port(&remote), 2);
     connect_suggest(remote_id, 0, hint, 0);
 }
+#if !defined(ROAM_V66) && !defined(ROAM_V67)
+// Nothing is lost on the wire here. Checking interfaces that lead nowhere must not end the working path.
+static int refused_uplinks(void) {
+    enum { h_port = 42429 };
+    int pair[2];
+    CHECK(!socketpair(AF_UNIX, SOCK_STREAM, 0, pair), "roaming wire unavailable");
+    fflush(stdout);
+    pid_t child = fork();
+    CHECK(child >= 0, "cannot fork roaming peer");
+    int side = !child;
+    close(pair[!side]);
+    Peer list[4] = {{.key={1}, .inner="10.255.255.1"}, {.key={2}, .inner="10.255.255.2"},
+                    {.key={3}, .inner="10.255.255.3"}, {.key={4}, .inner="10.255.255.4"}};
+    // Two members are offline. The search for them keeps trying new addresses.
+    for (int i = 2; i < 4; i++) {
+        memset(list[i].secret, i, 32);
+        list[i].port = h_port;
+        for (int k = 0; k < ALTERNATES; k++) memcpy(list[i].v4[k], (uint8_t[]){198, 51, 100, 20 * i + k}, 4);
+    }
+    remote_id = !side;
+    ConnectHost h = {.context = "roaming test", .port = h_port, .receive = payload, .uplinks = !side};
+    memset(list[remote_id].secret, 9, 32);
+    list[remote_id].port = h.port;
+    const char *ip = side ? "192.0.2.1" : "192.0.2.2";
+    inet_pton(AF_INET, ip, list[remote_id].v4[0]);
+    remote = (Addr){.v4 = {.sin_family = AF_INET, .sin_port = htons(h.port)}};
+    inet_pton(AF_INET, ip, &remote.v4.sin_addr);
+    refusing = !side;
+    refused = refusals = 0;
+    host = &h;
+    if (!side) {
+        // Open once for the packet options, then put the simulated wire in place of the socket.
+        setenv("AXIS_MESH_IPV4_ONLY", "1", 1);
+        connect_open(&h, list, 4, side);
+        CHECK(udp[0] >= 0, "cannot open the uplink test");
+        close(udp[0]);
+    } else connect_peers(list, 4, side, NULL);
+    udp[0] = pair[side];
+    enum { half = 15, SPAN = 60000 };
+    Batch flight[half];
+    memset(flight, 0, sizeof flight);
+    int up = 0, down = 0;
+    online = 1;
+    for (int t = 0; t < SPAN; t++, now++) {
+        incoming = &flight[t % half];
+        next_packet = 0;
+        connect_read(0);
+        // A quiet program wakes every 50 ms, which brings separate checks to the same moment.
+        if (side || incoming->count || !(t % 50)) connect_tick();
+        if (connect_rtt(remote_id) >= 0) up = 1;
+        else if (up) down++;
+        CHECK(send(udp[0], &outgoing, sizeof outgoing, 0) == sizeof outgoing &&
+              recv(udp[0], incoming, sizeof *incoming, MSG_WAITALL) == sizeof *incoming, "roaming wire failed");
+        outgoing.count = 0;
+    }
+    int tried = refusals;
+    connect_close();
+    if (!child) _exit(0);
+    refusing = 0;
+    unsetenv("AXIS_MESH_IPV4_ONLY");
+    int status;
+    CHECK(waitpid(child, &status, 0) == child && !status, "roaming peer failed");
+    // Per interface: the first attempts, then one per lease, however many members are missing.
+    int ok = up && !down && tried && tried <= 2 * (PATH_CHECK_MS / RETRY_MS + SPAN / PATH_LEASE_MS + 1);
+    fprintf(stderr, "Refused uplinks %s: %d refused checks, working path down for %d ms of 60 s\n",
+            ok ? "ok" : "FAIL", tried, down);
+    return ok;
+}
+#endif
 static int roam_pair(int rtt, int outage, int event) {
     now += PATH_LEASE_MS; // No shared rate-limit window between cases.
     int pair[2];
@@ -125,6 +204,7 @@ static int roam_pair(int rtt, int outage, int event) {
         list[remote_id].port = ntohs(*port(&remote));
     }
     connect_peers(list, stale ? 3 : 2, side ? b : 0, NULL);
+    legacy = side && event == LEGACY;
     if (!side && (!silent || event == STALE_REQUEST)) suggest_remote();
     int proof, half = rtt / 2;
     CHECK(exchange(half, &proof, 0, TIMER) >= 0, "could not prime both paths");
@@ -208,7 +288,8 @@ static int roam_pair(int rtt, int outage, int event) {
     int ok = returned && data >= 0 && (!event || event >= LOST_CHECK || proof <= 2 * rtt);
     if (silent) {
         if (event == QUIET) ok &= longest_gap >= NOTICE_MS;
-        else ok &= proof <= RETRY_MS + 2 * rtt;
+        // Only every other check can reach a legacy peer: allow one whole check window.
+        else ok &= proof <= (event == LEGACY ? PATH_CHECK_MS : RETRY_MS) + 2 * rtt;
     }
     if (event <= MOVED)
         printf("Roam %s: RTT=%d outage=%d event=%d verified=%d delivered=%d ms\n",
@@ -216,7 +297,7 @@ static int roam_pair(int rtt, int outage, int event) {
     else {
         const char *cases[] = {"both-before", "both-after", "stale-first", "stale-last", "quick-return",
                                "lost-check", "cold-first", "cold-last", "quiet", "request", "burst",
-                               "stale-request"};
+                               "stale-request", "legacy"};
         fprintf(stderr, "Roam-case %s %s: RTT=%d outage=%d verified=%d delivered=%d ms\n",
                 ok ? "ok" : "FAIL", cases[event-BOTH_BEFORE], rtt, outage, proof, data);
     }
@@ -266,7 +347,13 @@ static void test_roam(void) {
         // address may also be stale while the last proven tuple still works.
         ok &= roam_pair(rtts[i], PATH_LEASE_MS - 3 * rtts[i] / 2, REQUEST);
         ok &= roam_pair(rtts[i], 18000, STALE_REQUEST);
+        // A stall in one direction only: the peer keeps its proof and never asks us anew.
+        ok &= roam_pair(rtts[i], 1700, LEGACY);
+        ok &= roam_pair(rtts[i], 4000, LEGACY);
     }
+#endif
+#if !defined(ROAM_V66) && !defined(ROAM_V67)
+    ok &= refused_uplinks();
 #endif
     roaming = 0;
     CHECK(ok, "stale roster after network change");

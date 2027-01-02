@@ -13,12 +13,16 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 core=../../axis/core
 mode=${1:-}
+rounds=${2:-10} jobs=${3:-12} pair="${4:-} ${5:-}"
 set --
-# Negative controls for #45 and #50. Only the temporary tree uses
-# the old Connect. Requires local history.
+# Negative controls for #45, #50 and the exchange between neighbors only.
+# Only the temporary tree uses the old Connect. Requires local history.
 case "$mode" in
     --roam-v66) base=c26b762; set -- -DROAM_V66 ;;
     --roam-v67) base=8d04181; set -- -DROAM_V67 ;;
+    --exchange-v70) base=e9b23a7 ;;
+    --matrix) base= ;; # every pair of networks: --matrix [ROUNDS] [JOBS] [A B]
+    --matrix-v70) base=e9b23a7 ;;
     *) base= ;;
 esac
 if [ -n "$base" ]; then
@@ -29,7 +33,7 @@ if [ -n "$base" ]; then
     ln -s "$PWD/../tests" "$out/mesh/tests"
     ln -s "$PWD/../../axis" "$out/axis"
     cd "$out/mesh/native"
-    mode=--roam-only
+    case "$mode" in --roam-*) mode=--roam-only ;; esac
 fi
 . ../connect/deps.sh
 case "$(uname -s)-$(uname -m)" in
@@ -38,11 +42,26 @@ case "$(uname -s)-$(uname -m)" in
     Linux-aarch64) set -- "$@" "$core"/arch/aarch64/*linux64.S ;;
     Linux-x86_64) set -- "$@" "$core"/arch/x86_64/*elf.S ;;
 esac
-# connect.c stands in for sendto, recvmsg and recvfrom. A fortified libc, the default on Ubuntu, would call
+# The tests stand in for sendto, recvmsg and recvfrom. A fortified libc, the default on Ubuntu, would call
 # its own recvfrom instead.
-cc -O1 -U_FORTIFY_SOURCE -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-sign-compare -Werror=implicit-function-declaration \
-    -Dsendto=wire_send -Drecvfrom=wire_receive -Drecvmsg=wire_recvmsg -pthread -I"$core/include" -I"$core/src" -I"$core/arch/aarch64" -I"$core/arch/x86_64" -I../../axis/platform/kernel -I../../axis/third_party/mldsa-native/mldsa \
-    -o "$out/connect" ../tests/connect.c "$@" "$core"/src/*.c "$core/src/pq_asm.S"
+build() {
+    name=$1
+    shift
+    cc -O1 -U_FORTIFY_SOURCE -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-sign-compare -Werror=implicit-function-declaration \
+        -Dsendto=wire_send -Drecvfrom=wire_receive -Drecvmsg=wire_recvmsg \
+        -pthread -I"$core/include" -I"$core/src" -I"$core/arch/aarch64" -I"$core/arch/x86_64" -I../../axis/platform/kernel -I../../axis/third_party/mldsa-native/mldsa \
+        -o "$out/$name" "../tests/$name.c" "$@" "$core"/src/*.c "$core/src/pq_asm.S"
+}
+case "$mode" in ""|--exchange-v70|--matrix*)
+    build exchange -DCONNECT_TEST_LOOKUP -Dconnect=wire_connect -Dgetaddrinfo=wire_lookup -Dfreeaddrinfo=wire_forget -Dclock_gettime=wire_clock "$@"
+    case "$mode" in --matrix*) "$out/exchange" matrix "$rounds" "$jobs" $pair; exit ;; esac
+    rc=0
+    "$out/exchange" > "$out/exchange.log" || rc=$?
+    grep '^Exchange' "$out/exchange.log" || tail -20 "$out/exchange.log"
+    if [ "$rc" != 0 ] || [ -n "$mode" ]; then exit "$rc"; fi
+;;
+esac
+build connect -Dsendmsg=wire_sendmsg -Dgetifaddrs=wire_getifaddrs -Dfreeifaddrs=wire_freeifaddrs -Dif_nametoindex=wire_index "$@"
 if [ -z "$mode" ] || [ "$mode" = --roam-only ]; then
     rc=0
     "$out/connect" --roam-only > "$out/roam.log" || rc=$?

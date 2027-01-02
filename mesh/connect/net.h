@@ -4,6 +4,7 @@
 
 // Shared by discovery and the installed client's transport description.
 #define CONNECT_DEFAULT_BROKERS "test.mosquitto.org:1883,broker.emqx.io:1883"
+#define CONNECT_TCP_STUN "stun.nextcloud.com:443" // asked only where UDP gets no answer
 // Sockets, addresses and the small helpers that Connect and its program share.
 #include <axis/auth.h>
 #include <axis/aead.h>

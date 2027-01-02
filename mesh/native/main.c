@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "mesh.h"
 #include "record.h"
+#include "service_cache.h"
 #include "home.h"
 #include <inttypes.h>
 #include <limits.h>
@@ -179,7 +180,12 @@ static void apply_update(int valid) {
     printf("Applied signed roster %s\n", p->version);
 }
 // Public discovery is on by default (D017); `internet off` disables the presets.
-static void discover(int wait) { discovery_init(wait, access("no-internet", F_OK) != 0); }
+static void discover(int wait) {
+    int presets = access("no-internet", F_OK) != 0;
+    discovery_init(0, presets);
+    services_open();
+    if (wait) discovery_init(1, presets);
+}
 static const char *exit_choice(void) {
     static char chosen[80];
     struct stat st;

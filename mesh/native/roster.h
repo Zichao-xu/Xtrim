@@ -153,7 +153,7 @@ static void roster(const Policy *p, const SigningKey *k, int json, int brief, co
         // The engine's peer endpoint is a loopback bridge. Report the
         // actual Mesh transport separately, never an arbitrary peer list.
         printf("],\"udp_port\":%d,\"discovery_tcp\":\"%s\"}\n", HUB_PORT,
-               access("no-internet", F_OK) && !getenv("AXIS_HINT_MQTT") ? CONNECT_DEFAULT_BROKERS : "");
+               access("no-internet", F_OK) && !getenv("AXIS_HINT_MQTT") ? CONNECT_DEFAULT_BROKERS "," CONNECT_TCP_STUN : "");
 #else
         puts("]}");
 #endif
